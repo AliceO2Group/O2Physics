@@ -42,6 +42,16 @@ DECLARE_SOA_TABLE(PhiStrangeEvtSelDataLike, "AOD", "EVTSELDATA",
 DECLARE_SOA_TABLE(PhiStrangeEvtSelMcGen, "AOD", "EVTSELMCGEN",
                   lf_selection_event::SelectionLevel);
 
+// The mass window of a phi or strange candidate. A function, so that a candidate selected in phi-strange-correlation
+// instead of read from the tables applies the same rule
+namespace lf_selection_mass
+{
+inline bool isInMassRegion(float m, float minM, float maxM)
+{
+  return m >= minM && m <= maxM;
+}
+} // namespace lf_selection_mass
+
 namespace lf_selection_phi_candidate
 {
 DECLARE_SOA_INDEX_COLUMN(Collision, collision);
@@ -56,7 +66,7 @@ DECLARE_SOA_COLUMN(Phi, phi, float);
 
 DECLARE_SOA_DYNAMIC_COLUMN(InMassRegion, inMassRegion,
                            [](float m, float minM, float maxM) -> bool {
-                             return (m >= minM && m <= maxM);
+                             return lf_selection_mass::isInMassRegion(m, minM, maxM);
                            });
 } // namespace lf_selection_phi_candidate
 
@@ -98,7 +108,7 @@ DECLARE_SOA_COLUMN(Phi, phi, float);
 
 DECLARE_SOA_DYNAMIC_COLUMN(InMassRegion, inMassRegion,
                            [](float m, float minM, float maxM) -> bool {
-                             return (m >= minM && m <= maxM);
+                             return lf_selection_mass::isInMassRegion(m, minM, maxM);
                            });
 } // namespace lf_selection_strange_reduced
 

@@ -39,11 +39,6 @@
 #include <Framework/O2DatabasePDGPlugin.h>
 #include <Framework/OutputObjHeader.h>
 #include <Framework/runDataProcessing.h>
-#include <ReconstructionDataFormats/PID.h>
-
-#include <THn.h>
-#include <TMCProcess.h>
-#include <TPDGCode.h>
 
 #include <array>
 #include <cmath>
@@ -57,6 +52,7 @@ using namespace o2;
 using namespace o2::framework;
 using namespace o2::framework::expressions;
 using namespace o2::aod::rctsel;
+using namespace o2::pwglf::phistrangeselection;
 
 namespace phi_strange_utils
 {
@@ -87,7 +83,7 @@ struct PhiMesonCandProducer {
   HistogramRegistry histos{"phimesonCandidates", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};
 
   // The cuts of the kaons and of the K+K- pairs, the group of phiStrangeCorrelation too
-  o2::pwglf::phistrangeselection::PhiSelectionConfigurables phiSelectionOpts;
+  PhiSelectionConfigurables phiSelectionOpts;
 
   // Filter on default selected collisions
   // Filter collisionFilter = aod::lf_selection_event::selectionLevel >= static_cast<uint8_t>(aod::lf_selection_event::kDefault);
@@ -95,10 +91,6 @@ struct PhiMesonCandProducer {
   // Defining the type of the collisions for data and MC
   using SelCollisions = soa::Join<aod::Collisions, aod::CentFT0Ms, aod::PVMults>;
   using SimCollisions = soa::Join<SelCollisions, aod::McCollisionLabels>;
-
-  // The tracks of the kaons, those of the pions of pion-track-producer
-  using FullTracks = o2::pwglf::phistrangeselection::PidTracks;
-  using FullMCTracks = o2::pwglf::phistrangeselection::PidMCTracks;
 
   void init(InitContext&)
   {
@@ -110,33 +102,33 @@ struct PhiMesonCandProducer {
     histos.add("h2DauTracksPhiDCAz", "DCAz distribution vs pt", kTH2F, {{100, 0.0, 5.0, "#it{p}_{T} (GeV/#it{c})"}, {2000, -0.05, 0.05, "DCA_{xy} (cm)"}});*/
   }
 
-  void processData(SelCollisions::iterator const& collision, FullTracks const& tracks)
+  void processData(SelCollisions::iterator const& collision, PidTracks const& tracks)
   {
-    o2::pwglf::phistrangeselection::forEachSelectedPhi<false>(
-      collision, tracks, phiSelectionOpts,
-      [&](o2::pwglf::phistrangeselection::SelectedCandidate const& phi) { phimesonCandidatesData(collision.globalIndex(), phi.m(), phi.pt(), phi.y(), phi.phi()); });
+    forEachSelectedPhi<false>(
+      tracks, phiSelectionOpts,
+      [&](SelectedCandidate const& phi) { phimesonCandidatesData(collision.globalIndex(), phi.m(), phi.pt(), phi.y(), phi.phi()); });
   }
 
   PROCESS_SWITCH(PhiMesonCandProducer, processData, "Process function to select Phi meson candidates in Data or in McReco (w/o McTruth) analysis", true);
 
-  void processMCReco(SimCollisions::iterator const& collision, FullMCTracks const& tracks, aod::McParticles const& mcParticles)
+  void processMCReco(SimCollisions::iterator const& collision, PidMCTracks const& tracks, aod::McParticles const& mcParticles)
   {
-    o2::pwglf::phistrangeselection::forEachSelectedPhi<true>(
-      collision, tracks, phiSelectionOpts,
-      [&](o2::pwglf::phistrangeselection::SelectedCandidate const& phi) { phimesonCandidatesMcReco(collision.globalIndex(), phi.m(), phi.pt(), phi.y(), phi.phi()); },
+    forEachSelectedPhi<true>(
+      tracks, phiSelectionOpts,
+      [&](SelectedCandidate const& phi) { phimesonCandidatesMcReco(collision.globalIndex(), phi.m(), phi.pt(), phi.y(), phi.phi()); },
       mcParticles);
   }
 
   PROCESS_SWITCH(PhiMesonCandProducer, processMCReco, "Process function to select Phi meson candidates in MCReco w MC truth", false);
 
-  /*void processFilteredData(FilteredSelCollisions::iterator const& collision, FullTracks const&)
+  /*void processFilteredData(FilteredSelCollisions::iterator const& collision, PidTracks const&)
   {
     processPhiCandidates<false>(collision);
   }
 
   PROCESS_SWITCH(PhiMesonCandProducer, processFilteredData, "Process function to select Phi meson candidates in filtered Data", true);
 
-  void processFilteredMCReco(FilteredSimCollisions::iterator const& collision, FullMCTracks const&, aod::McParticles const& mcParticles)
+  void processFilteredMCReco(FilteredSimCollisions::iterator const& collision, PidMCTracks const&, aod::McParticles const& mcParticles)
   {
     processPhiCandidates<true>(collision, mcParticles);
   }
@@ -145,7 +137,7 @@ struct PhiMesonCandProducer {
 
   void processMCGen(aod::McCollisions::iterator const& mcCollision, aod::McParticles const& mcParticles)
   {
-    o2::pwglf::phistrangeselection::forEachGenPhi(mcParticles, phiSelectionOpts, [&](o2::pwglf::phistrangeselection::SelectedCandidate const& phi) {
+    forEachGenPhi(mcParticles, phiSelectionOpts, [&](SelectedCandidate const& phi) {
       phimesonCandidatesMcGen(mcCollision.globalIndex(), phi.m(), phi.pt(), phi.y(), phi.phi());
     });
   }
@@ -154,10 +146,6 @@ struct PhiMesonCandProducer {
 };
 
 struct V0ReducedCandProducer {
-  using AssocPartType = o2::pwglf::phistrangeselection::AssocPartType;
-  using enum o2::pwglf::phistrangeselection::AssocPartType;
-  static constexpr std::array<std::string_view, 3> V0TypeLabels{"K0S", "Lambda", "AntiLambda"};
-
   // Produce the table with the V0 candidates information
   Produces<aod::K0sReducedCandidatesData> k0sReducedCandidatesData;
   Produces<aod::K0sReducedCandidatesMcReco> k0sReducedCandidatesMcReco;
@@ -171,30 +159,29 @@ struct V0ReducedCandProducer {
   HistogramRegistry histos{"k0sReducedCandidates", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};
 
   // Configurable on multiplicity bins
-  Configurable<std::vector<double>> binsMult{"binsMult", {0.0, 1.0, 5.0, 10.0, 15.0, 20.0, 30.0, 40.0, 50.0, 70.0, 100.0}, "Multiplicity bin limits"};
+  Configurable<std::vector<double>> binsMult{"binsMult", std::vector<double>{MultEdges}, "Multiplicity bin limits"};
 
   // The cuts, shared with phi-strange-correlation, which can apply them itself instead of reading the reduced tables
-  o2::pwglf::phistrangeselection::V0SelectionConfigurables v0SelectionOpts;
+  V0SelectionConfigurables v0SelectionOpts;
 
   // The species written to the reduced tables: those phi-strange-correlation reads from them, not those it selects itself
   Configurable<std::vector<std::string>> activeV0Types{"activeV0Types", {"K0S", "Lambda", "AntiLambda"}, "V0 species written to the reduced tables, any of: K0S, Lambda, AntiLambda"};
-  std::array<bool, V0TypeLabels.size()> isV0TypeActive{}; // from activeV0Types, in init
+  std::array<bool, kAssocPartSize> isV0TypeActive{}; // from activeV0Types, in init
 
   struct : ConfigurableGroup {
-    Configurable<std::vector<double>> binspTK0S{"binspTK0S", {0.0, 0.3, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.3, 3.6, 3.9, 4.2, 4.6, 5.0, 5.4, 5.9, 6.4, 7.0, 8.0, 10.0}, "pT bin limits for K0S"};
-    Configurable<std::vector<double>> binspTLambda{"binspTLambda", {0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.3, 3.6, 3.9, 4.2, 4.6, 5.0, 5.4, 5.9, 6.4, 7.0, 8.0, 10.0}, "pT bin limits for Lambda"};
+    Configurable<std::vector<double>> binspTK0S{"binspTK0S", std::vector<double>{PtEdgesK0S}, "pT bin limits for K0S"};
+    Configurable<std::vector<double>> binspTLambda{"binspTLambda", std::vector<double>{PtEdgesLambda}, "pT bin limits for Lambda"};
   } v0Configs;
 
-  // The mother Xi of the Lambda feed-down: the fine Xi binning of the cascade producer, extended to the Xi that feed the
-  // Lambda bins from below and above (0.75-8.6 GeV/c for Lambda in 0.8-6.4); the denominators, binspTXiFeedDown of
-  // phi-strange-correlation, must have the same edges
-  Configurable<std::vector<double>> binspTXi{"binspTXi", {0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.3, 3.6, 3.9, 4.2, 4.6, 5.0, 5.4, 5.9, 6.4, 7.0, 8.0, 9.0}, "pT bin limits of the mother Xi in the Lambda feed-down histograms, the same as binspTXiFeedDown of phi-strange-correlation"};
+  // The mother Xi of the Lambda feed-down; the denominators, binspTXiFeedDown of phi-strange-correlation, must have the
+  // same edges
+  Configurable<std::vector<double>> binspTXi{"binspTXi", std::vector<double>{PtEdgesXiFeedDown}, "pT bin limits of the mother Xi in the Lambda feed-down histograms, the same as binspTXiFeedDown of phi-strange-correlation"};
 
   // Filter on default selected collisions
   Filter collisionFilter = aod::lf_selection_event::selectionLevel >= static_cast<uint8_t>(aod::lf_selection_event::kDefault);
 
   // Defining filters on V0s (cannot filter on dynamic columns)
-  Filter v0PreFilter = o2::pwglf::phistrangeselection::makeV0PreFilter(v0SelectionOpts);
+  Filter v0PreFilter = makeV0PreFilter(v0SelectionOpts);
 
   // Defining the type of the collisions for data and MC
   using SelCollisions = soa::Join<aod::Collisions, aod::CentFT0Ms, aod::PVMults, aod::PhiStrangeEvtSelDataLike>;
@@ -203,57 +190,48 @@ struct V0ReducedCandProducer {
   using FilteredSelCollisions = soa::Filtered<SelCollisions>;
   using FilteredSimCollisions = soa::Filtered<SimCollisions>;
 
-  // Defining the type of the V0s and corresponding daughter tracks for data and MC
-  using FilteredV0s = o2::pwglf::phistrangeselection::FilteredV0s;
-  using FilteredMCV0s = o2::pwglf::phistrangeselection::FilteredMCV0s;
-
-  using DauTracks = o2::pwglf::phistrangeselection::DauTracks;
-  using DauMCTracks = o2::pwglf::phistrangeselection::DauMCTracks;
-
   void init(InitContext&)
   {
-    isV0TypeActive = o2::pwglf::phistrangeselection::activeByName(activeV0Types.value, V0TypeLabels, "activeV0Types");
+    isV0TypeActive = activeByName(activeV0Types.value, std::array{kK0S, kLambda, kAntiLambda}, "activeV0Types");
 
     AxisSpec binnedmultAxis{std::vector<double>(binsMult), "centFT0M"};
     AxisSpec binnedpTK0SAxis{std::vector<double>(v0Configs.binspTK0S), "#it{p}_{T} (GeV/#it{c})"};
     AxisSpec binnedpTLambdaAxis{std::vector<double>(v0Configs.binspTLambda), "#it{p}_{T} (GeV/#it{c})"};
     AxisSpec binnedpTXiAxis{std::vector<double>(binspTXi), "#it{p}_{T} (GeV/#it{c})"};
-    AxisSpec massK0SAxis = {200, 0.45f, 0.55f, "#it{M}_{inv} [GeV/#it{c}^{2}]"};
-    AxisSpec massLambdaAxis = {200, 1.08f, 1.15f, "#it{M}_{inv} [GeV/#it{c}^{2}]"};
 
-    histos.add("h3K0sCandidatesMass", "K^{0}_{S} candidate invariant mass", kTH3F, {binnedmultAxis, binnedpTK0SAxis, massK0SAxis});
-    histos.add("h3LambdaCandidatesMass", "#Lambda candidate invariant mass", kTH3F, {binnedmultAxis, binnedpTLambdaAxis, massLambdaAxis});
-    histos.add("h3AntiLambdaCandidatesMass", "#bar{#Lambda} candidate invariant mass", kTH3F, {binnedmultAxis, binnedpTLambdaAxis, massLambdaAxis});
+    addCandidatesMassHisto<kK0S>(histos, "", binnedmultAxis, binnedpTK0SAxis);
+    addCandidatesMassHisto<kLambda>(histos, "", binnedmultAxis, binnedpTLambdaAxis);
+    addCandidatesMassHisto<kAntiLambda>(histos, "", binnedmultAxis, binnedpTLambdaAxis);
 
     // Numerators of the feed-down matrix
-    o2::pwglf::phistrangeselection::addFeedDownXiHistos<kLambda>(histos, "", binnedpTLambdaAxis, binnedpTXiAxis);
-    o2::pwglf::phistrangeselection::addFeedDownXiHistos<kAntiLambda>(histos, "", binnedpTLambdaAxis, binnedpTXiAxis);
+    addFeedDownXiHistos<kLambda>(histos, "", binnedpTLambdaAxis, binnedpTXiAxis);
+    addFeedDownXiHistos<kAntiLambda>(histos, "", binnedpTLambdaAxis, binnedpTXiAxis);
   }
 
   // The candidates of species v0Type of one collision that pass the cuts, written to its table by writeRow; nothing if
   // the species is not written. onMcMatched as in forEachSelectedStrangeAssoc, in MC
-  template <bool IsMC, AssocPartType v0Type, typename TColl, typename TV0s, typename TWriteRow, typename TMcParticles = o2::pwglf::phistrangeselection::NoMcParticles, typename TOnMcMatched = o2::pwglf::phistrangeselection::IgnoreMcMatched>
+  template <bool IsMC, AssocPartType v0Type, typename TColl, typename TV0s, typename TWriteRow, typename TMcParticles = NoMcParticles, typename TOnMcMatched = IgnoreMcMatched>
   void writeV0Type(TColl const& collision, TV0s const& v0s, TWriteRow writeRow, TMcParticles const& mcParticles = {}, TOnMcMatched onMcMatched = {})
   {
     if (!isV0TypeActive[v0Type]) {
       return;
     }
-    o2::pwglf::phistrangeselection::forEachSelectedStrangeAssoc<IsMC, v0Type>(collision, v0s, v0SelectionOpts, writeRow, mcParticles, onMcMatched);
+    forEachSelectedStrangeAssoc<IsMC, v0Type>(collision, v0s, v0SelectionOpts, writeRow, mcParticles, onMcMatched);
   }
 
   // void processData(SelCollisions::iterator const& collision, FilteredV0s const& V0s, DauTracks const&)
   void processData(FilteredSelCollisions::iterator const& collision, FilteredV0s const& V0s, DauTracks const&)
   {
     // A row of the reduced table and an entry of the mass spectrum, the purity input
-    const auto writeData = [&](auto histKey, auto& table) {
-      return [&, histKey](o2::pwglf::phistrangeselection::SelectedCandidate const& cand) {
-        histos.fill(histKey, collision.centFT0M(), cand.pt(), cand.m());
+    const auto writeData = [&]<AssocPartType assocPartType>(auto& table) {
+      return [&](SelectedCandidate const& cand) {
+        fillCandidatesMass<assocPartType>(histos, HIST(""), collision.centFT0M(), cand);
         table(collision.globalIndex(), cand.m(), cand.pt(), cand.y(), cand.phi());
       };
     };
-    writeV0Type<false, kK0S>(collision, V0s, writeData(HIST("h3K0sCandidatesMass"), k0sReducedCandidatesData));
-    writeV0Type<false, kLambda>(collision, V0s, writeData(HIST("h3LambdaCandidatesMass"), lambdaReducedCandidatesData));
-    writeV0Type<false, kAntiLambda>(collision, V0s, writeData(HIST("h3AntiLambdaCandidatesMass"), antilambdaReducedCandidatesData));
+    writeV0Type<false, kK0S>(collision, V0s, writeData.template operator()<kK0S>(k0sReducedCandidatesData));
+    writeV0Type<false, kLambda>(collision, V0s, writeData.template operator()<kLambda>(lambdaReducedCandidatesData));
+    writeV0Type<false, kAntiLambda>(collision, V0s, writeData.template operator()<kAntiLambda>(antilambdaReducedCandidatesData));
   }
 
   PROCESS_SWITCH(V0ReducedCandProducer, processData, "Process function to select reduced K0S candidates in Data or in McReco (w/o McTruth) analysis", true);
@@ -262,25 +240,21 @@ struct V0ReducedCandProducer {
   void processMCReco(FilteredSimCollisions::iterator const& collision, FilteredMCV0s const& V0s, DauMCTracks const&, aod::McParticles const& mcParticles)
   {
     const auto writeMcReco = [&](auto& table) {
-      return [&](o2::pwglf::phistrangeselection::SelectedCandidate const& cand) {
+      return [&](SelectedCandidate const& cand) {
         table(collision.globalIndex(), cand.m(), cand.pt(), cand.y(), cand.phi());
       };
     };
     writeV0Type<true, kK0S>(collision, V0s, writeMcReco(k0sReducedCandidatesMcReco), mcParticles);
     writeV0Type<true, kLambda>(collision, V0s, writeMcReco(lambdaReducedCandidatesMcReco), mcParticles,
-                               o2::pwglf::phistrangeselection::fillFeedDownXi<kLambda>(histos, HIST(""), mcParticles));
+                               fillFeedDownXi<kLambda>(histos, HIST(""), mcParticles));
     writeV0Type<true, kAntiLambda>(collision, V0s, writeMcReco(antilambdaReducedCandidatesMcReco), mcParticles,
-                                   o2::pwglf::phistrangeselection::fillFeedDownXi<kAntiLambda>(histos, HIST(""), mcParticles));
+                                   fillFeedDownXi<kAntiLambda>(histos, HIST(""), mcParticles));
   }
 
   PROCESS_SWITCH(V0ReducedCandProducer, processMCReco, "Process function to select reduced K0s candidates in MCReco w MC truth", false);
 };
 
 struct CascadeReducedCandProducer {
-  using AssocPartType = o2::pwglf::phistrangeselection::AssocPartType;
-  using enum o2::pwglf::phistrangeselection::AssocPartType;
-  static constexpr std::array<std::string_view, 2> CascadeTypeLabels{"Xi", "Omega"};
-
   // Produce the table with the cascade candidates information
   Produces<aod::XiReducedCandidatesData> xiReducedCandidatesData;
   Produces<aod::XiReducedCandidatesMcReco> xiReducedCandidatesMcReco;
@@ -291,18 +265,18 @@ struct CascadeReducedCandProducer {
   HistogramRegistry histos{"xiReducedCandidates", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};
 
   // Configurable on multiplicity bins
-  Configurable<std::vector<double>> binsMult{"binsMult", {0.0, 1.0, 5.0, 10.0, 15.0, 20.0, 30.0, 40.0, 50.0, 70.0, 100.0}, "Multiplicity bin limits"};
+  Configurable<std::vector<double>> binsMult{"binsMult", std::vector<double>{MultEdges}, "Multiplicity bin limits"};
 
   // The cuts, shared with phi-strange-correlation, which can apply them itself instead of reading the reduced tables
-  o2::pwglf::phistrangeselection::CascadeSelectionConfigurables cascadeSelectionOpts;
+  CascadeSelectionConfigurables cascadeSelectionOpts;
 
   // The species written to the reduced tables: those phi-strange-correlation reads from them, not those it selects itself
   Configurable<std::vector<std::string>> activeCascadeTypes{"activeCascadeTypes", {"Xi", "Omega"}, "Cascade species written to the reduced tables, any of: Xi, Omega"};
-  std::array<bool, CascadeTypeLabels.size()> isCascadeTypeActive{}; // from activeCascadeTypes, in init
+  std::array<bool, kAssocPartSize> isCascadeTypeActive{}; // from activeCascadeTypes, in init
 
   struct : ConfigurableGroup {
-    Configurable<std::vector<double>> binspTXi{"binspTXi", {0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.3, 3.6, 3.9, 4.2, 4.6, 5.0, 5.4, 5.9, 6.4}, "pT bin limits for Xi"};
-    Configurable<std::vector<double>> binspTOmega{"binspTOmega", {0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.3, 3.6, 3.9, 4.2, 4.6, 5.0, 5.4, 5.9, 6.4}, "pT bin limits for Omega"};
+    Configurable<std::vector<double>> binspTXi{"binspTXi", std::vector<double>{PtEdgesCascade}, "pT bin limits for Xi"};
+    Configurable<std::vector<double>> binspTOmega{"binspTOmega", std::vector<double>{PtEdgesCascade}, "pT bin limits for Omega"};
   } cascadeConfigs;
 
   // Filter on default selected collisions
@@ -310,7 +284,7 @@ struct CascadeReducedCandProducer {
 
   // Defining filters on Cascades (cannot filter on dynamic columns); the cuts that differ between Xi and Omega are
   // applied in selectCascade
-  Filter cascadePreFilter = o2::pwglf::phistrangeselection::makeCascadePreFilter(cascadeSelectionOpts);
+  Filter cascadePreFilter = makeCascadePreFilter(cascadeSelectionOpts);
 
   // Defining the type of the collisions for data and MC
   using SelCollisions = soa::Join<aod::Collisions, aod::CentFT0Ms, aod::PVMults, aod::PhiStrangeEvtSelDataLike>;
@@ -319,49 +293,40 @@ struct CascadeReducedCandProducer {
   using FilteredSelCollisions = soa::Filtered<SelCollisions>;
   using FilteredSimCollisions = soa::Filtered<SimCollisions>;
 
-  // Defining the type of the Cascades and corresponding daughter and bachelor tracks for data and MC
-  using FilteredCascades = o2::pwglf::phistrangeselection::FilteredCascades;
-  using FilteredMCCascades = o2::pwglf::phistrangeselection::FilteredMCCascades;
-
-  using DauTracks = o2::pwglf::phistrangeselection::DauTracks;
-  using DauMCTracks = o2::pwglf::phistrangeselection::DauMCTracks;
-
   void init(InitContext&)
   {
-    isCascadeTypeActive = o2::pwglf::phistrangeselection::activeByName(activeCascadeTypes.value, CascadeTypeLabels, "activeCascadeTypes");
+    isCascadeTypeActive = activeByName(activeCascadeTypes.value, std::array{kXi, kOmega}, "activeCascadeTypes");
 
     AxisSpec binnedmultAxis{std::vector<double>(binsMult), "centFT0M"};
     AxisSpec binnedpTXiAxis{std::vector<double>(cascadeConfigs.binspTXi), "#it{p}_{T} (GeV/#it{c})"};
     AxisSpec binnedpTOmegaAxis{std::vector<double>(cascadeConfigs.binspTOmega), "#it{p}_{T} (GeV/#it{c})"};
-    AxisSpec massXiAxis = {200, 1.2f, 1.4f, "#it{M}_{inv} [GeV/#it{c}^{2}]"};
-    AxisSpec massOmegaAxis = {200, 1.6f, 1.8f, "#it{M}_{inv} [GeV/#it{c}^{2}]"};
 
-    histos.add("h3XiCandidatesMass", "#Xi candidate invariant mass", kTH3F, {binnedmultAxis, binnedpTXiAxis, massXiAxis});
-    histos.add("h3OmegaCandidatesMass", "#Omega candidate invariant mass", kTH3F, {binnedmultAxis, binnedpTOmegaAxis, massOmegaAxis});
+    addCandidatesMassHisto<kXi>(histos, "", binnedmultAxis, binnedpTXiAxis);
+    addCandidatesMassHisto<kOmega>(histos, "", binnedmultAxis, binnedpTOmegaAxis);
   }
 
   // The candidates of species cascadeType of one collision that pass the cuts, written to its table by writeRow; nothing
   // if the species is not written
-  template <bool IsMC, AssocPartType cascadeType, typename TColl, typename TCascades, typename TWriteRow, typename TMcParticles = o2::pwglf::phistrangeselection::NoMcParticles>
+  template <bool IsMC, AssocPartType cascadeType, typename TColl, typename TCascades, typename TWriteRow, typename TMcParticles = NoMcParticles>
   void writeCascadeType(TColl const& collision, TCascades const& cascades, TWriteRow writeRow, TMcParticles const& mcParticles = {})
   {
-    if (!isCascadeTypeActive[cascadeType - kXi]) { // CascadeTypeLabels starts at kXi, the first cascade of AssocPartType
+    if (!isCascadeTypeActive[cascadeType]) {
       return;
     }
-    o2::pwglf::phistrangeselection::forEachSelectedStrangeAssoc<IsMC, cascadeType>(collision, cascades, cascadeSelectionOpts, writeRow, mcParticles);
+    forEachSelectedStrangeAssoc<IsMC, cascadeType>(collision, cascades, cascadeSelectionOpts, writeRow, mcParticles);
   }
 
   void processData(FilteredSelCollisions::iterator const& collision, FilteredCascades const& cascades, DauTracks const&)
   {
     // A row of the reduced table and an entry of the mass spectrum, the purity input
-    const auto writeData = [&](auto histKey, auto& table) {
-      return [&, histKey](o2::pwglf::phistrangeselection::SelectedCandidate const& cand) {
-        histos.fill(histKey, collision.centFT0M(), cand.pt(), cand.m());
+    const auto writeData = [&]<AssocPartType assocPartType>(auto& table) {
+      return [&](SelectedCandidate const& cand) {
+        fillCandidatesMass<assocPartType>(histos, HIST(""), collision.centFT0M(), cand);
         table(collision.globalIndex(), cand.m(), cand.pt(), cand.y(), cand.phi());
       };
     };
-    writeCascadeType<false, kXi>(collision, cascades, writeData(HIST("h3XiCandidatesMass"), xiReducedCandidatesData));
-    writeCascadeType<false, kOmega>(collision, cascades, writeData(HIST("h3OmegaCandidatesMass"), omegaReducedCandidatesData));
+    writeCascadeType<false, kXi>(collision, cascades, writeData.template operator()<kXi>(xiReducedCandidatesData));
+    writeCascadeType<false, kOmega>(collision, cascades, writeData.template operator()<kOmega>(omegaReducedCandidatesData));
   }
 
   PROCESS_SWITCH(CascadeReducedCandProducer, processData, "Process function to select reduced Xi candidates in Data or in McReco (w/o McTruth) analysis", true);
@@ -369,7 +334,7 @@ struct CascadeReducedCandProducer {
   void processMCReco(FilteredSimCollisions::iterator const& collision, FilteredMCCascades const& cascades, DauMCTracks const&, aod::McParticles const& mcParticles)
   {
     const auto writeMcReco = [&](auto& table) {
-      return [&](o2::pwglf::phistrangeselection::SelectedCandidate const& cand) {
+      return [&](SelectedCandidate const& cand) {
         table(collision.globalIndex(), cand.m(), cand.pt(), cand.y(), cand.phi());
       };
     };
@@ -391,13 +356,13 @@ struct PionTrackProducer {
   // Configurable<int> analysisMode{"analysisMode", 1, "Analysis mode: 0 - old method with online normalization, 1 - new method with correlations"};
 
   // Configurable on multiplicity bins
-  Configurable<std::vector<double>> binsMult{"binsMult", {0.0, 1.0, 5.0, 10.0, 15.0, 20.0, 30.0, 40.0, 50.0, 70.0, 100.0}, "Multiplicity bin limits"};
+  Configurable<std::vector<double>> binsMult{"binsMult", std::vector<double>{MultEdges}, "Multiplicity bin limits"};
 
   // The cuts, shared with phi-strange-correlation, which can apply them itself instead of reading the reduced tables
-  o2::pwglf::phistrangeselection::PionSelectionConfigurables pionSelectionOpts;
+  PionSelectionConfigurables pionSelectionOpts;
 
   // Configurable on pion pT bins
-  Configurable<std::vector<double>> binspTPi{"binspTPi", {0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.2, 3.4, 3.6, 3.8, 4.0}, "pT bin limits for pions"};
+  Configurable<std::vector<double>> binspTPi{"binspTPi", std::vector<double>{PtEdgesPion}, "pT bin limits for pions"};
 
   // Filter on default selected collisions
   Filter collisionFilter = aod::lf_selection_event::selectionLevel >= static_cast<uint8_t>(aod::lf_selection_event::kDefault);
@@ -410,42 +375,38 @@ struct PionTrackProducer {
   using FilteredSimCollisions = soa::Filtered<SimCollisions>;
   using MCCollisions = soa::Join<aod::McCollisions, aod::McCentFT0Ms>;
 
-  // Defining the type of the tracks for data and MC
-  using FullTracks = o2::pwglf::phistrangeselection::PidTracks;
-  using FullMCTracks = o2::pwglf::phistrangeselection::PidMCTracks;
-
   void init(InitContext&)
   {
     AxisSpec binnedmultAxis{std::vector<double>(binsMult), "centFT0M"};
     AxisSpec binnedpTPiAxis{std::vector<double>(binspTPi), "#it{p}_{T} (GeV/#it{c})"};
-    o2::pwglf::phistrangeselection::addPionSelectionHistos(histos, "", binnedmultAxis, binnedpTPiAxis);
+    addPionSelectionHistos(histos, "", binnedmultAxis, binnedpTPiAxis);
   }
 
-  // void processData(SelCollisions::iterator const& collision, FullTracks const& fullTracks)
-  void processData(FilteredSelCollisions::iterator const& collision, FullTracks const& fullTracks)
+  // void processData(SelCollisions::iterator const& collision, PidTracks const& fullTracks)
+  void processData(FilteredSelCollisions::iterator const& collision, PidTracks const& fullTracks)
   {
-    o2::pwglf::phistrangeselection::forEachSelectedPion<false>(
-      collision, fullTracks, pionSelectionOpts,
-      [&](o2::pwglf::phistrangeselection::SelectedPion const& pion) {
+    forEachSelectedPion<false>(
+      fullTracks, pionSelectionOpts,
+      [&](SelectedPion const& pion) {
         pionTracksData(collision.globalIndex(), pion.nSigmaTPC(), pion.nSigmaTOF(), pion.pt(), pion.y(), pion.phi(), pion.useTOFInPID());
       },
-      o2::pwglf::phistrangeselection::NoMcParticles{}, o2::pwglf::phistrangeselection::PionSelectionHistos{.histos = histos, .dir = HIST(""), .multiplicity = collision.centFT0M()});
+      NoMcParticles{}, PionSelectionHistos{.histos = &histos, .dir = HIST(""), .multiplicity = collision.centFT0M()});
   }
 
   PROCESS_SWITCH(PionTrackProducer, processData, "Process function to select pion tracks in Data or in McReco (w/o MC truth) analysis", true);
 
-  // void processMCReco(SimCollisions::iterator const& collision, FullMCTracks const& fullTracks, aod::McParticles const& mcParticles)
-  void processMCReco(FilteredSimCollisions::iterator const& collision, MCCollisions const&, FullMCTracks const& fullTracks, aod::McParticles const& mcParticles)
+  // void processMCReco(SimCollisions::iterator const& collision, PidMCTracks const& fullTracks, aod::McParticles const& mcParticles)
+  void processMCReco(FilteredSimCollisions::iterator const& collision, MCCollisions const&, PidMCTracks const& fullTracks, aod::McParticles const& mcParticles)
   {
     // The generated multiplicity, as in the event selection: a collision passing it has an MC collision
     const float multiplicity = phi_strange_utils::multPercentile<MCCollisions>(collision);
 
-    o2::pwglf::phistrangeselection::forEachSelectedPion<true>(
-      collision, fullTracks, pionSelectionOpts,
-      [&](o2::pwglf::phistrangeselection::SelectedPion const& pion) {
+    forEachSelectedPion<true>(
+      fullTracks, pionSelectionOpts,
+      [&](SelectedPion const& pion) {
         pionTracksMcReco(collision.globalIndex(), pion.nSigmaTPC(), pion.nSigmaTOF(), pion.pt(), pion.y(), pion.phi(), pion.useTOFInPID());
       },
-      mcParticles, o2::pwglf::phistrangeselection::PionSelectionHistos{.histos = histos, .dir = HIST(""), .multiplicity = multiplicity});
+      mcParticles, PionSelectionHistos{.histos = &histos, .dir = HIST(""), .multiplicity = multiplicity});
   }
 
   PROCESS_SWITCH(PionTrackProducer, processMCReco, "Process function to select pion tracks in MCReco w MC truth", false);
@@ -462,13 +423,13 @@ struct EventSelectionProducer {
   Configurable<float> cutZVertex{"cutZVertex", 10.0f, "Accepted z-vertex range (cm)"};
 
   // Configurable on multiplicity bins
-  Configurable<std::vector<double>> binsMult{"binsMult", {0.0, 1.0, 5.0, 10.0, 15.0, 20.0, 30.0, 40.0, 50.0, 70.0, 100.0}, "Multiplicity bin limits"};
+  Configurable<std::vector<double>> binsMult{"binsMult", std::vector<double>{MultEdges}, "Multiplicity bin limits"};
 
   // Configurable for MC
   Configurable<bool> cfgiskNoITSROFrameBorder{"cfgiskNoITSROFrameBorder", false, "kNoITSROFrameBorder request on MC collisions"};
 
   // What makes an event an event with a phi, the group of phiStrangeCorrelation too
-  o2::pwglf::phistrangeselection::EventWithPhiConfigurables eventWithPhiOpts;
+  EventWithPhiConfigurables eventWithPhiOpts;
 
   // Configurable for RCTFlagChecker
   Configurable<std::string> cfgRCTLabel{"cfgRCTLabel", "", "Which detector condition requirements? (CBT, CBT_hadronPID, CBT_electronPID, CBT_calo, CBT_muon, CBT_muon_glo)"};
@@ -477,10 +438,6 @@ struct EventSelectionProducer {
   using SelCollisions = soa::Join<aod::Collisions, aod::EvSels, aod::CentFT0Ms, aod::PVMults>;
   using SimCollisions = soa::Join<SelCollisions, aod::McCollisionLabels>;
   using MCCollisions = soa::Join<aod::McCollisions, aod::McCentFT0Ms>;
-
-  // Defining the type of the phi's daughter tracks for data and MC
-  using FullTracks = soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::TrackSelection, aod::pidTPCFullKa, aod::pidTOFFullKa>;
-  using FullMCTracks = soa::Join<FullTracks, aod::McTrackLabels>;
 
   // Necessary service to flag INEL>0 events in GenMC
   Service<o2::framework::O2DatabasePDG> pdgDB{};
@@ -603,7 +560,7 @@ struct EventSelectionProducer {
   template <bool isMC, typename MC_T = void, typename T1, typename T2>
   bool eventHasPhi(const T1& collision, const T2& phiCandidates)
   {
-    if (!o2::pwglf::phistrangeselection::isEventWithPhi(phiCandidates, eventWithPhiOpts)) {
+    if (!isEventWithPhi(phiCandidates, eventWithPhiOpts)) {
       return false;
     }
 

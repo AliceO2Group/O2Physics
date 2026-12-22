@@ -61,21 +61,6 @@
 namespace o2::pwglf::phistrangeselection
 {
 
-// From the names in a configurable (key) to the positions of labels: which species a device handles
-template <std::size_t N>
-std::array<bool, N> activeByName(std::vector<std::string> const& names, std::array<std::string_view, N> const& labels, std::string_view key)
-{
-  std::array<bool, N> active{};
-  for (const auto& name : names) {
-    const auto label = std::ranges::find(labels, name);
-    if (label == labels.end()) {
-      LOG(fatal) << key << ": unknown species '" << name << "', expected any of " << fmt::format("{}", fmt::join(labels, ", "));
-    }
-    active[std::distance(labels.begin(), label)] = true;
-  }
-  return active;
-}
-
 // The associated species of the analysis, in the order of the task's arrays. Xi and Omega count both charges, as
 // the reduced tables do; Lambda and AntiLambda are two, two hypotheses on the same neutral V0
 enum AssocPartType { kK0S = 0,
@@ -85,6 +70,26 @@ enum AssocPartType { kK0S = 0,
                      kOmega,
                      kPion,
                      kAssocPartSize };
+
+// Their names, in the configurables and in the names of the histograms
+inline constexpr std::array<std::string_view, kAssocPartSize> AssocParticleLabels{"K0S", "Lambda", "AntiLambda", "Xi", "Omega", "Pi"};
+
+// From the names in a configurable (key) to the species they turn on, among the allowed ones: which a device handles
+template <std::size_t N>
+std::array<bool, kAssocPartSize> activeByName(std::vector<std::string> const& names, std::array<AssocPartType, N> const& allowed, std::string_view key)
+{
+  std::array<bool, kAssocPartSize> active{};
+  for (const auto& name : names) {
+    const auto species = std::ranges::find(allowed, name, [](AssocPartType assocPartType) { return AssocParticleLabels[assocPartType]; });
+    if (species == allowed.end()) {
+      std::vector<std::string_view> allowedNames;
+      std::ranges::transform(allowed, std::back_inserter(allowedNames), [](AssocPartType assocPartType) { return AssocParticleLabels[assocPartType]; });
+      LOG(fatal) << key << ": unknown species '" << name << "', expected any of " << fmt::format("{}", fmt::join(allowedNames, ", "));
+    }
+    active[*species] = true;
+  }
+  return active;
+}
 
 // The PDG code of the species: the particle for Xi, Omega and pi, whose antiparticles are -code
 template <AssocPartType assocPartType>
@@ -504,13 +509,10 @@ void addFeedDownXiHistos(TRegistry& histos, std::string const& dir, o2::framewor
 {
   static_assert(assocPartType == kLambda || assocPartType == kAntiLambda, "the Xi feed-down is of the Lambda and AntiLambda");
   using o2::framework::kTH2F;
-  if constexpr (assocPartType == kLambda) {
-    histos.add((dir + "h2LambdaFromChargedXi").c_str(), "#Lambda from #Xi^{-}", kTH2F, {ptLambdaAxis, ptXiAxis});
-    histos.add((dir + "h2LambdaFromNeutralXi").c_str(), "#Lambda from #Xi^{0}", kTH2F, {ptLambdaAxis, ptXiAxis});
-  } else {
-    histos.add((dir + "h2AntiLambdaFromChargedXi").c_str(), "#bar{#Lambda} from #bar{#Xi}^{+}", kTH2F, {ptLambdaAxis, ptXiAxis});
-    histos.add((dir + "h2AntiLambdaFromNeutralXi").c_str(), "#bar{#Lambda} from #bar{#Xi}^{0}", kTH2F, {ptLambdaAxis, ptXiAxis});
-  }
+  constexpr bool IsLambda = assocPartType == kLambda;
+  const std::string name = fmt::format("{}h2{}From", dir, AssocParticleLabels[assocPartType]);
+  histos.add((name + "ChargedXi").c_str(), IsLambda ? "#Lambda from #Xi^{-}" : "#bar{#Lambda} from #bar{#Xi}^{+}", kTH2F, {ptLambdaAxis, ptXiAxis});
+  histos.add((name + "NeutralXi").c_str(), IsLambda ? "#Lambda from #Xi^{0}" : "#bar{#Lambda} from #bar{#Xi}^{0}", kTH2F, {ptLambdaAxis, ptXiAxis});
 }
 
 // The onMcMatched of the Lambda (AntiLambda) feed-down, for forEachSelectedStrangeAssoc: (Lambda pT, mother Xi pT) of
@@ -534,17 +536,9 @@ auto fillFeedDownXi(TRegistry& histos, TDir dir, o2::aod::McParticles const& mcP
 
     constexpr int PdgSign = assocPartType == kLambda ? 1 : -1;
     if (mother.pdgCode() == PdgSign * PDG_t::kXiMinus) {
-      if constexpr (assocPartType == kLambda) {
-        histos.fill(dir + HIST("h2LambdaFromChargedXi"), v0McParticle.pt(), mother.pt());
-      } else {
-        histos.fill(dir + HIST("h2AntiLambdaFromChargedXi"), v0McParticle.pt(), mother.pt());
-      }
+      histos.fill(dir + HIST("h2") + HIST(AssocParticleLabels[assocPartType]) + HIST("FromChargedXi"), v0McParticle.pt(), mother.pt());
     } else if (mother.pdgCode() == PdgSign * o2::constants::physics::Pdg::kXi0) {
-      if constexpr (assocPartType == kLambda) {
-        histos.fill(dir + HIST("h2LambdaFromNeutralXi"), v0McParticle.pt(), mother.pt());
-      } else {
-        histos.fill(dir + HIST("h2AntiLambdaFromNeutralXi"), v0McParticle.pt(), mother.pt());
-      }
+      histos.fill(dir + HIST("h2") + HIST(AssocParticleLabels[assocPartType]) + HIST("FromNeutralXi"), v0McParticle.pt(), mother.pt());
     }
   };
 }
@@ -562,7 +556,7 @@ struct SelectedCandidate {
   [[nodiscard]] float pt() const { return ptValue; }
   [[nodiscard]] float y() const { return yValue; }
   [[nodiscard]] float phi() const { return phiValue; }
-  [[nodiscard]] bool inMassRegion(float minM, float maxM) const { return mass >= minM && mass <= maxM; }
+  [[nodiscard]] bool inMassRegion(float minM, float maxM) const { return o2::aod::lf_selection_mass::isInMassRegion(mass, minM, maxM); }
 };
 
 // The McParticles argument of the selections in the data, which have none. In MC the selections need the McParticles,
@@ -634,6 +628,48 @@ std::vector<SelectedCandidate> selectStrangeAssocs(TCollision const& collision, 
   return selected;
 }
 
+// The mass spectra of the selected V0s and cascades, the inputs of their purity, filled by the producers and by the
+// task: the K0S one keeps the name the producer has always given it, which the readers of its output know
+inline constexpr std::array<std::string_view, kPion> CandidatesMassHistos{"h3K0sCandidatesMass", "h3LambdaCandidatesMass", "h3AntiLambdaCandidatesMass", "h3XiCandidatesMass", "h3OmegaCandidatesMass"};
+
+// The mass spectrum of species assocPartType, booked in directory dir ("" for the root, otherwise ending in '/')
+template <AssocPartType assocPartType, typename TRegistry>
+void addCandidatesMassHisto(TRegistry& histos, std::string const& dir, o2::framework::AxisSpec const& multAxis, o2::framework::AxisSpec const& ptAxis)
+{
+  static_assert(assocPartType < kPion, "the mass spectra are of the V0s and cascades");
+  static constexpr std::array<std::string_view, kPion> Titles{"K^{0}_{S}", "#Lambda", "#bar{#Lambda}", "#Xi", "#Omega"};
+  static constexpr std::array<std::pair<float, float>, kPion> MassRanges{{{0.45f, 0.55f}, {1.08f, 1.15f}, {1.08f, 1.15f}, {1.2f, 1.4f}, {1.6f, 1.8f}}};
+
+  const auto [minMass, maxMass] = MassRanges[assocPartType];
+  const o2::framework::AxisSpec massAxis = {200, minMass, maxMass, "#it{M}_{inv} [GeV/#it{c}^{2}]"};
+  histos.add(fmt::format("{}{}", dir, CandidatesMassHistos[assocPartType]).c_str(), fmt::format("{} candidate invariant mass", Titles[assocPartType]).c_str(),
+             o2::framework::kTH3F, {multAxis, ptAxis, massAxis});
+}
+
+// One selected candidate in the spectrum of addCandidatesMassHisto in directory dir (a HIST)
+template <AssocPartType assocPartType, typename TRegistry, typename TDir>
+void fillCandidatesMass(TRegistry& histos, TDir dir, float multiplicity, SelectedCandidate const& cand)
+{
+  histos.fill(dir + HIST(CandidatesMassHistos[assocPartType]), multiplicity, cand.pt(), cand.m());
+}
+
+// The default multiplicity and pT edges of the histograms the producers and the task both fill, so that the two are the
+// same histograms
+inline const std::vector<double> MultEdges{0.0, 1.0, 5.0, 10.0, 15.0, 20.0, 30.0, 40.0, 50.0, 70.0, 100.0};
+inline const std::vector<double> PtEdgesK0S{0.0, 0.3, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.3, 3.6, 3.9, 4.2, 4.6, 5.0, 5.4, 5.9, 6.4, 7.0, 8.0, 10.0};
+inline const std::vector<double> PtEdgesLambda{0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.3, 3.6, 3.9, 4.2, 4.6, 5.0, 5.4, 5.9, 6.4, 7.0, 8.0, 10.0};
+inline const std::vector<double> PtEdgesCascade{0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.3, 3.6, 3.9, 4.2, 4.6, 5.0, 5.4, 5.9, 6.4};
+inline const std::vector<double> PtEdgesPion{0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.2, 3.4, 3.6, 3.8, 4.0};
+// The mother Xi of the Lambda feed-down, numerators and denominators alike: the cascade edges, extended to the Xi that
+// feed the Lambda bins from below and above (0.75-8.6 GeV/c for Lambda in 0.8-6.4)
+inline const std::vector<double> PtEdgesXiFeedDown{0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.3, 3.6, 3.9, 4.2, 4.6, 5.0, 5.4, 5.9, 6.4, 7.0, 8.0, 9.0};
+
+// The DCA cut p0 + p1 / pT^p2 of the pion and kaon tracks, in cm
+inline float maxDca(std::vector<float> const& params, float pt)
+{
+  return params.at(0) + (params.at(1) / std::pow(pt, params.at(2)));
+}
+
 // ---- Pions ----
 
 // The cuts of the pion tracks, those of pion-track-producer. nSigmaCutTPCPrimPion, nSigmaCutCombinedPi,
@@ -658,8 +694,7 @@ struct PionSelectionConfigurables : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<int> minITSnCls{"minITSnCls", 4, "min number of ITS clusters"};
 
   // o2::framework::Configurable<bool> forceTOF{"forceTOF", false, "force the TOF signal for the PID"};
-  // Was tofPIDThreshold, which bounded only this producer's TOF requirement: renamed with its meaning, now that it
-  // also decides where the TOF enters the PID (useTOFInPID), so that a train configuration says which rule it ran
+  // It bounds the TOF requirement and decides where the TOF enters the PID (useTOFInPID)
   o2::framework::Configurable<float> minPtTOFInPID{"minPtTOFInPID", 0.5, "pT from which the TOF is required (cfgIsTOFChecked) and enters the pion PID, here and in the nSigma window of phiStrangeCorrelation"};
   o2::framework::Configurable<std::vector<int>> trkPIDspecies{"trkPIDspecies", std::vector<int>{o2::track::PID::Kaon, o2::track::PID::Proton}, "Trk sel: Particles species for PID rejection, kaon, proton"};
   o2::framework::Configurable<bool> applyElRejection{"applyElRejection", false, "Apply or not the electron rejection"};
@@ -803,11 +838,11 @@ bool selectPionTrack(TTrack const& track, PionSelectionConfigurables const& opts
     return false;
   }
 
-  if (std::abs(track.dcaXY()) > opts.cMaxDCArToPVPion.value.at(0) + (opts.cMaxDCArToPVPion.value.at(1) / std::pow(track.pt(), opts.cMaxDCArToPVPion.value.at(2)))) {
+  if (std::abs(track.dcaXY()) > maxDca(opts.cMaxDCArToPVPion.value, track.pt())) {
     return false;
   }
   if (opts.cfgIsDCAzParameterized.value) {
-    if (std::abs(track.dcaZ()) > opts.cMaxDCAzToPVPion.value.at(0) + (opts.cMaxDCAzToPVPion.value.at(1) / std::pow(track.pt(), opts.cMaxDCAzToPVPion.value.at(2)))) {
+    if (std::abs(track.dcaZ()) > maxDca(opts.cMaxDCAzToPVPion.value, track.pt())) {
       return false;
     }
   } else {
@@ -905,7 +940,7 @@ void addPionSelectionHistos(TRegistry& histos, std::string const& dir, o2::frame
 // multiplicity of the collision (the generated one in MC, as for the efficiencies)
 template <typename TRegistry, typename TDir>
 struct PionSelectionHistos {
-  TRegistry& histos;
+  TRegistry* histos;
   TDir dir;
   float multiplicity;
 
@@ -917,11 +952,11 @@ struct PionSelectionHistos {
   void selectedTrack(TTrack const& track) const
   {
     if (track.hasTOF()) {
-      histos.fill(dir + HIST("h4PionTPCTOFnSigma"), multiplicity, track.pt(), track.tpcNSigmaPi(), track.tofNSigmaPi());
+      histos->fill(dir + HIST("h4PionTPCTOFnSigma"), multiplicity, track.pt(), track.tpcNSigmaPi(), track.tofNSigmaPi());
     } else {
-      histos.fill(dir + HIST("h3PionTPCnSigmaNoTOF"), multiplicity, track.pt(), track.tpcNSigmaPi());
+      histos->fill(dir + HIST("h3PionTPCnSigmaNoTOF"), multiplicity, track.pt(), track.tpcNSigmaPi());
     }
-    histos.fill(dir + HIST("h3PionDCAxy"), multiplicity, track.pt(), track.dcaXY());
+    histos->fill(dir + HIST("h3PionDCAxy"), multiplicity, track.pt(), track.dcaXY());
   }
 
   // Every selected track matched to a pion in MC: the DCA templates by origin, and the nSigma of the primaries
@@ -930,18 +965,18 @@ struct PionSelectionHistos {
   {
     if (!mcParticle.isPhysicalPrimary()) {
       if (mcParticle.getProcess() == TMCProcess::kPDecay) { // Selection of secondary pions from weak decay
-        histos.fill(dir + HIST("h3RecMCDCAxySecWeakDecayPi"), multiplicity, track.pt(), track.dcaXY());
+        histos->fill(dir + HIST("h3RecMCDCAxySecWeakDecayPi"), multiplicity, track.pt(), track.dcaXY());
       } else { // Selection of secondary pions from material interactions
-        histos.fill(dir + HIST("h3RecMCDCAxySecMaterialPi"), multiplicity, track.pt(), track.dcaXY());
+        histos->fill(dir + HIST("h3RecMCDCAxySecMaterialPi"), multiplicity, track.pt(), track.dcaXY());
       }
       return;
     }
 
-    histos.fill(dir + HIST("h3RecMCDCAxyPrimPi"), multiplicity, track.pt(), track.dcaXY());
+    histos->fill(dir + HIST("h3RecMCDCAxyPrimPi"), multiplicity, track.pt(), track.dcaXY());
     if (track.hasTOF()) {
-      histos.fill(dir + HIST("h4RecMCPionTPCTOFnSigma"), multiplicity, track.pt(), track.tpcNSigmaPi(), track.tofNSigmaPi());
+      histos->fill(dir + HIST("h4RecMCPionTPCTOFnSigma"), multiplicity, track.pt(), track.tpcNSigmaPi(), track.tofNSigmaPi());
     } else {
-      histos.fill(dir + HIST("h3RecMCPionTPCnSigmaNoTOF"), multiplicity, track.pt(), track.tpcNSigmaPi());
+      histos->fill(dir + HIST("h3RecMCPionTPCnSigmaNoTOF"), multiplicity, track.pt(), track.tpcNSigmaPi());
     }
   }
 };
@@ -961,8 +996,8 @@ struct NoPionSelectionHistos {
 // The pions of one collision that pass the cuts of opts, as pion-track-producer selects them: onSelected(selected) is
 // called on each, with the values a row of its tables holds. In MC only the physical primary pions are passed on.
 // pionHistos fills the histograms of the selected pions (PionSelectionHistos) or nothing (NoPionSelectionHistos)
-template <bool IsMC, typename TCollision, typename TTracks, typename TOnSelected, typename TMcParticles = NoMcParticles, typename TPionHistos = NoPionSelectionHistos>
-void forEachSelectedPion(TCollision const& /*collision*/, TTracks const& tracks, PionSelectionConfigurables const& opts, TOnSelected onSelected,
+template <bool IsMC, typename TTracks, typename TOnSelected, typename TMcParticles = NoMcParticles, typename TPionHistos = NoPionSelectionHistos>
+void forEachSelectedPion(TTracks const& tracks, PionSelectionConfigurables const& opts, TOnSelected onSelected,
                          TMcParticles const& mcParticles = {}, TPionHistos const& pionHistos = {})
 {
   static_assert(McParticlesMatch<IsMC, TMcParticles>, "the McParticles are passed in MC, and only there");
@@ -986,18 +1021,18 @@ void forEachSelectedPion(TCollision const& /*collision*/, TTracks const& tracks,
         continue;
       }
     }
-    onSelected(SelectedPion{track.tpcNSigmaPi(), track.tofNSigmaPi(), track.pt(), track.rapidity(o2::constants::physics::MassPiPlus), track.phi(), useTOFInPID(track, opts)});
+    onSelected(SelectedPion{.nSigmaTPCValue = track.tpcNSigmaPi(), .nSigmaTOFValue = track.tofNSigmaPi(), .ptValue = track.pt(), .yValue = track.rapidity(o2::constants::physics::MassPiPlus), .phiValue = track.phi(), .useTOFInPIDValue = useTOFInPID(track, opts)});
   }
 }
 
 // The same pions collected, for a task that pairs them
-template <bool IsMC, typename TCollision, typename TTracks, typename TMcParticles = NoMcParticles, typename TPionHistos = NoPionSelectionHistos>
-std::vector<SelectedPion> selectPions(TCollision const& collision, TTracks const& tracks, PionSelectionConfigurables const& opts,
+template <bool IsMC, typename TTracks, typename TMcParticles = NoMcParticles, typename TPionHistos = NoPionSelectionHistos>
+std::vector<SelectedPion> selectPions(TTracks const& tracks, PionSelectionConfigurables const& opts,
                                       TMcParticles const& mcParticles = {}, TPionHistos const& pionHistos = {})
 {
   std::vector<SelectedPion> selected;
   forEachSelectedPion<IsMC>(
-    collision, tracks, opts, [&selected](SelectedPion const& pion) { selected.push_back(pion); }, mcParticles, pionHistos);
+    tracks, opts, [&selected](SelectedPion const& pion) { selected.push_back(pion); }, mcParticles, pionHistos);
   return selected;
 }
 
@@ -1048,7 +1083,7 @@ bool selectKaonTrack(TTrack const& track, PhiSelectionConfigurables const& opts)
   if (std::abs(track.eta()) > opts.etaMax.value) {
     return false;
   }
-  if (std::abs(track.dcaXY()) > opts.cMaxDCArToPVPhi.value.at(0) + (opts.cMaxDCArToPVPhi.value.at(1) / std::pow(track.pt(), opts.cMaxDCArToPVPhi.value.at(2)))) {
+  if (std::abs(track.dcaXY()) > maxDca(opts.cMaxDCArToPVPhi.value, track.pt())) {
     return false;
   }
   if (std::abs(track.dcaZ()) > opts.cMaxDCAzToPVcut.value) {
@@ -1061,12 +1096,24 @@ bool selectKaonTrack(TTrack const& track, PhiSelectionConfigurables const& opts)
   return track.hasTOF() && (std::pow(track.tofNSigmaKa(), 2) + std::pow(track.tpcNSigmaKa(), 2)) < std::pow(opts.nSigmaCutCombinedKa.value, 2);
 }
 
+// The phi candidate of a K+K- pair, of tracks or of generated kaons, if it passes the pair cuts of opts
+template <typename TKaonPlus, typename TKaonMinus>
+std::optional<SelectedCandidate> makePhi(TKaonPlus const& kPlus, TKaonMinus const& kMinus, PhiSelectionConfigurables const& opts)
+{
+  const ROOT::Math::PxPyPzMVector pair = ROOT::Math::PxPyPzMVector(kPlus.px(), kPlus.py(), kPlus.pz(), o2::constants::physics::MassKPlus) +
+                                         ROOT::Math::PxPyPzMVector(kMinus.px(), kMinus.py(), kMinus.pz(), o2::constants::physics::MassKPlus);
+  if (pair.Pt() < opts.minPhiPt.value || pair.M() > opts.maxMPhi.value || std::abs(pair.Rapidity()) > opts.cfgYAcceptance.value) {
+    return std::nullopt;
+  }
+  return SelectedCandidate{.mass = static_cast<float>(pair.M()), .ptValue = static_cast<float>(pair.Pt()), .yValue = static_cast<float>(pair.Rapidity()), .phiValue = static_cast<float>(pair.Phi())};
+}
+
 // The phi candidates of one collision, K+K- pairs of its tracks that pass the cuts of opts, as phi-meson-cand-producer
 // selects them: onSelected(selected) is called on each, with the values a row of its tables holds. K+ outside, K-
 // inside, both in the order of the tracks. In MC both kaons must be true primary kaons with a common phi mother, whose
 // pT, y and phi are passed on with the reconstructed mass
-template <bool IsMC, typename TCollision, typename TTracks, typename TOnSelected, typename TMcParticles = NoMcParticles>
-void forEachSelectedPhi(TCollision const& /*collision*/, TTracks const& tracks, PhiSelectionConfigurables const& opts, TOnSelected onSelected,
+template <bool IsMC, typename TTracks, typename TOnSelected, typename TMcParticles = NoMcParticles>
+void forEachSelectedPhi(TTracks const& tracks, PhiSelectionConfigurables const& opts, TOnSelected onSelected,
                         TMcParticles const& mcParticles = {})
 {
   static_assert(McParticlesMatch<IsMC, TMcParticles>, "the McParticles are passed in MC, and only there");
@@ -1095,9 +1142,8 @@ void forEachSelectedPhi(TCollision const& /*collision*/, TTracks const& tracks, 
 
   for (const auto& track1 : posKaons) {
     for (const auto& track2 : negKaons) {
-      const ROOT::Math::PxPyPzMVector pair = ROOT::Math::PxPyPzMVector(track1.px(), track1.py(), track1.pz(), o2::constants::physics::MassKPlus) +
-                                             ROOT::Math::PxPyPzMVector(track2.px(), track2.py(), track2.pz(), o2::constants::physics::MassKPlus);
-      if (pair.Pt() < opts.minPhiPt.value || pair.M() > opts.maxMPhi.value || std::abs(pair.Rapidity()) > opts.cfgYAcceptance.value) {
+      const auto phi = makePhi(track1, track2, opts);
+      if (!phi) {
         continue;
       }
 
@@ -1121,22 +1167,22 @@ void forEachSelectedPhi(TCollision const& /*collision*/, TTracks const& tracks, 
         if (!genPhi) {
           continue;
         }
-        onSelected(SelectedCandidate{.mass = static_cast<float>(pair.M()), .ptValue = genPhi->pt(), .yValue = genPhi->y(), .phiValue = genPhi->phi()});
+        onSelected(SelectedCandidate{.mass = phi->m(), .ptValue = genPhi->pt(), .yValue = genPhi->y(), .phiValue = genPhi->phi()});
       } else {
-        onSelected(SelectedCandidate{.mass = static_cast<float>(pair.M()), .ptValue = static_cast<float>(pair.Pt()), .yValue = static_cast<float>(pair.Rapidity()), .phiValue = static_cast<float>(pair.Phi())});
+        onSelected(*phi);
       }
     }
   }
 }
 
 // The same phi candidates collected, for a task that pairs them
-template <bool IsMC, typename TCollision, typename TTracks, typename TMcParticles = NoMcParticles>
-std::vector<SelectedCandidate> selectPhis(TCollision const& collision, TTracks const& tracks, PhiSelectionConfigurables const& opts,
+template <bool IsMC, typename TTracks, typename TMcParticles = NoMcParticles>
+std::vector<SelectedCandidate> selectPhis(TTracks const& tracks, PhiSelectionConfigurables const& opts,
                                           TMcParticles const& mcParticles = {})
 {
   std::vector<SelectedCandidate> selected;
   forEachSelectedPhi<IsMC>(
-    collision, tracks, opts, [&selected](SelectedCandidate const& phi) { selected.push_back(phi); }, mcParticles);
+    tracks, opts, [&selected](SelectedCandidate const& phi) { selected.push_back(phi); }, mcParticles);
   return selected;
 }
 
@@ -1173,12 +1219,9 @@ void forEachGenPhi(TMcParticles const& mcParticles, PhiSelectionConfigurables co
       if (kMinus.pdgCode() != PDG_t::kKMinus || !kMinus.isPhysicalPrimary() || std::abs(kMinus.eta()) > opts.etaMax.value) {
         continue;
       }
-      const ROOT::Math::PxPyPzMVector pair = ROOT::Math::PxPyPzMVector(kPlus.px(), kPlus.py(), kPlus.pz(), o2::constants::physics::MassKPlus) +
-                                             ROOT::Math::PxPyPzMVector(kMinus.px(), kMinus.py(), kMinus.pz(), o2::constants::physics::MassKPlus);
-      if (pair.Pt() < opts.minPhiPt.value || pair.M() > opts.maxMPhi.value || std::abs(pair.Rapidity()) > opts.cfgYAcceptance.value) {
-        continue;
+      if (const auto phi = makePhi(kPlus, kMinus, opts)) {
+        onSelected(*phi);
       }
-      onSelected(SelectedCandidate{.mass = static_cast<float>(pair.M()), .ptValue = static_cast<float>(pair.Pt()), .yValue = static_cast<float>(pair.Rapidity()), .phiValue = static_cast<float>(pair.Phi())});
     }
   }
 }
