@@ -21,6 +21,7 @@
 #include "Common/Core/TrackSelectionDefaults.h"
 #include "Common/DataModel/TrackSelectionTables.h"
 
+#include <CommonConstants/MathConstants.h>
 #include <Framework/ASoA.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisHelpers.h>
@@ -38,6 +39,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <ranges>
 #include <string>
@@ -570,8 +572,9 @@ struct TrackEfficiency {
     }
 
     if (doprocessEfficiencyGapQa) {
-      if ((effGapQaCfg.doWrtIr + effGapQaCfg.doWrtPtHard + effGapQaCfg.doWrtEtaPhi) > 1)
+      if ((static_cast<int>(effGapQaCfg.doWrtIr.value) + static_cast<int>(effGapQaCfg.doWrtPtHard.value) + static_cast<int>(effGapQaCfg.doWrtEtaPhi.value)) > 1) {
         LOGP(fatal, "Cannot do efficiency over multiple secondary variables; make sure only one of doWrtIr ({}), doWrtPatHat ({}), and doWrtEtaPhi ({}) is set to true!", effGapQaCfg.doWrtIr.value, effGapQaCfg.doWrtPtHard.value, effGapQaCfg.doWrtEtaPhi.value);
+      }
 
       AxisSpec ptAxis = {effGapQaCfg.ptBinning, "#it{p}_{T,gen} (GeV/#it{c})"};
       AxisSpec irAxis = {effGapQaCfg.irBinning, "interaction rate (kHz)"};
@@ -585,14 +588,15 @@ struct TrackEfficiency {
              {"pt_mcp_reco_sel", "Associated particle #it{p}_{T} spectrum (collision selected)"},
              {"pt_mcp_reco_rej", "Associated particle #it{p}_{T} spectrum (collision rejected)"},
              {"pt_mcp_reco_mig", "Associated particle #it{p}_{T} spectrum (wrong/no collision)"}}) {
-        if (effGapQaCfg.doWrtIr)
+        if (effGapQaCfg.doWrtIr) {
           registry.add(name.c_str(), title.c_str(), HistType::kTH2F, {ptAxis, irAxis}, true);
-        else if (effGapQaCfg.doWrtPtHard)
+        } else if (effGapQaCfg.doWrtPtHard) {
           registry.add(name.c_str(), title.c_str(), HistType::kTH2F, {ptAxis, ptHardAxis}, true);
-        else if (effGapQaCfg.doWrtEtaPhi)
+        } else if (effGapQaCfg.doWrtEtaPhi) {
           registry.add(name.c_str(), title.c_str(), HistType::kTH3F, {ptAxis, etaAxis, phiAxis}, true);
-        else
+        } else {
           registry.add(name.c_str(), title.c_str(), HistType::kTH1F, {ptAxis}, true);
+        }
       }
     }
   }
@@ -997,37 +1001,44 @@ struct TrackEfficiency {
   template <auto hist, soa::is_iterator Particle>
   void fillTrackingHistograms(const Particle& particle, const float weight, const float ir, const float ptHard)
   {
-    if (effGapQaCfg.doWrtIr)
+    if (effGapQaCfg.doWrtIr) {
       registry.fill(hist, particle.pt(), ir, weight);
-    else if (effGapQaCfg.doWrtPtHard)
+    } else if (effGapQaCfg.doWrtPtHard) {
       registry.fill(hist, particle.pt(), ptHard, weight);
-    else if (effGapQaCfg.doWrtEtaPhi)
+    } else if (effGapQaCfg.doWrtEtaPhi) {
       registry.fill(hist, particle.pt(), particle.eta(), particle.phi(), weight);
-    else
+    } else {
       registry.fill(hist, particle.pt(), weight);
+    }
   }
 
   template <soa::is_iterator Particle>
   bool selectParticle(const Particle& particle)
   {
-    if (!particle.isPhysicalPrimary())
+    if (!particle.isPhysicalPrimary()) {
       return false;
-    if (!isChargedParticle(particle.pdgCode()))
+    }
+    if (!isChargedParticle(particle.pdgCode())) {
       return false;
-    if (particle.pt() < effGapQaCfg.trackPtMin)
+    }
+    if (particle.pt() < effGapQaCfg.trackPtMin) {
       return false;
-    if (std::fabs(particle.eta()) > effGapQaCfg.trackEtaRange)
+    }
+    if (std::fabs(particle.eta()) > effGapQaCfg.trackEtaRange) {
       return false;
+    }
     return true;
   }
 
   template <soa::is_iterator McCollision, soa::is_table RecoCollisions>
   bool selectMcCollision(McCollision const& col, RecoCollisions const& recoCols)
   {
-    if (col.ptHard() < effGapQaCfg.ptHardMin)
+    if (col.ptHard() < effGapQaCfg.ptHardMin) {
       return false;
-    if (recoCols.size() < 1)
+    }
+    if (recoCols.size() < 1) {
       return false;
+    }
     // Filter on MC collision already applies MB gap removal and vertex Z cut, so no need to check them here
     return true;
   }
@@ -1043,16 +1054,18 @@ struct TrackEfficiency {
                               aod::JetTracksMCD const& tracks)
   {
     // Filter on MC collision already applies MB gap removal and vertex Z cut, so no need to check them here
-    if (!selectMcCollision(mcCollision, collisions))
+    if (!selectMcCollision(mcCollision, collisions)) {
       return;
+    }
 
     // reco collisions of this MC collision: all of them, and the subset passing event selection
     std::vector<int64_t> ownCollisionIds, selectedCollisionIds;
     for (auto const& collision : collisions) {
       ownCollisionIds.push_back(collision.globalIndex());
       // if RCT would remove all MC collisions, this would happen here and MC collision would be correctly skipped
-      if (!jetderiveddatautilities::selectCollision(collision, eventSelectionBits, skipMBGapEvents, applyRCTSelections, rctSelection))
+      if (!jetderiveddatautilities::selectCollision(collision, eventSelectionBits, skipMBGapEvents, applyRCTSelections, rctSelection)) {
         continue;
+      }
       if (std::abs(collision.posZ()) > vertexZCut) {
         continue;
       }
