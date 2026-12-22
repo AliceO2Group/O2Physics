@@ -672,8 +672,7 @@ inline float maxDca(std::vector<float> const& params, float pt)
 
 // ---- Pions ----
 
-// The cuts of the pion tracks, those of pion-track-producer. nSigmaCutTPCPrimPion, nSigmaCutCombinedPi,
-// trkPIDspecies, pidTPCMax and pidTOFMax are read only by the commented-out selections below
+// The cuts of the pion tracks, those of pion-track-producer
 struct PionSelectionConfigurables : o2::framework::ConfigurableGroup {
   std::string prefix = "pionSelectionOpts";
 
@@ -681,8 +680,6 @@ struct PionSelectionConfigurables : o2::framework::ConfigurableGroup {
   // As the etaMax of the phi kaons. With |y| < cfgYAcceptance = 0.5 and pT >= 0.2 GeV/c a pion has |eta| < 0.6, so 0.8
   // removes no track: it is written for the two selections to read alike
   o2::framework::Configurable<float> etaMax{"etaMax", 0.8f, "Maximum |eta| of the pion tracks"};
-  o2::framework::Configurable<float> nSigmaCutTPCPrimPion{"nSigmaCutTPCPrimPion", 2.0f, "Value of the TPC Nsigma cut for primary Pions"};
-  o2::framework::Configurable<float> nSigmaCutCombinedPi{"nSigmaCutCombinedPi", 2.0f, "Value of the TPC and TOF Nsigma cut for Pions"};
 
   o2::framework::Configurable<bool> cfgIsTOFChecked{"cfgIsTOFChecked", true, "Is TOF checked in PID for pions"};
   o2::framework::Configurable<std::vector<float>> cMaxDCArToPVPion{"cMaxDCArToPVPion", {0.004f, 0.013f, 1.0f}, "Track DCAr cut to PV for Pions"};
@@ -693,16 +690,12 @@ struct PionSelectionConfigurables : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<int> minTPCnClsFound{"minTPCnClsFound", 70, "min number of found TPC clusters"};
   o2::framework::Configurable<int> minITSnCls{"minITSnCls", 4, "min number of ITS clusters"};
 
-  // o2::framework::Configurable<bool> forceTOF{"forceTOF", false, "force the TOF signal for the PID"};
   // It bounds the TOF requirement and decides where the TOF enters the PID (useTOFInPID)
   o2::framework::Configurable<float> minPtTOFInPID{"minPtTOFInPID", 0.5, "pT from which the TOF is required (cfgIsTOFChecked) and enters the pion PID, here and in the nSigma window of phiStrangeCorrelation"};
-  o2::framework::Configurable<std::vector<int>> trkPIDspecies{"trkPIDspecies", std::vector<int>{o2::track::PID::Kaon, o2::track::PID::Proton}, "Trk sel: Particles species for PID rejection, kaon, proton"};
   o2::framework::Configurable<bool> applyElRejection{"applyElRejection", false, "Apply or not the electron rejection"};
   o2::framework::Configurable<std::pair<float, float>> pidRangeTPCEl{"pidRangeTPCEl", {-3.0f, 5.0f}, "nSigma TPC range for electrons"};
   o2::framework::Configurable<float> pidTPCMaxHadrons{"pidTPCMaxHadrons", 3.0f, "maximum nSigma TPC for hadrons"};
   o2::framework::Configurable<float> pidTOFMaxHadrons{"pidTOFMaxHadrons", 3.0f, "maximum nSigma TOF for hadrons"};
-  o2::framework::Configurable<std::vector<float>> pidTPCMax{"pidTPCMax", std::vector<float>{3.0f, 3.0f}, "maximum nSigma TPC"};
-  o2::framework::Configurable<std::vector<float>> pidTOFMax{"pidTOFMax", std::vector<float>{3.0f, 3.0f}, "maximum nSigma TOF"};
 
   o2::framework::Configurable<float> cfgYAcceptance{"cfgYAcceptance", 0.5f, "Rapidity acceptance"};
 };
@@ -713,45 +706,6 @@ using PidTracks = o2::soa::Join<o2::aod::Tracks, o2::aod::TracksExtra, o2::aod::
                                 o2::aod::pidTPCFullEl, o2::aod::pidTPCFullPi, o2::aod::pidTPCFullKa, o2::aod::pidTPCFullPr,
                                 o2::aod::pidTOFFullPi, o2::aod::pidTOFFullKa, o2::aod::pidTOFFullPr>;
 using PidMCTracks = o2::soa::Join<PidTracks, o2::aod::McTrackLabels>;
-
-/*// PID selection for Pions
-template <typename T>
-bool pidSelectionPion(const T& track, PionSelectionConfigurables const& opts)
-{
-  for (size_t speciesIndex = 0; speciesIndex < opts.trkPIDspecies.value.size(); ++speciesIndex) {
-    auto const& pid = opts.trkPIDspecies.value.at(speciesIndex);
-    auto nSigmaTPC = o2::aod::pidutils::tpcNSigma(pid, track);
-
-    if (opts.forceTOF.value && !track.hasTOF()) {
-      return false;
-    }
-
-    if (speciesIndex == 0) { // First species logic
-      if (std::abs(nSigmaTPC) >= opts.pidTPCMax.value.at(speciesIndex)) {
-        return false; // TPC check failed
-      }
-      if (opts.forceTOF.value || (track.pt() >= opts.minPtTOFInPID.value && track.hasTOF())) {
-        auto nSigmaTOF = o2::aod::pidutils::tofNSigma(pid, track);
-        if (std::abs(nSigmaTOF) >= opts.pidTOFMax.value.at(speciesIndex)) {
-          return false; // TOF check failed
-        }
-      }
-    } else {                                                          // Other species logic
-      if (std::abs(nSigmaTPC) < opts.pidTPCMax.value.at(speciesIndex)) { // Check TPC nSigma  first
-        if (track.hasTOF()) {
-          auto nSigmaTOF = o2::aod::pidutils::tofNSigma(pid, track);
-          if (std::abs(nSigmaTOF) < opts.pidTOFMax.value.at(speciesIndex)) {
-            return false; // Reject if both TPC and TOF are within thresholds
-          }
-        } else {
-          return false; // Reject if only TPC is within threshold and TOF is unavailable
-        }
-      }
-    }
-  }
-
-  return true;
-}*/
 
 // The TOF enters the pion PID from minPtTOFInPID up and never below, in the K/p rejection and in the nSigma window of
 // phiStrangeCorrelation (the UseTOFInPID column). Below the threshold the TPC separates the pion alone; a TOF cut on
@@ -796,23 +750,6 @@ bool pidHypothesesRejection(TTrack const& track, PionSelectionConfigurables cons
     }
   }
 
-  // Other hadron species rejection
-  /*for (size_t speciesIndex = 0; speciesIndex < opts.trkPIDspecies.value.size(); ++speciesIndex) {
-    auto const& pid = opts.trkPIDspecies.value.at(speciesIndex);
-    auto nSigmaTPC = o2::aod::pidutils::tpcNSigma(pid, track);
-
-    if (std::abs(nSigmaTPC) < opts.pidTPCMax.value.at(speciesIndex)) { // Check TPC nSigma first
-      if (track.hasTOF()) {
-        auto nSigmaTOF = o2::aod::pidutils::tofNSigma(pid, track);
-        if (std::abs(nSigmaTOF) < opts.pidTOFMax.value.at(speciesIndex)) {
-          return false; // Reject if both TPC and TOF are within thresholds
-        }
-      } else {
-        return false; // Reject if only TPC is within threshold and TOF is unavailable
-      }
-    }
-  }*/
-
   return true;
 }
 
@@ -855,21 +792,9 @@ bool selectPionTrack(TTrack const& track, PionSelectionConfigurables const& opts
     return false;
   }
 
-  /*if (analysisMode == 1 && !pidSelectionPion(track, opts))
-    return false;*/
-
   if (!pidHypothesesRejection(track, opts)) {
     return false;
   }
-
-  /*
-  if (analysisMode == 1) {
-    if (track.pt() < opts.minPtTOFInPID.value && std::abs(track.tpcNSigmaPi()) >= opts.nSigmaCutTPCPrimPion.value)
-      return false;
-    if (opts.cfgIsTOFChecked.value && track.pt() >= opts.minPtTOFInPID.value && (std::pow(track.tofNSigmaPi(), 2) + std::pow(track.tpcNSigmaPi(), 2)) >= std::pow(opts.nSigmaCutCombinedPi.value, 2))
-      return false;
-  }
-  */
 
   if (std::abs(track.rapidity(o2::constants::physics::MassPiPlus)) > opts.cfgYAcceptance.value) {
     return false;
@@ -1243,17 +1168,13 @@ struct EventWithPhiConfigurables : o2::framework::ConfigurableGroup {
   std::string prefix = "eventWithPhiOpts";
 
   o2::framework::Configurable<std::pair<float, float>> rangeMPhiSignal{"rangeMPhiSignal", {1.0f, 1.05f}, "Phi mass range for signal extraction"};
-  o2::framework::Configurable<bool> withTrueGenPhi{"withTrueGenPhi", false, "Require the presence of a true generated phi meson in the event"};
 };
 
 // Whether the phi candidates of an event, a slice of a producer's table or the candidates a task selected, make it an
-// event with a phi: one in the signal window, or any with withTrueGenPhi
+// event with a phi: one in the signal window
 template <typename TPhis>
 bool isEventWithPhi(TPhis const& phiCandidates, EventWithPhiConfigurables const& opts)
 {
-  if (opts.withTrueGenPhi.value) {
-    return phiCandidates.size() > 0;
-  }
   const auto& [minMass, maxMass] = opts.rangeMPhiSignal.value;
   for (const auto& phi : phiCandidates) {
     if (phi.inMassRegion(minMass, maxMass)) {
