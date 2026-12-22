@@ -1063,7 +1063,7 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
   {
     if (result[1].Re() != 0.) {
       const auto fillValue = (result[0] / result[1].Re()).Re();
-      if (fillValue <= 1.) {
+      if (std::abs(fillValue) <= 1.) {
         profile->Fill(xValue, fillValue);
       }
     }
