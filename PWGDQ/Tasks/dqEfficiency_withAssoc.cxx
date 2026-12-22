@@ -659,14 +659,14 @@ struct AnalysisEventSelection {
     for (auto const& event : events) {
       evSel = 0;
       if (fSelMap[event.globalIndex()]) { // event passed the user cuts
-        evSel |= (static_cast<uint32_t>(1) << 0);
+        evSel |= (static_cast<uint32_t>(1) << 0u);
       }
       std::vector<int64_t> sameBunchEvents = fBCCollMap[event.globalBC()];
       if (sameBunchEvents.size() > 1) { // event with in-bunch pileup
-        evSel |= (static_cast<uint32_t>(1) << 1);
+        evSel |= (static_cast<uint32_t>(1) << 1u);
       }
       if (collisionSplittingMap.find(event.globalIndex()) != collisionSplittingMap.end()) { // event with possible fake in-bunch pileup (collision splitting)
-        evSel |= (static_cast<uint32_t>(1) << 2);
+        evSel |= (static_cast<uint32_t>(1) << 2u);
       }
       eventSel(evSel);
     }
@@ -939,7 +939,7 @@ struct AnalysisTrackSelection {
       auto filterMap = static_cast<uint32_t>(0);
       for (auto cut = fTrackCuts.begin(); cut != fTrackCuts.end(); cut++, iCut++) {
         if ((*cut)->isSelected(dqefficiency_helpers::varValues())) {
-          filterMap |= (static_cast<uint32_t>(1) << iCut);
+          filterMap |= (static_cast<uint32_t>(1) << static_cast<uint32_t>(iCut));
           if (fConfigQA) {
             fHistMan->FillHistClass(fHistNamesReco[iCut], dqefficiency_helpers::varValues());
           }
@@ -1240,7 +1240,7 @@ struct AnalysisMuonSelection {
       auto filterMap = static_cast<uint32_t>(0);
       for (auto cut = fMuonCuts.begin(); cut != fMuonCuts.end(); cut++, iCut++) {
         if ((*cut)->isSelected(dqefficiency_helpers::varValues())) {
-          filterMap |= (static_cast<uint32_t>(1) << iCut);
+          filterMap |= (static_cast<uint32_t>(1) << static_cast<uint32_t>(iCut));
           if (fConfigQA) {
             fHistMan->FillHistClass(fHistNamesReco[iCut].Data(), dqefficiency_helpers::varValues());
           }
@@ -1266,7 +1266,7 @@ struct AnalysisMuonSelection {
         if constexpr ((TMuonFillMap & VarManager::ObjTypes::ReducedMuon) > 0) {
           if (track.has_reducedMCTrack()) {
             if ((*sig)->CheckSignal(true, track.reducedMCTrack())) {
-              mcDecision |= (static_cast<uint32_t>(1) << isig);
+              mcDecision |= (static_cast<uint32_t>(1) << static_cast<uint32_t>(isig));
             }
           }
         }
@@ -1471,7 +1471,7 @@ struct AnalysisPrefilterSelection {
       for (int icut = 0; icut < objArray->GetEntries(); ++icut) {
         TString tempStr = objArray->At(icut)->GetName();
         if (objArrayTrackCuts->FindObject(tempStr.Data()) != nullptr) {
-          fPrefilterMask |= (static_cast<uint32_t>(1) << icut);
+          fPrefilterMask |= (static_cast<uint32_t>(1) << static_cast<uint32_t>(icut));
         }
         if (tempStr.CompareTo(fConfigPrefilterTrackCut.value) == 0) {
           fPrefilterCutBit = icut;
@@ -2040,7 +2040,7 @@ struct AnalysisSameEventPairing {
         // if the current barrel selection cut is required in this task, then switch on the corresponding bit in the mask
         // and assign histogram directories
         if (objArrayTrackCuts->FindObject(tempStr.Data()) != nullptr) {
-          fTrackFilterMask |= (static_cast<uint32_t>(1) << icut);
+          fTrackFilterMask |= (static_cast<uint32_t>(1) << static_cast<uint32_t>(icut));
 
           if (fEnableBarrelHistos) {
             // assign the pair hist directories for the current cut
@@ -2131,7 +2131,7 @@ struct AnalysisSameEventPairing {
         TString tempStr = objArray->At(icut)->GetName();
         if (objArrayMuonCuts->FindObject(tempStr.Data()) != nullptr) {
           // update the filter mask
-          fMuonFilterMask |= (static_cast<uint32_t>(1) << icut);
+          fMuonFilterMask |= (static_cast<uint32_t>(1) << static_cast<uint32_t>(icut));
 
           if (fEnableMuonHistos) {
             // assign pair hist directories for each required muon cut
@@ -2527,16 +2527,16 @@ struct AnalysisSameEventPairing {
           sign2 = t2.sign();
           // store the ambiguity number of the two dilepton legs in the last 4 digits of the two-track filter
           if (t1.barrelAmbiguityInBunch() > 1) {
-            twoTrackFilter |= (static_cast<uint32_t>(1) << 28);
+            twoTrackFilter |= (static_cast<uint32_t>(1) << 28u);
           }
           if (t2.barrelAmbiguityInBunch() > 1) {
-            twoTrackFilter |= (static_cast<uint32_t>(1) << 29);
+            twoTrackFilter |= (static_cast<uint32_t>(1) << 29u);
           }
           if (t1.barrelAmbiguityOutOfBunch() > 1) {
-            twoTrackFilter |= (static_cast<uint32_t>(1) << 30);
+            twoTrackFilter |= (static_cast<uint32_t>(1) << 30u);
           }
           if (t2.barrelAmbiguityOutOfBunch() > 1) {
-            twoTrackFilter |= (static_cast<uint32_t>(1) << 31);
+            twoTrackFilter |= (static_cast<uint32_t>(1) << 31u);
           }
 
           // run MC matching for this pair
@@ -2545,7 +2545,7 @@ struct AnalysisSameEventPairing {
           for (auto sig = fRecMCSignals.begin(); sig != fRecMCSignals.end(); sig++, isig++) {
             if (t1.has_reducedMCTrack() && t2.has_reducedMCTrack()) {
               if ((*sig)->CheckSignal(true, t1.reducedMCTrack(), t2.reducedMCTrack())) {
-                mcDecision |= (static_cast<uint32_t>(1) << isig);
+                mcDecision |= (static_cast<uint32_t>(1) << static_cast<uint32_t>(isig));
               }
             }
           } // end loop over MC signals
@@ -2605,8 +2605,8 @@ struct AnalysisSameEventPairing {
             // kVertexingProcCode == 0: the fit failed; FillPairVertexing then returns early without updating the
             // projected / pseudo-proper / pointing-angle variables, so they would be stale -> skip the pair
             if (t1.sign() * t2.sign() < 0 && mcDecision > 0) {
-              const bool ambiInBunch = (twoTrackFilter & (static_cast<uint32_t>(1) << 28)) || (twoTrackFilter & (static_cast<uint32_t>(1) << 29));
-              const bool ambiOutOfBunch = (twoTrackFilter & (static_cast<uint32_t>(1) << 30)) || (twoTrackFilter & (static_cast<uint32_t>(1) << 31));
+              const bool ambiInBunch = (twoTrackFilter & (static_cast<uint32_t>(1) << 28u)) || (twoTrackFilter & (static_cast<uint32_t>(1) << 29u));
+              const bool ambiOutOfBunch = (twoTrackFilter & (static_cast<uint32_t>(1) << 30u)) || (twoTrackFilter & (static_cast<uint32_t>(1) << 31u));
               PromptNonPromptSepTable(twoTrackFilter, mcDecision,
                                       VarManager::fgValues[VarManager::kMass], VarManager::fgValues[VarManager::kPt], VarManager::fgValues[VarManager::kEta], VarManager::fgValues[VarManager::kRap], VarManager::fgValues[VarManager::kPhi],
                                       VarManager::fgValues[VarManager::kVertexingTauxyProjected], VarManager::fgValues[VarManager::kVertexingTauxyProjectedPoleJPsiMass], VarManager::fgValues[VarManager::kVertexingTauzProjected], VarManager::fgValues[VarManager::kVertexingTauxyProjectedPoleJPsiMassRecalculatePV],
@@ -2641,16 +2641,16 @@ struct AnalysisSameEventPairing {
           sign2 = t2.sign();
           // store the ambiguity number of the two dilepton legs in the last 4 digits of the two-track filter
           if (t1.muonAmbiguityInBunch() > 1) {
-            twoTrackFilter |= (static_cast<uint32_t>(1) << 28);
+            twoTrackFilter |= (static_cast<uint32_t>(1) << 28u);
           }
           if (t2.muonAmbiguityInBunch() > 1) {
-            twoTrackFilter |= (static_cast<uint32_t>(1) << 29);
+            twoTrackFilter |= (static_cast<uint32_t>(1) << 29u);
           }
           if (t1.muonAmbiguityOutOfBunch() > 1) {
-            twoTrackFilter |= (static_cast<uint32_t>(1) << 30);
+            twoTrackFilter |= (static_cast<uint32_t>(1) << 30u);
           }
           if (t2.muonAmbiguityOutOfBunch() > 1) {
-            twoTrackFilter |= (static_cast<uint32_t>(1) << 31);
+            twoTrackFilter |= (static_cast<uint32_t>(1) << 31u);
           }
 
           // run MC matching for this pair
@@ -2659,7 +2659,7 @@ struct AnalysisSameEventPairing {
           for (auto sig = fRecMCSignals.begin(); sig != fRecMCSignals.end(); sig++, isig++) {
             if (t1.has_reducedMCTrack() && t2.has_reducedMCTrack()) {
               if ((*sig)->CheckSignal(true, t1.reducedMCTrack(), t2.reducedMCTrack())) {
-                mcDecision |= (static_cast<uint32_t>(1) << isig);
+                mcDecision |= (static_cast<uint32_t>(1) << static_cast<uint32_t>(isig));
               }
             }
           } // end loop over MC signals
@@ -2712,7 +2712,7 @@ struct AnalysisSameEventPairing {
                           t2.reducedMCTrack().pt(), t2.reducedMCTrack().eta(), t2.reducedMCTrack().phi(), t2.reducedMCTrack().e(),
                           t1.reducedMCTrack().vx(), t1.reducedMCTrack().vy(), t1.reducedMCTrack().vz(), t1.reducedMCTrack().vt(),
                           t2.reducedMCTrack().vx(), t2.reducedMCTrack().vy(), t2.reducedMCTrack().vz(), t2.reducedMCTrack().vt(),
-                          (twoTrackFilter & (static_cast<uint32_t>(1) << 28)) || (twoTrackFilter & (static_cast<uint32_t>(1) << 29)), (twoTrackFilter & (static_cast<uint32_t>(1) << 30)) || (twoTrackFilter & (static_cast<uint32_t>(1) << 31)),
+                          (twoTrackFilter & (static_cast<uint32_t>(1) << 28u)) || (twoTrackFilter & (static_cast<uint32_t>(1) << 29u)), (twoTrackFilter & (static_cast<uint32_t>(1) << 30u)) || (twoTrackFilter & (static_cast<uint32_t>(1) << 31u)),
                           isCorrectAssoc_leg1, isCorrectAssoc_leg2,
                           -999.0, -999.0, -999.0, -999.0, -999.0,
                           -999.0, -999.0, -999.0, -999.0, -999.0,
