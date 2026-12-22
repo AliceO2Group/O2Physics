@@ -452,15 +452,15 @@ struct LambdaSpinCorrJetUpcProducer {
   }
 
   // rho of the collision from the PWGJE rho estimator (one BkgChargedRhos row per JCollision, 1:1 with aod::Collisions)
+
   static float getRho(EventCandidates::iterator const& collision, JetCollisionRhos const& rhos)
   {
-    const int64_t index = collision.globalIndex();
-    if (index >= rhos.size()) {
-      LOGF(fatal, "No BkgChargedRhos row for collision %ld (%ld rows): add o2-analysis-je-estimator-rho (processChargedCollisions) to the workflow", index, rhos.size());
+    if (rhos.size() != 1) {
+      LOGF(fatal, "Expected 1 BkgChargedRhos row for collision %ld, found %ld: add o2-analysis-je-estimator-rho (processChargedCollisions) to the workflow", collision.globalIndex(), rhos.size());
     }
-    const auto row = rhos.iteratorAt(index);
-    if (row.collisionId() != index) {
-      LOGF(fatal, "BkgChargedRhos row %ld belongs to collision %d: the jet collisions are not 1:1 with aod::Collisions", index, row.collisionId());
+    const auto row = rhos.begin();
+    if (row.collisionId() != collision.globalIndex()) {
+      LOGF(fatal, "BkgChargedRhos row belongs to collision %d, not %ld", row.collisionId(), collision.globalIndex());
     }
     return row.rho();
   }
