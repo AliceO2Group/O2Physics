@@ -69,10 +69,10 @@ struct PhotonItsMatchPair {
   static constexpr float CalibMaxTouch = 1.f, CalibMaxPointing = 0.03f, CalibMaxDTgl = 0.02f, CalibMinR = 42.f, CalibMaxR = 80.f;
   static constexpr float NoTime = -1.e30f;
   static constexpr float NsPerUs = 1000.f;
-  static constexpr int NInnerBarrelBits = 0xFFF;          // cluster sizes of the three inner-barrel layers
-  static constexpr int NQaParams = 5;                     // Y, Z, snp, tgl, q/pT
-  static constexpr float QaUnit = 0.2f;                   // one stored step of the track QA differences, in expected widths
-  static constexpr uint16_t MaskItsTpcMismatch = 1 << 13; // McTrackLabels::mcMask
+  static constexpr uint32_t NInnerBarrelBits = 0xFFFU;      // cluster sizes of the three inner-barrel layers
+  static constexpr int NQaParams = 5;                       // Y, Z, snp, tgl, q/pT
+  static constexpr float QaUnit = 0.2f;                     // one stored step of the track QA differences, in expected widths
+  static constexpr uint16_t MaskItsTpcMismatch = 1U << 13U; // McTrackLabels::mcMask
 
   HistogramRegistry registry{"output", {}, OutputObjHandlingPolicy::AnalysisObject, false, false};
 
@@ -167,7 +167,6 @@ struct PhotonItsMatchPair {
     std::vector<itsmatch::Photon> photons;
   };
   static constexpr int NPairSamples = 3; // real-real, real-rotated, rotated-rotated
-  static constexpr int NPairTruths = 4;  // two true photons, one true photon twice, electrons of two photons involved, other
   static constexpr int NZones = 3;       // both inside the zone radius, one each, both beyond
 
   int mRunNumber = -1;
@@ -245,7 +244,7 @@ struct PhotonItsMatchPair {
       }
       registry.add("Pair/hPool", "collisions in the pool when it is used", kTH2F, {{20, 0.f, 100.f, "centrality FT0C (%)"}, {photonpairs.cfgMixingDepth.value + 1, -0.5f, photonpairs.cfgMixingDepth.value + 0.5f, "collisions"}});
       if (doprocessMC) {
-        const AxisSpec axPairTruth{itsmatch::NPairKindCombinations * NPairTruths, -0.5f, itsmatch::NPairKindCombinations * NPairTruths - 0.5f, "kinds of the pair (0-9) + 10 #times truth: 0 two true photons, 1 one true photon twice, 2 electrons of two photons involved, 3 other"};
+        const AxisSpec axPairTruth{itsmatch::NPairKindCombinations * itsmatch::NPairTruths, -0.5f, itsmatch::NPairKindCombinations * itsmatch::NPairTruths - 0.5f, "kinds of the pair (0-9) + 10 #times truth: 0 two true photons, 1 one true photon twice, 2 electrons of two photons involved, 3 other"};
         registry.add("Pair/hSameTruth", "real-real pairs of one collision", kTHnF, {axQinv, axQout, axPairTruth, axCent, axKtZone});
         registry.add("Pair/hMixedTruth", "real-real pairs of two collisions", kTHnF, {axQinv, axQout, axPairTruth, axCent, axKtZone});
         registry.add("Pair/hQinvResponse", "pairs of two true photons, same event", kTH2F, {{2 * nQ, 0.f, maxQ, "#it{Q}_{inv} from the TPC-only momenta (GeV/#it{c})"}, {2 * nQ, 0.f, maxQ, "true #it{Q}_{inv} (GeV/#it{c})"}});
@@ -282,7 +281,7 @@ struct PhotonItsMatchPair {
 
   static uint64_t v0Key(const int32_t pos, const int32_t neg)
   {
-    return (static_cast<uint64_t>(static_cast<uint32_t>(pos)) << 32) | static_cast<uint32_t>(neg); // o2-linter: disable=magic-number (two 32-bit indices in one key)
+    return (static_cast<uint64_t>(static_cast<uint32_t>(pos)) << 32U) | static_cast<uint32_t>(neg); // o2-linter: disable=magic-number (two 32-bit indices in one key)
   }
 
   template <typename TCollision>

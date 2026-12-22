@@ -55,6 +55,7 @@ enum PairKind : uint8_t {
 };
 constexpr int NPairKinds = 4;
 constexpr int NPairKindCombinations = 10; // unordered pairs of the four kinds
+constexpr int NPairTruths = 4;            // MC truth of a pair: two true photons, one true photon twice, electrons of two photons involved, other
 
 /// One electron candidate as a circle in the transverse plane
 struct Leg {
