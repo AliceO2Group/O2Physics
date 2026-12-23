@@ -104,7 +104,7 @@ struct NucleiThreeBodyBuilder {
   Produces<aod::NucleiThreeBodyDatas> outputData;
   Produces<aod::McNucleiThreeBodyDatas> outputMC;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   HistogramRegistry registry{"registry", {}, OutputObjHandlingPolicy::AnalysisObject};
   Zorro zorro;
   OutputObj<ZorroSummary> zorroSummary{"zorroSummary"};

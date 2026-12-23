@@ -66,7 +66,7 @@ struct DQFilterPbPbTask {
   std::vector<std::string> eventTypeOptions = {"doublegap", "singlegap"}; // Map for which types of event to select
 
   SGSelector sgSelector;
-  SGCutParHolder sgCuts = SGCutParHolder();
+  SGCutParHolder sgCuts;
 
   void init(o2::framework::InitContext&)
   {

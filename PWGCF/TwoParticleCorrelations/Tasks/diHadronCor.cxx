@@ -63,7 +63,7 @@ using namespace constants::math;
 #define O2_DEFINE_CONFIGURABLE(NAME, TYPE, DEFAULT, HELP) Configurable<TYPE> NAME{#NAME, DEFAULT, HELP};
 
 struct DiHadronCor {
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
 
   O2_DEFINE_CONFIGURABLE(cfgCutVtxZ, float, 10.0f, "Accepted z-vertex range")
   O2_DEFINE_CONFIGURABLE(cfgCutPtMin, float, 0.2f, "minimum accepted track pT")
@@ -377,7 +377,7 @@ struct DiHadronCor {
   template <typename TCollision>
   float getCentrality(TCollision const& collision)
   {
-    float cent;
+    float cent = NAN;
     switch (cfgCentEstimator) {
       case kCentFT0C:
         cent = collision.centFT0C();
@@ -588,7 +588,10 @@ struct DiHadronCor {
           bool bIsBelow = false;
 
           if (std::abs(dPhiStarLow) < kLimit || std::abs(dPhiStarHigh) < kLimit || dPhiStarLow * dPhiStarHigh < 0) {
-            for (double rad(cfgRadiusLow); rad < cfgRadiusHigh; rad += 0.01) {
+            const double stepR = 0.01;
+            const int nSteps = static_cast<int>(std::round((cfgRadiusHigh - cfgRadiusLow) / stepR));
+            for (int i = 0; i < nSteps; ++i) {
+              const double rad = cfgRadiusLow + i * stepR;
               double dPhiStar = getDPhiStar(track1, track2, rad, magneticField);
               if (std::abs(dPhiStar) < kLimit) {
                 bIsBelow = true;
@@ -691,7 +694,10 @@ struct DiHadronCor {
           bool bIsBelow = false;
 
           if (std::abs(dPhiStarLow) < kLimit || std::abs(dPhiStarHigh) < kLimit || dPhiStarLow * dPhiStarHigh < 0) {
-            for (double rad(cfgRadiusLow); rad < cfgRadiusHigh; rad += 0.01) {
+            const double stepR = 0.01;
+            const int nSteps = static_cast<int>(std::round((cfgRadiusHigh - cfgRadiusLow) / stepR));
+            for (int i = 0; i < nSteps; ++i) {
+              const double rad = cfgRadiusLow + i * stepR;
               double dPhiStar = getDPhiStar(track1, track2, rad, magneticField);
               if (std::abs(dPhiStar) < kLimit) {
                 bIsBelow = true;

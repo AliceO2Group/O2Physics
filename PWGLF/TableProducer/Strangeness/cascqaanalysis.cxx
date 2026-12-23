@@ -147,7 +147,7 @@ struct Cascqaanalysis {
   Configurable<bool> candidateQA{"candidateQA", 1, "0 - not to do QA, 1 - do the QA"};
 
   // Necessary for particle charges
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
 
   SliceCache cache;
 

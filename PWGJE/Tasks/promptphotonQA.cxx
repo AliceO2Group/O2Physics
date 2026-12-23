@@ -170,13 +170,14 @@ struct PromptphotonQA {
   using RecoTracks = soa::Join<aod::JTracks, aod::JTrackExtras, aod::JTrackPIs>;
   using DataCollisions = soa::Join<aod::JCollisions, aod::JCollisionPIs, aod::EvSels, aod::JEMCCollisionLbs>;
   using MCCollisions = soa::Join<aod::JCollisions, aod::JCollisionPIs, aod::EvSels, aod::JEMCCollisionLbs, aod::JMcCollisionLbs>;
-  using DataClusters = soa::Join<aod::JClusters, aod::JClusterTracks>;
-  using MCClusters = soa::Join<aod::JClusters, aod::JClusterTracks, aod::JMcClusterLbs>;
+  using DataClusters = aod::JClusters;
+  using MCClusters = soa::Join<aod::JClusters, aod::JMcClusterLbs>;
   using FilteredDataClusters = soa::Filtered<DataClusters>;
   using FilteredMCClusters = soa::Filtered<MCClusters>;
   using BcCandidates = soa::Join<aod::JBCs, aod::JBCPIs>;
   // init presciles and filters
   PresliceUnsorted<aod::JEMCTracks> emcTrackPerTrack = aod::jemctrack::trackId;
+  Preslice<aod::JEMCTracks> emcTrackPerCluster = aod::jemctrack::clusterId;
   Preslice<aod::JClusters> clustersPerCollision = aod::jcluster::collisionId;
   Preslice<aod::JTracks> tracksPerCollision = aod::jtrack::collisionId;
   int trackFilter = -1;
@@ -1314,10 +1315,11 @@ struct PromptphotonQA {
   {
     double matchedPt = 0., matchedP = 0.;
     bool matched = false, validMatching = true;
-    auto linkedTracks = c.template matchedTracks_as<RecoTracks>();
+    auto linkedTracks = emctracks.sliceBy(emcTrackPerCluster, c.globalIndex());
     qaState.nLinked[sample]->fill(linkedTracks.size(), w);
     int matchedCount = 0;
-    for (auto const& track : linkedTracks) {
+    for (auto const& emcTrack : linkedTracks) {
+      auto track = emcTrack.template track_as<RecoTracks>();
       if (!finiteTrack(track)) {
         validMatching = false;
         continue;
@@ -1327,14 +1329,8 @@ struct PromptphotonQA {
       }
       double etaT = 0., phiT = 0.;
       if (cfgJETracks) {
-        auto extrapolated = emctracks.sliceBy(emcTrackPerTrack, track.globalIndex());
-        if (extrapolated.size() == 0) {
-          missingExtrapolation = true;
-          validMatching = false;
-          continue;
-        }
-        etaT = extrapolated.iteratorAt(0).etaEmcal();
-        phiT = extrapolated.iteratorAt(0).phiEmcal();
+        etaT = emcTrack.etaEmcal();
+        phiT = emcTrack.phiEmcal();
       } else {
         auto original = track.template track_as<TrackCandidates>();
         etaT = original.trackEtaEmcal();

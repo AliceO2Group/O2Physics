@@ -131,15 +131,15 @@ struct AnalysisEventSelection {
   Configurable<bool> fConfigOnlyInjectedEvents{"cfgOnlyInjectedEvents", false, "Use only on Non-skimmed data! If true, select only injected events"};
   Configurable<std::vector<int>> fSubGenIDs{"cfgSubGenIDs", {0, 1, 2, 3}, "Use only on Non-skimmed data! Provide a comma separated list of subGenIDs to select, e.g. 0,1,2,3"};
 
-  HistogramManager* fHistMan;
-  AnalysisCompositeCut* fEventCut;
+  HistogramManager* fHistMan{};
+  AnalysisCompositeCut* fEventCut{};
   HistogramRegistry registry{"HistoAnalysisEvent", {}, OutputObjHandlingPolicy::AnalysisObject};
 
   void init(o2::framework::InitContext&)
   {
     fEventCut = new AnalysisCompositeCut(true);
     TString eventCutStr = fConfigEventCuts.value;
-    fEventCut->AddCut(dqcuts::GetAnalysisCut(eventCutStr.Data()));
+    fEventCut->addCut(dqcuts::getAnalysisCut(eventCutStr.Data()));
     VarManager::SetUseVars(AnalysisCut::fgUsedVars); // provide the list of required variables so that VarManager knows what to fill
 
     VarManager::SetDefaultVarNames();
@@ -195,7 +195,7 @@ struct AnalysisEventSelection {
       fHistMan->FillHistClass("Event_BeforeCuts", VarManager::fgValues); // automatically fill all the histograms in the class Event
       registry.fill(HIST("Generator/SubGenerator_SelectedInjected"), subGeneratorID);
     }
-    if (fEventCut->IsSelected(VarManager::fgValues) && pass) {
+    if (fEventCut->isSelected(VarManager::fgValues) && pass) {
       if (fConfigQA) {
         fHistMan->FillHistClass("Event_AfterCuts", VarManager::fgValues);
         registry.fill(HIST("Generator/SubGenerator_AfterCuts"), subGeneratorID);
@@ -471,14 +471,14 @@ struct AnalysisTrackSelection {
   // output lists
   OutputObj<THashList> fOutputQA{"SingleElectronQA"};
   HistogramRegistry registry{"HistoAnalysisTrackSelection", {}, OutputObjHandlingPolicy::AnalysisObject};
-  THashList* fQASingleElectronList; // QA in case on with histo from manager outputs
+  THashList* fQASingleElectronList{}; // QA in case on with histo from manager outputs
 
   // Cuts and signals
   // AnalysisCompositeCut* fEventCut; // Taken from event selection part
   std::vector<AnalysisCompositeCut> fTrackCuts; // list of track cuts
-  AnalysisCompositeCut* fTrackCutsRes;          // track cut for resolution map
+  AnalysisCompositeCut* fTrackCutsRes{};        // track cut for resolution map
   std::vector<MCSignal> fMCSignals;             // list of signals to be checked
-  MCSignal* fMCSignalRes;                       // signal for res
+  MCSignal* fMCSignalRes{};                     // signal for res
 
   // 3D histos
   std::vector<std::shared_ptr<TH3>> fHistGenPosPart;
@@ -501,7 +501,7 @@ struct AnalysisTrackSelection {
   std::vector<std::shared_ptr<TH2>> fHistRes;
 
   // QA
-  HistogramManager* fHistManQA;                            // histo manager
+  HistogramManager* fHistManQA{};                          // histo manager
   std::vector<TString> fHistNamesRecoQA;                   // list of histo names for all reconstructed tracks in histo manager
   std::vector<std::vector<TString>> fHistNamesMCMatchedQA; // list of histo names for reconstructed signals in histo manager
   std::vector<TString> fHistNamesMCQA;                     // list of histo names for generated signals in histo manager
@@ -527,7 +527,7 @@ struct AnalysisTrackSelection {
     if (!cutNamesStr.IsNull()) {
       std::unique_ptr<TObjArray> objArray(cutNamesStr.Tokenize(","));
       for (int icut = 0; icut < objArray->GetEntries(); ++icut) {
-        fTrackCuts.push_back(*dqcuts::GetCompositeCut(objArray->At(icut)->GetName()));
+        fTrackCuts.push_back(*dqcuts::getCompositeCut(objArray->At(icut)->GetName()));
       }
     }
     VarManager::SetUseVars(AnalysisCut::fgUsedVars); // provide the list of required variables so that VarManager knows what to fill
@@ -714,7 +714,7 @@ struct AnalysisTrackSelection {
       VarManager::ResetValues(0, VarManager::kNMCParticleVariables);
       // fill event information which might be needed in histograms that combine track and event properties
       VarManager::FillEvent<TEventFillMap>(event);
-      // if(!fEventCut->IsSelected(VarManager::fgValues)) continue;
+      // if(!fEventCut->isSelected(VarManager::fgValues)) continue;
       eventFilter = static_cast<uint32_t>(event.isEventSelected());
       if (!eventFilter) {
         pass = false;
@@ -922,7 +922,7 @@ struct AnalysisTrackSelection {
       // compute track selection and publish the bit map
       int i = 0;
       for (auto cut = fTrackCuts.begin(); cut != fTrackCuts.end(); cut++, i++) {
-        if ((*cut).IsSelected(VarManager::fgValues)) {
+        if ((*cut).isSelected(VarManager::fgValues)) {
           filterMap |= (static_cast<uint32_t>(1) << i);
           if (fConfigQA && pass) {
             fHistManQA->FillHistClass(fHistNamesRecoQA[i].Data(), VarManager::fgValues);
@@ -1141,7 +1141,7 @@ struct AnalysisTrackSelection {
       // compute track selection and publish the bit map
       int i = 0;
       for (auto cut = fTrackCuts.begin(); cut != fTrackCuts.end(); cut++, i++) {
-        if ((*cut).IsSelected(VarManager::fgValues)) {
+        if ((*cut).isSelected(VarManager::fgValues)) {
           filterMap |= (static_cast<uint32_t>(1) << i);
           if (fConfigQA) {
             fHistManQA->FillHistClass(fHistNamesRecoQA[i].Data(), VarManager::fgValues);
@@ -1384,7 +1384,7 @@ struct AnalysisSameEventPairing {
 
   float mMagField = 0.0;
   o2::parameters::GRPMagField* grpmag = nullptr;
-  int fCurrentRun; // needed to detect if the run changed and trigger update of calibrations etc.
+  int fCurrentRun{}; // needed to detect if the run changed and trigger update of calibrations etc.
 
   Configurable<std::string> fConfigTrackCuts{"cfgTrackCuts", "", "Comma separated list of barrel track cuts"};
   Configurable<std::string> fConfigMCSignals{"cfgBarrelMCSignals", "", "Comma separated list of MC signals"};
@@ -1402,7 +1402,7 @@ struct AnalysisSameEventPairing {
   Configurable<float> fConfigMagField{"cfgMagField", 5.0f, "Manually set magnetic field"};
   Configurable<std::string> grpmagPath{"grpmagPath", "GLO/Config/GRPMagField", "CCDB path of the GRPMagField object"};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // 2D histos: mee and ptee
   ConfigurableAxis pteeBins{"pteeBins", {100, 0.f, 10.f}, "Ptee binning"};
@@ -1411,7 +1411,7 @@ struct AnalysisSameEventPairing {
   // output lists
   OutputObj<THashList> fOutputQA{"DielectronQA"};
   HistogramRegistry registry{"HistoSameEventSelection", {}, OutputObjHandlingPolicy::AnalysisObject};
-  THashList* fQADielectronList; // QA in case on with histo from manager outputs
+  THashList* fQADielectronList{}; // QA in case on with histo from manager outputs
 
   // Cuts and signals
   std::vector<AnalysisCompositeCut> fTrackCuts; // list of track cuts to init properly the histos
@@ -1424,7 +1424,7 @@ struct AnalysisSameEventPairing {
   std::vector<std::shared_ptr<TH2>> fHistRecPairMC;
 
   // QA
-  HistogramManager* fHistManQA; // histo manager
+  HistogramManager* fHistManQA{}; // histo manager
 
   void init(o2::framework::InitContext&)
   {
@@ -1448,7 +1448,7 @@ struct AnalysisSameEventPairing {
     if (!cutNamesStr.IsNull()) {
       std::unique_ptr<TObjArray> objArray(cutNamesStr.Tokenize(","));
       for (int icut = 0; icut < objArray->GetEntries(); ++icut) {
-        fTrackCuts.push_back(*dqcuts::GetCompositeCut(objArray->At(icut)->GetName()));
+        fTrackCuts.push_back(*dqcuts::getCompositeCut(objArray->At(icut)->GetName()));
       }
     }
     VarManager::SetUseVars(AnalysisCut::fgUsedVars); // provide the list of required variables so that VarManager knows what to fill

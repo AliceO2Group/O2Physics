@@ -49,7 +49,8 @@ inline void addNMHistograms(o2::framework::HistogramRegistry* fRegistry,
                             std::vector<double> const& epBins = {-o2::constants::math::PIHalf, -o2::constants::math::PIQuarter, 0, o2::constants::math::PIQuarter, o2::constants::math::PIHalf},
                             std::vector<double> const& vtxBins = {-10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10},
                             const int nBinsMass = 400,
-                            const std::array<double, 2> massBinRange = {0., 0.8})
+                            const std::array<double, 2> massBinRange = {0., 0.8},
+                            const bool addEtaPrimeHistos = false)
 {
   // !!Don't change pt,eta,y binning. These binnings have to be consistent with binned data at skimming.!!
   std::vector<double> ptbins;
@@ -93,6 +94,18 @@ inline void addNMHistograms(o2::framework::HistogramRegistry* fRegistry,
     fRegistry->get<TH2>(HIST("Generated/Pi0/hPtY"))->SetYTitle("rapidity |y|");
     fRegistry->get<TH2>(HIST("Generated/Eta/hPtY"))->SetXTitle("p_{T} (GeV/c)");
     fRegistry->get<TH2>(HIST("Generated/Eta/hPtY"))->SetYTitle("rapidity |y|");
+
+    if (addEtaPrimeHistos) {
+      fRegistry->add("Pair/EtaPrime/hs_Primary", "rec. true eta prime", o2::framework::HistType::kTHnSparseD, {axis_mass, axis_pt}, true);
+      fRegistry->add("Pair/EtaPrime/hs_FromWD", "rec. true eta prime from weak decay", o2::framework::HistType::kTHnSparseD, {axis_mass, axis_pt}, true);
+      fRegistry->add("Pair/EtaPrime/hs_FromHS", "rec. true eta prime from hadronic shower in material", o2::framework::HistType::kTHnSparseD, {axis_mass, axis_pt}, true);
+      fRegistry->add("Pair/EtaPrime/hs_FromSameGamma", "Two clusters from same gamma that is a eta prime daughter (conversion)", o2::framework::HistType::kTHnSparseD, {axis_mass, axis_pt}, true);
+      fRegistry->addClone("Generated/Pi0/", "Generated/EtaPrime/");
+
+      fRegistry->get<TH1>(HIST("Generated/EtaPrime/hPt"))->SetXTitle("p_{T} (GeV/c)");
+      fRegistry->get<TH2>(HIST("Generated/EtaPrime/hPtY"))->SetXTitle("p_{T} (GeV/c)");
+      fRegistry->get<TH2>(HIST("Generated/EtaPrime/hPtY"))->SetYTitle("rapidity |y|");
+    }
   } else {
     if (sparseFullAxes) {
       fRegistry->add("Pair/same/hs", "diphoton",
@@ -135,6 +148,16 @@ void fillTruePairInfo(o2::framework::HistogramRegistry* fRegistry, TDiphoton con
         fRegistry->fill(HIST("Pair/Eta/hs_FromWD"), v12.M(), v12.Pt(), weight);
       } else {
         fRegistry->fill(HIST("Pair/Eta/hs_FromHS"), v12.M(), v12.Pt(), weight);
+      }
+      break;
+    }
+    case constants::physics::kEtaPrime: {
+      if (mcparticle.isPhysicalPrimary() || mcparticle.producedByGenerator()) {
+        fRegistry->fill(HIST("Pair/EtaPrime/hs_Primary"), v12.M(), v12.Pt(), weight);
+      } else if (motherid_strhad > 0) {
+        fRegistry->fill(HIST("Pair/EtaPrime/hs_FromWD"), v12.M(), v12.Pt(), weight);
+      } else {
+        fRegistry->fill(HIST("Pair/EtaPrime/hs_FromHS"), v12.M(), v12.Pt(), weight);
       }
       break;
     }

@@ -138,6 +138,7 @@ struct TableMakerMC {
   Produces<ReducedMCTracks> trackMC;
   Produces<ReducedMuons> muonBasic;
   Produces<ReducedMuonsExtra> muonExtra;
+  Produces<ReducedMuonsInfo> muonInfo;
   Produces<ReducedMuonsCov> muonCov;
   Produces<ReducedMuonsLabels> muonLabels; // TODO: enable this once we have fwdtrack labels
   Produces<ReducedMFTs> trackMFT;
@@ -150,7 +151,7 @@ struct TableMakerMC {
   OutputObj<THashList> fOutputList{"output"};
   // TODO: add statistics histograms, similar to table-maker
   OutputObj<TList> fStatsList{"Statistics"}; //! skimming statistics
-  HistogramManager* fHistMan;
+  HistogramManager* fHistMan{};
 
   Configurable<std::string> fConfigEventCuts{"cfgEventCuts", "eventStandard", "Event selection"};
   Configurable<std::string> fConfigTrackCuts{"cfgBarrelTrackCuts", "jpsiPID1", "barrel track cut"};
@@ -174,17 +175,17 @@ struct TableMakerMC {
   Configurable<std::string> grpmagPath{"grpmagPath", "GLO/Config/GRPMagField", "CCDB path of the GRPMagField object"};
   Configurable<std::string> grpmagPathRun2{"grpmagPathRun2", "GLO/GRP/GRP", "CCDB path of the GRPObject (Usage for Run 2)"};
 
-  Service<o2::ccdb::BasicCCDBManager> fCCDB;
+  Service<o2::ccdb::BasicCCDBManager> fCCDB{};
 
   o2::parameters::GRPObject* grpmagrun2 = nullptr; // for run 2, we access the GRPObject from GLO/GRP/GRP
   o2::parameters::GRPMagField* grpmag = nullptr;   // for run 3, we access GRPMagField from GLO/Config/GRPMagField
 
-  AnalysisCompositeCut* fEventCut;              //! Event selection cut
+  AnalysisCompositeCut* fEventCut{};            //! Event selection cut
   std::vector<AnalysisCompositeCut> fTrackCuts; //! Barrel track cuts
   std::vector<AnalysisCompositeCut> fMuonCuts;  //! Muon track cuts
 
   bool fDoDetailedQA = false; // Bool to set detailed QA true, if QA is set true
-  int fCurrentRun;            // needed to detect if the run changed and trigger update of calibrations etc.
+  int fCurrentRun{};          // needed to detect if the run changed and trigger update of calibrations etc.
 
   // TODO: filter on TPC dedx used temporarily until electron PID will be improved
   Filter barrelSelectedTracks = ifnode(fIsRun2.node() == true, aod::track::trackType == static_cast<uint8_t>(aod::track::Run2Track), aod::track::trackType == static_cast<uint8_t>(aod::track::Track)) && o2::aod::track::pt >= fConfigBarrelTrackPtLow && nabs(o2::aod::track::eta) <= 0.9f;
@@ -205,14 +206,14 @@ struct TableMakerMC {
     // Define cuts --------------------------------------------------------------------------------------------
     fEventCut = new AnalysisCompositeCut(true);
     TString eventCutStr = fConfigEventCuts.value;
-    fEventCut->AddCut(dqcuts::GetAnalysisCut(eventCutStr.Data()));
+    fEventCut->addCut(dqcuts::getAnalysisCut(eventCutStr.Data()));
 
     // Barrel track cuts
     TString cutNamesStr = fConfigTrackCuts.value;
     if (!cutNamesStr.IsNull()) {
       std::unique_ptr<TObjArray> objArray(cutNamesStr.Tokenize(","));
       for (int icut = 0; icut < objArray->GetEntries(); ++icut) {
-        fTrackCuts.push_back(*dqcuts::GetCompositeCut(objArray->At(icut)->GetName()));
+        fTrackCuts.push_back(*dqcuts::getCompositeCut(objArray->At(icut)->GetName()));
       }
     }
 
@@ -221,7 +222,7 @@ struct TableMakerMC {
     if (!cutNamesStr.IsNull()) {
       std::unique_ptr<TObjArray> objArray(cutNamesStr.Tokenize(","));
       for (int icut = 0; icut < objArray->GetEntries(); ++icut) {
-        fMuonCuts.push_back(*dqcuts::GetCompositeCut(objArray->At(icut)->GetName()));
+        fMuonCuts.push_back(*dqcuts::getCompositeCut(objArray->At(icut)->GetName()));
       }
     }
     VarManager::SetUseVars(AnalysisCut::fgUsedVars); // provide the list of required variables so that VarManager knows what to fill
@@ -437,7 +438,7 @@ struct TableMakerMC {
       }
       (dynamic_cast<TH2I*>(fStatsList->At(0)))->Fill(2.0, static_cast<float>(kNaliases));
 
-      if (!fEventCut->IsSelected(VarManager::fgValues)) {
+      if (!fEventCut->isSelected(VarManager::fgValues)) {
         continue;
       }
 
@@ -577,7 +578,7 @@ struct TableMakerMC {
           // apply track cuts and fill stats histogram
           int i = 0;
           for (auto& cut : fTrackCuts) {
-            if (cut.IsSelected(VarManager::fgValues)) {
+            if (cut.isSelected(VarManager::fgValues)) {
               trackTempFilterMap |= (static_cast<uint8_t>(1) << i);
               if (fConfigQA) {
                 fHistMan->FillHistClass(Form("TrackBarrel_%s", cut.GetName()), VarManager::fgValues); // fill the reconstructed truth
@@ -738,6 +739,7 @@ struct TableMakerMC {
         // build the muon tables
         muonBasic.reserve(tracksMuon.size());
         muonExtra.reserve(tracksMuon.size());
+        muonInfo.reserve(tracksMuon.size());
         if constexpr (static_cast<bool>(TMuonFillMap & VarManager::ObjTypes::MuonCov)) {
           muonCov.reserve(tracksMuon.size());
         }
@@ -774,7 +776,7 @@ struct TableMakerMC {
           // check the cuts and filters
           int i = 0;
           for (auto& cut : fMuonCuts) {
-            if (cut.IsSelected(VarManager::fgValues)) {
+            if (cut.isSelected(VarManager::fgValues)) {
               trackTempFilterMap |= (static_cast<uint8_t>(1) << i);
             }
             i++;
@@ -822,7 +824,7 @@ struct TableMakerMC {
           // apply the muon selection cuts and fill the stats histogram
           int i = 0;
           for (auto& cut : fMuonCuts) {
-            if (cut.IsSelected(VarManager::fgValues)) {
+            if (cut.isSelected(VarManager::fgValues)) {
               trackTempFilterMap |= (static_cast<uint8_t>(1) << i);
               if (fIsAmbiguous && isAmbiguous == 1) {
                 fHistMan->FillHistClass(Form("Ambiguous_Muons_%s", cut.GetName()), VarManager::fgValues);
@@ -901,6 +903,7 @@ struct TableMakerMC {
           }
 
           muonBasic(event.lastIndex(), newMatchIndex.find(muon.index())->second, newMFTMatchIndex.find(muon.index())->second, trackFilteringTag, VarManager::fgValues[VarManager::kPt], VarManager::fgValues[VarManager::kEta], VarManager::fgValues[VarManager::kPhi], muon.sign(), isAmbiguous);
+          muonInfo(muon.collisionId(), muon.globalIndex(), collision.posX(), collision.posY(), collision.posZ());
           if constexpr (static_cast<bool>(TMuonFillMap & VarManager::ObjTypes::MuonCov)) {
             if (fPropMuon) {
               muonExtra(muon.nClusters(), VarManager::fgValues[VarManager::kMuonPDca], VarManager::fgValues[VarManager::kMuonRAtAbsorberEnd],
@@ -1072,7 +1075,7 @@ struct TableMakerMC {
       }
       (dynamic_cast<TH2I*>(fStatsList->At(0)))->Fill(2.0, static_cast<float>(kNaliases));
 
-      if (!fEventCut->IsSelected(VarManager::fgValues)) {
+      if (!fEventCut->isSelected(VarManager::fgValues)) {
         continue;
       }
 
@@ -1200,7 +1203,7 @@ struct TableMakerMC {
           // apply track cuts and fill stats histogram
           int i = 0;
           for (auto& cut : fTrackCuts) {
-            if (cut.IsSelected(VarManager::fgValues)) {
+            if (cut.isSelected(VarManager::fgValues)) {
               trackTempFilterMap |= (static_cast<uint8_t>(1) << i);
               if (fConfigQA) {
                 fHistMan->FillHistClass(Form("TrackBarrel_%s", cut.GetName()), VarManager::fgValues); // fill the reconstructed truth
@@ -1333,7 +1336,7 @@ struct TableMakerMC {
           // check the cuts and filters
           int i = 0;
           for (auto& cut : fMuonCuts) {
-            if (cut.IsSelected(VarManager::fgValues)) {
+            if (cut.isSelected(VarManager::fgValues)) {
               trackTempFilterMap |= (static_cast<uint8_t>(1) << i);
             }
             i++;
@@ -1378,7 +1381,7 @@ struct TableMakerMC {
           // apply the muon selection cuts and fill the stats histogram
           int i = 0;
           for (auto& cut : fMuonCuts) {
-            if (cut.IsSelected(VarManager::fgValues)) {
+            if (cut.isSelected(VarManager::fgValues)) {
               trackTempFilterMap |= (static_cast<uint8_t>(1) << i);
               fHistMan->FillHistClass(Form("Muons_%s", cut.GetName()), VarManager::fgValues);
               if (fIsAmbiguous && isAmbiguous == 1) {

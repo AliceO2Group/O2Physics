@@ -18,12 +18,14 @@
 
 #include "PWGCF/Femto/Core/baseSelection.h"
 #include "PWGCF/Femto/Core/dataTypes.h"
+#include "PWGCF/Femto/Core/decayKinematics.h"
 #include "PWGCF/Femto/Core/femtoUtils.h"
 #include "PWGCF/Femto/Core/modes.h"
 #include "PWGCF/Femto/Core/selectionContainer.h"
 #include "PWGCF/Femto/DataModel/FemtoTables.h"
 
 #include <CommonConstants/MathConstants.h>
+#include <CommonConstants/PhysicsConstants.h>
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/Configurable.h>
 #include <Framework/HistogramRegistry.h>
@@ -74,14 +76,13 @@ struct ConfV0Filters : o2::framework::ConfigurableGroup {
 struct ConfLambdaBits : o2::framework::ConfigurableGroup {
   std::string prefix = std::string("LambdaBits");
   V0_DEFAULT_BITS
-  o2::framework::Configurable<std::vector<float>> posDauTpcPion{"posDauTpcPion", {5.f}, "Maximum |nsigma_Pion| TPC for positive daughter tracks"};
-  o2::framework::Configurable<std::vector<float>> posDauTpcProton{"posDauTpcProton", {5.f}, "Maximum |nsigma_Proton| TPC for positive daughter tracks"};
-  o2::framework::Configurable<std::vector<float>> negDauTpcPion{"negDauTpcPion", {5.f}, "Maximum |nsigma_Pion| TPC for negative daughter tracks"};
-  o2::framework::Configurable<std::vector<float>> negDauTpcProton{"negDauTpcProton", {5.f}, "Maximum |nsigma_Proton| TPC for negative daughter tracks"};
-  o2::framework::Configurable<std::vector<float>> posDauTofPion{"posDauTofPion", {}, "Maximum |nsigma_Pion| TOF for positive daughter tracks"};
-  o2::framework::Configurable<std::vector<float>> posDauTofProton{"posDauTofProton", {}, "Maximum |nsigma_Proton| TOF for positive daughter tracks"};
-  o2::framework::Configurable<std::vector<float>> negDauTofPion{"negDauTofPion", {}, "Maximum |nsigma_Pion| TOF for negative daughter tracks"};
-  o2::framework::Configurable<std::vector<float>> negDauTofProton{"negDauTofProton", {}, "Maximum |nsigma_Proton| TOF for negative daughter tracks"};
+  // daughter cuts are defined per species, since the proton is the positive daughter for Lambda but the negative one for AntiLambda
+  o2::framework::Configurable<std::vector<float>> protonDauPtMin{"protonDauPtMin", {0.f}, "Minimum pT of the (anti)proton daughter (GeV/c)"};
+  o2::framework::Configurable<std::vector<float>> pionDauPtMin{"pionDauPtMin", {0.f}, "Minimum pT of the pion daughter (GeV/c)"};
+  o2::framework::Configurable<std::vector<float>> protonDauTpc{"protonDauTpc", {5.f}, "Maximum |nsigma_Proton| TPC for the (anti)proton daughter"};
+  o2::framework::Configurable<std::vector<float>> pionDauTpc{"pionDauTpc", {5.f}, "Maximum |nsigma_Pion| TPC for the pion daughter"};
+  o2::framework::Configurable<std::vector<float>> protonDauTof{"protonDauTof", {}, "Maximum |nsigma_Proton| TOF for the (anti)proton daughter"};
+  o2::framework::Configurable<std::vector<float>> pionDauTof{"pionDauTof", {}, "Maximum |nsigma_Pion| TOF for the pion daughter"};
   o2::framework::Configurable<std::vector<std::string>> rejectK0shortMassRanges{"rejectK0shortMassRanges", {"0.475;0.515"}, "K0short mass ranges (lower;upper) to reject -- bit is set if the candidate's mK0Short falls outside the range"};
 };
 
@@ -89,10 +90,10 @@ struct ConfLambdaBits : o2::framework::ConfigurableGroup {
 struct ConfK0shortBits : o2::framework::ConfigurableGroup {
   std::string prefix = std::string("K0shortBits");
   V0_DEFAULT_BITS
-  o2::framework::Configurable<std::vector<float>> posDauTpcPion{"posDauTpcPion", {5.f}, "Maximum |nsigma_Pion| TPC for positive daughter tracks"};
-  o2::framework::Configurable<std::vector<float>> negDauTpcPion{"negDauTpcPion", {5.f}, "Maximum |nsigma_Pion| TPC for negative daughter tracks"};
-  o2::framework::Configurable<std::vector<float>> posDauTofPion{"posDauTofPion", {}, "Maximum |nsigma_Pion| TOF for positive daughter tracks"};
-  o2::framework::Configurable<std::vector<float>> negDauTofPion{"negDauTofPion", {}, "Maximum |nsigma_Pion| TOF for negative daughter tracks"};
+  // both daughters are pions, so each cut is applied to both daughters and stored in a single bit
+  o2::framework::Configurable<std::vector<float>> pionDauPtMin{"pionDauPtMin", {0.f}, "Minimum pT of both pion daughters (GeV/c)"};
+  o2::framework::Configurable<std::vector<float>> pionDauTpc{"pionDauTpc", {5.f}, "Maximum |nsigma_Pion| TPC for both pion daughters"};
+  o2::framework::Configurable<std::vector<float>> pionDauTof{"pionDauTof", {}, "Maximum |nsigma_Pion| TOF for both pion daughters"};
   o2::framework::Configurable<std::vector<std::string>> rejectLambdaMassRanges{"rejectLambdaMassRanges", {"1.11;1.12"}, "Lambda/AntiLambda mass ranges (lower;upper) to reject -- bit is set if the candidate's mLambda (resp. mAntiLambda) falls outside the range; same range for both since they share the same PDG mass"};
 };
 
@@ -158,17 +159,14 @@ enum V0Sels {
   kDauAbsEtaMax,   ///< Max. absolute pseudo rapidity
   kDauAbsDcaxyMin, ///< Min. |DCAxy| of the daughters from primary vertex
   kDauTpcClsMin,   ///< Min. number of TPC clusters of daughter
+  kProtonDauPtMin, ///< Lambda/AntiLambda: Min. pT of the (anti)proton daughter
+  kPionDauPtMin,   ///< Min. pT of the pion daughter (K0short: both daughters)
 
   // pid selection for daughters
-  kPosDaughTpcPion,   ///< TPC Pion PID for positive daughter
-  kPosDaughTpcProton, ///< TPC Proton PID for positive daughter
-  kNegDaughTpcPion,   ///< TPC Pion PID for negative daughter
-  kNegDaughTpcProton, ///< TPC Proton PID for negative daughter
-
-  kPosDaughTofPion,   ///< TOF Pion PID for positive daughter
-  kPosDaughTofProton, ///< TOF Proton PID for positive daughter
-  kNegDaughTofPion,   ///< TOF Pion PID for negative daughter
-  kNegDaughTofProton, ///< TOF Proton PID for negative daughter
+  kProtonDauTpc, ///< Lambda/AntiLambda: TPC Proton PID for the (anti)proton daughter
+  kPionDauTpc,   ///< TPC Pion PID for the pion daughter (K0short: both daughters)
+  kProtonDauTof, ///< Lambda/AntiLambda: TOF Proton PID for the (anti)proton daughter
+  kPionDauTof,   ///< TOF Pion PID for the pion daughter (K0short: both daughters)
 
   // rejection of competing mass hypotheses (range-based: bit is set if the candidate is outside the range)
   kRejectK0shortMass, ///< Lambda/AntiLambda: reject K0short mass hypothesis
@@ -191,15 +189,14 @@ const std::unordered_map<V0Sels, std::string> v0SelectionNames = {
   {kDauAbsEtaMax, "Max. absolute pseudo rapidity of daughters"},
   {kDauAbsDcaxyMin, "Min. |DCAxy| of the daughters from primary vertex"},
   {kDauTpcClsMin, "Min. number of TPC clusters of daughters"},
+  {kProtonDauPtMin, "Min. pT of the (anti)proton daughter"},
+  {kPionDauPtMin, "Min. pT of the pion daughter(s)"},
 
-  {kPosDaughTpcPion, "TPC Pion PID for positive daughter"},
-  {kPosDaughTpcProton, "TPC Proton PID for positive daughter"},
-  {kNegDaughTpcPion, "TPC Pion PID for negative daughter"},
-  {kNegDaughTpcProton, "TPC Proton PID for negative daughter"},
-  {kPosDaughTofPion, "TOF Pion PID for positive daughter"},
-  {kPosDaughTofProton, "TOF Proton PID for positive daughter"},
-  {kNegDaughTofPion, "TOF Pion PID for negative daughter"},
-  {kNegDaughTofProton, "TOF Proton PID for negative daughter"},
+  {kProtonDauTpc, "TPC Proton PID for the (anti)proton daughter"},
+  {kPionDauTpc, "TPC Pion PID for the pion daughter(s)"},
+  {kProtonDauTof, "TOF Proton PID for the (anti)proton daughter"},
+  {kPionDauTof, "TOF Pion PID for the pion daughter(s)"},
+
   {kRejectK0shortMass, "Reject K0short mass hypothesis"},
   {kRejectLambdaMass, "Reject Lambda/AntiLambda mass hypothesis"}};
 
@@ -258,37 +255,26 @@ class V0Selection : public baseselection::BaseSelection<float, datatypes::V0Mask
       mMassLambdaUpperLimit = filter.massMaxLambda.value;
 
       this->addSelection(kRejectK0shortMass, v0SelectionNames.at(kRejectK0shortMass), config.rejectK0shortMassRanges.value, true, true, false, limits::kOutsideRange);
+      this->addSelection(kProtonDauPtMin, v0SelectionNames.at(kProtonDauPtMin), config.protonDauPtMin.value, limits::kLowerLimit, true, true, false);
+      this->addSelection(kPionDauPtMin, v0SelectionNames.at(kPionDauPtMin), config.pionDauPtMin.value, limits::kLowerLimit, true, true, false);
 
-      if constexpr (modes::isEqual(v0Type, modes::V0::kLambda)) {
-        this->addSelection(kPosDaughTpcProton, v0SelectionNames.at(kPosDaughTpcProton), config.posDauTpcProton.value, limits::kAbsUpperLimit, true, true, false);
-        this->addSelection(kNegDaughTpcPion, v0SelectionNames.at(kNegDaughTpcPion), config.negDauTpcPion.value, limits::kAbsUpperLimit, true, true, false);
-        this->addSelection(kPosDaughTofProton, v0SelectionNames.at(kPosDaughTofProton), config.posDauTofProton.value, limits::kAbsUpperLimit, mRequireTof, mRequireTof, false);
-        this->addSelection(kNegDaughTofPion, v0SelectionNames.at(kNegDaughTofPion), config.negDauTofPion.value, limits::kAbsUpperLimit, mRequireTof, mRequireTof, false);
-        this->addComments(kPosDaughTofProton, tofComment);
-        this->addComments(kNegDaughTofPion, tofComment);
-      }
-
-      if constexpr (modes::isEqual(v0Type, modes::V0::kAntiLambda)) {
-        this->addSelection(kPosDaughTpcPion, v0SelectionNames.at(kPosDaughTpcPion), config.posDauTpcPion.value, limits::kAbsUpperLimit, true, true, false);
-        this->addSelection(kNegDaughTpcProton, v0SelectionNames.at(kNegDaughTpcProton), config.negDauTpcProton.value, limits::kAbsUpperLimit, true, true, false);
-        this->addSelection(kPosDaughTofPion, v0SelectionNames.at(kPosDaughTofPion), config.posDauTofPion.value, limits::kAbsUpperLimit, mRequireTof, mRequireTof, false);
-        this->addSelection(kNegDaughTofProton, v0SelectionNames.at(kNegDaughTofProton), config.negDauTofProton.value, limits::kAbsUpperLimit, mRequireTof, mRequireTof, false);
-        this->addComments(kPosDaughTofPion, tofComment);
-        this->addComments(kNegDaughTofProton, tofComment);
-      }
+      this->addSelection(kProtonDauTpc, v0SelectionNames.at(kProtonDauTpc), config.protonDauTpc.value, limits::kAbsUpperLimit, true, true, false);
+      this->addSelection(kPionDauTpc, v0SelectionNames.at(kPionDauTpc), config.pionDauTpc.value, limits::kAbsUpperLimit, true, true, false);
+      this->addSelection(kProtonDauTof, v0SelectionNames.at(kProtonDauTof), config.protonDauTof.value, limits::kAbsUpperLimit, mRequireTof, mRequireTof, false);
+      this->addSelection(kPionDauTof, v0SelectionNames.at(kPionDauTof), config.pionDauTof.value, limits::kAbsUpperLimit, mRequireTof, mRequireTof, false);
+      this->addComments(kProtonDauTof, tofComment);
+      this->addComments(kPionDauTof, tofComment);
     }
     if constexpr (modes::isEqual(v0Type, modes::V0::kK0short)) {
       mMassK0shortLowerLimit = filter.massMinK0short.value;
       mMassK0shortUpperLimit = filter.massMaxK0short.value;
 
       this->addSelection(kRejectLambdaMass, v0SelectionNames.at(kRejectLambdaMass), config.rejectLambdaMassRanges.value, true, true, false, limits::kOutsideRange);
+      this->addSelection(kPionDauPtMin, v0SelectionNames.at(kPionDauPtMin), config.pionDauPtMin.value, limits::kLowerLimit, true, true, false);
 
-      this->addSelection(kPosDaughTpcPion, v0SelectionNames.at(kPosDaughTpcPion), config.posDauTpcPion.value, limits::kAbsUpperLimit, true, true, false);
-      this->addSelection(kNegDaughTpcPion, v0SelectionNames.at(kNegDaughTpcPion), config.negDauTpcPion.value, limits::kAbsUpperLimit, true, true, false);
-      this->addSelection(kPosDaughTofPion, v0SelectionNames.at(kPosDaughTofPion), config.posDauTofPion.value, limits::kAbsUpperLimit, mRequireTof, mRequireTof, false);
-      this->addSelection(kNegDaughTofPion, v0SelectionNames.at(kNegDaughTofPion), config.negDauTofPion.value, limits::kAbsUpperLimit, mRequireTof, mRequireTof, false);
-      this->addComments(kPosDaughTofPion, tofComment);
-      this->addComments(kNegDaughTofPion, tofComment);
+      this->addSelection(kPionDauTpc, v0SelectionNames.at(kPionDauTpc), config.pionDauTpc.value, limits::kAbsUpperLimit, true, true, false);
+      this->addSelection(kPionDauTof, v0SelectionNames.at(kPionDauTof), config.pionDauTof.value, limits::kAbsUpperLimit, mRequireTof, mRequireTof, false);
+      this->addComments(kPionDauTof, tofComment);
     }
 
     this->addSelection(kDcaDaughMax, v0SelectionNames.at(kDcaDaughMax), config.dcaDauMax.value, limits::kAbsUpperLimit, true, true, false);
@@ -348,6 +334,18 @@ class V0Selection : public baseselection::BaseSelection<float, datatypes::V0Mask
     std::array<float, 2> clustersDaughters = {1.f * posDaughter.tpcNClsFound(), 1.f * negDaughter.tpcNClsFound()};
     this->evaluateObservable(kDauTpcClsMin, *std::min_element(clustersDaughters.begin(), clustersDaughters.end()));
 
+    // daughter pT: Lambda -> p pi- (pos = proton), AntiLambda -> pbar pi+ (pos = pion), K0short -> pi+ pi-
+    if constexpr (modes::isEqual(v0Type, modes::V0::kLambda)) {
+      this->evaluateObservable(kProtonDauPtMin, v0candidate.positivept());
+      this->evaluateObservable(kPionDauPtMin, v0candidate.negativept());
+    } else if constexpr (modes::isEqual(v0Type, modes::V0::kAntiLambda)) {
+      this->evaluateObservable(kProtonDauPtMin, v0candidate.negativept());
+      this->evaluateObservable(kPionDauPtMin, v0candidate.positivept());
+    } else if constexpr (modes::isEqual(v0Type, modes::V0::kK0short)) {
+      // both daughters are pions: one bit, evaluated with the smaller pT
+      this->evaluateObservable(kPionDauPtMin, std::min(v0candidate.positivept(), v0candidate.negativept()));
+    }
+
     // PID of the daughters under the mass hypothesis of this v0 type
     // TPC nSigma comes from the daughter track, TOF nSigma from the strangeness-tagged v0 candidate
     // if the daughter has no TOF signal: feed 0 so the bit passes any limit if keepTracksWithoutTof is set,
@@ -370,22 +368,27 @@ class V0Selection : public baseselection::BaseSelection<float, datatypes::V0Mask
 
     if constexpr (modes::isEqual(v0Type, modes::V0::kLambda)) {
       // Lambda -> p pi-
-      evaluateDaughterPid(kPosDaughTpcProton, posDaughter.tpcNSigmaPr(),
-                          kPosDaughTofProton, v0candidate.tofNSigmaLaPr(), posHasTof);
-      evaluateDaughterPid(kNegDaughTpcPion, negDaughter.tpcNSigmaPi(),
-                          kNegDaughTofPion, v0candidate.tofNSigmaLaPi(), negHasTof);
+      evaluateDaughterPid(kProtonDauTpc, posDaughter.tpcNSigmaPr(),
+                          kProtonDauTof, v0candidate.tofNSigmaLaPr(), posHasTof);
+      evaluateDaughterPid(kPionDauTpc, negDaughter.tpcNSigmaPi(),
+                          kPionDauTof, v0candidate.tofNSigmaLaPi(), negHasTof);
     } else if constexpr (modes::isEqual(v0Type, modes::V0::kAntiLambda)) {
       // AntiLambda -> pbar pi+
-      evaluateDaughterPid(kPosDaughTpcPion, posDaughter.tpcNSigmaPi(),
-                          kPosDaughTofPion, v0candidate.tofNSigmaALaPi(), posHasTof);
-      evaluateDaughterPid(kNegDaughTpcProton, negDaughter.tpcNSigmaPr(),
-                          kNegDaughTofProton, v0candidate.tofNSigmaALaPr(), negHasTof);
+      evaluateDaughterPid(kProtonDauTpc, negDaughter.tpcNSigmaPr(),
+                          kProtonDauTof, v0candidate.tofNSigmaALaPr(), negHasTof);
+      evaluateDaughterPid(kPionDauTpc, posDaughter.tpcNSigmaPi(),
+                          kPionDauTof, v0candidate.tofNSigmaALaPi(), posHasTof);
     } else if constexpr (modes::isEqual(v0Type, modes::V0::kK0short)) {
-      // K0short -> pi+ pi-
-      evaluateDaughterPid(kPosDaughTpcPion, posDaughter.tpcNSigmaPi(),
-                          kPosDaughTofPion, v0candidate.tofNSigmaK0PiPlus(), posHasTof);
-      evaluateDaughterPid(kNegDaughTpcPion, negDaughter.tpcNSigmaPi(),
-                          kNegDaughTofPion, v0candidate.tofNSigmaK0PiMinus(), negHasTof);
+      // K0short -> pi+ pi-: both daughters share one TPC and one TOF bit, evaluated with the larger |nSigma|
+      // a daughter without TOF signal contributes 0 if keepTracksWithoutTof is set, otherwise a value that fails every limit
+      auto tofValue = [this](float tofNSigma, bool hasTof) {
+        if (hasTof) {
+          return std::fabs(tofNSigma);
+        }
+        return mKeepTracksWithoutTof ? 0.f : std::numeric_limits<float>::max();
+      };
+      this->evaluateObservable(kPionDauTpc, std::max(std::fabs(posDaughter.tpcNSigmaPi()), std::fabs(negDaughter.tpcNSigmaPi())));
+      this->evaluateObservable(kPionDauTof, std::max(tofValue(v0candidate.tofNSigmaK0PiPlus(), posHasTof), tofValue(v0candidate.tofNSigmaK0PiMinus(), negHasTof)));
     }
 
     // rejection of competing mass hypotheses: bit is set if the candidate falls outside the
@@ -495,6 +498,10 @@ struct V0BuilderProducts : o2::framework::ProducesGroup {
   o2::framework::Produces<o2::aod::FK0shortMasks> producedK0shortMasks;
   o2::framework::Produces<o2::aod::FK0shortExtras> producedK0shortExtras;
   o2::framework::Produces<o2::aod::FK0shortFrac> producedK0shortFrac;
+  o2::framework::Produces<o2::aod::FLambdaDecays> producedLambdaDecays;
+  o2::framework::Produces<o2::aod::FLiteLambdaDecays> producedLiteLambdaDecays;
+  o2::framework::Produces<o2::aod::FK0shortDecays> producedK0shortDecays;
+  o2::framework::Produces<o2::aod::FLiteK0shortDecays> producedLiteK0shortDecays;
 };
 
 struct ConfV0Tables : o2::framework::ConfigurableGroup {
@@ -509,6 +516,10 @@ struct ConfV0Tables : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<int> produceK0shortMasks{"produceK0shortMasks", -1, "Produce K0shortMasks (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> produceK0shortExtras{"produceK0shortExtras", -1, "Produce K0shortExtras (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> produceK0shortFrac{"produceK0shortFrac", -1, "Produce K0shortFrac (cpa for fraction extraction) (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceLambdaDecays{"produceLambdaDecays", -1, "Produce LambdaDecays (decay angles, vertex and daughter indices) (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceLiteLambdaDecays{"produceLiteLambdaDecays", -1, "Produce LiteLambdaDecays (decay angles, vertex and daughter indices) (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceK0shortDecays{"produceK0shortDecays", -1, "Produce K0shortDecays (decay angles, vertex and daughter indices) (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceLiteK0shortDecays{"produceLiteK0shortDecays", -1, "Produce LiteK0shortDecays (decay angles, vertex and daughter indices) (-1: auto; 0 off; 1 on)"};
 };
 
 template <modes::V0 v0Type, auto& SelectionHistName, auto& FilterHistName>
@@ -528,54 +539,41 @@ class V0Builder
       if constexpr (modes::isEqual(v0Type, modes::V0::kAntiLambda)) {
         LOG(info) << "Initialize femto AntiLambda builder...";
       }
-      mProduceLambdas = utils::enableTable("FLambdas_001", table.produceLambdas.value, initContext);
-      mProduceLiteLambdas = utils::enableTable("FLiteLambdas_001", table.produceLiteLambdas.value, initContext);
+      mProduceLambdas = utils::enableTable("FLambdas_002", table.produceLambdas.value, initContext);
+      mProduceLiteLambdas = utils::enableTable("FLiteLambdas_002", table.produceLiteLambdas.value, initContext);
       mProduceLambdaMasks = utils::enableTable("FLambdaMasks_002", table.produceLambdaMasks.value, initContext);
       mProduceLambdaExtras = utils::enableTable("FLambdaExtras_001", table.produceLambdaExtras.value, initContext);
       mProduceLambdaFrac = utils::enableTable("FLambdaFrac_001", table.produceLambdaFrac.value, initContext);
+      mProduceDecays = utils::enableTable("FLambdaDecays_001", table.produceLambdaDecays.value, initContext);
+      mProduceLiteDecays = utils::enableTable("FLiteLambdaDecays_001", table.produceLiteLambdaDecays.value, initContext);
+      checkDecayTables("FLambdaDecays", "FLiteLambdaDecays", mProduceLambdas, mProduceLiteLambdas, trackBuilder);
 
       if (mProduceLambdas && mProduceLiteLambdas) {
         LOG(fatal) << "FLambdas and FLiteLambdas are mutually exclusive -- enable only one. "
                    << "FLiteLambdas is meant to replace FLambdas at the producer stage (for better compression in derived data); "
                    << "use the dedicated converter task to reconstruct FLambdas from FLiteLambdas downstream.";
       }
-      if (mProduceLambdas && !trackBuilder.producingTracks()) {
-        LOG(fatal) << "FLambdas is enabled, but the track builder is not producing FTracks (full precision). "
-                   << "FLambdas stores daughter indices into FTracks -- enable TrackTables.produceTracks, "
-                   << "or switch to FLiteLambdas if TrackTables.produceLiteTracks is enabled instead.";
-      }
-      if (mProduceLiteLambdas && !trackBuilder.producingLiteTracks()) {
-        LOG(fatal) << "FLiteLambdas is enabled, but the track builder is not producing FLiteTracks. "
-                   << "FLiteLambdas stores daughter indices into FLiteTracks -- enable TrackTables.produceLiteTracks, "
-                   << "or switch to FLambdas if TrackTables.produceTracks is enabled instead.";
-      }
     }
     if constexpr (modes::isEqual(v0Type, modes::V0::kK0short)) {
       LOG(info) << "Initialize femto K0short builder...";
-      mProduceK0shorts = utils::enableTable("FK0shorts_001", table.produceK0shorts.value, initContext);
-      mProduceLiteK0shorts = utils::enableTable("FLiteK0shorts_001", table.produceLiteK0shorts.value, initContext);
+      mProduceK0shorts = utils::enableTable("FK0shorts_002", table.produceK0shorts.value, initContext);
+      mProduceLiteK0shorts = utils::enableTable("FLiteK0shorts_002", table.produceLiteK0shorts.value, initContext);
       mProduceK0shortMasks = utils::enableTable("FK0shortMasks_002", table.produceK0shortMasks.value, initContext);
       mProduceK0shortExtras = utils::enableTable("FK0shortExtras_001", table.produceK0shortExtras.value, initContext);
       mProduceK0shortFrac = utils::enableTable("FK0shortFrac_001", table.produceK0shortFrac.value, initContext);
+      mProduceDecays = utils::enableTable("FK0shortDecays_001", table.produceK0shortDecays.value, initContext);
+      mProduceLiteDecays = utils::enableTable("FLiteK0shortDecays_001", table.produceLiteK0shortDecays.value, initContext);
+      checkDecayTables("FK0shortDecays", "FLiteK0shortDecays", mProduceK0shorts, mProduceLiteK0shorts, trackBuilder);
 
       if (mProduceK0shorts && mProduceLiteK0shorts) {
         LOG(fatal) << "FK0shorts and FLiteK0shorts are mutually exclusive -- enable only one. "
                    << "FLiteK0shorts is meant to replace FK0shorts at the producer stage (for better compression in derived data); "
                    << "use the dedicated converter task to reconstruct FK0shorts from FLiteK0shorts downstream.";
       }
-      if (mProduceK0shorts && !trackBuilder.producingTracks()) {
-        LOG(fatal) << "FK0shorts is enabled, but the track builder is not producing FTracks (full precision). "
-                   << "FK0shorts stores daughter indices into FTracks -- enable TrackTables.produceTracks, "
-                   << "or switch to FLiteK0shorts if TrackTables.produceLiteTracks is enabled instead.";
-      }
-      if (mProduceLiteK0shorts && !trackBuilder.producingLiteTracks()) {
-        LOG(fatal) << "FLiteK0shorts is enabled, but the track builder is not producing FLiteTracks. "
-                   << "FLiteK0shorts stores daughter indices into FLiteTracks -- enable TrackTables.produceLiteTracks, "
-                   << "or switch to FK0shorts if TrackTables.produceTracks is enabled instead.";
-      }
     }
     if (mProduceLambdas || mProduceLiteLambdas || mProduceLambdaMasks || mProduceLambdaExtras || mProduceLambdaFrac ||
-        mProduceK0shorts || mProduceLiteK0shorts || mProduceK0shortMasks || mProduceK0shortExtras || mProduceK0shortFrac) {
+        mProduceK0shorts || mProduceLiteK0shorts || mProduceK0shortMasks || mProduceK0shortExtras || mProduceK0shortFrac ||
+        mProduceDecays || mProduceLiteDecays) {
       mFillAnyTable = true;
     } else {
       LOG(info) << "No tables configured, Selection object will not be configured...";
@@ -583,7 +581,7 @@ class V0Builder
       return;
     }
     mV0Selection.configure(registry, config, filter);
-    mV0Selection.printSelections(V0SelsName);
+    mV0Selection.printSelections(static_cast<const char*>(V0SelsName));
     LOG(info) << "Initialization done...";
   }
 
@@ -593,8 +591,6 @@ class V0Builder
     if (!mFillAnyTable) {
       return;
     }
-    int64_t posDaughterIndex = 0;
-    int64_t negDaughterIndex = 0;
     for (const auto& v0 : v0s) {
       if (!mV0Selection.checkFilters(v0)) {
         continue;
@@ -605,21 +601,21 @@ class V0Builder
       }
 
       collisionBuilder.template fillCollision<system>(collisionProducts, col);
+      setPrimaryVertex(col);
 
       auto posDaughter = v0.template posTrack_as<T7>();
       auto negDaughter = v0.template negTrack_as<T7>();
 
-      posDaughterIndex = trackBuilder.template getDaughterIndex<modes::Track::kV0Daughter>(posDaughter, trackProducts, collisionBuilder);
-      negDaughterIndex = trackBuilder.template getDaughterIndex<modes::Track::kV0Daughter>(negDaughter, trackProducts, collisionBuilder);
+      fillDaughterRows(posDaughter, negDaughter, trackProducts, trackBuilder, [](auto const& /*dau*/) {});
 
       if constexpr (modes::isEqual(v0Type, modes::V0::kLambda)) {
-        fillLambda(collisionBuilder, v0Products, v0, 1.f, posDaughterIndex, negDaughterIndex);
+        fillLambda(collisionBuilder, v0Products, v0, 1.f);
       }
       if constexpr (modes::isEqual(v0Type, modes::V0::kAntiLambda)) {
-        fillLambda(collisionBuilder, v0Products, v0, -1.f, posDaughterIndex, negDaughterIndex);
+        fillLambda(collisionBuilder, v0Products, v0, -1.f);
       }
       if constexpr (modes::isEqual(v0Type, modes::V0::kK0short)) {
-        fillK0short(collisionBuilder, v0Products, v0, posDaughterIndex, negDaughterIndex);
+        fillK0short(collisionBuilder, v0Products, v0);
       }
     }
   }
@@ -631,8 +627,6 @@ class V0Builder
     if (!mFillAnyTable) {
       return;
     }
-    int64_t posDaughterIndex = 0;
-    int64_t negDaughterIndex = 0;
     for (const auto& v0 : v0s) {
       if (!mV0Selection.checkFilters(v0)) {
         continue;
@@ -643,30 +637,29 @@ class V0Builder
       }
 
       collisionBuilder.template fillMcCollision<system>(collisionProducts, col, mcCols, mcProducts, mcBuilder);
+      setPrimaryVertex(col);
 
       auto posDaughter = v0.template posTrack_as<T8>();
-      posDaughterIndex = trackBuilder.template getDaughterIndex<system, modes::Track::kV0Daughter>(posDaughter, trackProducts, mcCols, collisionBuilder, mcParticles, mcBuilder, mcProducts);
-
       auto negDaughter = v0.template negTrack_as<T8>();
-      negDaughterIndex = trackBuilder.template getDaughterIndex<system, modes::Track::kV0Daughter>(negDaughter, trackProducts, mcCols, collisionBuilder, mcParticles, mcBuilder, mcProducts);
+      fillDaughterRows(posDaughter, negDaughter, trackProducts, trackBuilder, [&](auto const& dau) { mcBuilder.template fillMcDaughterWithLabel<system>(dau, mcParticles, mcCols, mcProducts); });
 
       if constexpr (modes::isEqual(v0Type, modes::V0::kLambda)) {
-        fillLambda(collisionBuilder, v0Products, v0, 1.f, posDaughterIndex, negDaughterIndex);
+        fillLambda(collisionBuilder, v0Products, v0, 1.f);
         mcBuilder.template fillMcLambdaWithLabel<system>(v0, mcParticles, mcCols, mcProducts);
       }
       if constexpr (modes::isEqual(v0Type, modes::V0::kAntiLambda)) {
-        fillLambda(collisionBuilder, v0Products, v0, -1.f, posDaughterIndex, negDaughterIndex);
+        fillLambda(collisionBuilder, v0Products, v0, -1.f);
         mcBuilder.template fillMcLambdaWithLabel<system>(v0, mcParticles, mcCols, mcProducts);
       }
       if constexpr (modes::isEqual(v0Type, modes::V0::kK0short)) {
-        fillK0short(collisionBuilder, v0Products, v0, posDaughterIndex, negDaughterIndex);
+        fillK0short(collisionBuilder, v0Products, v0);
         mcBuilder.template fillMcK0shortWithLabel<system>(v0, mcParticles, mcCols, mcProducts);
       }
     }
   }
 
   template <typename T1, typename T2, typename T3>
-  void fillLambda(T1& collisionBuilder, T2& v0Products, T3 const& v0, float sign, int64_t posDaughterIndex, int64_t negDaughterIndex)
+  void fillLambda(T1& collisionBuilder, T2& v0Products, T3 const& v0, float sign)
   {
     float mass = 0;
     float massAnti = 0;
@@ -688,18 +681,14 @@ class V0Builder
                                  sign * v0.pt(),
                                  v0.eta(),
                                  v0.phi(),
-                                 mass,
-                                 posDaughterIndex,
-                                 negDaughterIndex);
+                                 mass);
     }
     if (mProduceLiteLambdas) {
       v0Products.producedLiteLambdas(collisionBuilder.collisionIndex(),
                                      o2::aod::femtobase::lite::binSignedPt(sign * v0.pt()),
                                      o2::aod::femtobase::lite::binEta(v0.eta()),
                                      o2::aod::femtobase::lite::binPhi(v0.phi()),
-                                     o2::aod::femtov0s::lite::binLambdaMass(mass),
-                                     posDaughterIndex,
-                                     negDaughterIndex);
+                                     o2::aod::femtov0s::lite::binLambdaMass(mass));
     }
     if (mProduceLambdaMasks) {
       v0Products.producedLambdaMasks(mV0Selection.getBitmask());
@@ -722,28 +711,29 @@ class V0Builder
     if (mProduceLambdaFrac) {
       v0Products.producedLambdaFrac(v0.v0cosPA());
     }
+    if (sign > 0.f) {
+      fillDecay(v0, o2::constants::physics::MassProton, o2::constants::physics::MassPionCharged, v0Products.producedLambdaDecays, v0Products.producedLiteLambdaDecays);
+    } else {
+      fillDecay(v0, o2::constants::physics::MassPionCharged, o2::constants::physics::MassProton, v0Products.producedLambdaDecays, v0Products.producedLiteLambdaDecays);
+    }
   }
 
   template <typename T1, typename T2, typename T3>
-  void fillK0short(T1& collisionBuilder, T2& v0Products, T3 const& v0, int64_t posDaughterIndex, int64_t negDaughterIndex)
+  void fillK0short(T1& collisionBuilder, T2& v0Products, T3 const& v0)
   {
     if (mProduceK0shorts) {
       v0Products.producedK0shorts(collisionBuilder.collisionIndex(),
                                   v0.pt(),
                                   v0.eta(),
                                   v0.phi(),
-                                  v0.mK0Short(),
-                                  posDaughterIndex,
-                                  negDaughterIndex);
+                                  v0.mK0Short());
     }
     if (mProduceLiteK0shorts) {
       v0Products.producedLiteK0shorts(collisionBuilder.collisionIndex(),
                                       o2::aod::femtobase::lite::binUnsignedPt(v0.pt()),
                                       o2::aod::femtobase::lite::binEta(v0.eta()),
                                       o2::aod::femtobase::lite::binPhi(v0.phi()),
-                                      o2::aod::femtov0s::lite::binK0shortMass(v0.mK0Short()),
-                                      posDaughterIndex,
-                                      negDaughterIndex);
+                                      o2::aod::femtov0s::lite::binK0shortMass(v0.mK0Short()));
     }
     if (mProduceK0shortMasks) {
       v0Products.producedK0shortMasks(mV0Selection.getBitmask());
@@ -766,12 +756,76 @@ class V0Builder
     if (mProduceK0shortFrac) {
       v0Products.producedK0shortFrac(v0.v0cosPA());
     }
+    fillDecay(v0, o2::constants::physics::MassPionCharged, o2::constants::physics::MassPionCharged, v0Products.producedK0shortDecays, v0Products.producedLiteK0shortDecays);
   }
 
   [[nodiscard]] bool fillAnyTable() const { return mFillAnyTable; }
   [[nodiscard]] bool isPassThrough() const { return mV0Selection.isPassThrough(); }
 
  private:
+  template <typename T>
+  void checkDecayTables(const char* name, const char* liteName, bool produceV0s, bool produceLiteV0s, T const& trackBuilder)
+  {
+    if (mProduceDecays && mProduceLiteDecays) {
+      LOG(fatal) << name << " and " << liteName << " are mutually exclusive -- enable only one.";
+    }
+    // the decay tables are joined row by row with the V0 table of the same precision
+    if (mProduceDecays && !produceV0s) {
+      LOG(fatal) << name << " is enabled, but the corresponding full precision V0 table is not. Decay tables are joined row by row with the V0 table.";
+    }
+    if (mProduceLiteDecays && !produceLiteV0s) {
+      LOG(fatal) << liteName << " is enabled, but the corresponding lite V0 table is not. Decay tables are joined row by row with the V0 table.";
+    }
+    if (mProduceDecays && !trackBuilder.producingDaughters()) {
+      LOG(fatal) << name << " is enabled, but FDaughters is not. " << name << " stores daughter indices into FDaughters -- enable TrackTables.produceDaughters.";
+    }
+    if (mProduceLiteDecays && !trackBuilder.producingLiteDaughters()) {
+      LOG(fatal) << liteName << " is enabled, but FLiteDaughters is not. " << liteName << " stores daughter indices into FLiteDaughters -- enable TrackTables.produceLiteDaughters.";
+    }
+  }
+
+  /// onNewDaughter: see TrackBuilder::getDaughterRow (writes the daughter labels in mc processing)
+  template <typename T1, typename T2, typename T3, typename T4, typename F>
+  void fillDaughterRows(T1 const& posDaughter, T2 const& negDaughter, T3& trackProducts, T4& trackBuilder, F const& onNewDaughter)
+  {
+    if (!mProduceDecays && !mProduceLiteDecays) {
+      return;
+    }
+    mPosDaughterRow = trackBuilder.getDaughterRow(posDaughter, trackProducts, onNewDaughter);
+    mNegDaughterRow = trackBuilder.getDaughterRow(negDaughter, trackProducts, onNewDaughter);
+  }
+
+  template <typename T>
+  void setPrimaryVertex(T const& col)
+  {
+    mPrimaryVertex = {col.posX(), col.posY(), col.posZ()};
+  }
+
+  /// fill the decay table: rest frame angles of the positive daughter (mass m1, negative daughter mass m2),
+  /// computed from the daughter momenta at the decay vertex, and the decay vertex relative to the primary vertex
+  template <typename T1, typename T2, typename T3>
+  void fillDecay(T1 const& v0, double m1, double m2, T2& decayTable, T3& liteDecayTable)
+  {
+    if (!mProduceDecays && !mProduceLiteDecays) {
+      return;
+    }
+    auto angles = decaykinematics::computeRestFrameAngles({v0.pxpos(), v0.pypos(), v0.pzpos()}, {v0.pxneg(), v0.pyneg(), v0.pzneg()}, m1, m2);
+    if (mProduceDecays) {
+      decayTable(angles.thetaStar, angles.psiStar,
+                 v0.x() - mPrimaryVertex[0], v0.y() - mPrimaryVertex[1], v0.z() - mPrimaryVertex[2],
+                 mPosDaughterRow, mNegDaughterRow);
+    }
+    if (mProduceLiteDecays) {
+      liteDecayTable(o2::aod::femtov0decays::lite::binThetaStar(angles.thetaStar),
+                     o2::aod::femtov0decays::lite::binPsiStar(angles.psiStar),
+                     o2::aod::femtov0decays::lite::binVtx(v0.x() - mPrimaryVertex[0]),
+                     o2::aod::femtov0decays::lite::binVtx(v0.y() - mPrimaryVertex[1]),
+                     o2::aod::femtov0decays::lite::binVtx(v0.z() - mPrimaryVertex[2]),
+                     mPosDaughterRow,
+                     mNegDaughterRow);
+    }
+  }
+
   V0Selection<v0Type, SelectionHistName, FilterHistName> mV0Selection;
   bool mFillAnyTable = false;
   bool mProduceLambdas = false;
@@ -784,6 +838,11 @@ class V0Builder
   bool mProduceK0shortMasks = false;
   bool mProduceK0shortExtras = false;
   bool mProduceK0shortFrac = false;
+  bool mProduceDecays = false;
+  bool mProduceLiteDecays = false;
+  int64_t mPosDaughterRow = -1;
+  int64_t mNegDaughterRow = -1;
+  std::array<float, 3> mPrimaryVertex = {0.f, 0.f, 0.f};
 };
 
 struct ConfV0TablesDerivedToDerived : o2::framework::ConfigurableGroup {
@@ -801,6 +860,8 @@ struct V0BuilderDerivedToDerivedProducts : o2::framework::ProducesGroup {
   o2::framework::Produces<o2::aod::StoredFLambdaFrac> producedLambdaFrac;
   o2::framework::Produces<o2::aod::StoredFK0shorts> producedK0shorts;
   o2::framework::Produces<o2::aod::StoredFK0shortMasks> producedK0shortMasks;
+  o2::framework::Produces<o2::aod::StoredFLambdaDecays> producedLambdaDecays;
+  o2::framework::Produces<o2::aod::StoredFK0shortDecays> producedK0shortDecays;
 };
 
 class V0BuilderDerivedToDerived
@@ -841,7 +902,7 @@ class V0BuilderDerivedToDerived
   }
 
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9>
-  void processLambdas(T1 const& col, T2 const& /*lambdaTable*/, T3 const& oldTrackTable, T4& partitionLambda, T5& trackBuilder, T6& cache, T7& newLambdaTable, T8& newTrackTable, T9& newCollisionTable)
+  void processLambdas(T1 const& col, T2 const& /*lambdaTable*/, T3 const& oldDaughterTable, T4& partitionLambda, T5& trackBuilder, T6& cache, T7& newLambdaTable, T8& newTrackTable, T9& newCollisionTable)
   {
     if (mLimitLambda == 0) { // lambdas disabled
       return;
@@ -850,32 +911,27 @@ class V0BuilderDerivedToDerived
     auto lambdaSlice = partitionLambda->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
 
     for (auto const& lambda : lambdaSlice) {
-      auto posDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(lambda.posDauId(), oldTrackTable));
-      auto negDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(lambda.negDauId(), oldTrackTable));
-
-      int64_t posDaughterIndex = trackBuilder.getDaughterIndex(posDaughter, newTrackTable, newCollisionTable);
-      int64_t negDaughterIndex = trackBuilder.getDaughterIndex(negDaughter, newTrackTable, newCollisionTable);
+      int64_t posDaughterRow = trackBuilder.getDaughterRow(lambda.posDaughterId(), oldDaughterTable, newTrackTable);
+      int64_t negDaughterRow = trackBuilder.getDaughterRow(lambda.negDaughterId(), oldDaughterTable, newTrackTable);
 
       newLambdaTable.producedLambdas(newCollisionTable.producedCollision.lastIndex(),
                                      lambda.signedPt(),
                                      lambda.eta(),
                                      lambda.phi(),
-                                     lambda.mass(),
-                                     posDaughterIndex,
-                                     negDaughterIndex);
+                                     lambda.mass());
       newLambdaTable.producedLambdaMasks(lambda.mask());
+      newLambdaTable.producedLambdaDecays(lambda.thetaStar(), lambda.psiStar(), lambda.vtxX(), lambda.vtxY(), lambda.vtxZ(), posDaughterRow, negDaughterRow);
       if constexpr (utils::HasCosPa<decltype(lambda)>) {
         newLambdaTable.producedLambdaFrac(lambda.cosPa());
       }
     }
   }
 
-  /// Same as processLambdas, but also resolves the daughters' MC labels (via the
-  /// MC-aware trackBuilder.getDaughterIndex overload) and writes the lambda's own
-  /// FLambdaLabels row. lambdaTable must be joined with FLambdaLabels upstream.
-  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10, typename T11, typename T12, typename T13, typename T14>
-  void processLambdasWithMc(T1 const& col, T2 const& /*lambdaTable*/, T3 const& oldTrackTable, T4& partitionLambda, T5& trackBuilder, T6& cache, T7& newLambdaTable, T8& newTrackTable, T9& newCollisionTable,
-                            T10& mcBuilder, T11 const& mcCols, T12 const& mcParticles, T13 const& mcMothers, T14 const& mcPartonicMothers, auto& mcProducts)
+  /// Same as processLambdas, but also writes the lambda's own FLambdaLabels row
+  /// (the daughters are copied together with their mc labels). lambdaTable must be joined with FLambdaLabels upstream.
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10, typename T11, typename T12>
+  void processLambdasWithMc(T1 const& col, T2 const& /*lambdaTable*/, T3 const& oldDaughterTable, T4& partitionLambda, T5& trackBuilder, T6& cache, T7& newLambdaTable, T8& newTrackTable, T9& newCollisionTable,
+                            T10& mcBuilder, T11 const& mcCols, T12 const& mcParticles, auto& mcProducts)
   {
     if (mLimitLambda == 0) { // lambdas disabled
       return;
@@ -883,30 +939,29 @@ class V0BuilderDerivedToDerived
 
     auto lambdaSlice = partitionLambda->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
 
-    for (auto const& lambda : lambdaSlice) {
-      auto posDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(lambda.posDauId(), oldTrackTable));
-      auto negDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(lambda.negDauId(), oldTrackTable));
+    // copy the mc label of every new daughter row, so FDaughterLabels stays joinable with FDaughters
+    auto copyDaughterLabel = [&](auto const& dau) { mcBuilder.fillDaughterWithLabel(dau, mcCols, mcParticles, mcProducts); };
 
-      int64_t posDaughterIndex = trackBuilder.getDaughterIndex(posDaughter, newTrackTable, newCollisionTable, mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcProducts);
-      int64_t negDaughterIndex = trackBuilder.getDaughterIndex(negDaughter, newTrackTable, newCollisionTable, mcBuilder, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcProducts);
+    for (auto const& lambda : lambdaSlice) {
+      int64_t posDaughterRow = trackBuilder.getDaughterRow(lambda.posDaughterId(), oldDaughterTable, newTrackTable, copyDaughterLabel);
+      int64_t negDaughterRow = trackBuilder.getDaughterRow(lambda.negDaughterId(), oldDaughterTable, newTrackTable, copyDaughterLabel);
 
       newLambdaTable.producedLambdas(newCollisionTable.producedCollision.lastIndex(),
                                      lambda.signedPt(),
                                      lambda.eta(),
                                      lambda.phi(),
-                                     lambda.mass(),
-                                     posDaughterIndex,
-                                     negDaughterIndex);
+                                     lambda.mass());
       newLambdaTable.producedLambdaMasks(lambda.mask());
+      newLambdaTable.producedLambdaDecays(lambda.thetaStar(), lambda.psiStar(), lambda.vtxX(), lambda.vtxY(), lambda.vtxZ(), posDaughterRow, negDaughterRow);
       if constexpr (utils::HasCosPa<decltype(lambda)>) {
         newLambdaTable.producedLambdaFrac(lambda.cosPa());
       }
-      mcBuilder.fillLambdaWithLabel(lambda, mcCols, mcParticles, mcMothers, mcPartonicMothers, mcProducts);
+      mcBuilder.fillLambdaWithLabel(lambda, mcCols, mcParticles, mcProducts);
     }
   }
 
   template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9>
-  void processK0shorts(T1 const& col, T2 const& /*k0shortTable*/, T3 const& oldTrackTable, T4& partitionK0short, T5& trackBuilder, T6& cache, T7& newK0shortTable, T8& newTrackTable, T9& newCollisionTable)
+  void processK0shorts(T1 const& col, T2 const& /*k0shortTable*/, T3 const& oldDaughterTable, T4& partitionK0short, T5& trackBuilder, T6& cache, T7& newK0shortTable, T8& newTrackTable, T9& newCollisionTable)
   {
     if (mLimitK0short == 0) { // k0shorts disabled
       return;
@@ -915,20 +970,16 @@ class V0BuilderDerivedToDerived
     auto k0shortSlice = partitionK0short->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
 
     for (auto const& k0short : k0shortSlice) {
-      auto posDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(k0short.posDauId(), oldTrackTable));
-      auto negDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(k0short.negDauId(), oldTrackTable));
-
-      int64_t posDaughterIndex = trackBuilder.getDaughterIndex(posDaughter, newTrackTable, newCollisionTable);
-      int64_t negDaughterIndex = trackBuilder.getDaughterIndex(negDaughter, newTrackTable, newCollisionTable);
+      int64_t posDaughterRow = trackBuilder.getDaughterRow(k0short.posDaughterId(), oldDaughterTable, newTrackTable);
+      int64_t negDaughterRow = trackBuilder.getDaughterRow(k0short.negDaughterId(), oldDaughterTable, newTrackTable);
 
       newK0shortTable.producedK0shorts(newCollisionTable.producedCollision.lastIndex(),
                                        k0short.pt(),
                                        k0short.eta(),
                                        k0short.phi(),
-                                       k0short.mass(),
-                                       posDaughterIndex,
-                                       negDaughterIndex);
+                                       k0short.mass());
       newK0shortTable.producedK0shortMasks(k0short.mask());
+      newK0shortTable.producedK0shortDecays(k0short.thetaStar(), k0short.psiStar(), k0short.vtxX(), k0short.vtxY(), k0short.vtxZ(), posDaughterRow, negDaughterRow);
     }
   }
 

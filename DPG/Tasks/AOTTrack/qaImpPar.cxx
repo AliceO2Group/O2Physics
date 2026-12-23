@@ -139,15 +139,15 @@ struct QaImpactPar {
 
   /// Histogram registry (from o2::framework)
   HistogramRegistry histograms{"HistogramsImpParQA"};
-  bool isPIDPionApplied;
-  bool isPIDKaonApplied;
-  bool isPIDProtonApplied;
+  bool isPIDPionApplied{};
+  bool isPIDKaonApplied{};
+  bool isPIDProtonApplied{};
 
   // Needed for PV refitting
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::base::MatLayerCylSet* lut = nullptr;
   // o2::base::Propagator::MatCorrType matCorr = o2::base::Propagator::MatCorrType::USEMatCorrLUT;
-  int mRunNumber;
+  int mRunNumber{};
 
   /////////////////////////////////////////////////////////////
   ///                   Process functions                   ///

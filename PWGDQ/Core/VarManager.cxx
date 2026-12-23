@@ -95,7 +95,7 @@ TObject* VarManager::fgPosiPhiMap = nullptr;
 TObject* VarManager::fgNegaPhiMap = nullptr;
 bool VarManager::fgUsePhiCorrection = false;
 //__________________________________________________________________
-VarManager::VarManager() : TObject()
+VarManager::VarManager()
 {
   //
   // constructor
@@ -468,6 +468,26 @@ void VarManager::FillEfficiency(float* values)
     // get the efficiency value from the histogram
     values[kPairEfficiency] = efficiencyHist->GetBinContent(binPt, binCent, binCosThetaStarRandom);
     values[kPairWeight] = 1.0 / (values[kPairEfficiency] > 0 ? values[kPairEfficiency] : 1.0); // set the weight as the inverse of the efficiency, but avoid division by zero
+  } else if (fgEfficiencyType == kLegEtaCentFT0C) {
+    if (!fgEfficiencyHist) {
+      LOG(fatal) << "efficiency histogram not set";
+      return;
+    }
+    TH2F* efficiencyHist = dynamic_cast<TH2F*>(fgEfficiencyHist);
+    // Get the bin indices for the efficiency histogram
+    int binLegEta1 = efficiencyHist->GetXaxis()->FindBin(values[kEta1]);
+    binLegEta1 = (binLegEta1 == 0 ? 1 : binLegEta1);
+    binLegEta1 = (binLegEta1 > efficiencyHist->GetXaxis()->GetNbins() ? efficiencyHist->GetXaxis()->GetNbins() : binLegEta1);
+    int binLegEta2 = efficiencyHist->GetXaxis()->FindBin(values[kEta2]);
+    binLegEta2 = (binLegEta2 == 0 ? 1 : binLegEta2);
+    binLegEta2 = (binLegEta2 > efficiencyHist->GetXaxis()->GetNbins() ? efficiencyHist->GetXaxis()->GetNbins() : binLegEta2);
+    int binCent = efficiencyHist->GetYaxis()->FindBin(values[kCentFT0C]);
+    binCent = (binCent == 0 ? 1 : binCent);
+    binCent = (binCent > efficiencyHist->GetYaxis()->GetNbins() ? efficiencyHist->GetYaxis()->GetNbins() : binCent);
+
+    // get the efficiency value from the histogram
+    values[kPairEfficiency] = efficiencyHist->GetBinContent(binLegEta1, binCent) * efficiencyHist->GetBinContent(binLegEta2, binCent);
+    values[kPairWeight] = 1.0 / (values[kPairEfficiency] > 0 ? values[kPairEfficiency] : 1.0); // set the weight as the inverse of the efficiency, but avoid division by zero
   } else {
     LOG(warning) << "FillEfficiency: unknown efficiency type " << fgEfficiencyType << ", using default efficiency = 1";
     values[kPairEfficiency] = 1;
@@ -779,6 +799,8 @@ void VarManager::SetDefaultVarNames()
   fgVariableUnits[kVtxNcontribReal] = "";
   fgVariableNames[kMultNtrkGlobal] = "Global tracks";
   fgVariableUnits[kMultNtrkGlobal] = "";
+  fgVariableNames[kMultCorrelationSigma] = "(N_{trk} - #mu(N_{PV}))/#sigma(N_{PV})";
+  fgVariableUnits[kMultCorrelationSigma] = "";
   fgVariableNames[kVtxCovXX] = "Vtx covXX";
   fgVariableUnits[kVtxCovXX] = "cm";
   fgVariableNames[kVtxCovXY] = "Vtx covXY";
@@ -832,6 +854,11 @@ void VarManager::SetDefaultVarNames()
   fgVariableNames[kMCVtxX] = "MC Vtx X";
   fgVariableNames[kMCVtxY] = "MC Vtx Y";
   fgVariableNames[kMCVtxZ] = "MC Vtx Z";
+  fgVariableNames[kVtxDeltaX] = "MC Vtx X - Reco Vtx X";
+  fgVariableNames[kVtxDeltaY] = "MC Vtx Y - Reco Vtx Y";
+  fgVariableNames[kVtxDeltaZ] = "MC Vtx Z - Reco Vtx Z";
+  fgVariableNames[kVtxDeltaXYZ] = "MC Vtx XYZ - Reco Vtx XYZ";
+  fgVariableNames[kVtxMatchChi2] = "Vtx match chi2";
   fgVariableNames[kMCEventTime] = "MC event time";
   fgVariableNames[kMCEventWeight] = "MC event weight";
   fgVariableNames[kMCEventImpParam] = "MC impact parameter";
@@ -846,6 +873,11 @@ void VarManager::SetDefaultVarNames()
   fgVariableUnits[kMCVtxX] = "cm";
   fgVariableUnits[kMCVtxY] = "cm";
   fgVariableUnits[kMCVtxZ] = "cm";
+  fgVariableUnits[kVtxDeltaX] = "cm";
+  fgVariableUnits[kVtxDeltaY] = "cm";
+  fgVariableUnits[kVtxDeltaZ] = "cm";
+  fgVariableUnits[kVtxDeltaXYZ] = "cm";
+  fgVariableUnits[kVtxMatchChi2] = "";
   fgVariableUnits[kMCEventTime] = ""; // TODO: add proper unit
   fgVariableUnits[kMCEventWeight] = "";
   fgVariableUnits[kMCEventImpParam] = "b";
@@ -1015,8 +1047,28 @@ void VarManager::SetDefaultVarNames()
   fgVariableUnits[kPt] = "GeV/c";
   fgVariableNames[kPt1] = "p_{T1}";
   fgVariableUnits[kPt1] = "GeV/c";
+  fgVariableNames[kP1] = "p_{1}";
+  fgVariableUnits[kP1] = "GeV/c";
   fgVariableNames[kPt2] = "p_{T2}";
   fgVariableUnits[kPt2] = "GeV/c";
+  fgVariableNames[kP2] = "p_{2}";
+  fgVariableUnits[kP2] = "GeV/c";
+  fgVariableNames[kPt3] = "p_{T3}";
+  fgVariableUnits[kPt3] = "GeV/c";
+  fgVariableNames[kP3] = "p_{3}";
+  fgVariableUnits[kP3] = "GeV/c";
+  fgVariableNames[kEta1] = "#eta_{1}";
+  fgVariableUnits[kEta1] = "";
+  fgVariableNames[kEta2] = "#eta_{2}";
+  fgVariableUnits[kEta2] = "";
+  fgVariableNames[kEta3] = "#eta_{3}";
+  fgVariableUnits[kEta3] = "";
+  fgVariableNames[kPhi1] = "#phi_{1}";
+  fgVariableUnits[kPhi1] = "";
+  fgVariableNames[kPhi2] = "#phi_{2}";
+  fgVariableUnits[kPhi2] = "";
+  fgVariableNames[kPhi3] = "#phi_{3}";
+  fgVariableUnits[kPhi3] = "";
   fgVariableNames[kInvPt] = "1/p_{T}";
   fgVariableUnits[kInvPt] = "1/(GeV/c)";
   fgVariableNames[kP] = "p";
@@ -1045,6 +1097,8 @@ void VarManager::SetDefaultVarNames()
   fgVariableUnits[kCharge1] = "";
   fgVariableNames[kCharge2] = "charge track 2";
   fgVariableUnits[kCharge2] = "";
+  fgVariableNames[kCharge3] = "charge track 2";
+  fgVariableUnits[kCharge3] = "";
   fgVariableNames[kPin] = "p_{IN}";
   fgVariableUnits[kPin] = "GeV/c";
   fgVariableNames[kPin_leg1] = "p_{IN, 1}";
@@ -1152,6 +1206,10 @@ void VarManager::SetDefaultVarNames()
   fgVariableUnits[kDCAxy2] = "cm";
   fgVariableNames[kDCAz2] = "DCA_{z}";
   fgVariableUnits[kDCAz2] = "cm";
+  fgVariableNames[kDCAxy3] = "DCA_{xy}";
+  fgVariableUnits[kDCAxy3] = "cm";
+  fgVariableNames[kDCAz3] = "DCA_{z}";
+  fgVariableUnits[kDCAz3] = "cm";
   fgVariableNames[kDCAxyOverSig1] = "DCA_{xy}/#sigma_{DCA_{xy}}";
   fgVariableUnits[kDCAxyOverSig1] = "";
   fgVariableNames[kDCAzOverSig1] = "DCA_{z}/#sigma_{DCA_{z}}";
@@ -1284,6 +1342,18 @@ void VarManager::SetDefaultVarNames()
   fgVariableUnits[kMCE] = "GeV";
   fgVariableNames[kMCMass] = "MC Mass";
   fgVariableUnits[kMCMass] = "GeV/c2";
+  fgVariableNames[kMCPt1] = "MC p_{T} leg 1";
+  fgVariableUnits[kMCPt1] = "GeV/c";
+  fgVariableNames[kMCEta1] = "MC #eta leg 1";
+  fgVariableUnits[kMCEta1] = "";
+  fgVariableNames[kMCPt2] = "MC p_{T} leg 2";
+  fgVariableUnits[kMCPt2] = "GeV/c";
+  fgVariableNames[kMCEta2] = "MC #eta leg 2";
+  fgVariableUnits[kMCEta2] = "";
+  fgVariableNames[kMCP1] = "MC p leg 1";
+  fgVariableUnits[kMCP1] = "GeV/c";
+  fgVariableNames[kMCP2] = "MC p leg 2";
+  fgVariableUnits[kMCP2] = "GeV/c";
   fgVariableNames[kMCVx] = "MC vx";
   fgVariableUnits[kMCVx] = "cm"; // TODO: check the unit
   fgVariableNames[kMCVy] = "MC vy";
@@ -1394,10 +1464,12 @@ void VarManager::SetDefaultVarNames()
   fgVariableUnits[kVertexingImpactParameter] = "cm";
   fgVariableNames[kMCCosPointingAngle] = "MC cos(#theta_{pointing})";
   fgVariableUnits[kMCCosPointingAngle] = "";
-  fgVariableNames[kD0DcaDaughters] = "DCA of D0 daughters";
-  fgVariableUnits[kD0DcaDaughters] = "";
-  fgVariableNames[kD0ImpParProduct] = "D0 impact parameter product";
-  fgVariableUnits[kD0ImpParProduct] = "";
+  fgVariableNames[kDCADaughters] = "DCA of daughters";
+  fgVariableUnits[kDCADaughters] = "#mu m^{2}";
+  fgVariableNames[kDCAResolution] = "DCA resolution";
+  fgVariableUnits[kDCAResolution] = "#mu m";
+  fgVariableNames[kDCASignificance] = "DCA Significance";
+  fgVariableUnits[kDCASignificance] = "";
   fgVariableNames[kVertexingPz] = "Pz Pair";
   fgVariableUnits[kVertexingPz] = "GeV/c";
   fgVariableNames[kVertexingSV] = "Secondary Vertexing z";
@@ -1894,6 +1966,28 @@ void VarManager::SetDefaultVarNames()
   fgVariableUnits[kDeltaR1] = "";
   fgVariableNames[kDeltaR2] = "angular distance prong 2";
   fgVariableUnits[kDeltaR2] = "";
+  fgVariableNames[kDeltaR] = "angular distance";
+  fgVariableUnits[kDeltaR] = "";
+  fgVariableNames[kDeltaRLeptonTrackMin] = "min #DeltaR lepton-track";
+  fgVariableUnits[kDeltaRLeptonTrackMin] = "";
+  fgVariableNames[kDeltaRLeptonTrackMax] = "max #DeltaR lepton-track";
+  fgVariableUnits[kDeltaRLeptonTrackMax] = "";
+  fgVariableNames[kDeltaPhiDileptonDitrack] = "#Delta#varphi_{dilepton-ditrack}";
+  fgVariableUnits[kDeltaPhiDileptonDitrack] = "rad.";
+  fgVariableNames[kPtBalanceDileptonDitrack] = "p_{T} balance dilepton-ditrack";
+  fgVariableUnits[kPtBalanceDileptonDitrack] = "";
+  fgVariableNames[kCosThetaDileptonQuadHelicity] = "cos#it{#theta}_{HE}^{dilepton}";
+  fgVariableUnits[kCosThetaDileptonQuadHelicity] = "";
+  fgVariableNames[kCosThetaTrackDitrackHelicity] = "cos#it{#theta}_{HE}^{track}";
+  fgVariableUnits[kCosThetaTrackDitrackHelicity] = "";
+  fgVariableNames[kPhiDecayPlanes] = "angle between decay planes";
+  fgVariableUnits[kPhiDecayPlanes] = "rad.";
+  fgVariableNames[kCosOpenDileptonTrackMax] = "max cos#it{#theta}_{dilepton-track}";
+  fgVariableUnits[kCosOpenDileptonTrackMax] = "";
+  fgVariableNames[kCosOpenDileptonTrackMin] = "min cos#it{#theta}_{dilepton-track}";
+  fgVariableUnits[kCosOpenDileptonTrackMin] = "";
+  fgVariableNames[kCosOpenTracksQuadRest] = "cos#it{#theta}_{track-track}";
+  fgVariableUnits[kCosOpenTracksQuadRest] = "";
   fgVariableNames[kV22m] = "v_{2}(2)_{#mu^{-}}";
   fgVariableUnits[kV22m] = "";
   fgVariableNames[kV24m] = "v_{2}(4)_{#mu^{-}}";
@@ -2064,6 +2158,42 @@ void VarManager::SetDefaultVarNames()
   fgVariableUnits[kRICHnSigmaHe3] = "";
   fgVariableNames[kRICHnSigmaAl] = "n #sigma_{Al}^{RHICH}";
   fgVariableUnits[kRICHnSigmaAl] = "";
+  fgVariableNames[kRICHSeparationKPi] = "RICH Separation power between K/#pi";
+  fgVariableUnits[kRICHSeparationKPi] = "";
+  fgVariableNames[kRICHSeparationKPr] = "RICH Separation power between K/p";
+  fgVariableUnits[kRICHSeparationKPr] = "";
+  fgVariableNames[kRICHSeparationKEl] = "RICH Separation power between K/el";
+  fgVariableUnits[kRICHSeparationKEl] = "";
+  fgVariableNames[kRICHSeparationPiPr] = "RICH Separation power between #pi/p";
+  fgVariableUnits[kRICHSeparationPiPr] = "";
+  fgVariableNames[kRICHSeparationPiEl] = "RICH Separation power between #pi/el";
+  fgVariableUnits[kRICHSeparationPiEl] = "";
+  fgVariableNames[kRICHSeparationPrEl] = "RICH Separation power between p/el";
+  fgVariableUnits[kRICHSeparationPrEl] = "";
+  fgVariableNames[kInnerTOFSeparationKPi] = "iTOF Separation power between K/#pi";
+  fgVariableUnits[kInnerTOFSeparationKPi] = "";
+  fgVariableNames[kInnerTOFSeparationKPr] = "iTOF Separation power between K/p";
+  fgVariableUnits[kInnerTOFSeparationKPr] = "";
+  fgVariableNames[kInnerTOFSeparationKEl] = "iTOF Separation power between K/el";
+  fgVariableUnits[kInnerTOFSeparationKEl] = "";
+  fgVariableNames[kInnerTOFSeparationPiPr] = "iTOF Separation power between #pi/p";
+  fgVariableUnits[kInnerTOFSeparationPiPr] = "";
+  fgVariableNames[kInnerTOFSeparationPiEl] = "iTOF Separation power between #pi/el";
+  fgVariableUnits[kInnerTOFSeparationPiEl] = "";
+  fgVariableNames[kInnerTOFSeparationPrEl] = "iTOF Separation power between p/el";
+  fgVariableUnits[kInnerTOFSeparationPrEl] = "";
+  fgVariableNames[kOuterTOFSeparationKPi] = "oTOF Separation power between K/#pi";
+  fgVariableUnits[kOuterTOFSeparationKPi] = "";
+  fgVariableNames[kOuterTOFSeparationKPr] = "oTOF Separation power between K/p";
+  fgVariableUnits[kOuterTOFSeparationKPr] = "";
+  fgVariableNames[kOuterTOFSeparationKEl] = "oTOF Separation power between K/el";
+  fgVariableUnits[kOuterTOFSeparationKEl] = "";
+  fgVariableNames[kOuterTOFSeparationPiPr] = "oTOF Separation power between #pi/p";
+  fgVariableUnits[kOuterTOFSeparationPiPr] = "";
+  fgVariableNames[kOuterTOFSeparationPiEl] = "oTOF Separation power between #pi/el";
+  fgVariableUnits[kOuterTOFSeparationPiEl] = "";
+  fgVariableNames[kOuterTOFSeparationPrEl] = "oTOF Separation power between p/el";
+  fgVariableUnits[kOuterTOFSeparationPrEl] = "";
   fgVariableNames[kTOFEventTime] = "Event time reconstructed with ALICE3 TOF";
   fgVariableUnits[kTOFEventTime] = "ns";
   fgVariableNames[kTOFEventTimeErr] = "Event time error reconstructed with ALICE3 TOF";
@@ -2157,6 +2287,7 @@ void VarManager::SetDefaultVarNames()
   fgVarNamesMap["kVtxNcontrib"] = kVtxNcontrib;
   fgVarNamesMap["kVtxNcontribReal"] = kVtxNcontribReal;
   fgVarNamesMap["kMultNtrkGlobal"] = kMultNtrkGlobal;
+  fgVarNamesMap["kMultCorrelationSigma"] = kMultCorrelationSigma;
   fgVarNamesMap["kVtxCovXX"] = kVtxCovXX;
   fgVarNamesMap["kVtxCovXY"] = kVtxCovXY;
   fgVarNamesMap["kVtxCovXZ"] = kVtxCovXZ;
@@ -2243,6 +2374,11 @@ void VarManager::SetDefaultVarNames()
   fgVarNamesMap["kMCVtxX"] = kMCVtxX;
   fgVarNamesMap["kMCVtxY"] = kMCVtxY;
   fgVarNamesMap["kMCVtxZ"] = kMCVtxZ;
+  fgVarNamesMap["kVtxDeltaX"] = kVtxDeltaX;
+  fgVarNamesMap["kVtxDeltaY"] = kVtxDeltaY;
+  fgVarNamesMap["kVtxDeltaZ"] = kVtxDeltaZ;
+  fgVarNamesMap["kVtxDeltaXYZ"] = kVtxDeltaXYZ;
+  fgVarNamesMap["kVtxMatchChi2"] = kVtxMatchChi2;
   fgVarNamesMap["kMCEventTime"] = kMCEventTime;
   fgVarNamesMap["kMCEventWeight"] = kMCEventWeight;
   fgVarNamesMap["kMCEventImpParam"] = kMCEventImpParam;
@@ -2430,6 +2566,7 @@ void VarManager::SetDefaultVarNames()
   fgVarNamesMap["kKFMassGeoTop"] = kKFMassGeoTop;
   fgVarNamesMap["kLocalSectorPhi"] = kLocalSectorPhi;
   fgVarNamesMap["kPt1"] = kPt1;
+  fgVarNamesMap["kP1"] = kP1;
   fgVarNamesMap["kEta1"] = kEta1;
   fgVarNamesMap["kPhi1"] = kPhi1;
   fgVarNamesMap["kCharge1"] = kCharge1;
@@ -2443,6 +2580,7 @@ void VarManager::SetDefaultVarNames()
   fgVarNamesMap["kTPCnSigmaKa_leg1"] = kTPCnSigmaKa_leg1;
   fgVarNamesMap["kPin_leg2"] = kPin_leg2;
   fgVarNamesMap["kPt2"] = kPt2;
+  fgVarNamesMap["kP2"] = kP2;
   fgVarNamesMap["kEta2"] = kEta2;
   fgVarNamesMap["kPhi2"] = kPhi2;
   fgVarNamesMap["kCharge2"] = kCharge2;
@@ -2452,6 +2590,13 @@ void VarManager::SetDefaultVarNames()
   fgVarNamesMap["kDCAzOverSig2"] = kDCAzOverSig2;
   fgVarNamesMap["kITSclusterMap2"] = kITSclusterMap2;
   fgVarNamesMap["kTPCnSigmaEl2"] = kTPCnSigmaEl2;
+  fgVarNamesMap["kPt3"] = kPt3;
+  fgVarNamesMap["kP3"] = kP3;
+  fgVarNamesMap["kEta3"] = kEta3;
+  fgVarNamesMap["kPhi3"] = kPhi3;
+  fgVarNamesMap["kCharge3"] = kCharge3;
+  fgVarNamesMap["kDCAxy3"] = kDCAxy3;
+  fgVarNamesMap["kDCAz3"] = kDCAz3;
   fgVarNamesMap["kPin"] = kPin;
   fgVarNamesMap["kSignedPin"] = kSignedPin;
   fgVarNamesMap["kTOFExpMom"] = kTOFExpMom;
@@ -2636,6 +2781,12 @@ void VarManager::SetDefaultVarNames()
   fgVarNamesMap["kMCEta"] = kMCEta;
   fgVarNamesMap["kMCY"] = kMCY;
   fgVarNamesMap["kMCMass"] = kMCMass;
+  fgVarNamesMap["kMCPt1"] = kMCPt1;
+  fgVarNamesMap["kMCEta1"] = kMCEta1;
+  fgVarNamesMap["kMCPt2"] = kMCPt2;
+  fgVarNamesMap["kMCEta2"] = kMCEta2;
+  fgVarNamesMap["kMCP1"] = kMCP1;
+  fgVarNamesMap["kMCP2"] = kMCP2;
   fgVarNamesMap["kMCCosThetaHE"] = kMCCosThetaHE;
   fgVarNamesMap["kMCPhiHE"] = kMCPhiHE;
   fgVarNamesMap["kMCPhiTildeHE"] = kMCPhiTildeHE;
@@ -2729,8 +2880,9 @@ void VarManager::SetDefaultVarNames()
   fgVarNamesMap["kCosPointingAngle"] = kCosPointingAngle;
   fgVarNamesMap["kVertexingImpactParameter"] = kVertexingImpactParameter;
   fgVarNamesMap["kMCCosPointingAngle"] = kMCCosPointingAngle;
-  fgVarNamesMap["kD0ImpParProduct"] = kD0ImpParProduct;
-  fgVarNamesMap["kD0DcaDaughters"] = kD0DcaDaughters;
+  fgVarNamesMap["kDCADaughters"] = kDCADaughters;
+  fgVarNamesMap["kDCAResolution"] = kDCAResolution;
+  fgVarNamesMap["kDCASignificance"] = kDCASignificance;
   fgVarNamesMap["kImpParXYJpsi"] = kImpParXYJpsi;
   fgVarNamesMap["kImpParXYK"] = kImpParXYK;
   fgVarNamesMap["kDCATrackProd"] = kDCATrackProd;
@@ -2917,6 +3069,17 @@ void VarManager::SetDefaultVarNames()
   fgVarNamesMap["kQ"] = kQ;
   fgVarNamesMap["kDeltaR1"] = kDeltaR1;
   fgVarNamesMap["kDeltaR2"] = kDeltaR2;
+  fgVarNamesMap["kDeltaR"] = kDeltaR;
+  fgVarNamesMap["kDeltaRLeptonTrackMin"] = kDeltaRLeptonTrackMin;
+  fgVarNamesMap["kDeltaRLeptonTrackMax"] = kDeltaRLeptonTrackMax;
+  fgVarNamesMap["kDeltaPhiDileptonDitrack"] = kDeltaPhiDileptonDitrack;
+  fgVarNamesMap["kPtBalanceDileptonDitrack"] = kPtBalanceDileptonDitrack;
+  fgVarNamesMap["kCosThetaDileptonQuadHelicity"] = kCosThetaDileptonQuadHelicity;
+  fgVarNamesMap["kCosThetaTrackDitrackHelicity"] = kCosThetaTrackDitrackHelicity;
+  fgVarNamesMap["kPhiDecayPlanes"] = kPhiDecayPlanes;
+  fgVarNamesMap["kCosOpenDileptonTrackMax"] = kCosOpenDileptonTrackMax;
+  fgVarNamesMap["kCosOpenDileptonTrackMin"] = kCosOpenDileptonTrackMin;
+  fgVarNamesMap["kCosOpenTracksQuadRest"] = kCosOpenTracksQuadRest;
   fgVarNamesMap["kMassCharmHadron"] = kMassCharmHadron;
   fgVarNamesMap["kPtCharmHadron"] = kPtCharmHadron;
   fgVarNamesMap["kRapCharmHadron"] = kRapCharmHadron;
@@ -3027,6 +3190,24 @@ void VarManager::SetDefaultVarNames()
   fgVarNamesMap["kInnerTOFnSigmaTr"] = kInnerTOFnSigmaTr;
   fgVarNamesMap["kInnerTOFnSigmaHe3"] = kInnerTOFnSigmaHe3;
   fgVarNamesMap["kInnerTOFnSigmaAl"] = kInnerTOFnSigmaAl;
+  fgVarNamesMap["kRICHSeparationKPi"] = kRICHSeparationKPi;
+  fgVarNamesMap["kRICHSeparationKPr"] = kRICHSeparationKPr;
+  fgVarNamesMap["kRICHSeparationKEl"] = kRICHSeparationKEl;
+  fgVarNamesMap["kRICHSeparationPiPr"] = kRICHSeparationPiPr;
+  fgVarNamesMap["kRICHSeparationPiEl"] = kRICHSeparationPiEl;
+  fgVarNamesMap["kRICHSeparationPrEl"] = kRICHSeparationPrEl;
+  fgVarNamesMap["kInnerTOFSeparationKPi"] = kInnerTOFSeparationKPi;
+  fgVarNamesMap["kInnerTOFSeparationKPr"] = kInnerTOFSeparationKPr;
+  fgVarNamesMap["kInnerTOFSeparationKEl"] = kInnerTOFSeparationKEl;
+  fgVarNamesMap["kInnerTOFSeparationPiPr"] = kInnerTOFSeparationPiPr;
+  fgVarNamesMap["kInnerTOFSeparationPiEl"] = kInnerTOFSeparationPiEl;
+  fgVarNamesMap["kInnerTOFSeparationPrEl"] = kInnerTOFSeparationPrEl;
+  fgVarNamesMap["kOuterTOFSeparationKPi"] = kOuterTOFSeparationKPi;
+  fgVarNamesMap["kOuterTOFSeparationKPr"] = kOuterTOFSeparationKPr;
+  fgVarNamesMap["kOuterTOFSeparationKEl"] = kOuterTOFSeparationKEl;
+  fgVarNamesMap["kOuterTOFSeparationPiPr"] = kOuterTOFSeparationPiPr;
+  fgVarNamesMap["kOuterTOFSeparationPiEl"] = kOuterTOFSeparationPiEl;
+  fgVarNamesMap["kOuterTOFSeparationPrEl"] = kOuterTOFSeparationPrEl;
 }
 
 //__________________________________________________________________

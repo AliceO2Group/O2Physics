@@ -68,7 +68,7 @@ struct AmbiguousTrackPropagation {
   Produces<aod::BestCollisionsFwd3dExtra> fwdtracksBestCollisions3dExtra;
   Produces<aod::ReassignedTracksCore> tracksReassignedCore;
   Produces<aod::ReassignedTracksExtra> tracksReassignedExtra;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   int runNumber = -1;
   float bZ = 0;                                          // Magnetic field for MFT
@@ -202,7 +202,7 @@ struct AmbiguousTrackPropagation {
     auto bc = bcs.begin();
     initCCDB(bc);
 
-    std::array<float, 2> dcaInfo;
+    std::array<float, 2> dcaInfo{};
     float bestDCA[2];
     o2::track::TrackParametrization<float> bestTrackPar;
     for (auto const& track : tracks) {
@@ -451,8 +451,8 @@ struct AmbiguousTrackPropagation {
     auto bc = bcs.begin();
     initCCDB(bc);
 
-    std::array<double, 3> dcaInfOrig;
-    std::array<double, 2> dcaInfo;
+    std::array<double, 3> dcaInfOrig{};
+    std::array<double, 2> dcaInfo{};
     double bestDCA[2];
     o2::track::TrackParCovFwd bestTrackPar;
 

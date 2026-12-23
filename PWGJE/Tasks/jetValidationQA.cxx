@@ -332,7 +332,7 @@ struct mcJetTrackCollisionQa {
 
   Configurable<std::string> trackSelections{"trackSelections", "globalTracks", "set track selections"};
 
-  int trackSelection;
+  int trackSelection{};
 
   void init(InitContext const&)
   {
