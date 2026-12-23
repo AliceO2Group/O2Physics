@@ -116,7 +116,7 @@ struct HfTaskCharmHadronsCharmFemtoDream {
   ColumnBinningPolicy<aod::collision::PosZ, aod::femtodreamcollision::MultNtr> colBinningMult{{mixingBinVztx, mixingBinMult}};
   ColumnBinningPolicy<aod::collision::PosZ, aod::femtodreamcollision::MultV0M> colBinningMultPercentile{{mixingBinVztx, mixingBinMultPercentile}};
   ColumnBinningPolicy<aod::collision::PosZ, aod::femtodreamcollision::MultNtr, aod::femtodreamcollision::MultV0M> colBinningMultMultPercentile{{mixingBinVztx, mixingBinMult, mixingBinMultPercentile}};
-  aod::femtodreamcollision::BitMaskType bitMask = 1 << 0;
+  aod::femtodreamcollision::BitMaskType bitMask = 1u;
   HistogramRegistry registry{"registry"};
 
   void init(InitContext const&)
@@ -347,7 +347,7 @@ struct HfTaskCharmHadronsCharmFemtoDream {
         continue;
       }
       recordTimeStamp(part.timeStamp());
-      rowFemtoResultCharm2Prong(col.globalIndex(), timeStamp, mass, part.pt(), part.eta(), part.phi(), part.prong0Id(), part.prong1Id(), part.charge(), part.bdtBkg(), part.bdtPrompt(), part.bdtFD(), 0, 0);
+      rowFemtoResultCharm2Prong(col.globalIndex(), timeStamp, mass, part.pt(), part.eta(), part.phi(), part.prong0Id(), part.prong1Id(), part.charge(), part.bdtBkg(), part.bdtPrompt(), part.bdtFD(), 0, 0, 0);
     }
     if constexpr (WithDstar) {
       for (const auto& part : dstars) {
@@ -358,7 +358,7 @@ struct HfTaskCharmHadronsCharmFemtoDream {
         recordTimeStamp(part.timeStamp());
         const std::array<double, 2> daughterMasses = part.charge() > 0 ? std::array{MassPiPlus, MassKPlus} : std::array{MassKPlus, MassPiPlus};
         // CharmM is delta mass, CharmDaughM is M(Kpi), as in D+Track.
-        rowFemtoResultCharmDstar(col.globalIndex(), timeStamp, mass, part.mDaughD0(daughterMasses), part.pt(), part.eta(), part.phi(), part.prong0Id(), part.prong1Id(), part.prong2Id(), part.charge(), part.bdtBkg(), part.bdtPrompt(), part.bdtFD(), 0, 0);
+        rowFemtoResultCharmDstar(col.globalIndex(), timeStamp, mass, part.mDaughD0(daughterMasses), part.pt(), part.eta(), part.phi(), part.prong0Id(), part.prong1Id(), part.prong2Id(), part.charge(), part.bdtBkg(), part.bdtPrompt(), part.bdtFD(), 0, 0, 0);
       }
     }
     // Retain D0-only/Dstar-only events even when no clean SE pair exists.

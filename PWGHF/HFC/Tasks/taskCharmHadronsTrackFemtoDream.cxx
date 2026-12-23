@@ -794,9 +794,11 @@ struct HfTaskCharmHadronsTrackFemtoDream {
 
       int charmHadMc = 0;
       int originType = 0;
+      int flagMcResonance = 0;
       if constexpr (IsMc) {
         charmHadMc = p2.flagMc();
         originType = p2.originMcRec();
+        flagMcResonance = p2.flagMcResonance();
       }
 
       tables.rowFemtoResultPairs(
@@ -816,7 +818,7 @@ struct HfTaskCharmHadronsTrackFemtoDream {
         deltaInvMassPair,
         ProcessType,
         charmHadMc,
-        originType);
+        originType, flagMcResonance);
 
       fillPairHistogram<IsMc, Channel>(sameEventCont, p1, p2, col);
     }
@@ -935,9 +937,11 @@ struct HfTaskCharmHadronsTrackFemtoDream {
 
         int charmHadMc = 0;
         int originType = 0;
+        int flagMcResonance = 0;
         if constexpr (IsMc) {
           charmHadMc = p2.flagMc();
           originType = p2.originMcRec();
+          flagMcResonance = p2.flagMcResonance();
         }
 
         tables.rowFemtoResultPairs(
@@ -957,7 +961,7 @@ struct HfTaskCharmHadronsTrackFemtoDream {
           deltaInvMassPair,
           ProcessType,
           charmHadMc,
-          originType);
+          originType, flagMcResonance);
 
         fillPairHistogram<IsMc, Channel>(mixedEventCont, p1, p2, collision1);
       }
@@ -986,9 +990,11 @@ struct HfTaskCharmHadronsTrackFemtoDream {
 
       int charmHadMc = 0;
       int originType = 0;
+      int flagMcResonance = 0;
       if constexpr (IsMc) {
         charmHadMc = part.flagMc();
         originType = part.originMcRec();
+        flagMcResonance = part.flagMcResonance();
       }
 
       if constexpr (Channel == DecayChannel::DplusToPiKPi || Channel == DecayChannel::LcToPKPi || Channel == DecayChannel::DsToKKPi) {
@@ -1008,7 +1014,7 @@ struct HfTaskCharmHadronsTrackFemtoDream {
           part.bdtPrompt(),
           part.bdtFD(),
           charmHadMc,
-          originType);
+          originType, flagMcResonance);
       } else if constexpr (Channel == DecayChannel::ScToLcPi) {
         tables.rowFemtoResultCharmSc(col.globalIndex(),
                                      timeStamp,
@@ -1029,7 +1035,7 @@ struct HfTaskCharmHadronsTrackFemtoDream {
                                      part.bdtPrompt(),
                                      part.bdtFD(),
                                      charmHadMc,
-                                     originType);
+                                     originType, flagMcResonance);
       } else if constexpr (Channel == DecayChannel::XicToXiPiPi) {
         tables.rowFemtoResultCharm3Prong(
           col.globalIndex(),
@@ -1046,7 +1052,7 @@ struct HfTaskCharmHadronsTrackFemtoDream {
           part.bdtPrompt(),
           part.bdtFD(),
           charmHadMc,
-          originType);
+          originType, flagMcResonance);
       } else if constexpr (Channel == DecayChannel::D0ToPiK) {
         tables.rowFemtoResultCharm2Prong(
           col.globalIndex(),
@@ -1062,7 +1068,7 @@ struct HfTaskCharmHadronsTrackFemtoDream {
           part.bdtPrompt(),
           part.bdtFD(),
           charmHadMc,
-          originType);
+          originType, flagMcResonance);
       } else if constexpr (Channel == DecayChannel::DstarToD0Pi) {
         float invMassD0 = getCharmHadronMass<Channel>(part, true);
         tables.rowFemtoResultCharmDstar(
@@ -1081,7 +1087,7 @@ struct HfTaskCharmHadronsTrackFemtoDream {
           part.bdtPrompt(),
           part.bdtFD(),
           charmHadMc,
-          originType);
+          originType, flagMcResonance);
       }
     }
     // ---- Fill Track Table ----
