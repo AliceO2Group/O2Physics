@@ -925,6 +925,9 @@ struct HfTaskDplus {
       };
 
       for (const auto& candidate : groupedDplusCandidates) {
+        if (candidate.isSelDplusToPiKPi() < selectionFlagDplus) {
+          continue;
+        }
         if (!isCandSelected(candidate)) {
           continue;
         }
