@@ -47,6 +47,8 @@
 #include <TH1.h>
 #include <TH2.h>
 
+#include <Rtypes.h>
+
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -537,6 +539,7 @@ struct HfTaskUpcCharmHadrons {
     } else {
       // The kaon is always prong 1
       auto fillRow = [&](float nSigTpc0, float nSigTpc2, float nSigTof0, float nSigTof2, float nSigTpcTof0, float nSigTpcTof2) {
+        // cppcheck-suppress constParameterReference -- false positive: filling a table is non-const
         auto fillTable = [&](auto& table, auto const&... speciesColumns) {
           table(mass, candidate.pt(), y, Hypothesis,
                 candidate.ptProng0(), candidate.ptProng1(), candidate.ptProng2(),
@@ -726,7 +729,7 @@ struct HfTaskUpcCharmHadrons {
                                                          fitInfo.ampFT0A, fitInfo.ampFT0C, fitInfo.ampFV0A,
                                                          zdcTimeZNA, zdcTimeZNC, zdcEnergyZNA, zdcEnergyZNC,
                                                          numPvContributors, multNTracksPV, posZ, interactionRate, runNumber);
-        };
+        }; // NOLINT(readability/braces) -- false positive: end of a lambda with template parameters
         if (isSelectedHypothesis0) {
           fillHypothesis.template operator()<false>();
         }
