@@ -448,20 +448,26 @@ struct DndetaMFTPbPb {
     if (static_cast<int>(doprocessDataInclusive) + static_cast<int>(doprocessDatawBestTracksInclusive) > 1) {
       LOGP(fatal, "Either processDataInclusive OR processDatawBestTracksInclusive should be enabled!");
     }
-    if (static_cast<int>(doprocessDataCentFT0C) + static_cast<int>(doprocessDatawBestTracksCentFT0C) > 1) {
+    if ((static_cast<int>(doprocessDataCentFT0C) + static_cast<int>(doprocessDatawBestTracksCentFT0C) > 1) ||
+        (static_cast<int>(doprocessDataCentNGlobal) + static_cast<int>(doprocessDatawBestTracksCentNGlobal) > 1) ||
+        (static_cast<int>(doprocessDataCentMFT) + static_cast<int>(doprocessDatawBestTracksCentMFT) > 1)) {
       LOGP(fatal, "Either processDataCent[ESTIMATOR] OR processDatawBestTracksCent[ESTIMATOR] should be enabled!");
     }
     if (static_cast<int>(doprocessMcInclusive) + static_cast<int>(doprocessMcBestInclusive) > 1) {
       LOGP(fatal, "Either processMcInclusive OR processMcBestInclusive should be enabled!");
     }
-    if (static_cast<int>(doprocessMcCentFT0C) + static_cast<int>(doprocessMcBestCentFT0C) > 1) {
-      LOGP(fatal, "Either processMCCent[ESTIMATOR] OR processMCbestCent[ESTIMATOR] should be enabled!");
+    if ((static_cast<int>(doprocessMcCentFT0C) + static_cast<int>(doprocessMcBestCentFT0C) > 1) ||
+        (static_cast<int>(doprocessMcCentNGlobal) + static_cast<int>(doprocessMcBestCentNGlobal) > 1) ||
+        (static_cast<int>(doprocessMcCentMFT) + static_cast<int>(doprocessMcBestCentMFT) > 1)) {
+      LOGP(fatal, "Either processMcCent[ESTIMATOR] OR processMcBestCent[ESTIMATOR] should be enabled!");
     }
     if (static_cast<int>(doprocessMcEfficiencyInclusive) + static_cast<int>(doprocessMcEfficiencyBestInclusive) > 1) {
       LOGP(fatal, "Either doprocessMcEfficiencyInclusive OR doprocessMcEfficiencyBestInclusive should be enabled!");
     }
-    if (static_cast<int>(doprocessMcEfficiencyCentFT0C) + static_cast<int>(doprocessMcEfficiencyBestCentFT0C) > 1) {
-      LOGP(fatal, "Either doprocessMcEfficiencyCentFT0C OR doprocessMcEfficiencyBestCentFT0C should be enabled!");
+    if ((static_cast<int>(doprocessMcEfficiencyCentFT0C) + static_cast<int>(doprocessMcEfficiencyBestCentFT0C) > 1) ||
+        (static_cast<int>(doprocessMcEfficiencyCentNGlobal) + static_cast<int>(doprocessMcEfficiencyBestCentNGlobal) > 1) ||
+        (static_cast<int>(doprocessMcEfficiencyCentMFT) + static_cast<int>(doprocessMcEfficiencyBestCentMFT) > 1)) {
+      LOGP(fatal, "Either doprocessMcEfficiencyCent[ESTIMATOR] OR doprocessMcEfficiencyBestCent[ESTIMATOR] should be enabled!");
     }
     if (static_cast<int>(doprocessMcEfficiencyIdxInlusive) + static_cast<int>(doprocessMcEfficiencyIdxBestInlusive) > 1) {
       LOGP(fatal, "Either doprocessMcEfficiencyIdxInlusive OR doprocessMcEfficiencyIdxBestInlusive should be enabled!");
@@ -469,11 +475,15 @@ struct DndetaMFTPbPb {
     if (static_cast<int>(doprocessMcEfficiencyIdxBestInlusive) + static_cast<int>(doprocessMcEfficiencyIdxBestLightInlusive) > 1) {
       LOGP(fatal, "Either doprocessMcEfficiencyIdxBestInlusive OR doprocessMcEfficiencyIdxBestLightInlusive should be enabled!");
     }
-    if (static_cast<int>(doprocessMcEfficiencyIdxCentFT0C) + static_cast<int>(doprocessMcEfficiencyIdxBestCentFT0C) > 1) {
-      LOGP(fatal, "Either doprocessMcEfficiencyIdxCentFT0C OR doprocessMcEfficiencyIdxBestCentFT0C should be enabled!");
+    if ((static_cast<int>(doprocessMcEfficiencyIdxCentFT0C) + static_cast<int>(doprocessMcEfficiencyIdxBestCentFT0C) > 1) ||
+        (static_cast<int>(doprocessMcEfficiencyIdxCentNGlobal) + static_cast<int>(doprocessMcEfficiencyIdxBestCentNGlobal) > 1) ||
+        (static_cast<int>(doprocessMcEfficiencyIdxCentMFT) + static_cast<int>(doprocessMcEfficiencyIdxBestCentMFT) > 1)) {
+      LOGP(fatal, "Either doprocessMcEfficiencyIdxCent[ESTIMATOR] OR doprocessMcEfficiencyIdxBestCent[ESTIMATOR] should be enabled!");
     }
-    if (static_cast<int>(doprocessMcEfficiencyIdxBestCentFT0C) + static_cast<int>(doprocessMcEfficiencyIdxBestLightCentFT0C) > 1) {
-      LOGP(fatal, "Either doprocessMcEfficiencyIdxBestCentFT0C OR doprocessMcEfficiencyIdxBestLightCentFT0C should be enabled!");
+    if ((static_cast<int>(doprocessMcEfficiencyIdxBestCentFT0C) + static_cast<int>(doprocessMcEfficiencyIdxBestLightCentFT0C) > 1) ||
+        (static_cast<int>(doprocessMcEfficiencyIdxBestCentNGlobal) + static_cast<int>(doprocessMcEfficiencyIdxBestLightCentNGlobal) > 1) ||
+        (static_cast<int>(doprocessMcEfficiencyIdxBestCentMFT) + static_cast<int>(doprocessMcEfficiencyIdxBestLightCentMFT) > 1)) {
+      LOGP(fatal, "Either doprocessMcEfficiencyIdxBestCent[ESTIMATOR] OR doprocessMcEfficiencyIdxBestLightCent[ESTIMATOR] should be enabled!");
     }
 
     registryQC.add("Events/hEvtSel", "Number of events; Cut; #Evt Passed Cut", {HistType::kTH1F, {{static_cast<int>(EvtSel::nEvtSel), -0.5, +static_cast<int>(EvtSel::nEvtSel) - 0.5}}});
@@ -508,12 +518,20 @@ struct DndetaMFTPbPb {
 
     if (doprocessDataInclusive || doprocessDatawBestTracksInclusive ||
         doprocessDataCentFT0C || doprocessDatawBestTracksCentFT0C ||
+        doprocessDataCentNGlobal || doprocessDatawBestTracksCentNGlobal ||
+        doprocessDataCentMFT || doprocessDatawBestTracksCentMFT ||
         doprocessMcInclusive || doprocessMcBestInclusive ||
         doprocessMcCentFT0C || doprocessMcBestCentFT0C ||
+        doprocessMcCentNGlobal || doprocessMcBestCentNGlobal ||
+        doprocessMcCentMFT || doprocessMcBestCentMFT ||
         doprocessMcEfficiencyInclusive || doprocessMcEfficiencyBestInclusive ||
         doprocessMcEfficiencyCentFT0C || doprocessMcEfficiencyBestCentFT0C ||
+        doprocessMcEfficiencyCentNGlobal || doprocessMcEfficiencyBestCentNGlobal ||
+        doprocessMcEfficiencyCentMFT || doprocessMcEfficiencyBestCentMFT ||
         doprocessMcEfficiencyIdxInlusive || doprocessMcEfficiencyIdxCentFT0C ||
+        doprocessMcEfficiencyIdxCentNGlobal || doprocessMcEfficiencyIdxCentMFT ||
         doprocessMcEfficiencyIdxBestLightInlusive || doprocessMcEfficiencyIdxBestLightCentFT0C ||
+        doprocessMcEfficiencyIdxBestLightCentNGlobal || doprocessMcEfficiencyIdxBestLightCentMFT ||
         doprocessDataCorrelationwBestTracksInclusive || doprocessMcReassocDCA) {
       registryQC.add("Tracks/hTrkSel", "Number of tracks; Cut; #Tracks Passed Cut", {HistType::kTH1F, {{static_cast<int>(TrkSel::nTrkSel), -0.5, +static_cast<int>(TrkSel::nTrkSel) - 0.5}}});
       std::array<std::string_view, static_cast<int>(TrkSel::nTrkSel)> labelTrkSel{
@@ -532,10 +550,15 @@ struct DndetaMFTPbPb {
     }
 
     if (doprocessDatawBestTracksInclusive || doprocessDatawBestTracksCentFT0C ||
+        doprocessDatawBestTracksCentNGlobal || doprocessDatawBestTracksCentMFT ||
         doprocessMcBestInclusive || doprocessMcBestCentFT0C ||
+        doprocessMcBestCentNGlobal || doprocessMcBestCentMFT ||
         doprocessMcEfficiencyBestInclusive || doprocessMcEfficiencyBestCentFT0C ||
+        doprocessMcEfficiencyBestCentNGlobal || doprocessMcEfficiencyBestCentMFT ||
         doprocessMcEfficiencyIdxBestInlusive || doprocessMcEfficiencyIdxBestCentFT0C ||
+        doprocessMcEfficiencyIdxBestCentNGlobal || doprocessMcEfficiencyIdxBestCentMFT ||
         doprocessMcEfficiencyIdxBestLightInlusive || doprocessMcEfficiencyIdxBestLightCentFT0C ||
+        doprocessMcEfficiencyIdxBestLightCentNGlobal || doprocessMcEfficiencyIdxBestLightCentMFT ||
         doprocessDataCorrelationwBestTracksInclusive || doprocessMcReassocDCA) {
       registryQC.add("Tracks/hBestTrkSel", "Number of best tracks; Cut; #Tracks Passed Cut", {HistType::kTH1F, {{static_cast<int>(TrkBestSel::nTrkBestSel), -0.5, +static_cast<int>(TrkBestSel::nTrkBestSel) - 0.5}}});
       std::array<std::string_view, static_cast<int>(TrkBestSel::nTrkBestSel)> labelTrkTrkBestSel{
@@ -579,7 +602,9 @@ struct DndetaMFTPbPb {
       LOG(info) << "doprocessData[BestTrack]Inclusive -> Size of the Data histograms:";
       registryData.print();
     }
-    if (doprocessDataCentFT0C || doprocessDatawBestTracksCentFT0C) {
+    if (doprocessDataCentFT0C || doprocessDatawBestTracksCentFT0C ||
+        doprocessDataCentNGlobal || doprocessDatawBestTracksCentNGlobal ||
+        doprocessDataCentMFT || doprocessDatawBestTracksCentMFT) {
       if (gConf.useIRFromCCDB) {
         registryData.add({"Events/Centrality/hInteractionRate", "; IR (kHz); centrality; occupancy", {HistType::kCompactTHnSparseF, {irAxis, centralityAxis, occupancyAxis}}});
       }
@@ -599,7 +624,9 @@ struct DndetaMFTPbPb {
         registryData.add({"Tracks/Centrality/Chi2Eta", "; #chi^{2}; centrality; occupancy", {HistType::kCompactTHnSparseF, {chiSqAxis, centralityAxis, occupancyAxis}}});
         registryData.add({"Tracks/Centrality/NclustersEta", "; nClusters; #eta; centrality; occupancy", {HistType::kCompactTHnSparseF, {nclsAxis, centralityAxis, occupancyAxis}}});
       }
-      if (doprocessDatawBestTracksCentFT0C) {
+      if (doprocessDatawBestTracksCentFT0C ||
+          doprocessDatawBestTracksCentNGlobal ||
+          doprocessDatawBestTracksCentMFT) {
         if (gConf.fillTrackQaHist) {
           registryData.add({"Tracks/Centrality/ReTracksEtaZvtx", "; #eta; #it{z}_{vtx} (cm); centrality; occupancy", {HistType::kCompactTHnSparseF, {etaAxis, zAxis, centralityAxis, occupancyAxis}}});
           registryData.add({"Tracks/Centrality/ReTracksPhiEta", "; #varphi; #eta; centrality; occupancy", {HistType::kCompactTHnSparseF, {phiAxis, etaAxis, centralityAxis, occupancyAxis}}});
@@ -673,7 +700,9 @@ struct DndetaMFTPbPb {
       LOG(info) << "doprocessMc[Best]Inclusive -> Size of the MC histograms:";
       registryMC.print();
     }
-    if (doprocessMcCentFT0C || doprocessMcBestCentFT0C) {
+    if (doprocessMcCentFT0C || doprocessMcBestCentFT0C ||
+        doprocessMcCentNGlobal || doprocessMcBestCentNGlobal ||
+        doprocessMcCentMFT || doprocessMcBestCentMFT) {
       registryMC.add("Events/Centrality/McEvtStatus", "Number of events; Cut; centrality; occupancy", {HistType::kCompactTHnSparseF, {{static_cast<int>(McEvtStatus::nMcEvtStatus), -0.5, +static_cast<int>(McEvtStatus::nMcEvtStatus) - 0.5}, centralityAxis, occupancyAxis}});
       std::array<std::string_view, static_cast<int>(McEvtStatus::nMcEvtStatus)> labelMcEvtStatusCent{
         "Rec all",
@@ -684,7 +713,9 @@ struct DndetaMFTPbPb {
       for (int iBin = 0; iBin < static_cast<int>(McEvtStatus::nMcEvtStatus); iBin++) {
         registryMC.get<CompactTHnSparse>(HIST("Events/Centrality/McEvtStatus"))->GetAxis(0)->SetBinLabel(iBin + 1, labelMcEvtStatusCent[iBin].data());
       }
-      if (doprocessMcBestCentFT0C) {
+      if (doprocessMcBestCentFT0C ||
+          doprocessMcBestCentNGlobal ||
+          doprocessMcBestCentMFT) {
         registryMC.add({"Tracks/Centrality/hMcTrackStatus", "Number of tracks; Cut; centrality; occupancy", {HistType::kCompactTHnSparseF, {{static_cast<int>(McTrackStatus::nMcTrackStatus), -0.5, +static_cast<int>(McTrackStatus::nMcTrackStatus) - 0.5}, centralityAxis, occupancyAxis}}});
         std::array<std::string_view, static_cast<int>(McTrackStatus::nMcTrackStatus)> labelMcEvtStatusCentBest{
           "Best all",
@@ -710,12 +741,16 @@ struct DndetaMFTPbPb {
         registryMC.add({"Events/Centrality/NgenZvtxSplit", "; N_{gen}; #it{z}_{vtx} (cm); centrality; occupancy", {HistType::kCompactTHnSparseF, {multAxis, zAxis, centralityAxis, occupancyAxis}}});
         registryMC.add({"Events/Centrality/NgenZvtxNoSplit", "; N_{gen}; #it{z}_{vtx} (cm); centrality; occupancy", {HistType::kCompactTHnSparseF, {multAxis, zAxis, centralityAxis, occupancyAxis}}});
       }
-      if (doprocessMcBestCentFT0C) {
+      if (doprocessMcBestCentFT0C ||
+          doprocessMcBestCentNGlobal ||
+          doprocessMcBestCentMFT) {
         registryMC.add({"Tracks/Centrality/EtaZvtx", "; #eta; #it{z}_{vtx} (cm); DCA_{XY} (cm); DCA_{Z} (cm); recTrkTypeAxis; centrality; occupancy", {HistType::kCompactTHnSparseF, {etaAxis, zAxis, dcaxyAxis, dcazAxis, recTrkTypeAxis, centralityAxis, occupancyAxis}}});
       } else {
         registryMC.add({"Tracks/Centrality/EtaZvtx", "; #eta; #it{z}_{vtx} (cm); recTrkTypeAxis; centrality; occupancy", {HistType::kCompactTHnSparseF, {etaAxis, zAxis, recTrkTypeAxis, centralityAxis, occupancyAxis}}});
       }
-      if (doprocessMcCentFT0C) {
+      if (doprocessMcCentFT0C ||
+          doprocessMcCentNGlobal ||
+          doprocessMcCentMFT) {
         registryMC.add({"TracksMidrap/Centrality/EtaZvtx", "; #eta; #it{z}_{vtx} (cm); DCA_{XY} (cm); DCA_{Z} (cm); recTrkTypeAxis; centrality; occupancy", {HistType::kCompactTHnSparseF, {etaMidrapAxis, zAxis, dcaxyAxis, dcazAxis, recTrkTypeAxis, centralityAxis, occupancyAxis}}});
       }
       registryMC.add({"Tracks/Centrality/EtaZvtxGen_t", "; #eta; #it{z}_{vtx} (cm); centrality; occupancy", {HistType::kCompactTHnSparseF, {etaAxis, zAxis, centralityAxis, occupancyAxis}}});
@@ -751,7 +786,9 @@ struct DndetaMFTPbPb {
       LOG(info) << "doprocessMcEfficiency[Best]Inclusive -> Size of the MC histograms:";
       registryMC.print();
     }
-    if (doprocessMcEfficiencyCentFT0C || doprocessMcEfficiencyBestCentFT0C) {
+    if (doprocessMcEfficiencyCentFT0C || doprocessMcEfficiencyBestCentFT0C ||
+        doprocessMcEfficiencyCentNGlobal || doprocessMcEfficiencyBestCentNGlobal ||
+        doprocessMcEfficiencyCentMFT || doprocessMcEfficiencyBestCentMFT) {
       registryMC.add("Events/Centrality/hMcEffStatus", "Number of events; Cut; centrality; occupancy", {HistType::kCompactTHnSparseF, {{static_cast<int>(McEffStatus::nMcEfftStatus), -0.5, +static_cast<int>(McEffStatus::nMcEfftStatus) - 0.5}, centralityAxis, occupancyAxis}});
       std::array<std::string_view, static_cast<int>(McEffStatus::nMcEfftStatus)> labelMcEffStatusCent{
         "All",
@@ -761,7 +798,9 @@ struct DndetaMFTPbPb {
       for (int iBin = 0; iBin < static_cast<int>(McEffStatus::nMcEfftStatus); iBin++) {
         registryMC.get<CompactTHnSparse>(HIST("Events/Centrality/hMcEffStatus"))->GetAxis(0)->SetBinLabel(iBin + 1, labelMcEffStatusCent[iBin].data());
       }
-      if (doprocessMcEfficiencyBestCentFT0C) {
+      if (doprocessMcEfficiencyBestCentFT0C ||
+          doprocessMcEfficiencyBestCentNGlobal ||
+          doprocessMcEfficiencyBestCentMFT) {
         registryMC.add({"Tracks/Centrality/hEffRec", ";#eta; #it{z}_{vtx} (cm); DCA_{XY} (cm); DCA_{Z} (cm); recTrkTypeAxis; centrality; occupancy", {HistType::kCompactTHnSparseF, {etaAxis, zAxis, dcaxyAxis, dcazAxis, recTrkTypeAxis, centralityAxis, occupancyAxis}}});
       } else {
         registryMC.add({"Tracks/Centrality/hEffRec", ";#eta; #it{z}_{vtx} (cm); recTrkTypeAxis; centrality; occupancy", {HistType::kCompactTHnSparseF, {etaAxis, zAxis, recTrkTypeAxis, centralityAxis, occupancyAxis}}});
@@ -780,7 +819,9 @@ struct DndetaMFTPbPb {
       LOG(info) << "doprocessMcEfficiencyIdx[Best]Inlusive -> Size of the MC histograms:";
       registryMC.print();
     }
-    if (doprocessMcEfficiencyIdxCentFT0C || doprocessMcEfficiencyIdxBestCentFT0C) {
+    if (doprocessMcEfficiencyIdxCentFT0C || doprocessMcEfficiencyIdxBestCentFT0C ||
+        doprocessMcEfficiencyIdxCentNGlobal || doprocessMcEfficiencyIdxBestCentNGlobal ||
+        doprocessMcEfficiencyIdxCentMFT || doprocessMcEfficiencyIdxBestCentMFT) {
       registryMC.add({"Tracks/Centrality/hEffIdxGen", "; p_{T} (GeV/c); #eta; genEvtIdxType; centrality; occupancy", {HistType::kCompactTHnSparseF, {ptAxis, etaAxis, genEvtIdxTypeAxis, centralityAxis, occupancyAxis}}});
       registryMC.add({"Tracks/Centrality/hEffIdxRec", "; p_{T} (GeV/c); #eta; recEvtIdxType; centrality; occupancy", {HistType::kCompactTHnSparseF, {ptAxis, etaAxis, recEvtIdxTypeAxis, centralityAxis, occupancyAxis}}});
       registryMC.add({"Tracks/Centrality/NmftTrkPerPart", "; #it{N}_{mft tracks per particle}; centrality; occupancy", {HistType::kCompactTHnSparseF, {{10, 0.5, 10.5}, centralityAxis, occupancyAxis}}});
@@ -794,14 +835,18 @@ struct DndetaMFTPbPb {
       LOG(info) << "doprocessMcEfficiencyIdx[Best]LightInlusive -> Size of the MC histograms:";
       registryMC.print();
     }
-    if (doprocessMcEfficiencyIdxBestLightCentFT0C) {
+    if (doprocessMcEfficiencyIdxBestLightCentFT0C ||
+        doprocessMcEfficiencyIdxBestLightCentNGlobal ||
+        doprocessMcEfficiencyIdxBestLightCentMFT) {
       registryMC.add({"Tracks/Centrality/hEffIdxGen", "; p_{T} (GeV/c); #eta; genEvtIdxLightTypeAxis; centrality", {HistType::kCompactTHnSparseF, {ptAxis, etaAxis, genEvtIdxLightTypeAxis, centralityAxis}}});
       registryMC.add({"Tracks/Centrality/hEffIdxRec", "; p_{T} (GeV/c); #eta; DCA_{XY} (cm); DCA_{Z} (cm); recEvtIdxLightTypeAxis; centrality", {HistType::kCompactTHnSparseF, {ptAxis, etaAxis, dcaxyAxis, dcazAxis, recEvtIdxLightTypeAxis, centralityAxis}}});
       registryMC.add({"Tracks/Centrality/NmftTrkPerPart", "; #it{N}_{mft tracks per particle}; centrality", {HistType::kTH1F, {{10, 0.5, 10.5}}}});
       LOG(info) << "doprocessMcEfficiencyIdx[Best]LightCentFT0C -> Size of the MC histograms:";
       registryMC.print();
     }
-    if (doprocessMcSgnEvtLossCentFT0C) {
+    if (doprocessMcSgnEvtLossCentFT0C ||
+        doprocessMcSgnEvtLossCentNGlobal ||
+        doprocessMcSgnEvtLossCentMFT) {
       registryMC.add("Events/hMcEvtLossStatus", "Number of events; Cut", {HistType::kTH1F, {{static_cast<int>(McEvtLossStatus::kMcEvtStatus), -0.5, +static_cast<int>(McEvtLossStatus::kMcEvtStatus) - 0.5}}});
       std::array<std::string_view, static_cast<int>(McEvtLossStatus::kMcEvtStatus)> labelMcEvtLossStatus{
         "All",
@@ -912,6 +957,8 @@ struct DndetaMFTPbPb {
   /// Collisions
   using Colls = soa::Join<aod::Collisions, aod::EvSels>;
   using CollsCentFT0C = soa::Join<aod::Collisions, aod::CentFT0Cs, aod::EvSels>;
+  using CollsCentNGlobal = soa::Join<aod::Collisions, aod::CentNGlobals, aod::EvSels>;
+  using CollsCentMFT = soa::Join<aod::Collisions, aod::CentMFTs, aod::EvSels>;
   using CollsGenCentFT0C = soa::Join<aod::McCollisionLabels, aod::Collisions, aod::CentFT0Cs, aod::EvSels>;
   using CollsCorr = soa::Join<aod::Collisions, aod::EvSels, aod::Mults, aod::PVMults, aod::CentFT0Cs, aod::CentFV0As, aod::CentFT0CVariant1s, aod::CentFT0Ms, aod::CentNGlobals, aod::CentMFTs>;
   using CollsMCExtra = soa::Join<aod::McCollisions, aod::McCollsExtra>;
@@ -1421,7 +1468,7 @@ struct DndetaMFTPbPb {
       float maxSec = std::ceil(runDuration.second * 1.e-3); /// round tsEOR to the lowest integer higher than tsEOR
       const AxisSpec axisSeconds{static_cast<int>((maxSec - mMinSeconds) / 20.f), 0, maxSec - mMinSeconds, "Seconds since SOR"};
       int hadronicRateBins = static_cast<int>(eventCuts.maxIR - eventCuts.minIR);
-      gHadronicRate[mRunNumber] = registryMC.add<TH2>(Form("HadronicRate/%i", mRunNumber), ";Time since SOR (s);Hadronic rate (kHz)", kTH2D, {axisSeconds, {hadronicRateBins, eventCuts.minIR, eventCuts.maxIR}}).get();
+      gHadronicRate[mRunNumber] = registryData.add<TH2>(Form("HadronicRate/%i", mRunNumber), ";Time since SOR (s);Hadronic rate (kHz)", kTH2D, {axisSeconds, {hadronicRateBins, eventCuts.minIR, eventCuts.maxIR}}).get();
     }
     gCurrentHadronicRate = gHadronicRate[mRunNumber];
   }
@@ -1758,6 +1805,20 @@ struct DndetaMFTPbPb {
 
   PROCESS_SWITCH(DndetaMFTPbPb, processDataCentFT0C, "Count tracks in FT0C centrality bins", false);
 
+  void processDataCentNGlobal(CollsCentNGlobal::iterator const& collision, aod::MFTTracks const& tracks, CollBCs const& bcs)
+  {
+    processData<CollsCentNGlobal>(collision, tracks, bcs);
+  }
+
+  PROCESS_SWITCH(DndetaMFTPbPb, processDataCentNGlobal, "Count tracks in NGlobal centrality bins", false);
+
+  void processDataCentMFT(CollsCentMFT::iterator const& collision, aod::MFTTracks const& tracks, CollBCs const& bcs)
+  {
+    processData<CollsCentMFT>(collision, tracks, bcs);
+  }
+
+  PROCESS_SWITCH(DndetaMFTPbPb, processDataCentMFT, "Count tracks in MFT centrality bins", false);
+
   void processDatawBestTracksInclusive(Colls::iterator const& collision, aod::MFTTracks const& tracks, soa::SmallGroups<aod::BestCollisionsFwd3d> const& besttracks, CollBCs const& bcs)
   {
     processDatawBestTracks<Colls>(collision, tracks, besttracks, bcs);
@@ -1771,6 +1832,20 @@ struct DndetaMFTPbPb {
   }
 
   PROCESS_SWITCH(DndetaMFTPbPb, processDatawBestTracksCentFT0C, "Count tracks in FT0C centrality bins based on BestCollisionsFwd3d table", false);
+
+  void processDatawBestTracksCentNGlobal(CollsCentNGlobal::iterator const& collision, aod::MFTTracks const& tracks, soa::SmallGroups<aod::BestCollisionsFwd3d> const& besttracks, CollBCs const& bcs)
+  {
+    processDatawBestTracks<CollsCentNGlobal>(collision, tracks, besttracks, bcs);
+  }
+
+  PROCESS_SWITCH(DndetaMFTPbPb, processDatawBestTracksCentNGlobal, "Count tracks in NGlobal centrality bins based on BestCollisionsFwd3d table", false);
+
+  void processDatawBestTracksCentMFT(CollsCentMFT::iterator const& collision, aod::MFTTracks const& tracks, soa::SmallGroups<aod::BestCollisionsFwd3d> const& besttracks, CollBCs const& bcs)
+  {
+    processDatawBestTracks<CollsCentMFT>(collision, tracks, besttracks, bcs);
+  }
+
+  PROCESS_SWITCH(DndetaMFTPbPb, processDatawBestTracksCentMFT, "Count tracks in MFT centrality bins based on BestCollisionsFwd3d table", false);
 
   template <typename C>
   void processDataCorrelationwBestTracks(typename C::iterator const& collision,
@@ -2099,6 +2174,28 @@ struct DndetaMFTPbPb {
 
   PROCESS_SWITCH(DndetaMFTPbPb, processMcCentFT0C, "Count MC particles in FT0C centrality bins", false);
 
+  void processMcCentNGlobal(CollsMCExtraMult::iterator const& mccollision,
+                            soa::SmallGroups<soa::Join<CollsCentNGlobal, aod::McCollisionLabels>> const& collisions,
+                            aod::McParticles const& particles,
+                            MftTracksLabeled const& tracks,
+                            FiltMidrapTracksLabeled const& midtracks)
+  {
+    processMc<CollsMCExtraMult, CollsCentNGlobal>(mccollision, collisions, particles, tracks, midtracks);
+  }
+
+  PROCESS_SWITCH(DndetaMFTPbPb, processMcCentNGlobal, "Count MC particles in NGlobal centrality bins", false);
+
+  void processMcCentMFT(CollsMCExtraMult::iterator const& mccollision,
+                        soa::SmallGroups<soa::Join<CollsCentMFT, aod::McCollisionLabels>> const& collisions,
+                        aod::McParticles const& particles,
+                        MftTracksLabeled const& tracks,
+                        FiltMidrapTracksLabeled const& midtracks)
+  {
+    processMc<CollsMCExtraMult, CollsCentMFT>(mccollision, collisions, particles, tracks, midtracks);
+  }
+
+  PROCESS_SWITCH(DndetaMFTPbPb, processMcCentMFT, "Count MC particles in MFT centrality bins", false);
+
   template <typename MC, typename C>
   void processMcBest(typename MC::iterator const& mcCollision,
                      soa::SmallGroups<soa::Join<C, aod::McCollisionLabels>> const& collisions,
@@ -2381,6 +2478,28 @@ struct DndetaMFTPbPb {
 
   PROCESS_SWITCH(DndetaMFTPbPb, processMcBestCentFT0C, "Count MC particles in FT0C centrality bins using aod::BestCollisionsFwd3d", false);
 
+  void processMcBestCentNGlobal(CollsMCExtraMult::iterator const& mccollision,
+                                soa::SmallGroups<soa::Join<CollsCentNGlobal, aod::McCollisionLabels>> const& collisions,
+                                aod::McParticles const& particles,
+                                MftTracksLabeled const& tracks,
+                                MftBestTracksLabeled const& besttracks)
+  {
+    processMcBest<CollsMCExtraMult, CollsCentNGlobal>(mccollision, collisions, particles, tracks, besttracks);
+  }
+
+  PROCESS_SWITCH(DndetaMFTPbPb, processMcBestCentNGlobal, "Count MC particles in NGlobal centrality bins using aod::BestCollisionsFwd3d", false);
+
+  void processMcBestCentMFT(CollsMCExtraMult::iterator const& mccollision,
+                            soa::SmallGroups<soa::Join<CollsCentMFT, aod::McCollisionLabels>> const& collisions,
+                            aod::McParticles const& particles,
+                            MftTracksLabeled const& tracks,
+                            MftBestTracksLabeled const& besttracks)
+  {
+    processMcBest<CollsMCExtraMult, CollsCentMFT>(mccollision, collisions, particles, tracks, besttracks);
+  }
+
+  PROCESS_SWITCH(DndetaMFTPbPb, processMcBestCentMFT, "Count MC particles in MFT centrality bins using aod::BestCollisionsFwd3d", false);
+
   /// @brief process function to calculate tracking efficiency
   template <typename MC, typename C>
   void processMcEfficiency(typename MC::iterator const& mcCollision,
@@ -2544,6 +2663,26 @@ struct DndetaMFTPbPb {
   }
 
   PROCESS_SWITCH(DndetaMFTPbPb, processMcEfficiencyCentFT0C, "Process efficiencies in FT0C centrality bins", false);
+
+  void processMcEfficiencyCentNGlobal(CollsMCExtraMult::iterator const& mccollision,
+                                      soa::SmallGroups<soa::Join<CollsCentNGlobal, aod::McCollisionLabels>> const& collisions,
+                                      aod::McParticles const& particles,
+                                      MftTracksLabeled const& tracks)
+  {
+    processMcEfficiency<CollsMCExtraMult, CollsCentNGlobal>(mccollision, collisions, particles, tracks);
+  }
+
+  PROCESS_SWITCH(DndetaMFTPbPb, processMcEfficiencyCentNGlobal, "Process efficiencies in NGlobal centrality bins", false);
+
+  void processMcEfficiencyCentMFT(CollsMCExtraMult::iterator const& mccollision,
+                                  soa::SmallGroups<soa::Join<CollsCentMFT, aod::McCollisionLabels>> const& collisions,
+                                  aod::McParticles const& particles,
+                                  MftTracksLabeled const& tracks)
+  {
+    processMcEfficiency<CollsMCExtraMult, CollsCentMFT>(mccollision, collisions, particles, tracks);
+  }
+
+  PROCESS_SWITCH(DndetaMFTPbPb, processMcEfficiencyCentMFT, "Process efficiencies in MFT centrality bins", false);
 
   /// @brief process function to calculate tracking efficiency based on BestCollisionsFwd3d in FT0C bins
   template <typename MC, typename C>
@@ -2735,6 +2874,26 @@ struct DndetaMFTPbPb {
 
   PROCESS_SWITCH(DndetaMFTPbPb, processMcEfficiencyBestCentFT0C, "Process tracking efficiency (in FT0 centrality bins, based on BestCollisionsFwd3d)", false);
 
+  void processMcEfficiencyBestCentNGlobal(CollsMCExtraMult::iterator const& mccollision,
+                                          soa::SmallGroups<soa::Join<CollsCentNGlobal, aod::McCollisionLabels>> const& collisions,
+                                          aod::McParticles const& particles,
+                                          MftBestTracksLabeled const& besttracks)
+  {
+    processMcEfficiencyBest<CollsMCExtraMult, CollsCentNGlobal>(mccollision, collisions, particles, besttracks);
+  }
+
+  PROCESS_SWITCH(DndetaMFTPbPb, processMcEfficiencyBestCentNGlobal, "Process tracking efficiency (in NGlobal centrality bins, based on BestCollisionsFwd3d)", false);
+
+  void processMcEfficiencyBestCentMFT(CollsMCExtraMult::iterator const& mccollision,
+                                      soa::SmallGroups<soa::Join<CollsCentMFT, aod::McCollisionLabels>> const& collisions,
+                                      aod::McParticles const& particles,
+                                      MftBestTracksLabeled const& besttracks)
+  {
+    processMcEfficiencyBest<CollsMCExtraMult, CollsCentMFT>(mccollision, collisions, particles, besttracks);
+  }
+
+  PROCESS_SWITCH(DndetaMFTPbPb, processMcEfficiencyBestCentMFT, "Process tracking efficiency (in MFT centrality bins, based on BestCollisionsFwd3d)", false);
+
   /// @brief process template function to calculate tracking efficiency (indexed as particle-to-MFT-tracks)
   template <typename MC, typename C>
   void processEfficiencyIdx(typename MC::iterator const& mcCollision,
@@ -2884,6 +3043,26 @@ struct DndetaMFTPbPb {
   }
 
   PROCESS_SWITCH(DndetaMFTPbPb, processMcEfficiencyIdxCentFT0C, "Process tracking efficiency (in FT0C centrality bins, indexed)", false);
+
+  void processMcEfficiencyIdxCentNGlobal(CollsMCExtraMult::iterator const& mccollision,
+                                         soa::SmallGroups<soa::Join<CollsCentNGlobal, aod::McCollisionLabels>> const& collisions,
+                                         ParticlesIdx const& particles,
+                                         MftTracksLabeled const& tracks)
+  {
+    processEfficiencyIdx<CollsMCExtraMult, CollsCentNGlobal>(mccollision, collisions, particles, tracks);
+  }
+
+  PROCESS_SWITCH(DndetaMFTPbPb, processMcEfficiencyIdxCentNGlobal, "Process tracking efficiency (in NGlobal centrality bins, indexed)", false);
+
+  void processMcEfficiencyIdxCentMFT(CollsMCExtraMult::iterator const& mccollision,
+                                     soa::SmallGroups<soa::Join<CollsCentMFT, aod::McCollisionLabels>> const& collisions,
+                                     ParticlesIdx const& particles,
+                                     MftTracksLabeled const& tracks)
+  {
+    processEfficiencyIdx<CollsMCExtraMult, CollsCentMFT>(mccollision, collisions, particles, tracks);
+  }
+
+  PROCESS_SWITCH(DndetaMFTPbPb, processMcEfficiencyIdxCentMFT, "Process tracking efficiency (in MFT centrality bins, indexed)", false);
 
   template <typename MC, typename C>
   void processEfficiencyIdxBest(typename MC::iterator const& mcCollision,
@@ -3045,6 +3224,26 @@ struct DndetaMFTPbPb {
 
   PROCESS_SWITCH(DndetaMFTPbPb, processMcEfficiencyIdxBestCentFT0C, "Process tracking efficiency best (in FT0C centrality bins, indexed)", false);
 
+  void processMcEfficiencyIdxBestCentNGlobal(CollsMCExtraMult::iterator const& mccollision,
+                                             soa::SmallGroups<soa::Join<CollsCentNGlobal, aod::McCollisionLabels>> const& collisions,
+                                             ParticlesIdx const& particles,
+                                             MftBestTracksLabeled const& atracks)
+  {
+    processEfficiencyIdxBest<CollsMCExtraMult, CollsCentNGlobal>(mccollision, collisions, particles, atracks);
+  }
+
+  PROCESS_SWITCH(DndetaMFTPbPb, processMcEfficiencyIdxBestCentNGlobal, "Process tracking efficiency best (in NGlobal centrality bins, indexed)", false);
+
+  void processMcEfficiencyIdxBestCentMFT(CollsMCExtraMult::iterator const& mccollision,
+                                         soa::SmallGroups<soa::Join<CollsCentMFT, aod::McCollisionLabels>> const& collisions,
+                                         ParticlesIdx const& particles,
+                                         MftBestTracksLabeled const& atracks)
+  {
+    processEfficiencyIdxBest<CollsMCExtraMult, CollsCentMFT>(mccollision, collisions, particles, atracks);
+  }
+
+  PROCESS_SWITCH(DndetaMFTPbPb, processMcEfficiencyIdxBestCentMFT, "Process tracking efficiency best (in MFT centrality bins, indexed)", false);
+
   template <typename MC, typename C>
   void processEfficiencyIdxBestLight(typename MC::iterator const& mcCollision,
                                      soa::SmallGroups<soa::Join<C, aod::McCollisionLabels>> const& collisions,
@@ -3190,11 +3389,34 @@ struct DndetaMFTPbPb {
 
   PROCESS_SWITCH(DndetaMFTPbPb, processMcEfficiencyIdxBestLightCentFT0C, "Process tracking efficiency best light (in FT0C centrality bins, indexed)", false);
 
-  void processMcSgnEvtLossCentFT0C(CollsMCExtraMult::iterator const& mcCollision,
-                                   soa::SmallGroups<CollsGenCentFT0C> const& collisions,
-                                   CollBCs const& /*bcs*/,
-                                   aod::FT0s const& /*ft0s*/,
-                                   aod::McParticles const& particles)
+  void processMcEfficiencyIdxBestLightCentNGlobal(CollsMCExtraMult::iterator const& mccollision,
+                                                  soa::SmallGroups<soa::Join<CollsCentNGlobal, aod::McCollisionLabels>> const& collisions,
+                                                  ParticlesIdx const& particles,
+                                                  MftTracksLabeled const& tracks,
+                                                  MftBestTracksLabeled const& atracks)
+  {
+    processEfficiencyIdxBestLight<CollsMCExtraMult, CollsCentNGlobal>(mccollision, collisions, particles, tracks, atracks);
+  }
+
+  PROCESS_SWITCH(DndetaMFTPbPb, processMcEfficiencyIdxBestLightCentNGlobal, "Process tracking efficiency best light (in NGlobal centrality bins, indexed)", false);
+
+  void processMcEfficiencyIdxBestLightCentMFT(CollsMCExtraMult::iterator const& mccollision,
+                                              soa::SmallGroups<soa::Join<CollsCentMFT, aod::McCollisionLabels>> const& collisions,
+                                              ParticlesIdx const& particles,
+                                              MftTracksLabeled const& tracks,
+                                              MftBestTracksLabeled const& atracks)
+  {
+    processEfficiencyIdxBestLight<CollsMCExtraMult, CollsCentMFT>(mccollision, collisions, particles, tracks, atracks);
+  }
+
+  PROCESS_SWITCH(DndetaMFTPbPb, processMcEfficiencyIdxBestLightCentMFT, "Process tracking efficiency best light (in MFT centrality bins, indexed)", false);
+
+  template <typename MC, typename C>
+  void processMcSgnEvtLoss(typename MC::iterator const& mcCollision,
+                           soa::SmallGroups<soa::Join<C, aod::McCollisionLabels>> const& collisions,
+                           CollBCs const& /*bcs*/,
+                           aod::FT0s const& /*ft0s*/,
+                           aod::McParticles const& particles)
   {
     LOGP(debug, "MC col {} has {} reco cols", mcCollision.globalIndex(), collisions.size());
     float multMC{};
@@ -3369,7 +3591,38 @@ struct DndetaMFTPbPb {
     }
   }
 
+  void processMcSgnEvtLossCentFT0C(CollsMCExtraMult::iterator const& mccollision,
+                                   soa::SmallGroups<soa::Join<CollsCentFT0C, aod::McCollisionLabels>> const& collisions,
+                                   CollBCs const& bcs,
+                                   aod::FT0s const& ft0s,
+                                   aod::McParticles const& particles)
+  {
+    processMcSgnEvtLoss<CollsMCExtraMult, CollsCentFT0C>(mccollision, collisions, bcs, ft0s, particles);
+  }
+
   PROCESS_SWITCH(DndetaMFTPbPb, processMcSgnEvtLossCentFT0C, "Process Signal/event loss based on MC (in FT0C centrality bins)", false);
+
+  void processMcSgnEvtLossCentNGlobal(CollsMCExtraMult::iterator const& mccollision,
+                                      soa::SmallGroups<soa::Join<CollsCentNGlobal, aod::McCollisionLabels>> const& collisions,
+                                      CollBCs const& bcs,
+                                      aod::FT0s const& ft0s,
+                                      aod::McParticles const& particles)
+  {
+    processMcSgnEvtLoss<CollsMCExtraMult, CollsCentNGlobal>(mccollision, collisions, bcs, ft0s, particles);
+  }
+
+  PROCESS_SWITCH(DndetaMFTPbPb, processMcSgnEvtLossCentNGlobal, "Process Signal/event loss based on MC (in NGlobal centrality bins)", false);
+
+  void processMcSgnEvtLossCentMFT(CollsMCExtraMult::iterator const& mccollision,
+                                  soa::SmallGroups<soa::Join<CollsCentMFT, aod::McCollisionLabels>> const& collisions,
+                                  CollBCs const& bcs,
+                                  aod::FT0s const& ft0s,
+                                  aod::McParticles const& particles)
+  {
+    processMcSgnEvtLoss<CollsMCExtraMult, CollsCentMFT>(mccollision, collisions, bcs, ft0s, particles);
+  }
+
+  PROCESS_SWITCH(DndetaMFTPbPb, processMcSgnEvtLossCentMFT, "Process Signal/event loss based on MC (in MFT centrality bins)", false);
 
   void processMcReassocDCA(CollsGenCentFT0C const& collisions,
                            CollsMCExtra const& mcCollisions,
