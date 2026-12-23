@@ -113,33 +113,35 @@ struct LumiTask {
     const AxisSpec tfAxis{nBinsTF, 0., static_cast<double>(maxTF.value), "TF since start of run"};
     const AxisSpec bcAxis{BCsPerOrbit, -0.5, BCsPerOrbit - 0.5, "BC in orbit"};
     registry.add<TH3>("hStdTVX", "TVX counts in standard ROFs at colliding BCs", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
-    registry.add<TH3>("hUpcTVX", "TVX counts in UPC-mode ROFs at colliding BCs", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
     registry.add<TH3>("hStdTCE", "TCE counts in standard ROFs at colliding BCs", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
-    registry.add<TH3>("hUpcTCE", "TCE counts in UPC-mode ROFs at colliding BCs", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
     registry.add<TH3>("hStdVCH", "VCH counts in standard ROFs at colliding BCs", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
-    registry.add<TH3>("hUpcVCH", "VCH counts in UPC-mode ROFs at colliding BCs", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
     registry.add<TH3>("hStdZNC", "ZNC counts in standard ROFs at colliding BCs", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
-    registry.add<TH3>("hUpcZNC", "ZNC counts in UPC-mode ROFs at colliding BCs", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
     registry.add<TH3>("hStdZED", "ZED counts in standard ROFs at colliding BCs", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
+    registry.add<TH3>("hUpcTVX", "TVX counts in UPC-mode ROFs at colliding BCs", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
+    registry.add<TH3>("hUpcTCE", "TCE counts in UPC-mode ROFs at colliding BCs", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
+    registry.add<TH3>("hUpcVCH", "VCH counts in UPC-mode ROFs at colliding BCs", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
+    registry.add<TH3>("hUpcZNC", "ZNC counts in UPC-mode ROFs at colliding BCs", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
     registry.add<TH3>("hUpcZED", "ZED counts in UPC-mode ROFs at colliding BCs", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
     registry.add<TH3>("hStdTVXRCT", "TVX counts in standard ROFs after RCT, good-ITS and border selections", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
-    registry.add<TH3>("hUpcTVXRCT", "TVX counts in UPC-mode ROFs after RCT, good-ITS and border selections", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
     registry.add<TH3>("hStdTCERCT", "TCE counts in standard ROFs after RCT, good-ITS and border selections", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
-    registry.add<TH3>("hUpcTCERCT", "TCE counts in UPC-mode ROFs after RCT, good-ITS and border selections", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
     registry.add<TH3>("hStdVCHRCT", "VCH counts in standard ROFs after RCT, good-ITS and border selections", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
-    registry.add<TH3>("hUpcVCHRCT", "VCH counts in UPC-mode ROFs after RCT, good-ITS and border selections", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
     registry.add<TH3>("hStdZNCRCT", "ZNC counts in standard ROFs after RCT, good-ITS and border selections", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
-    registry.add<TH3>("hUpcZNCRCT", "ZNC counts in UPC-mode ROFs after RCT, good-ITS and border selections", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
     registry.add<TH3>("hStdZEDRCT", "ZED counts in standard ROFs after RCT, good-ITS and border selections", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
+    registry.add<TH3>("hUpcTVXRCT", "TVX counts in UPC-mode ROFs after RCT, good-ITS and border selections", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
+    registry.add<TH3>("hUpcTCERCT", "TCE counts in UPC-mode ROFs after RCT, good-ITS and border selections", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
+    registry.add<TH3>("hUpcVCHRCT", "VCH counts in UPC-mode ROFs after RCT, good-ITS and border selections", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
+    registry.add<TH3>("hUpcZNCRCT", "ZNC counts in UPC-mode ROFs after RCT, good-ITS and border selections", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
     registry.add<TH3>("hUpcZEDRCT", "ZED counts in UPC-mode ROFs after RCT, good-ITS and border selections", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
-    registry.add<TH3>("hStdUnbiasedTrials", "Unbiased trials in colliding BCs in standard ROFs", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
-    registry.add<TH3>("hUpcUnbiasedTrials", "Unbiased trials in colliding BCs in UPC-mode ROFs", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
-    registry.add<TH3>("hStdUnbiasedPassedROFpileup", "Colliding BCs in standard ROFs passing the ROF pileup stage", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
-    registry.add<TH3>("hUpcUnbiasedPassedROFpileup", "Colliding BCs in UPC-mode ROFs passing the ROF pileup stage", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
-    registry.add<TH3>("hStdUnbiasedPassedOccupancy", "Colliding BCs in standard ROFs passing the ROF pileup and occupancy stages", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
-    registry.add<TH3>("hUpcUnbiasedPassedOccupancy", "Colliding BCs in UPC-mode ROFs passing the ROF pileup and occupancy stages", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
-    registry.add<TH3>("hStdUnbiasedPassedFITvetoes", "Colliding BCs in standard ROFs passing the ROF pileup, occupancy and FIT veto stages", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
-    registry.add<TH3>("hUpcUnbiasedPassedFITvetoes", "Colliding BCs in UPC-mode ROFs passing the ROF pileup, occupancy and FIT veto stages", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
+    registry.add<TH3>("hStdBCs", "Colliding BCs in standard ROFs", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
+    registry.add<TH3>("hUpcBCs", "Colliding BCs in UPC-mode ROFs", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
+    registry.add<TH3>("hStdBCsPassedRCT", "Colliding BCs in standard ROFs after RCT, good-ITS and border selections", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
+    registry.add<TH3>("hUpcBCsPassedRCT", "Colliding BCs in UPC-mode ROFs after RCT, good-ITS and border selections", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
+    registry.add<TH3>("hStdBCsPassedROFpileup", "Colliding BCs in standard ROFs passing the ROF pileup stage", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
+    registry.add<TH3>("hStdBCsPassedOccupancy", "Colliding BCs in standard ROFs passing the ROF pileup and occupancy stages", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
+    registry.add<TH3>("hStdBCsPassedFITvetoes", "Colliding BCs in standard ROFs passing the ROF pileup, occupancy and FIT veto stages", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
+    registry.add<TH3>("hUpcBCsPassedROFpileup", "Colliding BCs in UPC-mode ROFs passing the ROF pileup stage", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
+    registry.add<TH3>("hUpcBCsPassedOccupancy", "Colliding BCs in UPC-mode ROFs passing the ROF pileup and occupancy stages", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
+    registry.add<TH3>("hUpcBCsPassedFITvetoes", "Colliding BCs in UPC-mode ROFs passing the ROF pileup, occupancy and FIT veto stages", HistType::kTH3D, {runAxis, tfAxis, bcAxis})->SetCanExtend(TH1::kXaxis);
 
     if (maxOccupancy >= 0.f) {
       for (int delta = -OccupancyPastBCs; delta <= OccupancyFutureBCs; ++delta) {
@@ -178,6 +180,7 @@ struct LumiTask {
 
     const std::array<int, 3> ranges{vetoRangeFV0A, vetoRangeFT0A, vetoRangeFT0C};
     const std::array<float, 3> thresholds{minAmpFV0A, minAmpFT0A, minAmpFT0C};
+    const std::array hModeBCs{registry.get<TH3>(HIST("hStdBCs")), registry.get<TH3>(HIST("hUpcBCs"))};
     const std::array hModeTVX{registry.get<TH3>(HIST("hStdTVX")), registry.get<TH3>(HIST("hUpcTVX"))};
     const std::array hModeTCE{registry.get<TH3>(HIST("hStdTCE")), registry.get<TH3>(HIST("hUpcTCE"))};
     const std::array hModeVCH{registry.get<TH3>(HIST("hStdVCH")), registry.get<TH3>(HIST("hUpcVCH"))};
@@ -188,10 +191,10 @@ struct LumiTask {
     const std::array hModeVCHRCT{registry.get<TH3>(HIST("hStdVCHRCT")), registry.get<TH3>(HIST("hUpcVCHRCT"))};
     const std::array hModeZNCRCT{registry.get<TH3>(HIST("hStdZNCRCT")), registry.get<TH3>(HIST("hUpcZNCRCT"))};
     const std::array hModeZEDRCT{registry.get<TH3>(HIST("hStdZEDRCT")), registry.get<TH3>(HIST("hUpcZEDRCT"))};
-    const std::array hModeUnbiasedPassedOccupancy{registry.get<TH3>(HIST("hStdUnbiasedPassedOccupancy")), registry.get<TH3>(HIST("hUpcUnbiasedPassedOccupancy"))};
-    const std::array hModeUnbiasedPassedFITvetoes{registry.get<TH3>(HIST("hStdUnbiasedPassedFITvetoes")), registry.get<TH3>(HIST("hUpcUnbiasedPassedFITvetoes"))};
-    const std::array hModeUnbiasedTrials{registry.get<TH3>(HIST("hStdUnbiasedTrials")), registry.get<TH3>(HIST("hUpcUnbiasedTrials"))};
-    const std::array hModeUnbiasedPassedROFpileup{registry.get<TH3>(HIST("hStdUnbiasedPassedROFpileup")), registry.get<TH3>(HIST("hUpcUnbiasedPassedROFpileup"))};
+    const std::array hModeBCsPassedRCT{registry.get<TH3>(HIST("hStdBCsPassedRCT")), registry.get<TH3>(HIST("hUpcBCsPassedRCT"))};
+    const std::array hModeBCsPassedROFpileup{registry.get<TH3>(HIST("hStdBCsPassedROFpileup")), registry.get<TH3>(HIST("hUpcBCsPassedROFpileup"))};
+    const std::array hModeBCsPassedOccupancy{registry.get<TH3>(HIST("hStdBCsPassedOccupancy")), registry.get<TH3>(HIST("hUpcBCsPassedOccupancy"))};
+    const std::array hModeBCsPassedFITvetoes{registry.get<TH3>(HIST("hStdBCsPassedFITvetoes")), registry.get<TH3>(HIST("hUpcBCsPassedFITvetoes"))};
 
     constexpr int rofOffset = 64;
     const int rofLength = udtfs.begin().rofLength();
@@ -340,10 +343,6 @@ struct LumiTask {
         }
       }
 
-      if (!goodRCT) {
-        continue;
-      }
-
       LOGP(debug, "Sorting FIT hits above configured thresholds"); // TODO check if this sorting is needed
       for (auto& hits : vetoHits) {
         if (!std::is_sorted(hits.begin(), hits.end())) {
@@ -352,36 +351,36 @@ struct LumiTask {
       }
       std::array<std::size_t, 3> nextHit{};
 
-      LOGP(debug, "Counting unbiased BCs (all colliding BCs in TF) before and after vetoes");
+      LOGP(debug, "Counting colliding BCs after various selections");
       for (int64_t bcInTF = 0; bcInTF < bcsPerTF; ++bcInTF) {
         const auto upcMode = static_cast<int32_t>(vUpcMode[bcInTF]);
         const auto bcInOrbit = (firstBC + bcInTF) % BCsPerOrbit;
-        LOGP(debug, "Select BCs after RCT, Good-ITS and TF&ROF border selections");
-        if (!vSelectedBCs[bcInTF]) {
-          continue;
-        }
 
-        LOGP(debug, "Select only colliding BCs");
+        LOGP(debug, "Count unbiased colliding BCs");
         if (!collidingBCs[bcInOrbit]) {
           continue;
         }
+        hModeBCs[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
 
-        LOGP(debug, "Count unbiased BCs before selections");
-        hModeUnbiasedTrials[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
+        LOGP(debug, "Count unbiased BCs after RCT, Good-ITS and TF&ROF border selections");
+        if (!goodRCT || !vSelectedBCs[bcInTF]) {
+          continue;
+        }
+        hModeBCsPassedRCT[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
 
         LOGP(debug, "Count unbiased BCs after ROF-pileup cut");
         if (!vNoROFpileup[bcInTF]) {
           continue;
         }
-        hModeUnbiasedPassedROFpileup[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
+        hModeBCsPassedROFpileup[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
 
         LOGP(debug, "Count unbiased BCs after occupancy cut");
         if (!vOccupancy.empty() && vOccupancy[bcInTF] > maxOccupancy) {
           continue;
         }
-        hModeUnbiasedPassedOccupancy[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
+        hModeBCsPassedOccupancy[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
 
-        LOGP(debug, "Count unbiased BCs after FIT-veto cut");
+        LOGP(debug, "Count unbiased BCs after FIT-veto cuts");
         bool passesVeto = true;
         for (std::size_t detector = 0; detector < ranges.size(); ++detector) {
           const auto& hits = vetoHits[detector];
@@ -396,7 +395,7 @@ struct LumiTask {
           }
         }
         if (passesVeto) {
-          hModeUnbiasedPassedFITvetoes[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
+          hModeBCsPassedFITvetoes[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
         }
       }
     }
