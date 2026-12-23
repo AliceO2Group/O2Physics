@@ -416,12 +416,12 @@ struct HfTaskUpcCharmHadrons {
     registry.add("Data/eta_vs_Multi_A", "Eta vs Multiplicity of Gap A Events;Eta;Multiplicity", {HistType::kTH2F, {{20, -1., 1.}, {200, -0.5, 199.5}}});
     registry.add("Data/eta_vs_Multi_C", "Eta vs Multiplicity of Gap C Events;Eta;Multiplicity", {HistType::kTH2F, {{20, -1., 1.}, {200, -0.5, 199.5}}});
 
-    auto hCollisionCounter = registry.add<TH1>("Data/hCollisionCounter", "Collisions after each selection;;Collisions", HistType::kTH1D, {{NCollisionSteps, -0.5, NCollisionSteps - 0.5}});
+    auto hCollisionCounter = registry.add<TH1>("Data/hCollisionCounter", "Collisions after each selection;;Collisions", HistType::kTH1D, {{NCollisionSteps, -0.5, static_cast<double>(NCollisionSteps) - 0.5}});
     const std::array<std::string, NCollisionSteps> labelsCollision{"All", "Event selection", "UPC vertex", "ZDC available", "Gap side"};
     for (int iStep = 0; iStep < NCollisionSteps; iStep++) {
       hCollisionCounter->GetXaxis()->SetBinLabel(iStep + 1, labelsCollision[iStep].c_str());
     }
-    auto hCandidateCounter = registry.add<TH1>("Data/hCandidateCounter", "Candidates after each selection;;Candidates", HistType::kTH1D, {{NCandidateSteps, -0.5, NCandidateSteps - 0.5}});
+    auto hCandidateCounter = registry.add<TH1>("Data/hCandidateCounter", "Candidates after each selection;;Candidates", HistType::kTH1D, {{NCandidateSteps, -0.5, static_cast<double>(NCandidateSteps) - 0.5}});
     const std::array<std::string, NCandidateSteps> labelsCandidate{"Selection flag", "Event selection", "UPC vertex", "ZDC available", "Gap side", "Decay type", "Rapidity", "Mass hypothesis 0", "Mass hypothesis 1", "Tree rows"};
     for (int iStep = 0; iStep < NCandidateSteps; iStep++) {
       hCandidateCounter->GetXaxis()->SetBinLabel(iStep + 1, labelsCandidate[iStep].c_str());
