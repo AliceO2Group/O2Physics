@@ -91,7 +91,7 @@ struct ConfSigma0Binning : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<bool> plotDaughters{"plotDaughters", false, "Histogram the daughters of the Sigma0: the Lambda daughter tracks (Sigma0PosDau/Sigma0NegDau) and the photon (Sigma0PhotonDau)"};
 };
 
-constexpr const char PrefixSigma0Binning[] = "Sigma0Binning";
+inline constexpr const char PrefixSigma0Binning[] = "Sigma0Binning";
 using ConfSigma0BinningDefault = ConfSigma0Binning<PrefixSigma0Binning>;
 
 template <auto& Prefix>
@@ -110,7 +110,7 @@ struct ConfSigma0QaBinning : o2::framework::ConfigurableGroup {
   o2::framework::ConfigurableAxis openingAngle{"openingAngle", {{180, 0, 1.f * o2::constants::math::PI}}, "Opening angle between Lambda and photon"};
 };
 
-constexpr const char PrefixSigma0QaBinning[] = "Sigma0QaBinning";
+inline constexpr const char PrefixSigma0QaBinning[] = "Sigma0QaBinning";
 using ConfSigma0QaBinningDefault = ConfSigma0QaBinning<PrefixSigma0QaBinning>;
 
 // must be in sync with enum Sigma0Hist
@@ -220,9 +220,9 @@ std::map<Sigma0Hist, std::vector<o2::framework::AxisSpec>> makeSigma0McQaHistSpe
 #undef SIGMA0_HIST_MC_MAP
 #undef SIGMA0_HIST_QA_MAP
 
-constexpr char PrefixSigma0Qa[] = "Sigma0QA/";
-constexpr char PrefixSigma0Se[] = "Sigma0/SE/";
-constexpr char PrefixSigma0Me[] = "Sigma0/ME/";
+inline constexpr char PrefixSigma0Qa[] = "Sigma0QA/";
+inline constexpr char PrefixSigma0Se[] = "Sigma0/SE/";
+inline constexpr char PrefixSigma0Me[] = "Sigma0/ME/";
 
 constexpr std::string_view AnalysisDir = "Analysis/";
 constexpr std::string_view QaDir = "QA/";

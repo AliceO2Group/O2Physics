@@ -116,23 +116,23 @@ struct ConfDaughterBinning : o2::framework::ConfigurableGroup {
 #undef DAUGHTER_DEFAULT_BINNING
 
 // same prefixes as the binning of the daughters stored as tracks before, so existing configurations keep working
-constexpr const char PrefixV01PosDauBinning[] = "V01PosDauBinning";
-constexpr const char PrefixV01NegDauBinning[] = "V01NegDauBinning";
-constexpr const char PrefixV02PosDauBinning[] = "V02PosDauBinning";
-constexpr const char PrefixV02NegDauBinning[] = "V02NegDauBinning";
-constexpr const char PrefixCascadePosDauBinning[] = "CascadePosDauBinning";
-constexpr const char PrefixCascadeNegDauBinning[] = "CascadeNegDauBinning";
-constexpr const char PrefixCascadeBachelorBinning[] = "CascadeBachelorBinning";
-constexpr const char PrefixSigma0PosDauBinning[] = "Sigma0PosDauBinning";
-constexpr const char PrefixSigma0NegDauBinning[] = "Sigma0NegDauBinning";
-constexpr const char PrefixKinkChaDauBinning[] = "KinkChaDauBinning";
-constexpr const char PrefixD01PosDauBinning[] = "D01PosDauBinning";
-constexpr const char PrefixD01NegDauBinning[] = "D01NegDauBinning";
-constexpr const char PrefixD02PosDauBinning[] = "D02PosDauBinning";
-constexpr const char PrefixD02NegDauBinning[] = "D02NegDauBinning";
-constexpr const char PrefixLc1ProtonDauBinning[] = "Lc1ProtonDauBinning";
-constexpr const char PrefixLc1KaonDauBinning[] = "Lc1KaonDauBinning";
-constexpr const char PrefixLc1PionDauBinning[] = "Lc1PionDauBinning";
+inline constexpr const char PrefixV01PosDauBinning[] = "V01PosDauBinning";
+inline constexpr const char PrefixV01NegDauBinning[] = "V01NegDauBinning";
+inline constexpr const char PrefixV02PosDauBinning[] = "V02PosDauBinning";
+inline constexpr const char PrefixV02NegDauBinning[] = "V02NegDauBinning";
+inline constexpr const char PrefixCascadePosDauBinning[] = "CascadePosDauBinning";
+inline constexpr const char PrefixCascadeNegDauBinning[] = "CascadeNegDauBinning";
+inline constexpr const char PrefixCascadeBachelorBinning[] = "CascadeBachelorBinning";
+inline constexpr const char PrefixSigma0PosDauBinning[] = "Sigma0PosDauBinning";
+inline constexpr const char PrefixSigma0NegDauBinning[] = "Sigma0NegDauBinning";
+inline constexpr const char PrefixKinkChaDauBinning[] = "KinkChaDauBinning";
+inline constexpr const char PrefixD01PosDauBinning[] = "D01PosDauBinning";
+inline constexpr const char PrefixD01NegDauBinning[] = "D01NegDauBinning";
+inline constexpr const char PrefixD02PosDauBinning[] = "D02PosDauBinning";
+inline constexpr const char PrefixD02NegDauBinning[] = "D02NegDauBinning";
+inline constexpr const char PrefixLc1ProtonDauBinning[] = "Lc1ProtonDauBinning";
+inline constexpr const char PrefixLc1KaonDauBinning[] = "Lc1KaonDauBinning";
+inline constexpr const char PrefixLc1PionDauBinning[] = "Lc1PionDauBinning";
 
 using ConfV01PosDauBinning = ConfDaughterBinning<PrefixV01PosDauBinning>;
 using ConfV01NegDauBinning = ConfDaughterBinning<PrefixV01NegDauBinning>;

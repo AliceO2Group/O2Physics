@@ -124,13 +124,13 @@ struct ConfK0shortBinning : o2::framework::ConfigurableGroup {
 
 #undef V0_DEFAULT_BINNING
 
-constexpr const char PrefixLambdaBinning1[] = "LambdaBinning1";
+inline constexpr const char PrefixLambdaBinning1[] = "LambdaBinning1";
 using ConfLambdaBinning1 = ConfLambdaBinning<PrefixLambdaBinning1>;
-constexpr const char PrefixLambdaBinning2[] = "LambdaBinning2";
+inline constexpr const char PrefixLambdaBinning2[] = "LambdaBinning2";
 using ConfLambdaBinning2 = ConfLambdaBinning<PrefixLambdaBinning2>;
-constexpr const char PrefixK0shortBinning1[] = "K0shortBinning1";
+inline constexpr const char PrefixK0shortBinning1[] = "K0shortBinning1";
 using ConfK0shortBinning1 = ConfK0shortBinning<PrefixK0shortBinning1>;
-constexpr const char PrefixK0shortBinning2[] = "K0shortBinning2";
+inline constexpr const char PrefixK0shortBinning2[] = "K0shortBinning2";
 using ConfK0shortBinning2 = ConfK0shortBinning<PrefixK0shortBinning2>;
 
 template <auto& Prefix>
@@ -153,10 +153,10 @@ struct ConfV0QaBinning : o2::framework::ConfigurableGroup {
   o2::framework::ConfigurableAxis armenterosQt{"armenterosQt", {{150, 0, 0.3}}, "Armenteros-Podolanski qt (GeV/#it{c})"};
 };
 
-constexpr const char PrefixLambdaQaBinning1[] = "LambdaQaBinning1";
+inline constexpr const char PrefixLambdaQaBinning1[] = "LambdaQaBinning1";
 using ConfLambdaQaBinning1 = ConfV0QaBinning<PrefixLambdaQaBinning1>;
 
-constexpr const char PrefixK0shortQaBinning1[] = "K0shortQaBinning1";
+inline constexpr const char PrefixK0shortQaBinning1[] = "K0shortQaBinning1";
 using ConfK0shortQaBinning1 = ConfV0QaBinning<PrefixK0shortQaBinning1>;
 
 // must be in sync with enum TrackVariables
@@ -311,20 +311,20 @@ std::map<V0Hist, std::vector<o2::framework::AxisSpec>> makeV0McQaHistSpecMap(T1 
 #undef V0_HIST_MC_MAP
 #undef V0_HIST_FITVARS_MC_MAP
 
-constexpr char PrefixLambdaQa[] = "LambdaQA/";
+inline constexpr char PrefixLambdaQa[] = "LambdaQA/";
 // same-event / mixed-event siblings: single-candidate histograms for a given slot, split by
 // whether the candidate came from a same-event or mixed-event pair
-constexpr char PrefixLambda1Se[] = "Lambda1/SE/";
-constexpr char PrefixLambda2Se[] = "Lambda2/SE/";
-constexpr char PrefixLambda1Me[] = "Lambda1/ME/";
-constexpr char PrefixLambda2Me[] = "Lambda2/ME/";
-constexpr char PrefixK0shortQa[] = "K0shortQa/";
-constexpr char PrefixK0short1Se[] = "K0short1/SE/";
-constexpr char PrefixK0short2Se[] = "K0short2/SE/";
-constexpr char PrefixK0short1Me[] = "K0short1/ME/";
-constexpr char PrefixK0short2Me[] = "K0short2/ME/";
+inline constexpr char PrefixLambda1Se[] = "Lambda1/SE/";
+inline constexpr char PrefixLambda2Se[] = "Lambda2/SE/";
+inline constexpr char PrefixLambda1Me[] = "Lambda1/ME/";
+inline constexpr char PrefixLambda2Me[] = "Lambda2/ME/";
+inline constexpr char PrefixK0shortQa[] = "K0shortQa/";
+inline constexpr char PrefixK0short1Se[] = "K0short1/SE/";
+inline constexpr char PrefixK0short2Se[] = "K0short2/SE/";
+inline constexpr char PrefixK0short1Me[] = "K0short1/ME/";
+inline constexpr char PrefixK0short2Me[] = "K0short2/ME/";
 
-constexpr char PrefixLambdaCascade[] = "LambdaCascadeQa/";
+inline constexpr char PrefixLambdaCascade[] = "LambdaCascadeQa/";
 
 constexpr std::string_view AnalysisDir = "Analysis/";
 constexpr std::string_view QaDir = "QA/";

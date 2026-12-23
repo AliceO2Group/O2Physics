@@ -115,12 +115,12 @@ struct ConfLcBinning : o2::framework::ConfigurableGroup {
 
 #undef CHARMHADRON_DEFAULT_BINNING
 
-constexpr const char PrefixD0Binning1[] = "D0Binning1";
-constexpr const char PrefixD0Binning2[] = "D0Binning2";
+inline constexpr const char PrefixD0Binning1[] = "D0Binning1";
+inline constexpr const char PrefixD0Binning2[] = "D0Binning2";
 using ConfD0Binning1 = ConfCharmHadronBinning<PrefixD0Binning1>;
 using ConfD0Binning2 = ConfCharmHadronBinning<PrefixD0Binning2>;
 
-constexpr const char PrefixLcBinning1[] = "LcBinning1";
+inline constexpr const char PrefixLcBinning1[] = "LcBinning1";
 using ConfLcBinning1 = ConfLcBinning<PrefixLcBinning1>;
 
 template <auto& Prefix>
@@ -136,7 +136,7 @@ struct ConfCharmHadronQaBinning : o2::framework::ConfigurableGroup {
   o2::framework::ConfigurableAxis cosThetaStar{"cosThetaStar", {{100, -1.f, 1.f}}, "Cosine of decay angle in D0 rest frame"};
 };
 
-constexpr const char PrefixD0QaBinning1[] = "D0QaBinning1";
+inline constexpr const char PrefixD0QaBinning1[] = "D0QaBinning1";
 using ConfD0QaBinning1 = ConfCharmHadronQaBinning<PrefixD0QaBinning1>;
 
 template <auto& Prefix>
@@ -152,7 +152,7 @@ struct ConfLcQaBinning : o2::framework::ConfigurableGroup {
   o2::framework::ConfigurableAxis impactParameterProngSqSum{"impactParameterProngSqSum", {{200, 0.f, 0.01f}}, "Sum of squared prong impact parameters (cm^2)"};
 };
 
-constexpr const char PrefixLcQaBinning1[] = "LcQaBinning1";
+inline constexpr const char PrefixLcQaBinning1[] = "LcQaBinning1";
 using ConfLcQaBinning1 = ConfLcQaBinning<PrefixLcQaBinning1>;
 
 // must be in sync with enum CharmHadronHist
@@ -295,14 +295,14 @@ auto makeLcMcQaHistSpecMap(const T1& confBinningAnalysis, const T2& confBinningQ
 // prefixes for the output directories in the histogram registry
 // same-event / mixed-event siblings: single-candidate histograms for a given slot, split by
 // whether the candidate came from a same-event or mixed-event pair
-constexpr char PrefixD01Se[] = "D01/SE/";
-constexpr char PrefixD02Se[] = "D02/SE/";
-constexpr char PrefixD01Me[] = "D01/ME/";
-constexpr char PrefixD02Me[] = "D02/ME/";
-constexpr char PrefixD0Qa[] = "D0QA/";
-constexpr char PrefixLc1Se[] = "Lc1/SE/";
-constexpr char PrefixLc1Me[] = "Lc1/ME/";
-constexpr char PrefixLcQa[] = "LcQA/";
+inline constexpr char PrefixD01Se[] = "D01/SE/";
+inline constexpr char PrefixD02Se[] = "D02/SE/";
+inline constexpr char PrefixD01Me[] = "D01/ME/";
+inline constexpr char PrefixD02Me[] = "D02/ME/";
+inline constexpr char PrefixD0Qa[] = "D0QA/";
+inline constexpr char PrefixLc1Se[] = "Lc1/SE/";
+inline constexpr char PrefixLc1Me[] = "Lc1/ME/";
+inline constexpr char PrefixLcQa[] = "LcQA/";
 constexpr std::string_view AnalysisDir = "Analysis/";
 constexpr std::string_view McDir = "MC/";
 constexpr std::string_view QaDir = "QA/";

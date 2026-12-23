@@ -164,16 +164,16 @@ struct ConfSigmaPlusPcmSelection : o2::framework::ConfigurableGroup {
 
 #undef KINK_DEFAULT_SELECTIONS
 
-constexpr const char PrefixSigmaSelection1[] = "SigmaSelection1";
-constexpr const char PrefixSigmaSelection2[] = "SigmaSelection2";
+inline constexpr const char PrefixSigmaSelection1[] = "SigmaSelection1";
+inline constexpr const char PrefixSigmaSelection2[] = "SigmaSelection2";
 using ConfSigmaSelection1 = ConfSigmaSelection<PrefixSigmaSelection1>;
 using ConfSigmaSelection2 = ConfSigmaSelection<PrefixSigmaSelection2>;
-constexpr const char PrefixSigmaPlusSelection1[] = "SigmaPlusSelection1";
-constexpr const char PrefixSigmaPlusSelection2[] = "SigmaPlusSelection2";
+inline constexpr const char PrefixSigmaPlusSelection1[] = "SigmaPlusSelection1";
+inline constexpr const char PrefixSigmaPlusSelection2[] = "SigmaPlusSelection2";
 using ConfSigmaPlusSelection1 = ConfSigmaPlusSelection<PrefixSigmaPlusSelection1>;
 using ConfSigmaPlusSelection2 = ConfSigmaPlusSelection<PrefixSigmaPlusSelection2>;
-constexpr const char PrefixSigmaPlusPcmSelection1[] = "SigmaPlusPcmSelection1";
-constexpr const char PrefixSigmaPlusPcmSelection2[] = "SigmaPlusPcmSelection2";
+inline constexpr const char PrefixSigmaPlusPcmSelection1[] = "SigmaPlusPcmSelection1";
+inline constexpr const char PrefixSigmaPlusPcmSelection2[] = "SigmaPlusPcmSelection2";
 using ConfSigmaPlusPcmSelection1 = ConfSigmaPlusPcmSelection<PrefixSigmaPlusPcmSelection1>;
 using ConfSigmaPlusPcmSelection2 = ConfSigmaPlusPcmSelection<PrefixSigmaPlusPcmSelection2>;
 
@@ -205,9 +205,9 @@ enum KinkSeles {
   kKinkSelsMax
 };
 
-constexpr char SigmaSelHistName[] = "hSigmaSelection";
-constexpr char SigmaPlusSelHistName[] = "hSigmaPlusSelection";
-constexpr char SigmaPlusPcmSelHistName[] = "hSigmaPlusPcmSelection";
+inline constexpr char SigmaSelHistName[] = "hSigmaSelection";
+inline constexpr char SigmaPlusSelHistName[] = "hSigmaPlusSelection";
+inline constexpr char SigmaPlusPcmSelHistName[] = "hSigmaPlusPcmSelection";
 const char kinkSelsName[] = "Kink selection object";
 const std::unordered_map<KinkSeles, std::string> kinkSelectionNames = {
   {kKinkTopoDcaMax, "kinkTopoDcaMax"},
@@ -243,11 +243,11 @@ enum KinkFilters {
   kKinkFiltersMax
 };
 
-constexpr char SigmaFilterHistName[] = "hSigmaFilters";
-constexpr char SigmaPtRecalculationHistName[] = "hSigmaPtRecalculation";
-constexpr char SigmaPlusPtRecalculationHistName[] = "hSigmaPlusPtRecalculation";
-constexpr char SigmaPlusFilterHistName[] = "hSigmaPlusFilters";
-constexpr char SigmaPlusPcmFilterHistName[] = "hSigmaPlusPcmFilters";
+inline constexpr char SigmaFilterHistName[] = "hSigmaFilters";
+inline constexpr char SigmaPtRecalculationHistName[] = "hSigmaPtRecalculation";
+inline constexpr char SigmaPlusPtRecalculationHistName[] = "hSigmaPlusPtRecalculation";
+inline constexpr char SigmaPlusFilterHistName[] = "hSigmaPlusFilters";
+inline constexpr char SigmaPlusPcmFilterHistName[] = "hSigmaPlusPcmFilters";
 const std::unordered_map<KinkFilters, std::string> kinkFilterNames = {
   {kPtMin, "ptMin"},
   {kPtMax, "ptMax"},

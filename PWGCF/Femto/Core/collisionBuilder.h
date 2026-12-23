@@ -151,8 +151,8 @@ enum CollisionSels {
   kCollisionSelsMax
 };
 
-constexpr char ColSelHistName[] = "hCollisionSelection";
-constexpr char GenCollisionSelHistName[] = "hGenCollisionSelection";
+inline constexpr char ColSelHistName[] = "hCollisionSelection";
+inline constexpr char GenCollisionSelHistName[] = "hGenCollisionSelection";
 const char colSelsName[] = "Collision Selection Object";
 const std::unordered_map<CollisionSels, std::string> collisionSelectionNames = {
   {kSel8, "Sel8"},
@@ -191,7 +191,7 @@ enum CollisionFilters {
   kFilterCollisionFiltersMax
 };
 
-constexpr char CollisionFilterHistName[] = "hCollisionFilters";
+inline constexpr char CollisionFilterHistName[] = "hCollisionFilters";
 const std::unordered_map<CollisionFilters, std::string> collisionFilterNames = {
   {kFilterVtxZMin, "vtxZMin"},
   {kFilterVtxZMax, "vtxZMax"},

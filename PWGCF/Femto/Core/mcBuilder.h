@@ -124,9 +124,9 @@ struct ConfMcParticleSelection : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<int> origin{"origin", static_cast<int>(modes::McOrigin::kPhysicalPrimary), "Required mc origin, only used if requireOrigin is true (see modes::McOrigin; 2: physical primary)"};
 };
 
-constexpr const char PrefixMcParticleSelection1[] = "McParticleSelection1";
-constexpr const char PrefixMcParticleSelection2[] = "McParticleSelection2";
-constexpr const char PrefixMcParticleSelection3[] = "McParticleSelection3";
+inline constexpr const char PrefixMcParticleSelection1[] = "McParticleSelection1";
+inline constexpr const char PrefixMcParticleSelection2[] = "McParticleSelection2";
+inline constexpr const char PrefixMcParticleSelection3[] = "McParticleSelection3";
 
 using ConfMcParticleSelection1 = ConfMcParticleSelection<PrefixMcParticleSelection1>;
 using ConfMcParticleSelection2 = ConfMcParticleSelection<PrefixMcParticleSelection2>;

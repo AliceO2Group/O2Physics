@@ -27,11 +27,11 @@
 
 namespace o2::analysis::femto::closetripletrejection
 {
-constexpr const char PrefixCtrTrackTrackTrack[] = "CtrTrackTrackTrack";
-constexpr const char PrefixCtrTrackTrackV0[] = "CtrTrackTrackV0";
-constexpr const char PrefixCtrTrackTrackCascade[] = "CtrTrackTrackCascade";
-constexpr const char PrefixCtrTrackTrackSigma0[] = "CtrTrackTrackSigma0";
-constexpr const char PrefixCtrMcParticleMcParticleMcParticle[] = "CtrMcParticleMcParticleMcParticle";
+inline constexpr const char PrefixCtrTrackTrackTrack[] = "CtrTrackTrackTrack";
+inline constexpr const char PrefixCtrTrackTrackV0[] = "CtrTrackTrackV0";
+inline constexpr const char PrefixCtrTrackTrackCascade[] = "CtrTrackTrackCascade";
+inline constexpr const char PrefixCtrTrackTrackSigma0[] = "CtrTrackTrackSigma0";
+inline constexpr const char PrefixCtrMcParticleMcParticleMcParticle[] = "CtrMcParticleMcParticleMcParticle";
 
 // Q3 (not kstar) is the natural kinematic variable for triplets, so it is the default here
 using ConfCtrTrackTrackTrack = closepairrejection::ConfCpr<PrefixCtrTrackTrackTrack, true, modes::KinematicVariable::kQ3>;
@@ -42,44 +42,44 @@ using ConfCtrTrackTrackSigma0 = closepairrejection::ConfCpr<PrefixCtrTrackTrackS
 using ConfCtrMcParticleMcParticleMcParticle = closepairrejection::ConfCpr<PrefixCtrMcParticleMcParticleMcParticle, false, modes::KinematicVariable::kQ3>;
 
 // directory names
-constexpr char PrefixTrack1Track2Se[] = "CPR_Track1Track2/SE/";
-constexpr char PrefixTrack2Track3Se[] = "CPR_Track2Track3/SE/";
-constexpr char PrefixTrack1Track3Se[] = "CPR_Track1Track3/SE/";
-constexpr char PrefixTrack1Track2Me[] = "CPR_Track1Track2/ME/";
-constexpr char PrefixTrack2Track3Me[] = "CPR_Track2Track3/ME/";
-constexpr char PrefixTrack1Track3Me[] = "CPR_Track1Track3/ME/";
+inline constexpr char PrefixTrack1Track2Se[] = "CPR_Track1Track2/SE/";
+inline constexpr char PrefixTrack2Track3Se[] = "CPR_Track2Track3/SE/";
+inline constexpr char PrefixTrack1Track3Se[] = "CPR_Track1Track3/SE/";
+inline constexpr char PrefixTrack1Track2Me[] = "CPR_Track1Track2/ME/";
+inline constexpr char PrefixTrack2Track3Me[] = "CPR_Track2Track3/ME/";
+inline constexpr char PrefixTrack1Track3Me[] = "CPR_Track1Track3/ME/";
 
-constexpr char PrefixMcParticle1McParticle2Se[] = "CPR_McParticle1McParticle2/SE/";
-constexpr char PrefixMcParticle2McParticle3Se[] = "CPR_McParticle2McParticle3/SE/";
-constexpr char PrefixMcParticle1McParticle3Se[] = "CPR_McParticle1McParticle3/SE/";
-constexpr char PrefixMcParticle1McParticle2Me[] = "CPR_McParticle1McParticle2/ME/";
-constexpr char PrefixMcParticle2McParticle3Me[] = "CPR_McParticle2McParticle3/ME/";
-constexpr char PrefixMcParticle1McParticle3Me[] = "CPR_McParticle1McParticle3/ME/";
+inline constexpr char PrefixMcParticle1McParticle2Se[] = "CPR_McParticle1McParticle2/SE/";
+inline constexpr char PrefixMcParticle2McParticle3Se[] = "CPR_McParticle2McParticle3/SE/";
+inline constexpr char PrefixMcParticle1McParticle3Se[] = "CPR_McParticle1McParticle3/SE/";
+inline constexpr char PrefixMcParticle1McParticle2Me[] = "CPR_McParticle1McParticle2/ME/";
+inline constexpr char PrefixMcParticle2McParticle3Me[] = "CPR_McParticle2McParticle3/ME/";
+inline constexpr char PrefixMcParticle1McParticle3Me[] = "CPR_McParticle1McParticle3/ME/";
 
-constexpr char PrefixTrack1V0Se[] = "CPR_Track1V0/SE/";
-constexpr char PrefixTrack2V0Se[] = "CPR_Track2V0/SE/";
-constexpr char PrefixTrack1V0Me[] = "CPR_Track1V0/ME/";
-constexpr char PrefixTrack2V0Me[] = "CPR_Track2V0/ME/";
+inline constexpr char PrefixTrack1V0Se[] = "CPR_Track1V0/SE/";
+inline constexpr char PrefixTrack2V0Se[] = "CPR_Track2V0/SE/";
+inline constexpr char PrefixTrack1V0Me[] = "CPR_Track1V0/ME/";
+inline constexpr char PrefixTrack2V0Me[] = "CPR_Track2V0/ME/";
 
-constexpr char PrefixTrack1CascadeSe[] = "CPR_Track1Cascade/SE/";
-constexpr char PrefixTrack2CascadeSe[] = "CPR_Track2Cascade/SE/";
-constexpr char PrefixTrack1CascadeMe[] = "CPR_Track1Cascade/ME/";
-constexpr char PrefixTrack2CascadeMe[] = "CPR_Track2Cascade/ME/";
+inline constexpr char PrefixTrack1CascadeSe[] = "CPR_Track1Cascade/SE/";
+inline constexpr char PrefixTrack2CascadeSe[] = "CPR_Track2Cascade/SE/";
+inline constexpr char PrefixTrack1CascadeMe[] = "CPR_Track1Cascade/ME/";
+inline constexpr char PrefixTrack2CascadeMe[] = "CPR_Track2Cascade/ME/";
 
-constexpr char PrefixTrack1V0DaughterSe[] = "CPR_Track1V0Dau/SE/";
-constexpr char PrefixTrack2V0DaughterSe[] = "CPR_Track2V0Dau/SE/";
-constexpr char PrefixTrack1V0DaughterMe[] = "CPR_Track1V0Dau/ME/";
-constexpr char PrefixTrack2V0DaughterMe[] = "CPR_Track2V0Dau/ME/";
+inline constexpr char PrefixTrack1V0DaughterSe[] = "CPR_Track1V0Dau/SE/";
+inline constexpr char PrefixTrack2V0DaughterSe[] = "CPR_Track2V0Dau/SE/";
+inline constexpr char PrefixTrack1V0DaughterMe[] = "CPR_Track1V0Dau/ME/";
+inline constexpr char PrefixTrack2V0DaughterMe[] = "CPR_Track2V0Dau/ME/";
 
-constexpr char PrefixTrack1CascadeBachelorSe[] = "CPR_Track1CascadeBachelor/SE/";
-constexpr char PrefixTrack2CascadeBachelorSe[] = "CPR_Track2CascadeBachelor/SE/";
-constexpr char PrefixTrack1CascadeBachelorMe[] = "CPR_Track1CascadeBachelor/ME/";
-constexpr char PrefixTrack2CascadeBachelorMe[] = "CPR_Track2CascadeBachelor/ME/";
+inline constexpr char PrefixTrack1CascadeBachelorSe[] = "CPR_Track1CascadeBachelor/SE/";
+inline constexpr char PrefixTrack2CascadeBachelorSe[] = "CPR_Track2CascadeBachelor/SE/";
+inline constexpr char PrefixTrack1CascadeBachelorMe[] = "CPR_Track1CascadeBachelor/ME/";
+inline constexpr char PrefixTrack2CascadeBachelorMe[] = "CPR_Track2CascadeBachelor/ME/";
 
-constexpr char PrefixTrack1Sigma0Se[] = "CPR_Track1Sigma0/SE/";
-constexpr char PrefixTrack2Sigma0Se[] = "CPR_Track2Sigma0/SE/";
-constexpr char PrefixTrack1Sigma0Me[] = "CPR_Track1Sigma0/ME/";
-constexpr char PrefixTrack2Sigma0Me[] = "CPR_Track2Sigma0/ME/";
+inline constexpr char PrefixTrack1Sigma0Se[] = "CPR_Track1Sigma0/SE/";
+inline constexpr char PrefixTrack2Sigma0Se[] = "CPR_Track2Sigma0/SE/";
+inline constexpr char PrefixTrack1Sigma0Me[] = "CPR_Track1Sigma0/ME/";
+inline constexpr char PrefixTrack2Sigma0Me[] = "CPR_Track2Sigma0/ME/";
 
 template <auto& prefixTrack1Track2,
           auto& prefixTrack2Track3,

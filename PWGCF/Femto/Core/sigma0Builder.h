@@ -52,9 +52,9 @@ namespace o2::analysis::femto::sigma0builder
 {
 
 // Selection of the input Lambda and photon daughters. Applied with partitions in the producer, before the builder.
-constexpr const char PrefixSigma0LambdaSelection[] = "Sigma0LambdaSelection";
+inline constexpr const char PrefixSigma0LambdaSelection[] = "Sigma0LambdaSelection";
 using ConfSigma0LambdaSelection = v0builder::ConfLambdaSelection<PrefixSigma0LambdaSelection, 0>;
-constexpr const char PrefixSigma0PhotonSelection[] = "Sigma0PhotonSelection";
+inline constexpr const char PrefixSigma0PhotonSelection[] = "Sigma0PhotonSelection";
 using ConfSigma0PhotonSelection = photonbuilder::ConfPhotonSelection<PrefixSigma0PhotonSelection>;
 
 // Loose kinematic filters on the reconstructed Lambda-photon pair
@@ -194,11 +194,11 @@ constexpr std::string_view PhotonFilterHistName = "hPhotonFilters";
 constexpr std::string_view Sigma0FilterHistName = "hSigma0Filters";
 
 // minimal QA histograms of the producer
-constexpr char QaSigma0Mass[] = "Sigma0Qa/hSigma0Mass";
-constexpr char QaLambdaMass[] = "Sigma0Qa/hLambdaMass";
-constexpr char QaSigma0Pt[] = "Sigma0Qa/hSigma0Pt";
-constexpr char QaLambdaPt[] = "Sigma0Qa/hLambdaPt";
-constexpr char QaPhotonPt[] = "Sigma0Qa/hPhotonPt";
+inline constexpr char QaSigma0Mass[] = "Sigma0Qa/hSigma0Mass";
+inline constexpr char QaLambdaMass[] = "Sigma0Qa/hLambdaMass";
+inline constexpr char QaSigma0Pt[] = "Sigma0Qa/hSigma0Pt";
+inline constexpr char QaLambdaPt[] = "Sigma0Qa/hLambdaPt";
+inline constexpr char QaPhotonPt[] = "Sigma0Qa/hPhotonPt";
 
 /// \brief Documents the filters applied to the input tables of the (derived-to-derived) Sigma0 producer.
 /// The filters themselves are applied by the Filter/Partitions of the producer; here they are re-evaluated on the full input
@@ -407,9 +407,9 @@ struct ConfSigma0Selection : o2::framework::ConfigurableGroup {
 
 #undef SIGMA0_DEFAULT_SELECTIONS
 
-constexpr const char PrefixSigma0Selection[] = "Sigma0Selection";
+inline constexpr const char PrefixSigma0Selection[] = "Sigma0Selection";
 using ConfSigma0SelectionDefault = ConfSigma0Selection<PrefixSigma0Selection>;
-constexpr const char PrefixSigma0SelectionStrangeness[] = "Sigma0SelectionStrangeness";
+inline constexpr const char PrefixSigma0SelectionStrangeness[] = "Sigma0SelectionStrangeness";
 using ConfSigma0SelectionStrangeness = ConfSigma0Selection<PrefixSigma0SelectionStrangeness, 0>;
 
 struct Sigma0BuilderProducts : o2::framework::ProducesGroup {

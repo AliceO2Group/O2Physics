@@ -58,71 +58,71 @@ struct ConfParticleCleaner : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<std::vector<int>> rejectPartonicMotherPdgCodes{"rejectPartonicMotherPdgCodes", {}, "Only consider particles whose partonic mothers do not have one of the supplied pdg codes (including the sign!)"};
 };
 
-constexpr const char PrefixTrackCleaner1[] = "TrackCleaner1";
-constexpr const char PrefixTrackCleaner2[] = "TrackCleaner2";
-constexpr const char PrefixTrackCleaner3[] = "TrackCleaner3";
+inline constexpr const char PrefixTrackCleaner1[] = "TrackCleaner1";
+inline constexpr const char PrefixTrackCleaner2[] = "TrackCleaner2";
+inline constexpr const char PrefixTrackCleaner3[] = "TrackCleaner3";
 using ConfTrackCleaner1 = ConfParticleCleaner<PrefixTrackCleaner1>;
 using ConfTrackCleaner2 = ConfParticleCleaner<PrefixTrackCleaner2>;
 using ConfTrackCleaner3 = ConfParticleCleaner<PrefixTrackCleaner3>;
 
-constexpr const char PrefixLambdaCleaner1[] = "LambdaCleaner1";
-constexpr const char PrefixLambdaCleaner2[] = "LambdaCleaner2";
+inline constexpr const char PrefixLambdaCleaner1[] = "LambdaCleaner1";
+inline constexpr const char PrefixLambdaCleaner2[] = "LambdaCleaner2";
 using ConfLambdaCleaner1 = ConfParticleCleaner<PrefixLambdaCleaner1>;
 using ConfLambdaCleaner2 = ConfParticleCleaner<PrefixLambdaCleaner2>;
 
-constexpr const char PrefixD0Cleaner1[] = "D0Cleaner1";
-constexpr const char PrefixD0Cleaner2[] = "D0Cleaner2";
+inline constexpr const char PrefixD0Cleaner1[] = "D0Cleaner1";
+inline constexpr const char PrefixD0Cleaner2[] = "D0Cleaner2";
 using ConfD0Cleaner1 = ConfParticleCleaner<PrefixD0Cleaner1>;
 using ConfD0Cleaner2 = ConfParticleCleaner<PrefixD0Cleaner2>;
 
-constexpr const char PrefixLcCleaner1[] = "LcCleaner1";
+inline constexpr const char PrefixLcCleaner1[] = "LcCleaner1";
 using ConfLcCleaner1 = ConfParticleCleaner<PrefixLcCleaner1>;
 
-constexpr const char PrefixPi0Cleaner1[] = "Pi0Cleaner1";
+inline constexpr const char PrefixPi0Cleaner1[] = "Pi0Cleaner1";
 using ConfPi0Cleaner1 = ConfParticleCleaner<PrefixPi0Cleaner1>;
 
-constexpr const char PrefixEtaCleaner1[] = "EtaCleaner1";
+inline constexpr const char PrefixEtaCleaner1[] = "EtaCleaner1";
 using ConfEtaCleaner1 = ConfParticleCleaner<PrefixEtaCleaner1>;
 
-constexpr const char PrefixTwoTrackResonanceCleaner1[] = "TwoTrackResonanceCleaner1";
+inline constexpr const char PrefixTwoTrackResonanceCleaner1[] = "TwoTrackResonanceCleaner1";
 using ConfTwoTrackResonanceCleaner1 = ConfParticleCleaner<PrefixTwoTrackResonanceCleaner1>;
 
-constexpr const char PrefixK0shortCleaner1[] = "K0shortCleaner1";
-constexpr const char PrefixK0shortCleaner2[] = "K0shortCleaner2";
+inline constexpr const char PrefixK0shortCleaner1[] = "K0shortCleaner1";
+inline constexpr const char PrefixK0shortCleaner2[] = "K0shortCleaner2";
 using ConfK0shortCleaner1 = ConfParticleCleaner<PrefixK0shortCleaner1>;
 using ConfK0shortCleaner2 = ConfParticleCleaner<PrefixK0shortCleaner2>;
 
-constexpr const char PrefixSigmaCleaner1[] = "SigmaCleaner1";
-constexpr const char PrefixSigmaCleaner2[] = "SigmaCleaner2";
+inline constexpr const char PrefixSigmaCleaner1[] = "SigmaCleaner1";
+inline constexpr const char PrefixSigmaCleaner2[] = "SigmaCleaner2";
 using ConfSigmaCleaner1 = ConfParticleCleaner<PrefixSigmaCleaner1>;
 using ConfSigmaCleaner2 = ConfParticleCleaner<PrefixSigmaCleaner2>;
 
-constexpr const char PrefixSigmaPlusCleaner1[] = "SigmaPlusCleaner1";
-constexpr const char PrefixSigmaPlusCleaner2[] = "SigmaPlusCleaner2";
+inline constexpr const char PrefixSigmaPlusCleaner1[] = "SigmaPlusCleaner1";
+inline constexpr const char PrefixSigmaPlusCleaner2[] = "SigmaPlusCleaner2";
 using ConfSigmaPlusCleaner1 = ConfParticleCleaner<PrefixSigmaPlusCleaner1>;
 using ConfSigmaPlusCleaner2 = ConfParticleCleaner<PrefixSigmaPlusCleaner2>;
 
-constexpr const char PrefixSigmaPlusPcmCleaner1[] = "SigmaPlusPcmCleaner1";
-constexpr const char PrefixSigmaPlusPcmCleaner2[] = "SigmaPlusPcmCleaner2";
+inline constexpr const char PrefixSigmaPlusPcmCleaner1[] = "SigmaPlusPcmCleaner1";
+inline constexpr const char PrefixSigmaPlusPcmCleaner2[] = "SigmaPlusPcmCleaner2";
 using ConfSigmaPlusPcmCleaner1 = ConfParticleCleaner<PrefixSigmaPlusPcmCleaner1>;
 using ConfSigmaPlusPcmCleaner2 = ConfParticleCleaner<PrefixSigmaPlusPcmCleaner2>;
 
-constexpr const char PrefixSigma0Cleaner[] = "Sigma0Cleaner";
+inline constexpr const char PrefixSigma0Cleaner[] = "Sigma0Cleaner";
 using ConfSigma0Cleaner = ConfParticleCleaner<PrefixSigma0Cleaner>;
 
-constexpr const char PrefixXiCleaner1[] = "XiCleaner1";
-constexpr const char PrefixXiCleaner2[] = "XiCleaner2";
+inline constexpr const char PrefixXiCleaner1[] = "XiCleaner1";
+inline constexpr const char PrefixXiCleaner2[] = "XiCleaner2";
 using ConfXiCleaner1 = ConfParticleCleaner<PrefixXiCleaner1>;
 using ConfXiCleaner2 = ConfParticleCleaner<PrefixXiCleaner2>;
 
-constexpr const char PrefixOmegaCleaner1[] = "OmegaCleaner1";
-constexpr const char PrefixOmegaCleaner2[] = "OmegaCleaner2";
+inline constexpr const char PrefixOmegaCleaner1[] = "OmegaCleaner1";
+inline constexpr const char PrefixOmegaCleaner2[] = "OmegaCleaner2";
 using ConfOmegaCleaner1 = ConfParticleCleaner<PrefixOmegaCleaner1>;
 using ConfOmegaCleaner2 = ConfParticleCleaner<PrefixOmegaCleaner2>;
 
-constexpr const char PrefixMcParticleCleaner1[] = "McParticleCleaner1";
-constexpr const char PrefixMcParticleCleaner2[] = "McParticleCleaner2";
-constexpr const char PrefixMcParticleCleaner3[] = "McParticleCleaner3";
+inline constexpr const char PrefixMcParticleCleaner1[] = "McParticleCleaner1";
+inline constexpr const char PrefixMcParticleCleaner2[] = "McParticleCleaner2";
+inline constexpr const char PrefixMcParticleCleaner3[] = "McParticleCleaner3";
 using ConfMcParticleCleaner1 = ConfParticleCleaner<PrefixMcParticleCleaner1>;
 using ConfMcParticleCleaner2 = ConfParticleCleaner<PrefixMcParticleCleaner2>;
 using ConfMcParticleCleaner3 = ConfParticleCleaner<PrefixMcParticleCleaner3>;

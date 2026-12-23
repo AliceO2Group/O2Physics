@@ -125,13 +125,13 @@ struct ConfLcSelection : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<datatypes::CharmHadronMaskType> mask{"mask", 0, "Bitmask for Lc selection"};
 };
 
-constexpr const char PrefixD0Selection1[] = "D0Selection1";
-constexpr const char PrefixD0Selection2[] = "D0Selection2";
+inline constexpr const char PrefixD0Selection1[] = "D0Selection1";
+inline constexpr const char PrefixD0Selection2[] = "D0Selection2";
 using ConfD0Selection1 = ConfD0Selection<PrefixD0Selection1>;
 using ConfD0Selection2 = ConfD0Selection<PrefixD0Selection2>;
 
-constexpr const char PrefixLcSelection1[] = "LcSelection1";
-constexpr const char PrefixLcSelection2[] = "LcSelection2";
+inline constexpr const char PrefixLcSelection1[] = "LcSelection1";
+inline constexpr const char PrefixLcSelection2[] = "LcSelection2";
 using ConfLcSelection1 = ConfLcSelection<PrefixLcSelection1>;
 using ConfLcSelection2 = ConfLcSelection<PrefixLcSelection2>;
 
@@ -154,11 +154,11 @@ enum CharmHadronSels {
   kCharmHadronSelsMax
 };
 
-constexpr char D0SelHistName[] = "hD0Selection";
-constexpr char D0barSelHistName[] = "hD0barSelection";
-constexpr char CharmHadronSelsName[] = "Charm hadron selection object";
-constexpr char LcSelHistName[] = "hLcSelection";
-constexpr char LcBarSelHistName[] = "hLcBarSelection";
+inline constexpr char D0SelHistName[] = "hD0Selection";
+inline constexpr char D0barSelHistName[] = "hD0barSelection";
+inline constexpr char CharmHadronSelsName[] = "Charm hadron selection object";
+inline constexpr char LcSelHistName[] = "hLcSelection";
+inline constexpr char LcBarSelHistName[] = "hLcBarSelection";
 const std::unordered_map<CharmHadronSels, std::string> charmHadronSelectionNames = {
   {kCpaMin, "Min. CPA (cosine pointing angle)"},
   {kDecayLengthMin, "Min. decay length"},
@@ -188,10 +188,10 @@ enum CharmHadronFilters {
   kCharmHadronFiltersMax
 };
 
-constexpr char D0FilterHistName[] = "hD0Filters";
-constexpr char D0barFilterHistName[] = "hD0barFilters";
-constexpr char LcFilterHistName[] = "hLcFilters";
-constexpr char LcBarFilterHistName[] = "hLcBarFilters";
+inline constexpr char D0FilterHistName[] = "hD0Filters";
+inline constexpr char D0barFilterHistName[] = "hD0barFilters";
+inline constexpr char LcFilterHistName[] = "hLcFilters";
+inline constexpr char LcBarFilterHistName[] = "hLcBarFilters";
 const std::unordered_map<CharmHadronFilters, std::string> charmHadronFilterNames = {
   {kDecayChannel, "Decay channel"},
   {kHypothesis, "Mass hypothesis"},

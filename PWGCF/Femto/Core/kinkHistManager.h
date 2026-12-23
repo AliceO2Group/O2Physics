@@ -116,13 +116,13 @@ struct ConfSigmaPlusPcmBinning : o2::framework::ConfigurableGroup {
 
 #undef KINK_DEFAULT_BINNING
 
-constexpr const char PrefixSigmaBinning1[] = "SigmaBinning1";
+inline constexpr const char PrefixSigmaBinning1[] = "SigmaBinning1";
 using ConfSigmaBinning1 = ConfSigmaBinning<PrefixSigmaBinning1>;
 
-constexpr const char PrefixSigmaPlusBinning1[] = "SigmaPlusBinning1";
+inline constexpr const char PrefixSigmaPlusBinning1[] = "SigmaPlusBinning1";
 using ConfSigmaPlusBinning1 = ConfSigmaPlusBinning<PrefixSigmaPlusBinning1>;
 
-constexpr const char PrefixSigmaPlusPcmBinning1[] = "SigmaPlusPcmBinning1";
+inline constexpr const char PrefixSigmaPlusPcmBinning1[] = "SigmaPlusPcmBinning1";
 using ConfSigmaPlusPcmBinning1 = ConfSigmaPlusPcmBinning<PrefixSigmaPlusPcmBinning1>;
 
 template <auto& Prefix>
@@ -139,10 +139,10 @@ struct ConfKinkQaBinning : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<std::vector<int>> pdgCodesForMothersOfSecondary{"pdgCodesForMothersOfSecondary", {3312, 3334}, "MC ONLY: PDG codes of mothers of secondaries (Max 3 will be considered)"};
 };
 
-constexpr const char PrefixSigmaQaBinning1[] = "SigmaQaBinning1";
+inline constexpr const char PrefixSigmaQaBinning1[] = "SigmaQaBinning1";
 using ConfSigmaQaBinning1 = ConfKinkQaBinning<PrefixSigmaQaBinning1>;
 
-constexpr const char PrefixSigmaPlusQaBinning1[] = "SigmaPlusQaBinning1";
+inline constexpr const char PrefixSigmaPlusQaBinning1[] = "SigmaPlusQaBinning1";
 using ConfSigmaPlusQaBinning1 = ConfKinkQaBinning<PrefixSigmaPlusQaBinning1>;
 
 // must be in sync with enum KinkHist
@@ -266,16 +266,16 @@ std::map<KinkHist, std::vector<o2::framework::AxisSpec>> makeKinkMcQaHistSpecMap
 #undef KINK_HIST_MC_MAP
 #undef KINK_HIST_MC_QA_MAP
 
-constexpr char PrefixSigmaQa[] = "SigmaQA/";
-constexpr char PrefixSigma1Se[] = "Sigma1/SE/";
-constexpr char PrefixSigma1Me[] = "Sigma1/ME/";
-constexpr char PrefixSigma2[] = "Sigma2/";
-constexpr char PrefixSigmaPlusQa[] = "SigmaPlusQA/";
-constexpr char PrefixSigmaPlus1Se[] = "SigmaPlus1/SE/";
-constexpr char PrefixSigmaPlus1Me[] = "SigmaPlus1/ME/";
-constexpr char PrefixSigmaPlus2[] = "SigmaPlus2/";
-constexpr char PrefixSigmaPlusPcm1Se[] = "SigmaPlusPcm1/SE/";
-constexpr char PrefixSigmaPlusPcm1Me[] = "SigmaPlusPcm1/ME/";
+inline constexpr char PrefixSigmaQa[] = "SigmaQA/";
+inline constexpr char PrefixSigma1Se[] = "Sigma1/SE/";
+inline constexpr char PrefixSigma1Me[] = "Sigma1/ME/";
+inline constexpr char PrefixSigma2[] = "Sigma2/";
+inline constexpr char PrefixSigmaPlusQa[] = "SigmaPlusQA/";
+inline constexpr char PrefixSigmaPlus1Se[] = "SigmaPlus1/SE/";
+inline constexpr char PrefixSigmaPlus1Me[] = "SigmaPlus1/ME/";
+inline constexpr char PrefixSigmaPlus2[] = "SigmaPlus2/";
+inline constexpr char PrefixSigmaPlusPcm1Se[] = "SigmaPlusPcm1/SE/";
+inline constexpr char PrefixSigmaPlusPcm1Me[] = "SigmaPlusPcm1/ME/";
 
 constexpr std::string_view AnalysisDir = "Analysis/";
 constexpr std::string_view QaDir = "QA/";
