@@ -41,6 +41,7 @@
 #include <TPDGCode.h>
 #include <TProfile.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -187,6 +188,16 @@ struct PhiMassShiftStudy {
       throw std::invalid_argument("Invalid calibration selection");
     }
     initTrialGrid();
+    if (cfgUseCenteredResponse.value) {
+      if (cfgNativeMeanBias.value.size() != kNativeMeanValues) {
+        throw std::invalid_argument("Centered response requires the complete native mean bias map");
+      }
+      for (const double mean : cfgNativeMeanBias.value) {
+        if (!std::isfinite(mean)) {
+          throw std::invalid_argument("Nonfinite native mean bias");
+        }
+      }
+    }
     if (doprocessPhiMassShift) {
       initPhiMassShiftHistograms();
     }
@@ -208,6 +219,16 @@ struct PhiMassShiftStudy {
   Configurable<std::vector<double>> cfgTrialLowPtValues{"cfgTrialLowPtValues", {-0.02, 0., 0.02}, "Low momentum relative curvature bias grid"};
   Configurable<std::vector<double>> cfgTrialTurnoverValues{"cfgTrialTurnoverValues", {0., 0.01, 0.1}, "Curvature turnover grid (c/GeV)^2"};
   Configurable<double> cfgLowPtScale{"cfgLowPtScale", 0.6, "Low momentum transition scale (GeV/c)"};
+  // A fixed map obtained from the training fold in a separate MC pass.
+  Configurable<bool> cfgFillNativeMeanBiasProfiles{"cfgFillNativeMeanBiasProfiles", false, "Fill native track residual means before phi selection"};
+  Configurable<bool> cfgUseCenteredResponse{"cfgUseCenteredResponse", false, "Use absolute curvature bias and scale centered track residuals"};
+  Configurable<std::vector<double>> cfgNativeMeanBias{"cfgNativeMeanBias", std::vector<double>{}, "Cell-major mean residuals (k, phi, pz/pT) from the training fold"};
+  static constexpr std::array<double, 19> kNativeMeanPtEdges{0., 0.15, 0.3, 0.5, 0.75, 1., 1.5, 2., 3., 4., 5., 7., 10., 15., 20., 30., 50., 100., 200.};
+  static constexpr int kNativeMeanPtBins = static_cast<int>(kNativeMeanPtEdges.size()) - 1;
+  static constexpr int kNativeMeanEtaBins = 4;
+  static constexpr int kNativeMeanPhiBins = 8;
+  static constexpr int kNativeMeanCells = 2 * kNativeMeanPtBins * kNativeMeanEtaBins * kNativeMeanPhiBins;
+  static constexpr std::size_t kNativeMeanValues = static_cast<std::size_t>(kNativeMeanCells) * 3;
   Configurable<bool> cfgFillCalibrationTrials{"cfgFillCalibrationTrials", true, "Fill single-phi response and independent validation trials"};
   Configurable<bool> cfgFillDoublePhiResponse{"cfgFillDoublePhiResponse", true, "Fill selected four-kaon response for each trial"};
   Configurable<bool> cfgFillCorrectedPhiTrials{"cfgFillCorrectedPhiTrials", true, "Store matched generated and corrected single-phi spectra for each trial"};
@@ -302,6 +323,15 @@ struct PhiMassShiftStudy {
     const AxisSpec momentAxis{5, -0.5, 4.5, "0 count; 1-4 powers of residual"};
     const AxisSpec massResidual{1000, -0.05, 0.05, "m_rec - m_gen (GeV/c^{2})"};
 
+    if (cfgFillNativeMeanBiasProfiles.value) {
+      const AxisSpec cellAxis{kNativeMeanCells, -0.5, static_cast<double>(kNativeMeanCells) - 0.5, "Native mean bias cell"};
+      registry.add("Calibration/pNativeMeanK", "Training mean curvature residual", kTProfile, {cellAxis});
+      registry.add("Calibration/pNativeMeanPhi", "Training mean azimuth residual", kTProfile, {cellAxis});
+      registry.add("Calibration/pNativeMeanLambda", "Training mean slope residual", kTProfile, {cellAxis});
+      registry.add("Calibration/pNativeMeanKValidation", "Validation mean curvature residual", kTProfile, {cellAxis});
+      registry.add("Calibration/pNativeMeanPhiValidation", "Validation mean azimuth residual", kTProfile, {cellAxis});
+      registry.add("Calibration/pNativeMeanLambdaValidation", "Validation mean slope residual", kTProfile, {cellAxis});
+    }
     registry.add("Calibration/hPhiMassVsPt", "Nominal matched phi;M_rec;pT_rec", kTH2D, {calibMass, calibPt});
     registry.add("Calibration/hPhiMassResidualVsPt", "Exact matched mass residual", kTH2D, {calibPt, massResidual});
     registry.add("Calibration/hGenPt", "All generated phi in selected MC events", kTH1D, {calibPt});
@@ -321,6 +351,8 @@ struct PhiMassShiftStudy {
       const auto pc = registry.add<TProfile>("Calibration/pTrialC", "Trial low momentum curvature bias", kTProfile, {trialAxis});
       const auto pd = registry.add<TProfile>("Calibration/pTrialD", "Trial curvature turnover", kTProfile, {trialAxis});
       const auto pl = registry.add<TProfile>("Calibration/pTrialPL", "Low momentum transition scale", kTProfile, {trialAxis});
+      const auto mode = registry.add<TProfile>("Calibration/pCenteredResponse", "0 legacy additional bias; 1 centered absolute curvature bias", kTProfile, {{1, -0.5, 0.5}});
+      mode->Fill(0., static_cast<double>(cfgUseCenteredResponse.value));
       for (std::size_t i = 0; i < responseTrials.size(); ++i) {
         pa->Fill(static_cast<double>(i), responseTrials[i].a);
         pb->Fill(static_cast<double>(i), responseTrials[i].b);
@@ -545,29 +577,89 @@ struct PhiMassShiftStudy {
     return mcKaon.mcCollisionId() == mcCollisionId && mcKaon.pdgCode() == track.sign() * PDG_t::kKPlus && selectionTrack(track) && selectionPID(track.tpcNSigmaKa(), track.tofNSigmaKa(), track.hasTOF(), config.PIDStrategy, track.pt());
   }
 
-  // Preserve the native empirical detector response without sign reversal.
-  // The untouched independent MC trial is a separate validation target.
-  Momentum trialMomentum(const MatchedKaon& kaon, const ResponseTrial& trial, double sign) const
+  // Cell order: charge (negative, positive), generated pT, eta, azimuth.
+  // Extreme momenta and eta outside [-1, 1] enter the nearest edge cell.
+  static int nativeMeanCell(const Momentum& gen, bool positive)
+  {
+    const double pt = std::hypot(gen[0], gen[1]);
+    if (!(pt > 0.) || !std::isfinite(pt) || !std::isfinite(gen[2])) {
+      return -1;
+    }
+    const double eta = std::asinh(gen[2] / pt);
+    const double phi = std::atan2(gen[1], gen[0]);
+    if (!std::isfinite(eta) || !std::isfinite(phi)) {
+      return -1;
+    }
+    const int ptBin = std::clamp(static_cast<int>(std::upper_bound(kNativeMeanPtEdges.begin(), kNativeMeanPtEdges.end(), pt) - kNativeMeanPtEdges.begin()) - 1, 0, kNativeMeanPtBins - 1);
+    const int etaBin = std::clamp(static_cast<int>((std::clamp(eta, -1., 1.) + 1.) * kNativeMeanEtaBins / 2.), 0, kNativeMeanEtaBins - 1);
+    const double wrappedPhi = phi < std::numbers::pi ? phi : phi - kTwoPi;
+    const int phiBin = std::clamp(static_cast<int>((wrappedPhi + std::numbers::pi) * kNativeMeanPhiBins / kTwoPi), 0, kNativeMeanPhiBins - 1);
+    return (((positive ? 1 : 0) * kNativeMeanPtBins + ptBin) * kNativeMeanEtaBins + etaBin) * kNativeMeanPhiBins + phiBin;
+  }
+
+  Momentum nativeMeanResidual(const MatchedKaon& kaon, bool positive) const
+  {
+    if (!cfgUseCenteredResponse.value) {
+      return {};
+    }
+    const int cell = nativeMeanCell(kaon.gen, positive);
+    if (cell < 0) {
+      return {};
+    }
+    const auto offset = static_cast<std::size_t>(cell) * 3;
+    const auto& means = cfgNativeMeanBias.value;
+    return {means[offset], means[offset + 1], means[offset + 2]};
+  }
+
+  void fillNativeMeanBias(const MatchedKaon& kaon, bool positive, bool validation)
+  {
+    const int cell = nativeMeanCell(kaon.gen, positive);
+    const double pg = std::hypot(kaon.gen[0], kaon.gen[1]);
+    const double pr = std::hypot(kaon.rec[0], kaon.rec[1]);
+    if (cell < 0 || !(pr > 0.) || !std::isfinite(pr) || !std::isfinite(kaon.rec[2])) {
+      return;
+    }
+    const double k = 1. / pr - 1. / pg;
+    const double phi = std::remainder(std::atan2(kaon.rec[1], kaon.rec[0]) - std::atan2(kaon.gen[1], kaon.gen[0]), kTwoPi);
+    const double lambda = kaon.rec[2] / pr - kaon.gen[2] / pg;
+    if (!std::isfinite(k) || !std::isfinite(phi) || !std::isfinite(lambda)) {
+      return;
+    }
+    if (validation) {
+      registry.fill(HIST("Calibration/pNativeMeanKValidation"), cell, k);
+      registry.fill(HIST("Calibration/pNativeMeanPhiValidation"), cell, phi);
+      registry.fill(HIST("Calibration/pNativeMeanLambdaValidation"), cell, lambda);
+    } else {
+      registry.fill(HIST("Calibration/pNativeMeanK"), cell, k);
+      registry.fill(HIST("Calibration/pNativeMeanPhi"), cell, phi);
+      registry.fill(HIST("Calibration/pNativeMeanLambda"), cell, lambda);
+    }
+  }
+
+  // The legacy mode supplies zero means. The centered mode replaces the
+  // native mean curvature bias by the trial model and retains the MC angular
+  // means; only the centered fluctuations of all three parameters are scaled.
+  Momentum trialMomentum(const MatchedKaon& kaon, const ResponseTrial& trial, double sign, const Momentum& mean) const
   {
     const double pg = std::hypot(kaon.gen[0], kaon.gen[1]);
     const double pr = std::hypot(kaon.rec[0], kaon.rec[1]);
-    const bool validMomenta = pg > 0. && pr > 0.;
+    const bool validMomenta = pg > 0. && pr > 0. && std::isfinite(pg) && std::isfinite(pr);
     if (!validMomenta) {
       return {};
     }
     const double kg = 1. / pg;
     const double kr = 1. / pr;
     const double u = pg / cfgLowPtScale.value;
-    const double k = (1. + trial.a + trial.c / (1. + u * u)) * kg + trial.b / (1. + trial.d * pg * pg) + sign * trial.scale * (kr - kg);
+    const double k = (1. + trial.a + trial.c / (1. + u * u)) * kg + trial.b / (1. + trial.d * pg * pg) + sign * trial.scale * (kr - kg - mean[0]);
     if (!(k > 0.) || !std::isfinite(k)) {
       return {};
     }
     const double phig = std::atan2(kaon.gen[1], kaon.gen[0]);
     const double phir = std::atan2(kaon.rec[1], kaon.rec[0]);
-    const double phi = phig + sign * trial.scale * std::remainder(phir - phig, kTwoPi);
+    const double phi = phig + mean[1] + sign * trial.scale * (std::remainder(phir - phig - mean[1], kTwoPi));
     const double lg = kaon.gen[2] / pg;
     const double lr = kaon.rec[2] / pr;
-    const double slope = lg + sign * trial.scale * (lr - lg);
+    const double slope = lg + mean[2] + sign * trial.scale * (lr - lg - mean[2]);
     const double pt = 1. / k;
     return {pt * std::cos(phi), pt * std::sin(phi), pt * slope};
   }
@@ -662,12 +754,12 @@ struct PhiMassShiftStudy {
   }
 
   void fillCalibrationTrial(const MatchedKaon& positive, const MatchedKaon& negative,
-                            const KaonVector& generated, int trial, double sign)
+                            const KaonVector& generated, int trial, double sign, const std::array<Momentum, 2>& means)
   {
     const auto& params = responseTrials[trial];
     const bool raw = trial == nTrainingTrials;
-    const auto kp = raw ? positive.rec : trialMomentum(positive, params, sign);
-    const auto km = raw ? negative.rec : trialMomentum(negative, params, sign);
+    const auto kp = raw ? positive.rec : trialMomentum(positive, params, sign, means[0]);
+    const auto km = raw ? negative.rec : trialMomentum(negative, params, sign, means[1]);
     if (!passesCalibrationTrack(kp) || !passesCalibrationTrack(km)) {
       return;
     }
@@ -712,18 +804,23 @@ struct PhiMassShiftStudy {
       registry.fill(HIST("Calibration/hMatchedGenPt"), gen.Pt());
     }
 
+    const bool validation = (eventHash & 1ULL) != 0;
+    if (cfgFillNativeMeanBiasProfiles.value) {
+      fillNativeMeanBias(positive, true, validation);
+      fillNativeMeanBias(negative, false, validation);
+    }
     if (!cfgFillCalibrationTrials.value) {
       return;
     }
-    const bool validation = (eventHash & 1ULL) != 0;
+    const std::array<Momentum, 2> means{nativeMeanResidual(positive, true), nativeMeanResidual(negative, false)};
     const double sign = 1.;
     if (!validation) {
       for (int trial = 0; trial < nTrainingTrials; ++trial) {
-        fillCalibrationTrial(positive, negative, gen, trial, sign);
+        fillCalibrationTrial(positive, negative, gen, trial, sign, means);
       }
     } else {
-      fillCalibrationTrial(positive, negative, gen, nTrainingTrials, sign);
-      fillCalibrationTrial(positive, negative, gen, nTrainingTrials + 1, sign);
+      fillCalibrationTrial(positive, negative, gen, nTrainingTrials, sign, means);
+      fillCalibrationTrial(positive, negative, gen, nTrainingTrials + 1, sign, means);
     }
   }
 
@@ -951,6 +1048,10 @@ struct PhiMassShiftStudy {
       return rawSelected;
     }
     const double sign = 1.;
+    std::array<Momentum, 4> means{};
+    for (std::size_t i = 0; i < matched.size(); ++i) {
+      means[i] = nativeMeanResidual(matched[i], i % 2 == 0);
+    }
     // Only four matched tracks; no additional track-combination loops.
     for (int t = 0; t < nTrainingTrials; ++t) {
       const auto& params = responseTrials[t];
@@ -958,7 +1059,7 @@ struct PhiMassShiftStudy {
       bool valid = true;
       bool corrValid = true;
       for (std::size_t i = 0; i < matched.size(); ++i) {
-        const auto p = trialMomentum(matched[i], params, sign);
+        const auto p = trialMomentum(matched[i], params, sign, means[i]);
         if (!passesCalibrationTrack(p)) {
           valid = false;
           break;
