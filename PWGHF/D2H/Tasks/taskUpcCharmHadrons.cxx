@@ -14,6 +14,7 @@
 /// \note Extended from taskUpcLc. One species (D0, D+ or Lc) is analysed per task instance.
 ///
 /// \author Jaeyoon Cho <jaeyoon.cho@cern.ch>, Inha University
+/// \author Minjung Kim <minjung.kim@cern.ch>, CERN
 
 #include "PWGHF/Core/CentralityEstimation.h"
 #include "PWGHF/Core/HfHelper.h"
