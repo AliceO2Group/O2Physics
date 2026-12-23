@@ -11,7 +11,7 @@
 
 /// \file taskUpcCharmHadrons.cxx
 /// \brief Analysis task for charm hadrons in ultra-peripheral collisions, producing candidate trees with gap information
-/// \note Extended from taskUpcLc. One species (D0, D+ or Lc) is analysed per task instance.
+/// \note Extended from taskUpcLc. One species (D0, D+, Ds or Lc) is analysed per task instance.
 ///
 /// \author Jaeyoon Cho <jaeyoon.cho@cern.ch>, Inha University
 /// \author Minjung Kim <minjung.kim@cern.ch>, CERN
@@ -69,7 +69,7 @@ namespace hf_upc_charm
 DECLARE_SOA_COLUMN(M, m, float);                                       //! Invariant mass (GeV/c2)
 DECLARE_SOA_COLUMN(Pt, pt, float);                                     //! Transverse momentum (GeV/c)
 DECLARE_SOA_COLUMN(Y, y, float);                                       //! Rapidity
-DECLARE_SOA_COLUMN(MassHypothesis, massHypothesis, int8_t);            //! 0: D0, D+, Lc->pKpi; 1: D0bar, Lc->piKp
+DECLARE_SOA_COLUMN(MassHypothesis, massHypothesis, int8_t);            //! 0: D0, D+, Ds->KKpi, Lc->pKpi; 1: D0bar, Ds->piKK, Lc->piKp
 DECLARE_SOA_COLUMN(BkgScore, bkgScore, float);                         //! ML score for background
 DECLARE_SOA_COLUMN(PromptScore, promptScore, float);                   //! ML score for prompt
 DECLARE_SOA_COLUMN(NonPromptScore, nonPromptScore, float);             //! ML score for non-prompt
@@ -86,6 +86,7 @@ DECLARE_SOA_COLUMN(Cpa, cpa, float);                                   //! Cosin
 DECLARE_SOA_COLUMN(CpaXY, cpaXY, float);                               //! Cosine of pointing angle in the transverse plane
 DECLARE_SOA_COLUMN(MaxNormalisedDeltaIP, maxNormalisedDeltaIP, float); //! Maximum normalised difference between measured and expected prong impact parameter
 DECLARE_SOA_COLUMN(CosThetaStar, cosThetaStar, float);                 //! Cosine of the decay angle in the D0 rest frame
+DECLARE_SOA_COLUMN(DeltaMassPhi, deltaMassPhi, float);                 //! Absolute difference between the KK invariant mass and the phi mass (GeV/c2)
 // PID of each prong for the daughter species expected in the mass hypothesis of the row
 DECLARE_SOA_COLUMN(NSigTpcProng0, nSigTpcProng0, float);       //! TPC n sigma of prong 0
 DECLARE_SOA_COLUMN(NSigTpcProng1, nSigTpcProng1, float);       //! TPC n sigma of prong 1
@@ -174,7 +175,7 @@ DECLARE_SOA_TABLE(HfUpcCh2PInfos, "AOD", "HFUPCCH2PINFOS", //! 2-prong candidate
                   hf_upc_charm::InteractionRate,
                   hf_upc_charm::RunNumber);
 
-DECLARE_SOA_TABLE(HfUpcCh3PInfos, "AOD", "HFUPCCH3PINFOS", //! 3-prong candidates with topological and PID variables
+DECLARE_SOA_TABLE(HfUpcCh3PInfos, "AOD", "HFUPCCH3PINFOS", //! D+ and Lc candidates with topological and PID variables
                   hf_upc_charm::M,
                   hf_upc_charm::Pt,
                   hf_upc_charm::Y,
@@ -191,6 +192,48 @@ DECLARE_SOA_TABLE(HfUpcCh3PInfos, "AOD", "HFUPCCH3PINFOS", //! 3-prong candidate
                   hf_upc_charm::Cpa,
                   hf_upc_charm::CpaXY,
                   hf_upc_charm::MaxNormalisedDeltaIP,
+                  hf_upc_charm::NSigTpcProng0,
+                  hf_upc_charm::NSigTpcProng1,
+                  hf_upc_charm::NSigTpcProng2,
+                  hf_upc_charm::NSigTofProng0,
+                  hf_upc_charm::NSigTofProng1,
+                  hf_upc_charm::NSigTofProng2,
+                  hf_upc_charm::NSigTpcTofProng0,
+                  hf_upc_charm::NSigTpcTofProng1,
+                  hf_upc_charm::NSigTpcTofProng2,
+                  hf_upc_charm::GapSide,
+                  hf_upc_charm::GapType,
+                  hf_upc_charm::AmpFT0A,
+                  hf_upc_charm::AmpFT0C,
+                  hf_upc_charm::AmpFV0A,
+                  hf_upc_charm::ZdcTimeZNA,
+                  hf_upc_charm::ZdcTimeZNC,
+                  hf_upc_charm::ZdcEnergyZNA,
+                  hf_upc_charm::ZdcEnergyZNC,
+                  hf_upc_charm::PvContributors,
+                  hf_upc_charm::Multiplicity,
+                  hf_upc_charm::Vtz,
+                  hf_upc_charm::InteractionRate,
+                  hf_upc_charm::RunNumber);
+
+DECLARE_SOA_TABLE(HfUpcChDsInfos, "AOD", "HFUPCCHDSINFOS", //! Ds candidates with topological and PID variables
+                  hf_upc_charm::M,
+                  hf_upc_charm::Pt,
+                  hf_upc_charm::Y,
+                  hf_upc_charm::MassHypothesis,
+                  hf_upc_charm::PtProng0,
+                  hf_upc_charm::PtProng1,
+                  hf_upc_charm::PtProng2,
+                  hf_upc_charm::ImpactParameter0,
+                  hf_upc_charm::ImpactParameter1,
+                  hf_upc_charm::ImpactParameter2,
+                  hf_upc_charm::Chi2PCA,
+                  hf_upc_charm::DecayLength,
+                  hf_upc_charm::DecayLengthXY,
+                  hf_upc_charm::Cpa,
+                  hf_upc_charm::CpaXY,
+                  hf_upc_charm::MaxNormalisedDeltaIP,
+                  hf_upc_charm::DeltaMassPhi,
                   hf_upc_charm::NSigTpcProng0,
                   hf_upc_charm::NSigTpcProng1,
                   hf_upc_charm::NSigTpcProng2,
@@ -238,10 +281,12 @@ struct HfTaskUpcCharmHadrons {
   Produces<o2::aod::HfUpcChBdtInfos> rowCandBdt;
   Produces<o2::aod::HfUpcCh2PInfos> rowCand2Prong;
   Produces<o2::aod::HfUpcCh3PInfos> rowCand3Prong;
+  Produces<o2::aod::HfUpcChDsInfos> rowCandDs;
   Produces<o2::aod::HfUpcChQa> rowUpcQa;
 
   Configurable<int> selectionFlagD0{"selectionFlagD0", 1, "Selection Flag for D0 and D0bar"};
   Configurable<int> selectionFlagDplus{"selectionFlagDplus", 7, "Selection Flag for D+"};
+  Configurable<int> selectionFlagDs{"selectionFlagDs", 7, "Selection Flag for Ds"};
   Configurable<int> selectionFlagLc{"selectionFlagLc", 1, "Selection Flag for Lc"};
   Configurable<double> yCandRecoMax{"yCandRecoMax", 0.8, "max. cand. rapidity"};
   Configurable<bool> fillTreeOnlySingleGap{"fillTreeOnlySingleGap", true, "Require GapA or GapC for candidate and event QA output; false for preselection QA"};
@@ -269,11 +314,14 @@ struct HfTaskUpcCharmHadrons {
   using D0CandidatesMl = soa::Filtered<soa::Join<aod::HfCand2Prong, aod::HfSelD0, aod::HfMlD0>>;
   using DplusCandidates = soa::Filtered<soa::Join<aod::HfCand3ProngWPidPiKa, aod::HfSelDplusToPiKPi>>;
   using DplusCandidatesMl = soa::Filtered<soa::Join<aod::HfCand3Prong, aod::HfSelDplusToPiKPi, aod::HfMlDplusToPiKPi>>;
+  using DsCandidates = soa::Filtered<soa::Join<aod::HfCand3ProngWPidPiKa, aod::HfSelDsToKKPi>>;
+  using DsCandidatesMl = soa::Filtered<soa::Join<aod::HfCand3Prong, aod::HfSelDsToKKPi, aod::HfMlDsToKKPi>>;
   using LcCandidates = soa::Filtered<soa::Join<aod::HfCand3ProngWPidPiKaPr, aod::HfSelLc>>;
   using LcCandidatesMl = soa::Filtered<soa::Join<aod::HfCand3Prong, aod::HfSelLc, aod::HfMlLcToPKPi>>;
 
   Filter filterSelectD0Candidates = aod::hf_sel_candidate_d0::isSelD0 >= selectionFlagD0 || aod::hf_sel_candidate_d0::isSelD0bar >= selectionFlagD0;
   Filter filterSelectDplusCandidates = aod::hf_sel_candidate_dplus::isSelDplusToPiKPi >= selectionFlagDplus;
+  Filter filterSelectDsCandidates = aod::hf_sel_candidate_ds::isSelDsToKKPi >= selectionFlagDs || aod::hf_sel_candidate_ds::isSelDsToPiKK >= selectionFlagDs;
   Filter filterSelectLcCandidates = aod::hf_sel_candidate_lc::isSelLcToPKPi >= selectionFlagLc || aod::hf_sel_candidate_lc::isSelLcToPiKP >= selectionFlagLc;
 
   Preslice<aod::HfCand2Prong> cand2ProngPerCollision = aod::hf_cand::collisionId;
@@ -286,6 +334,7 @@ struct HfTaskUpcCharmHadrons {
   enum class Species : uint8_t {
     D0 = 0,
     Dplus,
+    Ds,
     Lc
   };
 
@@ -348,7 +397,7 @@ struct HfTaskUpcCharmHadrons {
 
   void init(InitContext&)
   {
-    const std::array<bool, 6> doprocess{doprocessD0Std, doprocessD0Ml, doprocessDplusStd, doprocessDplusMl, doprocessLcStd, doprocessLcMl};
+    const std::array<bool, 8> doprocess{doprocessD0Std, doprocessD0Ml, doprocessDplusStd, doprocessDplusMl, doprocessDsStd, doprocessDsMl, doprocessLcStd, doprocessLcMl};
     if ((std::accumulate(doprocess.begin(), doprocess.end(), 0)) != 1) {
       LOGP(fatal, "no or more than one process function enabled! Please check your configuration!");
     }
@@ -392,6 +441,8 @@ struct HfTaskUpcCharmHadrons {
       return HfHelper::yD0(candidate);
     } else if constexpr (Particle == Species::Dplus) {
       return HfHelper::yDplus(candidate);
+    } else if constexpr (Particle == Species::Ds) {
+      return HfHelper::yDs(candidate);
     } else {
       return HfHelper::yLc(candidate);
     }
@@ -405,13 +456,15 @@ struct HfTaskUpcCharmHadrons {
       return TESTBIT(candidate.hfflag(), aod::hf_cand_2prong::DecayType::D0ToPiK);
     } else if constexpr (Particle == Species::Dplus) {
       return TESTBIT(candidate.hfflag(), aod::hf_cand_3prong::DecayType::DplusToPiKPi);
+    } else if constexpr (Particle == Species::Ds) {
+      return TESTBIT(candidate.hfflag(), aod::hf_cand_3prong::DecayType::DsToKKPi);
     } else {
       return TESTBIT(candidate.hfflag(), aod::hf_cand_3prong::DecayType::LcToPKPi);
     }
   }
 
   /// Fill one row of the output tree for the given mass hypothesis
-  /// \tparam IsHypothesis1 false: D0, D+, Lc->pKpi; true: D0bar, Lc->piKp
+  /// \tparam IsHypothesis1 false: D0, D+, Ds->KKpi, Lc->pKpi; true: D0bar, Ds->piKK, Lc->piKp
   /// \param collColumns collision columns, in the order used in the candidate tables
   template <Species Particle, bool FillMl, bool IsHypothesis1, typename CandType, typename... CollColumns>
   void fillCandidate(CandType const& candidate, CollColumns const&... collColumns)
@@ -423,6 +476,8 @@ struct HfTaskUpcCharmHadrons {
       mass = IsHypothesis1 ? HfHelper::invMassD0barToKPi(candidate) : HfHelper::invMassD0ToPiK(candidate);
     } else if constexpr (Particle == Species::Dplus) {
       mass = HfHelper::invMassDplusToPiKPi(candidate);
+    } else if constexpr (Particle == Species::Ds) {
+      mass = IsHypothesis1 ? HfHelper::invMassDsToPiKK(candidate) : HfHelper::invMassDsToKKPi(candidate);
     } else {
       mass = IsHypothesis1 ? HfHelper::invMassLcToPiKP(candidate) : HfHelper::invMassLcToPKPi(candidate);
     }
@@ -444,6 +499,12 @@ struct HfTaskUpcCharmHadrons {
         }
       } else if constexpr (Particle == Species::Dplus) {
         copyScores(candidate.mlProbDplusToPiKPi());
+      } else if constexpr (Particle == Species::Ds) {
+        if constexpr (IsHypothesis1) {
+          copyScores(candidate.mlProbDsToPiKK());
+        } else {
+          copyScores(candidate.mlProbDsToKKPi());
+        }
       } else {
         if constexpr (IsHypothesis1) {
           copyScores(candidate.mlProbLcToPiKP());
@@ -476,20 +537,38 @@ struct HfTaskUpcCharmHadrons {
     } else {
       // The kaon is always prong 1
       auto fillRow = [&](float nSigTpc0, float nSigTpc2, float nSigTof0, float nSigTof2, float nSigTpcTof0, float nSigTpcTof2) {
-        rowCand3Prong(mass, candidate.pt(), y, Hypothesis,
-                      candidate.ptProng0(), candidate.ptProng1(), candidate.ptProng2(),
-                      candidate.impactParameter0(), candidate.impactParameter1(), candidate.impactParameter2(),
-                      candidate.chi2PCA(), candidate.decayLength(), candidate.decayLengthXY(),
-                      candidate.cpa(), candidate.cpaXY(), candidate.maxNormalisedDeltaIP(),
-                      nSigTpc0, candidate.nSigTpcKa1(), nSigTpc2,
-                      nSigTof0, candidate.nSigTofKa1(), nSigTof2,
-                      nSigTpcTof0, candidate.tpcTofNSigmaKa1(), nSigTpcTof2,
-                      collColumns...);
+        auto fillTable = [&](auto& table, auto const&... speciesColumns) {
+          table(mass, candidate.pt(), y, Hypothesis,
+                candidate.ptProng0(), candidate.ptProng1(), candidate.ptProng2(),
+                candidate.impactParameter0(), candidate.impactParameter1(), candidate.impactParameter2(),
+                candidate.chi2PCA(), candidate.decayLength(), candidate.decayLengthXY(),
+                candidate.cpa(), candidate.cpaXY(), candidate.maxNormalisedDeltaIP(), speciesColumns...,
+                nSigTpc0, candidate.nSigTpcKa1(), nSigTpc2,
+                nSigTof0, candidate.nSigTofKa1(), nSigTof2,
+                nSigTpcTof0, candidate.tpcTofNSigmaKa1(), nSigTpcTof2,
+                collColumns...);
+        };
+        if constexpr (Particle == Species::Ds) {
+          const float deltaMassPhi = IsHypothesis1 ? HfHelper::deltaMassPhiDsToPiKK(candidate) : HfHelper::deltaMassPhiDsToKKPi(candidate);
+          fillTable(rowCandDs, deltaMassPhi);
+        } else {
+          fillTable(rowCand3Prong);
+        }
       };
       if constexpr (Particle == Species::Dplus) {
         fillRow(candidate.nSigTpcPi0(), candidate.nSigTpcPi2(),
                 candidate.nSigTofPi0(), candidate.nSigTofPi2(),
                 candidate.tpcTofNSigmaPi0(), candidate.tpcTofNSigmaPi2());
+      } else if constexpr (Particle == Species::Ds) {
+        if constexpr (IsHypothesis1) {
+          fillRow(candidate.nSigTpcPi0(), candidate.nSigTpcKa2(),
+                  candidate.nSigTofPi0(), candidate.nSigTofKa2(),
+                  candidate.tpcTofNSigmaPi0(), candidate.tpcTofNSigmaKa2());
+        } else {
+          fillRow(candidate.nSigTpcKa0(), candidate.nSigTpcPi2(),
+                  candidate.nSigTofKa0(), candidate.nSigTofPi2(),
+                  candidate.tpcTofNSigmaKa0(), candidate.tpcTofNSigmaPi2());
+        }
       } else if constexpr (IsHypothesis1) {
         fillRow(candidate.nSigTpcPi0(), candidate.nSigTpcPr2(),
                 candidate.nSigTofPi0(), candidate.nSigTofPr2(),
@@ -635,6 +714,9 @@ struct HfTaskUpcCharmHadrons {
           isSelectedHypothesis1 = candidate.isSelD0bar() >= selectionFlagD0;
         } else if constexpr (Particle == Species::Dplus) {
           isSelectedHypothesis0 = candidate.isSelDplusToPiKPi() >= selectionFlagDplus;
+        } else if constexpr (Particle == Species::Ds) {
+          isSelectedHypothesis0 = candidate.isSelDsToKKPi() >= selectionFlagDs;
+          isSelectedHypothesis1 = candidate.isSelDsToPiKK() >= selectionFlagDs;
         } else {
           isSelectedHypothesis0 = candidate.isSelLcToPKPi() >= selectionFlagLc;
           isSelectedHypothesis1 = candidate.isSelLcToPiKP() >= selectionFlagLc;
@@ -711,6 +793,30 @@ struct HfTaskUpcCharmHadrons {
     runAnalysisPerCollision<Species::Dplus, true>(collisions, candidates, bcs, ft0s, fv0as, fdds);
   }
   PROCESS_SWITCH(HfTaskUpcCharmHadrons, processDplusMl, "Process D+ candidates with the ML method", false);
+
+  void processDsStd(Collisions const& collisions,
+                    aod::BcFullInfos const& bcs,
+                    DsCandidates const& candidates,
+                    aod::FT0s const& ft0s,
+                    aod::FV0As const& fv0as,
+                    aod::FDDs const& fdds,
+                    aod::Zdcs const& /*zdcs*/)
+  {
+    runAnalysisPerCollision<Species::Ds, false>(collisions, candidates, bcs, ft0s, fv0as, fdds);
+  }
+  PROCESS_SWITCH(HfTaskUpcCharmHadrons, processDsStd, "Process Ds candidates with the standard method", false);
+
+  void processDsMl(Collisions const& collisions,
+                   aod::BcFullInfos const& bcs,
+                   DsCandidatesMl const& candidates,
+                   aod::FT0s const& ft0s,
+                   aod::FV0As const& fv0as,
+                   aod::FDDs const& fdds,
+                   aod::Zdcs const& /*zdcs*/)
+  {
+    runAnalysisPerCollision<Species::Ds, true>(collisions, candidates, bcs, ft0s, fv0as, fdds);
+  }
+  PROCESS_SWITCH(HfTaskUpcCharmHadrons, processDsMl, "Process Ds candidates with the ML method", false);
 
   void processLcStd(Collisions const& collisions,
                     aod::BcFullInfos const& bcs,
