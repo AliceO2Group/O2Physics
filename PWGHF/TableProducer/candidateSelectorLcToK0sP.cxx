@@ -26,6 +26,7 @@
 
 #include "Common/Core/TrackSelectorPID.h"
 #include "Common/DataModel/PIDResponseCombined.h"
+#include "Common/DataModel/PIDResponseTPC.h"
 
 #include <CCDB/CcdbApi.h>
 #include <CommonConstants/PhysicsConstants.h>
@@ -44,6 +45,8 @@
 #include <TH2.h>
 #include <TString.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -67,6 +70,7 @@ struct HfCandidateSelectorLcToK0sP {
   Configurable<double> nSigmaTpcCombinedMaxLowP{"nSigmaTpcCombinedMaxLowP", 2.0, "Max nSigma in TPC combined with TOF for bachelor at low p"};
   Configurable<double> nSigmaTpcMaxHighP{"nSigmaTpcMaxHighP", 0., "Max nSigma in TPC for bachelor at high p"};
   Configurable<double> nSigmaTpcCombinedMaxHighP{"nSigmaTpcCombinedMaxHighP", 9999., "Max nSigma in TPC combined with TOF for bachelor at high p"};
+  Configurable<double> nSigmaTpcMaxV0Daughters{"nSigmaTpcMaxV0Daughters", 4., "Maximum absolute TPC pion n-sigma for each K0S daughter"};
   // TOF
   Configurable<double> nSigmaTofMaxLowP{"nSigmaTofMaxLowP", 0., "Max nSigma in TOF for bachelor at low p"};
   Configurable<double> nSigmaTofCombinedMaxLowP{"nSigmaTofCombinedMaxLowP", 9999., "Max nSigma in TOF combined with TPC for bachelor at low p"};
@@ -80,6 +84,7 @@ struct HfCandidateSelectorLcToK0sP {
   Configurable<LabeledArray<double>> cuts{"cuts", {hf_cuts_lc_to_k0s_p::Cuts[0], hf_cuts_lc_to_k0s_p::NBinsPt, hf_cuts_lc_to_k0s_p::NCutVars, hf_cuts_lc_to_k0s_p::labelsPt, hf_cuts_lc_to_k0s_p::labelsCutVar}, "Lc candidate selection per pT bin"};
   // ML inference
   Configurable<bool> applyMl{"applyMl", false, "Flag to apply ML selections"};
+  Configurable<bool> isMcForItsPid{"isMcForItsPid", false, "Use MC ITS-response parameters when the ML model requests proton ITS PID"};
   Configurable<std::vector<double>> binsPtMl{"binsPtMl", std::vector<double>{hf_cuts_ml::vecBinsPt}, "pT bin limits for ML application"};
   Configurable<std::vector<int>> cutDirMl{"cutDirMl", std::vector<int>{hf_cuts_ml::vecCutDir}, "Whether to reject score values greater or smaller than the threshold"};
   Configurable<LabeledArray<double>> cutsMl{"cutsMl", {hf_cuts_ml::Cuts[0], hf_cuts_ml::NBinsPt, hf_cuts_ml::NCutScores, hf_cuts_ml::labelsPt, hf_cuts_ml::labelsCutScore}, "ML selections per pT bin"};
@@ -105,16 +110,33 @@ struct HfCandidateSelectorLcToK0sP {
 
   using TracksSel = soa::Join<aod::TracksWExtra, aod::TracksPidPr, aod::PidTpcTofFullPr>;
   using TracksSelBayes = soa::Join<TracksSel, aod::pidBayesPr>;
+  using TracksSelWithPionPid = soa::Join<TracksSel, aod::pidTPCFullPi>;
+  using TracksSelBayesWithPionPid = soa::Join<TracksSelBayes, aod::pidTPCFullPi>;
 
   HistogramRegistry registry{"registry", {}};
 
-  void init(InitContext&)
+  void init(InitContext& initContext)
   {
-    if (!doprocessWithStandardPID && !doprocessWithBayesPID) {
-      LOGF(fatal, "Neither processWithStandardPID nor processWithBayesPID enabled. Please choose one.");
+
+    int const nEnabledProcesses =
+      (doprocessWithStandardPID ? 1 : 0) +
+      (doprocessWithBayesPID ? 1 : 0) +
+      (doprocessWithStandardPIDAndPionTPC ? 1 : 0) +
+      (doprocessWithBayesPIDAndPionTPC ? 1 : 0);
+
+    if (nEnabledProcesses != 1) {
+      LOGF(fatal, "Enable exactly one LcToK0sP PID process.");
     }
-    if (doprocessWithStandardPID && doprocessWithBayesPID) {
-      LOGF(fatal, "Cannot enable processWithStandardPID and processWithBayesPID at the same time. Please choose one.");
+
+    if (doprocessWithStandardPIDAndPionTPC ||
+        doprocessWithBayesPIDAndPionTPC) {
+
+      double const maxNSigma = nSigmaTpcMaxV0Daughters;
+
+      if (!std::isfinite(maxNSigma) || maxNSigma <= 0.) {
+        LOGF(fatal,
+             "nSigmaTpcMaxV0Daughters must be finite and positive.");
+      }
     }
 
     selectorProtonLowP.setRangeNSigmaTpc(-nSigmaTpcMaxLowP, nSigmaTpcMaxLowP);
@@ -130,6 +152,15 @@ struct HfCandidateSelectorLcToK0sP {
     selectorProtonHighP.setProbBayesMin(probBayesMinHighP);
 
     if (applyMl) {
+      auto const& featureNames = namesInputFeatures.value;
+
+      if (std::find(featureNames.begin(),
+                    featureNames.end(),
+                    "nSigmaItsPr0") != featureNames.end()) {
+
+        aod::ITSResponse::setParameters(
+          initContext, isMcForItsPid);
+      }
       hfMlResponse.configure(binsPtMl, cutsMl, cutDirMl, nClassesMl);
       if (loadModelsFromCCDB) {
         ccdbApi.init(ccdbUrl);
@@ -238,6 +269,19 @@ struct HfCandidateSelectorLcToK0sP {
     return selectorProtonHighP.statusBayesProb(track) == TrackSelectorPID::Accepted;
   }
 
+  template <typename TTrack>
+  bool selectionV0DaughterPionTPC(const TTrack& track)
+  {
+    if (!track.hasTPC()) {
+      return false;
+    }
+
+    double const nSigma = track.tpcNSigmaPi();
+
+    return std::isfinite(nSigma) &&
+           std::abs(nSigma) <= nSigmaTpcMaxV0Daughters;
+  }
+
   template <typename T, typename U>
   bool selectionMl(const T& hfCandCascade, const U& bach, std::vector<float>& outputMl)
   {
@@ -342,6 +386,85 @@ struct HfCandidateSelectorLcToK0sP {
     }
   }
   PROCESS_SWITCH(HfCandidateSelectorLcToK0sP, processWithBayesPID, "Use Bayesian PID for bachelor track", false);
+
+  template <bool useBayesPID, typename TTracks>
+  void runSelectionWithPionTPC(
+    aod::HfCandCascade const& candidates,
+    TTracks const&)
+  {
+    for (const auto& candidate : candidates) {
+
+      const auto& bach =
+        candidate.template prong0_as<TTracks>();
+
+      outputMl.clear();
+
+      // Apply the existing topological selections
+      bool isSelected = selectionTopol(candidate);
+
+      // Apply the existing bachelor proton PID
+      if (isSelected) {
+        if constexpr (useBayesPID) {
+          isSelected = selectionBayesPID(bach);
+        } else {
+          isSelected = selectionStandardPID(bach);
+        }
+      }
+
+      // Apply TPC pion PID to both K0S daughters
+      if (isSelected) {
+
+        const auto& pos =
+          candidate.template posTrack_as<TTracks>();
+
+        const auto& neg =
+          candidate.template negTrack_as<TTracks>();
+
+        isSelected =
+          selectionV0DaughterPionTPC(pos) &&
+          selectionV0DaughterPionTPC(neg);
+      }
+
+      // Apply the existing ML selection, if enabled
+      if (isSelected && applyMl) {
+        isSelected = selectionMl(candidate, bach, outputMl);
+      }
+
+      // Fill exactly one selection row per candidate
+      hfSelLcToK0sPCandidate(isSelected ? 1 : 0);
+
+      // Preserve ML table alignment
+      if (applyMl) {
+        hfMlLcToK0sPCandidate(outputMl);
+      }
+    }
+  }
+
+  void processWithStandardPIDAndPionTPC(
+    aod::HfCandCascade const& candidates,
+    TracksSelWithPionPid const& tracks)
+  {
+    runSelectionWithPionTPC<false>(candidates, tracks);
+  }
+
+  PROCESS_SWITCH(
+    HfCandidateSelectorLcToK0sP,
+    processWithStandardPIDAndPionTPC,
+    "Use standard bachelor PID and TPC pion PID for K0S daughters",
+    false);
+
+  void processWithBayesPIDAndPionTPC(
+    aod::HfCandCascade const& candidates,
+    TracksSelBayesWithPionPid const& tracks)
+  {
+    runSelectionWithPionTPC<true>(candidates, tracks);
+  }
+
+  PROCESS_SWITCH(
+    HfCandidateSelectorLcToK0sP,
+    processWithBayesPIDAndPionTPC,
+    "Use Bayesian bachelor PID and TPC pion PID for K0S daughters",
+    false);
 };
 
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
