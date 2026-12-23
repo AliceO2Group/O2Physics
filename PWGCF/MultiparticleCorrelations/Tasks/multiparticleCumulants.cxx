@@ -35,7 +35,6 @@
 #include <TCollection.h>
 #include <TComplex.h>
 #include <TFile.h>
-#include <TGrid.h>
 #include <TH1.h>
 #include <TH2.h>
 #include <TList.h>
@@ -239,6 +238,7 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
   Configurable<bool> cfWeightSwitch{"cfWeightSwitch", true, "weight switch"};
   Configurable<bool> cfPrintSwitch{"cfPrintSwitch", true, "printing result switch"};
   Configurable<std::vector<int>> cfPhiTimeITSLayers{"cfPhiTimeITSLayers", {0, 0, 0, 0, 0, 0, 0}, "required ITS layers for phi-time QA"};
+  Configurable<bool> cfInteractionRateSwitch{"cfInteractionRateSwitch", false, "interaction rate switch"};
 
   // *) Event cut switches
   Configurable<bool> cfGeneralCutSwitch{"cfGeneralCutSwitch", true, "NoCollInTimeRangeStandard, NoCollInRofStandard, NoSameBunchPileup, IsVertexITSTPC, IsGoodITSLayersAll, IsGoodZvtxFT0vsPV, NoHighMultCollInPrevRof"};
@@ -331,6 +331,7 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
     std::string fMultEstm = "FV0A";
 
     bool fPrintSwitch = true;
+    bool fInteractionRateSwitch = false;
 
     bool fGeneralCutSwitch = true;
     bool fVertexZCutSwitch = true;
@@ -433,13 +434,13 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
     // Fill phi/pt histograms with that run number:
     std::map<int, TH1F*> fPtRecByRunMap; // MC rec data pt histograms, valid if processMonteCarlo
     std::map<int, TH1F*> fPtSimByRunMap; // MC sim data pt histograms, valid if processMonteCarlo
-    std::map<int, TH1F*> fPhiByRunMap;   // Phi histograms, valid for both processRealData and processMonteCarlo
+    std::map<int, TH2F*> fPhiByRunMap;   // Phi histograms, valid for both processRealData and processMonteCarlo
     // Make weight histograms locally. Upload weight histograms to CCDB:
-    std::vector<TH1F*> fWeightHistograms;         // Get all weight histograms with that run number
-    std::map<int, TH1F*> fPhiWeightHistogramsMap; // Get phi weight histograms
+    std::vector<TH1*> fWeightHistograms;          // Get all weight histograms with that run number
+    std::map<int, TH2F*> fPhiWeightHistogramsMap; // Get phi weight histograms
     std::map<int, TH1F*> fPtWeightHistogramsMap;  // Get pt weight histograms
     // Null weight histograms. Use them when no weight histograms found in the given run number:
-    TH1F* fDummyPhiWeightHistogram = nullptr;
+    TH2F* fDummyPhiWeightHistogram = nullptr;
     TH1F* fDummyPtWeightHistogram = nullptr;
   } wt;
 
@@ -673,8 +674,8 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
                   track.dcaXY() > tc.fDCAXYCut[0];
       bDCAZCut = track.dcaZ() < tc.fDCAZCut[1] &&
                  track.dcaZ() > tc.fDCAZCut[0];
-      bHasTpcCut = track.hasTPC() && tc.fHasTpcItsCut[0];
-      bHasItsCut = track.hasITS() && tc.fHasTpcItsCut[1];
+      bHasTpcCut = track.hasTPC() == tc.fHasTpcItsCut[0];
+      bHasItsCut = track.hasITS() == tc.fHasTpcItsCut[1];
     }
 
     // *) For sim event only
@@ -825,58 +826,62 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
 
   } // TObject* getObjectFromList(TList* list, char* objectName)
 
-  std::vector<TH1F*> getHistogramsWithWeights(const char* filePath, const char* runNumber)
+  std::vector<TH1*> getHistogramsWithWeights(const char* filePath, const char* runNumber)
   {
     // a) Return value:
-    std::vector<TH1F*> histograms;
+    std::vector<TH1*> histograms;
     TList* baseList = nullptr;     // base top-level list in the TFile, e.g. named "ccdb_object"
     TList* listWithRuns = nullptr; // nested list with run-wise TList's holding run-specific weights
 
     // c) Determine from filePath if the file in on a local machine, or in home dir AliEn, or in CCDB:
     //    Algorithm:
-    //    If filePath begins with "/alice/data/CCDB/" then it's in home dir AliEn.
+    //    If filePath begins with "/alice/data/CCDB/" then it's in home dir AliEn. (abandoned)
     //    If filePath begins with "/alice-ccdb.cern.ch/" then it's in CCDB.
     //    Therefore, files in AliEn and CCDB must be specified with abs path, for local files both abs and relative paths are just fine.
-    bool bFileIsInAliEn = false;
+    // bool bFileIsInAliEn = false;
     bool bFileIsInCCDB = false;
 
     TString filePathStr(filePath);
 
-    if (filePathStr(0, 7) == "/alice/") {
-      bFileIsInAliEn = true;
-    } else if (filePathStr(0, 20) == "/alice-ccdb.cern.ch/") {
+    // if (filePathStr(0, 7) == "/alice/") {
+    //   bFileIsInAliEn = true;
+    // }
+
+    if (filePathStr(0, 20) == "/alice-ccdb.cern.ch/") {
       bFileIsInCCDB = true;
     }
 
-    if (bFileIsInAliEn) {
-      // File you want to access is in your home dir in AliEn:
-      const TGrid* alien = TGrid::Connect("alien", gSystem->Getenv("USER"), "", ""); // do not forget to add #include <TGrid.h> to the preamble of your analysis task
-      if (!alien) {
-        LOGF(fatal, "\033[1;31m%s at line %d\033[0m", __FUNCTION__, __LINE__);
-      }
-      TFile* weightsFile = TFile::Open(Form("alien://%s", filePath), "READ"); // yes, ROOT can open a file transparently, even if it's sitting in AliEn, with this specific syntax
-      if (!weightsFile) {
-        LOGF(fatal, "\033[1;31m%s at line %d\033[0m", __FUNCTION__, __LINE__);
-      }
-      weightsFile->GetObject("ccdb_object", baseList);
-      if (!baseList) {
-        LOGF(fatal, "\033[1;31m%s at line %d\033[0m", __FUNCTION__, __LINE__);
-      }
+    // if (bFileIsInAliEn) {
+    //   // File you want to access is in your home dir in AliEn:
+    //   const TGrid* alien = TGrid::Connect("alien", gSystem->Getenv("USER"), "", ""); // do not forget to add #include <TGrid.h> to the preamble of your analysis task
+    //   if (!alien) {
+    //     LOGF(fatal, "\033[1;31m%s at line %d\033[0m", __FUNCTION__, __LINE__);
+    //   }
+    //   TFile* weightsFile = TFile::Open(Form("alien://%s", filePath), "READ"); // yes, ROOT can open a file transparently, even if it's sitting in AliEn, with this specific syntax
+    //   if (!weightsFile) {
+    //     LOGF(fatal, "\033[1;31m%s at line %d\033[0m", __FUNCTION__, __LINE__);
+    //   }
+    //   weightsFile->GetObject("ccdb_object", baseList);
+    //   if (!baseList) {
+    //     LOGF(fatal, "\033[1;31m%s at line %d\033[0m", __FUNCTION__, __LINE__);
+    //   }
 
-      // Finally, from the top-level TList, get the desired nested TList => the technical problem here is that it can be nested at any level,
-      // for thare there is a helper utility function GetObjectFromList(...) , see its implementation further below
-      listWithRuns = dynamic_cast<TList*>(getObjectFromList(baseList, runNumber));
-      if (!listWithRuns) {
-        TString runNumberWithLeadingZeroes = "000";
-        runNumberWithLeadingZeroes += runNumber; // another try, with "000" prepended to run number
-        listWithRuns = dynamic_cast<TList*>(getObjectFromList(baseList, runNumberWithLeadingZeroes.Data()));
-        if (!listWithRuns) {
-          LOGF(warning, "\033[1;31m%s at line %d : this crash can happen if in the output file there is no list with weights for the current runnumber = %s\033[0m", __FUNCTION__, __LINE__, runNumber);
-          histograms = {nullptr};
-          return histograms;
-        }
-      }
-    } else if (bFileIsInCCDB) {
+    //   // Finally, from the top-level TList, get the desired nested TList => the technical problem here is that it can be nested at any level,
+    //   // for thare there is a helper utility function GetObjectFromList(...) , see its implementation further below
+    //   listWithRuns = dynamic_cast<TList*>(getObjectFromList(baseList, runNumber));
+    //   if (!listWithRuns) {
+    //     TString runNumberWithLeadingZeroes = "000";
+    //     runNumberWithLeadingZeroes += runNumber; // another try, with "000" prepended to run number
+    //     listWithRuns = dynamic_cast<TList*>(getObjectFromList(baseList, runNumberWithLeadingZeroes.Data()));
+    //     if (!listWithRuns) {
+    //       LOGF(warning, "\033[1;31m%s at line %d : this crash can happen if in the output file there is no list with weights for the current runnumber = %s\033[0m", __FUNCTION__, __LINE__, runNumber);
+    //       histograms = {nullptr};
+    //       return histograms;
+    //     }
+    //   }
+    // }
+
+    if (bFileIsInCCDB) {
       // File you want to access is in your home dir in CCDB:
       // Remember that here I do not access the file; instead, I directly access the object in that file.
       // My home dir in CCDB: https://alice-ccdb.cern.ch/browse/Users/a/abilandz/ => adapt for your case
@@ -942,13 +947,13 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
         break;
       }
 
-      auto* hist = dynamic_cast<TH1F*>(object);
+      auto* hist = dynamic_cast<TH1*>(object);
       if (!hist) {
         continue;
       }
 
       hist->SetDirectory(nullptr);
-      auto* histClone = dynamic_cast<TH1F*>(hist->Clone());
+      auto* histClone = dynamic_cast<TH1*>(hist->Clone());
       if (!histClone) {
         LOGF(warning, "Failed to clone histogram %s", hist->GetName());
         histograms = {nullptr};
@@ -990,16 +995,22 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
     const auto bc = bcs.iteratorAt(collision.bcId());
     ebye.fRunNumber = bc.runNumber();
     ebye.fTimeStamp = bc.timestamp();
+    double rlTime = 0.;
     std::string stringRunNumber = std::to_string(ebye.fRunNumber);
-    if (!ev.fRunDurationMap.contains(ebye.fRunNumber)) {
-      ev.fRunDurationMap.try_emplace(ebye.fRunNumber, ccdb.service->getRunDuration(ebye.fRunNumber));
+    if (qa.fQASwitch && tc.fTimeBins[2] != 0.) {
+      if (!ev.fRunDurationMap.contains(ebye.fRunNumber)) {
+        ev.fRunDurationMap.try_emplace(ebye.fRunNumber, ccdb.service->getRunDuration(ebye.fRunNumber));
+      }
+      rlTime = static_cast<double>((bc.timestamp() - ev.fRunDurationMap.at(ebye.fRunNumber).first) * 1e-3); // ms->s
     }
-    auto rlTime = static_cast<double>((bc.timestamp() - ev.fRunDurationMap.at(ebye.fRunNumber).first) * 1e-3); // ms->s
-    auto rlInteractionRate = static_cast<float>(irFetcher.fetch(ccdb.service, ebye.fTimeStamp, ebye.fRunNumber, "ZNC hadronic"));
+    float rlInteractionRate = 0.;
+    if (tc.fInteractionRateSwitch) {
+      rlInteractionRate = static_cast<float>(irFetcher.fetch(ccdb.service, ebye.fTimeStamp, ebye.fRunNumber, "ZNC hadronic"));
+    }
 
     // Book phi histogram with this run number:
     if (!wt.fPhiByRunMap.contains(ebye.fRunNumber)) {
-      auto* hPhi = new TH1F(Form("hPhi_run%d", ebye.fRunNumber), Form("phi distribution for run %d", ebye.fRunNumber), static_cast<int>(tc.fPhiBins[0]), tc.fPhiBins[1], tc.fPhiBins[2]);
+      auto* hPhi = new TH2F(Form("hPhi_run%d", ebye.fRunNumber), Form("phi distribution for run %d", ebye.fRunNumber), static_cast<int>(tc.fPhiBins[0]), tc.fPhiBins[1], tc.fPhiBins[2], static_cast<int>(tc.fEtaBins[0]), tc.fEtaBins[1], tc.fEtaBins[2]);
       hPhi->SetDirectory(nullptr);
       wt.fPhiByRunMap.try_emplace(ebye.fRunNumber, hPhi);
       wt.fWeightHistogramsList->Add(wt.fPhiByRunMap[ebye.fRunNumber]);
@@ -1024,7 +1035,7 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
     // Get phi and pt weight histogram with this run number:
     if (wt.fWeightSwitch && !wt.fPhiWeightHistogramsMap.contains(ebye.fRunNumber)) {
 
-      TH1F* phiWeightHist = dynamic_cast<TH1F*>(wt.fDummyPhiWeightHistogram->Clone(Form("wPhi_run%d", ebye.fRunNumber)));
+      TH2F* phiWeightHist = dynamic_cast<TH2F*>(wt.fDummyPhiWeightHistogram->Clone(Form("wPhi_run%d", ebye.fRunNumber)));
       TH1F* ptWeightHist = dynamic_cast<TH1F*>(wt.fDummyPtWeightHistogram->Clone(Form("wPt_run%d", ebye.fRunNumber)));
 
       wt.fWeightHistograms = getHistogramsWithWeights(tc.fFileWithWeights.c_str(), stringRunNumber.c_str());
@@ -1037,7 +1048,7 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
         TString histName = hist->GetName();
         if ((histName.BeginsWith("wPhiReal") && doprocessRec) || (histName.BeginsWith("wPhiMC") && doprocessRecSim)) {
           delete phiWeightHist;
-          phiWeightHist = dynamic_cast<TH1F*>(hist->Clone(Form("wPhi_run%d", ebye.fRunNumber)));
+          phiWeightHist = dynamic_cast<TH2F*>(hist->Clone(Form("wPhi_run%d", ebye.fRunNumber)));
           break;
         }
       }
@@ -1302,7 +1313,9 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
       ev.fEventHistograms[eVertexZ][eRec][eBefore]->Fill(collision.posZ());
       ev.fEventHistograms[eNumContrib][eRec][eBefore]->Fill(rlCollisionNumContrib);
       ev.fEventHistograms[eOccupancy][eRec][eBefore]->Fill(collision.trackOccupancyInTimeRange());
-      ev.fEventHistograms[eInteractionRate][eRec][eBefore]->Fill(rlInteractionRate);
+      if (tc.fInteractionRateSwitch) {
+        ev.fEventHistograms[eInteractionRate][eRec][eBefore]->Fill(rlInteractionRate);
+      }
 
       // Fill centrality correlation histograms before cut:
       for (int i = 0; i < eCentEstm_N; i++) {
@@ -1400,7 +1413,9 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
         ev.fEventHistograms[eVertexZ][eRec][eAfter]->Fill(collision.posZ());
         ev.fEventHistograms[eNumContrib][eRec][eAfter]->Fill(rlCollisionNumContrib);
         ev.fEventHistograms[eOccupancy][eRec][eAfter]->Fill(collision.trackOccupancyInTimeRange());
-        ev.fEventHistograms[eInteractionRate][eRec][eAfter]->Fill(rlInteractionRate);
+        if (tc.fInteractionRateSwitch) {
+          ev.fEventHistograms[eInteractionRate][eRec][eAfter]->Fill(rlInteractionRate);
+        }
 
         // Fill centrality correlation histograms after cut:
         for (int i = 0; i < eCentEstm_N; i++) {
@@ -1489,7 +1504,7 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
 
           auto* histPhi = wt.fPhiWeightHistogramsMap.at(ebye.fRunNumber);
           auto* histPt = wt.fPtWeightHistogramsMap.at(ebye.fRunNumber);
-          wPhi = histPhi->GetBinContent(histPhi->GetXaxis()->FindBin(dPhi));
+          wPhi = histPhi->GetBinContent(histPhi->GetXaxis()->FindBin(dPhi), histPhi->GetYaxis()->FindBin(dEta));
           wPt = histPt->GetBinContent(histPt->GetXaxis()->FindBin(dPt));
 
           wPhi *= wPt;
@@ -1522,7 +1537,7 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
         if (ctParticleCuts<eRec>(track)) {
 
           // Fill phi (real rec), pt (MC rec) histogram with this run number:
-          wt.fPhiByRunMap.at(ebye.fRunNumber)->Fill(track.phi());
+          wt.fPhiByRunMap.at(ebye.fRunNumber)->Fill(track.phi(), track.eta());
           wt.fPtRecByRunMap.at(ebye.fRunNumber)->Fill(track.pt());
 
           // Fill particle histograms after cut:
@@ -1923,7 +1938,7 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
         pc.fParticleHistogramsList->Add(pc.fParticleHistograms[histType][eRec][ba]);
       }
 
-      if (doprocessSim || doprocessRecSim) {
+      if ((doprocessSim || doprocessRecSim) && histType != eDCAXY && histType != eDCAZ) {
         pc.fParticleHistograms[histType][eSim][ba] = new TH1F(nameSim.c_str(), nameSimfull.c_str(), nBinsPt, minPt, maxPt);
         pc.fParticleHistograms[histType][eSim][ba]->GetXaxis()->SetTitle(ParticleHistNames[histType]);
         pc.fParticleHistogramsList->Add(pc.fParticleHistograms[histType][eSim][ba]);
@@ -1933,6 +1948,10 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
 
   void bookEventHistograms(int histType, const std::vector<std::vector<float>>& lEvBins)
   {
+    if (histType == eInteractionRate && !tc.fInteractionRateSwitch) {
+      return;
+    }
+
     const auto& lCentBins = lEvBins[histType]; // define local array and initialize it from an array set in the configurables
     int nBinsCent = static_cast<int>(lCentBins[0]);
     float minCent = lCentBins[1];
@@ -1963,7 +1982,7 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
       }
 
       if (doprocessSim || doprocessRecSim) {
-        if (histType != eNumContrib && histType != eMult && histType != eOccupancy && histType != eInteractionRate) {
+        if (histType != eNumContrib && histType != eMult && histType != eNumTrack && histType != eOccupancy && histType != eInteractionRate) {
           ev.fEventHistograms[histType][eSim][ba] = new TH1F(nameSim.c_str(), nameSimfull.c_str(), nBinsCent, minCent, maxCent);
           ev.fEventHistograms[histType][eSim][ba]->GetXaxis()->SetTitle(EventHistNames[histType]);
           ev.fEventHistogramsList->Add(ev.fEventHistograms[histType][eSim][ba]);
@@ -2240,6 +2259,7 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
 
     qa.fQASwitch = cfQASwitch;
     wt.fWeightSwitch = cfWeightSwitch;
+    tc.fInteractionRateSwitch = cfInteractionRateSwitch;
 
     if (tc.fMultEstm == "FT0C") {
       tc.fMultBins = tc.fFT0CMultBins;
@@ -2312,12 +2332,14 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
       bookCorrHistograms(i, lCrBins);
     }
 
-    wt.fDummyPhiWeightHistogram = new TH1F("fDummyPhiWeightHistogram", "Dummy phi weight histogram", static_cast<int>(tc.fPhiBins[0]), tc.fPhiBins[1], tc.fPhiBins[2]);
-    for (int i = 1; i <= wt.fDummyPhiWeightHistogram->GetNbinsX(); i++) {
-      wt.fDummyPhiWeightHistogram->SetBinContent(i, 1.);
+    wt.fDummyPhiWeightHistogram = new TH2F("fDummyPhiWeightHistogram", "Dummy phi weight histogram", static_cast<int>(tc.fPhiBins[0]), tc.fPhiBins[1], tc.fPhiBins[2], static_cast<int>(tc.fEtaBins[0]), tc.fEtaBins[1], tc.fEtaBins[2]);
+    for (int i = 0; i <= wt.fDummyPhiWeightHistogram->GetNbinsX() + 1; i++) {
+      for (int j = 0; j <= wt.fDummyPhiWeightHistogram->GetNbinsY() + 1; j++) {
+        wt.fDummyPhiWeightHistogram->SetBinContent(i, j, 1.);
+      }
     }
     wt.fDummyPtWeightHistogram = new TH1F("fDummyPtWeightHistogram", "Dummy pt weight histogram", static_cast<int>(tc.fPtBins[0]), tc.fPtBins[1], tc.fPtBins[2]);
-    for (int i = 1; i <= wt.fDummyPtWeightHistogram->GetNbinsX(); i++) {
+    for (int i = 0; i <= wt.fDummyPtWeightHistogram->GetNbinsX() + 1; i++) {
       wt.fDummyPtWeightHistogram->SetBinContent(i, 1.);
     }
 
