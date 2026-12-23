@@ -4038,6 +4038,17 @@ void VarManager::FillPair(T1 const& t1, T2 const& t2, float* values)
   values[kEta2] = t2.eta();
   values[kPhi2] = t2.phi();
 
+  if (fgUsedVars[kDeltaPhi_Random] || fgUsedVars[kCos2DeltaPhi_Random]) {
+    ROOT::Math::Boost boostv12{v12.BoostToCM()};
+    ROOT::Math::PtEtaPhiMVector v_daughter = boostv12(t1.sign() > 0 ? v1 : v2);
+    float phi = RecoDecay::constrainAngle(v_daughter.Phi(), -o2::constants::math::PI);
+    values[kPhiDau] = phi;
+    values[kDeltaPhi_Random] = phi > values[kRandomPsi2] ? phi - values[kRandomPsi2] : values[kRandomPsi2] - phi;
+    values[kDeltaPhi_Random] = values[kDeltaPhi_Random] > o2::constants::math::PI ? o2::constants::math::TwoPI - values[kDeltaPhi_Random] : values[kDeltaPhi_Random];
+    values[kDeltaPhi_Random] = values[kDeltaPhi_Random] > o2::constants::math::PIHalf ? o2::constants::math::PI - values[kDeltaPhi_Random] : values[kDeltaPhi_Random];
+    values[kCos2DeltaPhi_Random] = std::cos(2. * (phi - values[kRandomPsi2]));
+  }
+
   if (fgUsedVars[kDeltaPhiPair2]) {
     values[kDeltaPhiPair2] = RecoDecay::constrainAngle(v1.Phi() - v2.Phi(), -o2::constants::math::PIHalf);
   }
@@ -6697,9 +6708,9 @@ void VarManager::FillPairVn(T1 const& t1, T2 const& t2, float* values)
   bool useA2TPC = fgUsedVars[kDeltaPhi_TPC] || fgUsedVars[kCos2DeltaPhi_TPC] || fgUsedVars[kA2EP_TPC];
   bool useA2FT0C = fgUsedVars[kDeltaPhi_FT0C] || fgUsedVars[kCos2DeltaPhi_FT0C] || fgUsedVars[kA2EP_FT0C];
   bool useA2FT0A = fgUsedVars[kDeltaPhi_FT0A] || fgUsedVars[kCos2DeltaPhi_FT0A] || fgUsedVars[kA2EP_FT0A];
-  bool useA2RM = fgUsedVars[kDeltaPhi_Random] || fgUsedVars[kCos2DeltaPhi_Random];
-  bool useCoherentJpsiA2 = useA2TPC || useA2FT0C || useA2FT0A || useA2RM;
-  if (useCoherentJpsiA2) {
+  bool useCoherentJpsiA2 = useA2TPC || useA2FT0C || useA2FT0A;
+  float Psi2ATPC = Psi2A;
+  if (useA2TPC) {
     // remove daughter from TPC Q-vector
     // TODO: remove based on track cut in qVectorTable
     float Q2X0A = values[kQ2X0A] * values[kMultA];
@@ -6723,18 +6734,15 @@ void VarManager::FillPairVn(T1 const& t1, T2 const& t2, float* values)
       nNorm = nNorm - 1.;
     }
     values[kNnorm] = nNorm;
-    if (nNorm <= 0) {
-      values[kQ2X0A] = o2::dqconstants::InvalidValueF;
-      values[kQ2Y0A] = o2::dqconstants::InvalidValueF;
-      return;
+    if (nNorm > 0) {
+      Psi2ATPC = getEventPlane(2, Q2X0A / nNorm, Q2Y0A / nNorm);
+    } else {
+      Psi2ATPC = NAN;
     }
+    values[kPsi2A] = std::isfinite(Psi2ATPC) ? Psi2ATPC : o2::dqconstants::InvalidValueF;
+  }
 
-    Q2X0A = nNorm > 0 ? Q2X0A / nNorm : NAN;
-    Q2Y0A = nNorm > 0 ? Q2Y0A / nNorm : NAN;
-
-    float Psi2ATPC = getEventPlane(2, Q2X0A, Q2Y0A);
-    values[kPsi2A] = Psi2ATPC;
-
+  if (useCoherentJpsiA2) {
     // pT ~ 0.2, non-relativistic
     // ROOT::Math::PtEtaPhiMVector v_daughter = t1.sign() > 0 ? v1 - v2 : v2 - v1;
     // boost to Jpsi rest frame, then calculate the angle with respect to the event plane
@@ -6768,6 +6776,11 @@ void VarManager::FillPairVn(T1 const& t1, T2 const& t2, float* values)
     values[kA2EP_TPC] = std::isnan(A2RP_TPC) || std::isinf(A2RP_TPC) ? o2::dqconstants::InvalidValueF : A2RP_TPC;
     values[kA2EP_FT0A] = std::isnan(A2RP_FT0A) || std::isinf(A2RP_FT0A) ? o2::dqconstants::InvalidValueF : A2RP_FT0A;
     values[kA2EP_FT0C] = std::isnan(A2RP_FT0C) || std::isinf(A2RP_FT0C) ? o2::dqconstants::InvalidValueF : A2RP_FT0C;
+
+    if (!std::isfinite(Psi2ATPC)) {
+      values[kDeltaPhi_TPC] = o2::dqconstants::InvalidValueF;
+      values[kCos2DeltaPhi_TPC] = o2::dqconstants::InvalidValueF;
+    }
   }
 
   //  kV4, kC4POI, kC4REF etc.
