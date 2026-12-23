@@ -188,6 +188,7 @@ struct HfProducerCharmHadronsTrackFemtoDream {
 
   struct : ConfigurableGroup {
     Configurable<int> trkPDGCode{"trkPDGCode", 2212, "PDG code of the selected track for Monte Carlo truth"};
+    Configurable<bool> trkPionsFromHf{"trkPionsFromHf", false, "MC, pions only: true to label physical-primary pions from heavy-flavour decays as kSecondaryFromHF, false to keep them as kPrimary"};
     Configurable<std::vector<float>> trkCharge{FemtoDreamTrackSelection::getSelectionName(femtoDreamTrackSelection::kSign, "trk"), std::vector<float>{-1, 1}, FemtoDreamTrackSelection::getSelectionHelper(femtoDreamTrackSelection::kSign, "Track selection: ")};
     Configurable<std::vector<float>> trkDCAxyMax{FemtoDreamTrackSelection::getSelectionName(femtoDreamTrackSelection::kDCAxyMax, "trk"), std::vector<float>{0.1f, 3.5f}, FemtoDreamTrackSelection::getSelectionHelper(femtoDreamTrackSelection::kDCAxyMax, "Track selection: ")};
     Configurable<std::vector<float>> trkDCAzMax{FemtoDreamTrackSelection::getSelectionName(femtoDreamTrackSelection::kDCAzMax, "trk"), std::vector<float>{0.2f, 3.5f}, FemtoDreamTrackSelection::getSelectionHelper(femtoDreamTrackSelection::kDCAzMax, "Track selection: ")};
@@ -553,6 +554,20 @@ struct HfProducerCharmHadronsTrackFemtoDream {
     return false;
   }
 
+  /// Check whether a particle comes from a heavy-flavour decay chain
+  /// \param bHadronAncestorId global index of the beauty-hadron ancestor for a beauty-hadron decay chain, -1 otherwise
+  template <typename T>
+  static bool isFromHeavyFlavour(T const& particles, typename T::iterator const& particle, int64_t& bHadronAncestorId)
+  {
+    bHadronAncestorId = -1;
+    std::vector<int> idxBhadMothers{};
+    const auto hfOrigin = RecoDecay::getParticleOrigin(particles, particle, false, &idxBhadMothers);
+    if (hfOrigin == RecoDecay::OriginType::NonPrompt && !idxBhadMothers.empty()) {
+      bHadronAncestorId = idxBhadMothers.front();
+    }
+    return hfOrigin != RecoDecay::OriginType::None;
+  }
+
   /// Classify true kaons from the correct collision for the DCA templates.
   /// \param bHadronAncestorId for kaons from a beauty-hadron decay chain, global index of the beauty-hadron ancestor, -1 otherwise
   template <typename T>
@@ -565,12 +580,7 @@ struct HfProducerCharmHadronsTrackFemtoDream {
       return kMaterial;
     }
     // HF decay products can be physical primaries. Check their ancestry first.
-    std::vector<int> idxBhadMothers{};
-    const auto hfOrigin = RecoDecay::getParticleOrigin(particles, particle, false, &idxBhadMothers);
-    if (hfOrigin != RecoDecay::OriginType::None) {
-      if (hfOrigin == RecoDecay::OriginType::NonPrompt && !idxBhadMothers.empty()) {
-        bHadronAncestorId = idxBhadMothers.front();
-      }
+    if (isFromHeavyFlavour(particles, particle, bHadronAncestorId)) {
       return kSecondaryFromHF;
     }
     // Keep HF -> phi -> K in HF
@@ -596,6 +606,7 @@ struct HfProducerCharmHadronsTrackFemtoDream {
       int particleOrigin = 99;
       int pdgCodeMother = -1;
       constexpr int GenFromTransport = -1; // -1 if a particle produced during transport
+      int64_t bHadronAncestorId = -1;
       // get list of mothers, but it could be empty (for example in case of injected light nuclei)
       auto motherparticlesMc = particleMc.template mothers_as<aod::McParticles>();
       // check pdg code
@@ -606,11 +617,20 @@ struct HfProducerCharmHadronsTrackFemtoDream {
         if ((col.has_mcCollision() && (particleMc.mcCollisionId() != col.mcCollisionId())) || !col.has_mcCollision()) {
           particleOrigin = aod::femtodreamMCparticle::ParticleOriginMCTruth::kWrongCollision;
         } else if (std::abs(pdgCode) == kKPlus) {
-          int64_t bHadronAncestorId = -1;
           particleOrigin = getKaonOrigin(mcParticles, particleMc, bHadronAncestorId);
           if (bHadronAncestorId >= 0) {
             // For kaons from beauty-hadron decays store the PDG code of the beauty-hadron ancestor instead of the direct mother.
             // The task uses it to split the HF DCA template into charm and beauty origin.
+            pdgCodeMother = mcParticles.rawIteratorAt(bHadronAncestorId - mcParticles.offset()).pdgCode();
+          } else if (!motherparticlesMc.empty()) {
+            pdgCodeMother = motherparticlesMc.front().pdgCode();
+          }
+          // pions from heavy-flavour decays are physical primaries, so check their ancestry before the primary flag
+          // (pions from weak decays of strange hadrons stay secondaries, also if the strange hadron comes from a heavy-flavour decay)
+        } else if (trackCfg.trkPionsFromHf && std::abs(pdgCode) == kPiPlus && particleMc.isPhysicalPrimary() && isFromHeavyFlavour(mcParticles, particleMc, bHadronAncestorId)) {
+          particleOrigin = aod::femtodreamMCparticle::ParticleOriginMCTruth::kSecondaryFromHF;
+          // as for kaons: PDG code of the beauty-hadron ancestor for beauty-hadron decays, of the direct mother otherwise
+          if (bHadronAncestorId >= 0) {
             pdgCodeMother = mcParticles.rawIteratorAt(bHadronAncestorId - mcParticles.offset()).pdgCode();
           } else if (!motherparticlesMc.empty()) {
             pdgCodeMother = motherparticlesMc.front().pdgCode();
