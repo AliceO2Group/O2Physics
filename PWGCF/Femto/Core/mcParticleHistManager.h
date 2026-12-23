@@ -84,9 +84,9 @@ struct ConfMcParticleBinning : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<std::vector<int>> pdgCodesForMothersOfSecondary{"pdgCodesForMothersOfSecondary", {3122}, "PDG codes of mothers of secondaries (Max 3 will be considered)"};
 };
 
-constexpr const char PrefixMcParticleBinning1[] = "McParticleBinning1";
-constexpr const char PrefixMcParticleBinning2[] = "McParticleBinning2";
-constexpr const char PrefixMcParticleBinning3[] = "McParticleBinning3";
+inline constexpr const char PrefixMcParticleBinning1[] = "McParticleBinning1";
+inline constexpr const char PrefixMcParticleBinning2[] = "McParticleBinning2";
+inline constexpr const char PrefixMcParticleBinning3[] = "McParticleBinning3";
 
 using ConfMcParticleBinning1 = ConfMcParticleBinning<PrefixMcParticleBinning1>;
 using ConfMcParticleBinning2 = ConfMcParticleBinning<PrefixMcParticleBinning2>;

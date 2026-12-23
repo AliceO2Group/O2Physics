@@ -50,9 +50,9 @@ struct ConfTwoTrackResonanceFilters : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<float> massMin{"massMin", 0.f, "Minimum invariant mass for Resonance"};
   o2::framework::Configurable<float> massMax{"massMax", 6.f, "Maximum invariant mass for Resonance"};
 };
-constexpr const char PrefixRhoFilters[] = "Rho0Filters1";
-constexpr const char PrefixPhiFilters[] = "PhiFilters1";
-constexpr const char PrefixKstarFilters[] = "Kstar0Filters1";
+inline constexpr const char PrefixRhoFilters[] = "Rho0Filters1";
+inline constexpr const char PrefixPhiFilters[] = "PhiFilters1";
+inline constexpr const char PrefixKstarFilters[] = "Kstar0Filters1";
 
 using ConfRhoFilters = ConfTwoTrackResonanceFilters<PrefixRhoFilters>;
 using ConfPhiFilters = ConfTwoTrackResonanceFilters<PrefixPhiFilters>;

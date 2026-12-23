@@ -245,20 +245,20 @@ std::map<PhotonHist, std::vector<o2::framework::AxisSpec>> makePhotonQaHistSpecM
 #undef PHOTON_HIST_QA_MAP
 #undef PHOTON_HIST_MC_MAP
 
-constexpr char PrefixPhotonQa[] = "PhotonQA/";
+inline constexpr char PrefixPhotonQa[] = "PhotonQA/";
 // used only by the standalone QA task
-constexpr char PrefixTwoPhotonResonanceDau1Qa[] = "TwoPhotonResonanceDau1Qa/";
-constexpr char PrefixTwoPhotonResonanceDau2Qa[] = "TwoPhotonResonanceDau2Qa/";
+inline constexpr char PrefixTwoPhotonResonanceDau1Qa[] = "TwoPhotonResonanceDau1Qa/";
+inline constexpr char PrefixTwoPhotonResonanceDau2Qa[] = "TwoPhotonResonanceDau2Qa/";
 // same-event siblings, used only by a pair builder's same-event resonance manager
-constexpr char PrefixTwoPhotonResonanceDau1Se[] = "TwoPhotonResonanceDau1/SE/";
-constexpr char PrefixTwoPhotonResonanceDau2Se[] = "TwoPhotonResonanceDau2/SE/";
+inline constexpr char PrefixTwoPhotonResonanceDau1Se[] = "TwoPhotonResonanceDau1/SE/";
+inline constexpr char PrefixTwoPhotonResonanceDau2Se[] = "TwoPhotonResonanceDau2/SE/";
 // mixed-event siblings, used only by a pair builder's mixed-event resonance manager
-constexpr char PrefixTwoPhotonResonanceDau1Me[] = "TwoPhotonResonanceDau1/ME/";
-constexpr char PrefixTwoPhotonResonanceDau2Me[] = "TwoPhotonResonanceDau2/ME/";
+inline constexpr char PrefixTwoPhotonResonanceDau1Me[] = "TwoPhotonResonanceDau1/ME/";
+inline constexpr char PrefixTwoPhotonResonanceDau2Me[] = "TwoPhotonResonanceDau2/ME/";
 
-constexpr char PrefixSigma0PhotonDauQa[] = "Sigma0PhotonDauQa/";
-constexpr char PrefixSigma0PhotonDauSe[] = "Sigma0PhotonDau/SE/";
-constexpr char PrefixSigma0PhotonDauMe[] = "Sigma0PhotonDau/ME/";
+inline constexpr char PrefixSigma0PhotonDauQa[] = "Sigma0PhotonDauQa/";
+inline constexpr char PrefixSigma0PhotonDauSe[] = "Sigma0PhotonDau/SE/";
+inline constexpr char PrefixSigma0PhotonDauMe[] = "Sigma0PhotonDau/ME/";
 
 constexpr std::string_view AnalysisDir = "Analysis/";
 constexpr std::string_view QaDir = "QA/";

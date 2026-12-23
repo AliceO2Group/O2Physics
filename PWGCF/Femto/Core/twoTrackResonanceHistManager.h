@@ -153,17 +153,17 @@ auto makeTwoTrackResonanceQaHistSpecMap(const T& confBinningAnalysis)
 #undef TWOTRACKRESONANCE_HIST_MC_MAP
 
 // used only by the standalone QA task
-constexpr char PrefixRho[] = "Rho0/";
-constexpr char PrefixPhi[] = "Phi/";
-constexpr char PrefixKstar[] = "Kstar0/";
+inline constexpr char PrefixRho[] = "Rho0/";
+inline constexpr char PrefixPhi[] = "Phi/";
+inline constexpr char PrefixKstar[] = "Kstar0/";
 // same-event siblings, used only by a pair builder's same-event resonance manager
-constexpr char PrefixRhoSe[] = "Rho0/SE/";
-constexpr char PrefixPhiSe[] = "Phi/SE/";
-constexpr char PrefixKstarSe[] = "Kstar0/SE/";
+inline constexpr char PrefixRhoSe[] = "Rho0/SE/";
+inline constexpr char PrefixPhiSe[] = "Phi/SE/";
+inline constexpr char PrefixKstarSe[] = "Kstar0/SE/";
 // mixed-event siblings, used only by a pair builder's mixed-event resonance manager
-constexpr char PrefixRhoMe[] = "Rho0/ME/";
-constexpr char PrefixPhiMe[] = "Phi/ME/";
-constexpr char PrefixKstarMe[] = "Kstar0/ME/";
+inline constexpr char PrefixRhoMe[] = "Rho0/ME/";
+inline constexpr char PrefixPhiMe[] = "Phi/ME/";
+inline constexpr char PrefixKstarMe[] = "Kstar0/ME/";
 
 constexpr std::string_view AnalysisDir = "Analysis/";
 constexpr std::string_view QaDir = "QA/";

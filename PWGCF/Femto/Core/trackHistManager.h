@@ -185,22 +185,22 @@ struct ConfTrackBinning : o2::framework::ConfigurableGroup {
   o2::framework::ConfigurableAxis fractionDcaZ{"fractionDcaZ", {{300, -0.3, 0.3}}, "DCA_z (fraction estimation, needs FTrackDcas joined)"};
 };
 
-constexpr const char PrefixTrackBinning1[] = "TrackBinning1";
-constexpr const char PrefixTrackBinning2[] = "TrackBinning2";
-constexpr const char PrefixTrackBinning3[] = "TrackBinning3";
-constexpr const char PrefixResonancePosDauBinning[] = "ResonancePosDauBinning";
-constexpr const char PrefixResonanceNegDauBinning[] = "ResonanceNegDauBinning";
-constexpr const char PrefixPionPlusBinning[] = "PionPlusBinning";
-constexpr const char PrefixPionMinusBinning[] = "PionMinusBinning";
-constexpr const char PrefixKaonPlusBinning[] = "KaonPlusBinning";
-constexpr const char PrefixKaonMinusBinning[] = "KaonMinusBinning";
+inline constexpr const char PrefixTrackBinning1[] = "TrackBinning1";
+inline constexpr const char PrefixTrackBinning2[] = "TrackBinning2";
+inline constexpr const char PrefixTrackBinning3[] = "TrackBinning3";
+inline constexpr const char PrefixResonancePosDauBinning[] = "ResonancePosDauBinning";
+inline constexpr const char PrefixResonanceNegDauBinning[] = "ResonanceNegDauBinning";
+inline constexpr const char PrefixPionPlusBinning[] = "PionPlusBinning";
+inline constexpr const char PrefixPionMinusBinning[] = "PionMinusBinning";
+inline constexpr const char PrefixKaonPlusBinning[] = "KaonPlusBinning";
+inline constexpr const char PrefixKaonMinusBinning[] = "KaonMinusBinning";
 
 using ConfTrackBinning1 = ConfTrackBinning<PrefixTrackBinning1>;
 using ConfTrackBinning2 = ConfTrackBinning<PrefixTrackBinning2>;
 using ConfTrackBinning3 = ConfTrackBinning<PrefixTrackBinning3>;
 // for dN/deta tracks
-constexpr const char PrefixDndetaTrackGlobalBinning[] = "DndetaTrackGlobalBinning";
-constexpr const char PrefixDndetaTrackItsOnlyBinning[] = "DndetaTrackItsOnlyBinning";
+inline constexpr const char PrefixDndetaTrackGlobalBinning[] = "DndetaTrackGlobalBinning";
+inline constexpr const char PrefixDndetaTrackItsOnlyBinning[] = "DndetaTrackItsOnlyBinning";
 using ConfDndetaTrackGlobalBinning = ConfTrackBinning<PrefixDndetaTrackGlobalBinning>;
 using ConfDndetaTrackItsOnlyBinning = ConfTrackBinning<PrefixDndetaTrackItsOnlyBinning>;
 // for resonance daughters
@@ -279,16 +279,16 @@ struct ConfTrackQaBinning : o2::framework::ConfigurableGroup {
   o2::framework::ConfigurableAxis tpctofHelium{"tpctofHelium", {{300, 0, 3}}, "TPCTOF PID for helium"};
 };
 
-constexpr const char PrefixTrackQaBinning1[] = "TrackQaBinning1";
-constexpr const char PrefixTrackQaBinning2[] = "TrackQaBinning2";
-constexpr const char PrefixResonancePosDauQaBinning[] = "ResonancePosDauQaBinning";
-constexpr const char PrefixResonanceNegDauQaBinning[] = "ResonanceNegDauQaBinning";
+inline constexpr const char PrefixTrackQaBinning1[] = "TrackQaBinning1";
+inline constexpr const char PrefixTrackQaBinning2[] = "TrackQaBinning2";
+inline constexpr const char PrefixResonancePosDauQaBinning[] = "ResonancePosDauQaBinning";
+inline constexpr const char PrefixResonanceNegDauQaBinning[] = "ResonanceNegDauQaBinning";
 
 using ConfTrackQaBinning1 = ConfTrackQaBinning<PrefixTrackQaBinning1>;
 using ConfTrackQaBinning2 = ConfTrackQaBinning<PrefixTrackQaBinning2>;
 // for dN/deta tracks
-constexpr const char PrefixDndetaTrackGlobalQaBinning[] = "DndetaTrackGlobalQaBinning";
-constexpr const char PrefixDndetaTrackItsOnlyQaBinning[] = "DndetaTrackItsOnlyQaBinning";
+inline constexpr const char PrefixDndetaTrackGlobalQaBinning[] = "DndetaTrackGlobalQaBinning";
+inline constexpr const char PrefixDndetaTrackItsOnlyQaBinning[] = "DndetaTrackItsOnlyQaBinning";
 using ConfDndetaTrackGlobalQaBinning = ConfTrackQaBinning<PrefixDndetaTrackGlobalQaBinning>;
 using ConfDndetaTrackItsOnlyQaBinning = ConfTrackQaBinning<PrefixDndetaTrackItsOnlyQaBinning>;
 using ConfResonancePosDauQaBinning = ConfTrackQaBinning<PrefixResonancePosDauQaBinning>;
@@ -573,81 +573,81 @@ auto makeTrackMcQaHistSpecMap(T1 const& confBinningAnalysis, T2 const& confBinni
 #undef TRACK_HIST_MC_MAP
 #undef TRACK_HIST_FITVARS_MC_MAP
 
-constexpr char PrefixTrackQa[] = "TrackQA/";
+inline constexpr char PrefixTrackQa[] = "TrackQA/";
 // same-event / mixed-event siblings: single-particle histograms for a given track slot, split by
 // whether the particle came from a same-event or mixed-event pair
-constexpr char PrefixTrack1Se[] = "Track1/SE/";
-constexpr char PrefixTrack2Se[] = "Track2/SE/";
-constexpr char PrefixTrack3Se[] = "Track3/SE/";
-constexpr char PrefixTrack1Me[] = "Track1/ME/";
-constexpr char PrefixTrack2Me[] = "Track2/ME/";
-constexpr char PrefixTrack3Me[] = "Track3/ME/";
+inline constexpr char PrefixTrack1Se[] = "Track1/SE/";
+inline constexpr char PrefixTrack2Se[] = "Track2/SE/";
+inline constexpr char PrefixTrack3Se[] = "Track3/SE/";
+inline constexpr char PrefixTrack1Me[] = "Track1/ME/";
+inline constexpr char PrefixTrack2Me[] = "Track2/ME/";
+inline constexpr char PrefixTrack3Me[] = "Track3/ME/";
 // for dN/deta tracks
-constexpr char PrefixDndetaTrackGlobal[] = "DndetaTrackGlobal/";
-constexpr char PrefixDndetaTrackItsOnly[] = "DndetaTrackItsOnly/";
+inline constexpr char PrefixDndetaTrackGlobal[] = "DndetaTrackGlobal/";
+inline constexpr char PrefixDndetaTrackItsOnly[] = "DndetaTrackItsOnly/";
 
 // daughter-track prefixes below: Se/Me siblings for pair-builder single-particle histograms
 // (split by whether the daughter came from a same-event or mixed-event candidate), plus the
 // original, unsplit Qa variants used by standalone QA tasks (left untouched).
-constexpr char PrefixResonancePosDaughterSe[] = "ResonancePosDau/SE/";
-constexpr char PrefixResonanceNegDaughterSe[] = "ResonanceNegDau/SE/";
-constexpr char PrefixResonancePosDaughterMe[] = "ResonancePosDau/ME/";
-constexpr char PrefixResonanceNegDaughterMe[] = "ResonanceNegDau/ME/";
-constexpr char PrefixResonancePosDaughterQa[] = "ResonancePosDauQa/";
-constexpr char PrefixResonanceNegDaughterQa[] = "ResonanceNegDauQa/";
+inline constexpr char PrefixResonancePosDaughterSe[] = "ResonancePosDau/SE/";
+inline constexpr char PrefixResonanceNegDaughterSe[] = "ResonanceNegDau/SE/";
+inline constexpr char PrefixResonancePosDaughterMe[] = "ResonancePosDau/ME/";
+inline constexpr char PrefixResonanceNegDaughterMe[] = "ResonanceNegDau/ME/";
+inline constexpr char PrefixResonancePosDaughterQa[] = "ResonancePosDauQa/";
+inline constexpr char PrefixResonanceNegDaughterQa[] = "ResonanceNegDauQa/";
 
-constexpr char PrefixD01PosDaughterSe[] = "D01PosDau/SE/";
-constexpr char PrefixD01NegDaughterSe[] = "D01NegDau/SE/";
-constexpr char PrefixD02PosDaughterSe[] = "D02PosDau/SE/";
-constexpr char PrefixD02NegDaughterSe[] = "D02NegDau/SE/";
-constexpr char PrefixD01PosDaughterMe[] = "D01PosDau/ME/";
-constexpr char PrefixD01NegDaughterMe[] = "D01NegDau/ME/";
-constexpr char PrefixD02PosDaughterMe[] = "D02PosDau/ME/";
-constexpr char PrefixD02NegDaughterMe[] = "D02NegDau/ME/";
-constexpr char PrefixD01PosDaughterQa[] = "D01PosDauQa/";
-constexpr char PrefixD01NegDaughterQa[] = "D01NegDauQa/";
+inline constexpr char PrefixD01PosDaughterSe[] = "D01PosDau/SE/";
+inline constexpr char PrefixD01NegDaughterSe[] = "D01NegDau/SE/";
+inline constexpr char PrefixD02PosDaughterSe[] = "D02PosDau/SE/";
+inline constexpr char PrefixD02NegDaughterSe[] = "D02NegDau/SE/";
+inline constexpr char PrefixD01PosDaughterMe[] = "D01PosDau/ME/";
+inline constexpr char PrefixD01NegDaughterMe[] = "D01NegDau/ME/";
+inline constexpr char PrefixD02PosDaughterMe[] = "D02PosDau/ME/";
+inline constexpr char PrefixD02NegDaughterMe[] = "D02NegDau/ME/";
+inline constexpr char PrefixD01PosDaughterQa[] = "D01PosDauQa/";
+inline constexpr char PrefixD01NegDaughterQa[] = "D01NegDauQa/";
 
-constexpr char PrefixLc1ProtonDaughterSe[] = "Lc1ProtonDau/SE/";
-constexpr char PrefixLc1KaonDaughterSe[] = "Lc1KaonDau/SE/";
-constexpr char PrefixLc1PionDaughterSe[] = "Lc1PionDau/SE/";
-constexpr char PrefixLc1ProtonDaughterMe[] = "Lc1ProtonDau/ME/";
-constexpr char PrefixLc1KaonDaughterMe[] = "Lc1KaonDau/ME/";
-constexpr char PrefixLc1PionDaughterMe[] = "Lc1PionDau/ME/";
-constexpr char PrefixLc1ProtonDaughterQa[] = "Lc1ProtonDauQa/";
-constexpr char PrefixLc1KaonDaughterQa[] = "Lc1KaonDauQa/";
-constexpr char PrefixLc1PionDaughterQa[] = "Lc1PionDauQa/";
+inline constexpr char PrefixLc1ProtonDaughterSe[] = "Lc1ProtonDau/SE/";
+inline constexpr char PrefixLc1KaonDaughterSe[] = "Lc1KaonDau/SE/";
+inline constexpr char PrefixLc1PionDaughterSe[] = "Lc1PionDau/SE/";
+inline constexpr char PrefixLc1ProtonDaughterMe[] = "Lc1ProtonDau/ME/";
+inline constexpr char PrefixLc1KaonDaughterMe[] = "Lc1KaonDau/ME/";
+inline constexpr char PrefixLc1PionDaughterMe[] = "Lc1PionDau/ME/";
+inline constexpr char PrefixLc1ProtonDaughterQa[] = "Lc1ProtonDauQa/";
+inline constexpr char PrefixLc1KaonDaughterQa[] = "Lc1KaonDauQa/";
+inline constexpr char PrefixLc1PionDaughterQa[] = "Lc1PionDauQa/";
 
-constexpr char PrefixV01PosDaughterSe[] = "V01PosDau/SE/";
-constexpr char PrefixV01NegDaughterSe[] = "V01NegDau/SE/";
-constexpr char PrefixV02PosDaughterSe[] = "V02PosDau/SE/";
-constexpr char PrefixV02NegDaughterSe[] = "V02NegDau/SE/";
-constexpr char PrefixV01PosDaughterMe[] = "V01PosDau/ME/";
-constexpr char PrefixV01NegDaughterMe[] = "V01NegDau/ME/";
-constexpr char PrefixV02PosDaughterMe[] = "V02PosDau/ME/";
-constexpr char PrefixV02NegDaughterMe[] = "V02NegDau/ME/";
-constexpr char PrefixV0PosDaughterQa[] = "V0PosDauQa/";
-constexpr char PrefixV0NegDaughterQa[] = "V0NegDauQa/";
+inline constexpr char PrefixV01PosDaughterSe[] = "V01PosDau/SE/";
+inline constexpr char PrefixV01NegDaughterSe[] = "V01NegDau/SE/";
+inline constexpr char PrefixV02PosDaughterSe[] = "V02PosDau/SE/";
+inline constexpr char PrefixV02NegDaughterSe[] = "V02NegDau/SE/";
+inline constexpr char PrefixV01PosDaughterMe[] = "V01PosDau/ME/";
+inline constexpr char PrefixV01NegDaughterMe[] = "V01NegDau/ME/";
+inline constexpr char PrefixV02PosDaughterMe[] = "V02PosDau/ME/";
+inline constexpr char PrefixV02NegDaughterMe[] = "V02NegDau/ME/";
+inline constexpr char PrefixV0PosDaughterQa[] = "V0PosDauQa/";
+inline constexpr char PrefixV0NegDaughterQa[] = "V0NegDauQa/";
 
-constexpr char PrefixCascadePosDaughterSe[] = "CascadePosDau/SE/";
-constexpr char PrefixCascadeNegDaughterSe[] = "CascadeNegDau/SE/";
-constexpr char PrefixCascadeBachelorSe[] = "CascadeBachelor/SE/";
-constexpr char PrefixCascadePosDaughterMe[] = "CascadePosDau/ME/";
-constexpr char PrefixCascadeNegDaughterMe[] = "CascadeNegDau/ME/";
-constexpr char PrefixCascadeBachelorMe[] = "CascadeBachelor/ME/";
-constexpr char PrefixCascadePosDaughterQa[] = "CascadePosDauQa/";
-constexpr char PrefixCascadeNegDaughterQa[] = "CascadeNegDauQa/";
-constexpr char PrefixCascadeBachelorQa[] = "CascadeBachelorQa/";
+inline constexpr char PrefixCascadePosDaughterSe[] = "CascadePosDau/SE/";
+inline constexpr char PrefixCascadeNegDaughterSe[] = "CascadeNegDau/SE/";
+inline constexpr char PrefixCascadeBachelorSe[] = "CascadeBachelor/SE/";
+inline constexpr char PrefixCascadePosDaughterMe[] = "CascadePosDau/ME/";
+inline constexpr char PrefixCascadeNegDaughterMe[] = "CascadeNegDau/ME/";
+inline constexpr char PrefixCascadeBachelorMe[] = "CascadeBachelor/ME/";
+inline constexpr char PrefixCascadePosDaughterQa[] = "CascadePosDauQa/";
+inline constexpr char PrefixCascadeNegDaughterQa[] = "CascadeNegDauQa/";
+inline constexpr char PrefixCascadeBachelorQa[] = "CascadeBachelorQa/";
 
-constexpr char PrefixSigma0PosDaughterSe[] = "Sigma0PosDau/SE/";
-constexpr char PrefixSigma0NegDaughterSe[] = "Sigma0NegDau/SE/";
-constexpr char PrefixSigma0PosDaughterMe[] = "Sigma0PosDau/ME/";
-constexpr char PrefixSigma0NegDaughterMe[] = "Sigma0NegDau/ME/";
-constexpr char PrefixSigma0PosDaughterQa[] = "Sigma0PosDauQa/";
-constexpr char PrefixSigma0NegDaughterQa[] = "Sigma0NegDauQa/";
+inline constexpr char PrefixSigma0PosDaughterSe[] = "Sigma0PosDau/SE/";
+inline constexpr char PrefixSigma0NegDaughterSe[] = "Sigma0NegDau/SE/";
+inline constexpr char PrefixSigma0PosDaughterMe[] = "Sigma0PosDau/ME/";
+inline constexpr char PrefixSigma0NegDaughterMe[] = "Sigma0NegDau/ME/";
+inline constexpr char PrefixSigma0PosDaughterQa[] = "Sigma0PosDauQa/";
+inline constexpr char PrefixSigma0NegDaughterQa[] = "Sigma0NegDauQa/";
 
-constexpr char PrefixKinkChaDaughterSe[] = "KinkChaDau/SE/";
-constexpr char PrefixKinkChaDaughterMe[] = "KinkChaDau/ME/";
-constexpr char PrefixKinkChaDaughterQa[] = "KinkChaDauQa/";
+inline constexpr char PrefixKinkChaDaughterSe[] = "KinkChaDau/SE/";
+inline constexpr char PrefixKinkChaDaughterMe[] = "KinkChaDau/ME/";
+inline constexpr char PrefixKinkChaDaughterQa[] = "KinkChaDauQa/";
 
 constexpr std::string_view AnalysisDir = "Analysis/";
 constexpr std::string_view QaDir = "QA/";

@@ -321,20 +321,20 @@ auto makeTripletMcTruthHistSpecMap(T1 const& confPairBinning, T2 const& confMixi
 #undef TRIPLET_HIST_MC_MAP
 #undef TRIPLET_HIST_MC_TRUTH_MAP
 
-constexpr char PrefixTrackTrackTrackSe[] = "TrackTrackTrack/SE/";
-constexpr char PrefixTrackTrackTrackMe[] = "TrackTrackTrack/ME/";
+inline constexpr char PrefixTrackTrackTrackSe[] = "TrackTrackTrack/SE/";
+inline constexpr char PrefixTrackTrackTrackMe[] = "TrackTrackTrack/ME/";
 
-constexpr char PrefixTrackTrackLambdaSe[] = "TrackTrackLambda/SE/";
-constexpr char PrefixTrackTrackLambdaMe[] = "TrackTrackLambda/ME/";
+inline constexpr char PrefixTrackTrackLambdaSe[] = "TrackTrackLambda/SE/";
+inline constexpr char PrefixTrackTrackLambdaMe[] = "TrackTrackLambda/ME/";
 
-constexpr char PrefixMcParticleMcParticleMcParticleSe[] = "McParticleMcParticleMcParticle/SE/";
-constexpr char PrefixMcParticleMcParticleMcParticleMe[] = "McParticleMcParticleMcParticle/ME/";
+inline constexpr char PrefixMcParticleMcParticleMcParticleSe[] = "McParticleMcParticleMcParticle/SE/";
+inline constexpr char PrefixMcParticleMcParticleMcParticleMe[] = "McParticleMcParticleMcParticle/ME/";
 
-constexpr char PrefixTrackTrackCascadeSe[] = "TrackTrackCascade/SE/";
-constexpr char PrefixTrackTrackCascadeMe[] = "TrackTrackCascade/ME/";
+inline constexpr char PrefixTrackTrackCascadeSe[] = "TrackTrackCascade/SE/";
+inline constexpr char PrefixTrackTrackCascadeMe[] = "TrackTrackCascade/ME/";
 
-constexpr char PrefixTrackTrackSigma0Se[] = "TrackTrackSigma0/SE/";
-constexpr char PrefixTrackTrackSigma0Me[] = "TrackTrackSigma0/ME/";
+inline constexpr char PrefixTrackTrackSigma0Se[] = "TrackTrackSigma0/SE/";
+inline constexpr char PrefixTrackTrackSigma0Me[] = "TrackTrackSigma0/ME/";
 
 constexpr std::string_view AnalysisDir = "Analysis/";
 constexpr std::string_view QaDir = "QA/";

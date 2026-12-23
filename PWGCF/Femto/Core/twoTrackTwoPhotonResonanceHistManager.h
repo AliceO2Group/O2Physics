@@ -108,20 +108,20 @@ auto makeTwoTrackTwoPhotonResonanceQaHistSpecMap(const T& confBinningAnalysis)
 #undef TWOTRACKTWOPHOTONRESONANCE_HIST_QA_MAP
 
 // used only by the standalone QA task
-constexpr char PrefixOmegaMeson[] = "OmegaMeson/";
-constexpr char PrefixOmegaMesonNeutralDau[] = "OmegaMesonNeutralDau/";
-constexpr char PrefixOmegaMesonNeutralDauPhotonDau1[] = "OmegaMesonNeutralDauPhotonDau1Qa/";
-constexpr char PrefixOmegaMesonNeutralDauPhotonDau2[] = "OmegaMesonNeutralDauPhotonDau2Qa/";
+inline constexpr char PrefixOmegaMeson[] = "OmegaMeson/";
+inline constexpr char PrefixOmegaMesonNeutralDau[] = "OmegaMesonNeutralDau/";
+inline constexpr char PrefixOmegaMesonNeutralDauPhotonDau1[] = "OmegaMesonNeutralDauPhotonDau1Qa/";
+inline constexpr char PrefixOmegaMesonNeutralDauPhotonDau2[] = "OmegaMesonNeutralDauPhotonDau2Qa/";
 // same-event sibling, used only by a pair builder's same-event resonance manager
-constexpr char PrefixOmegaMesonSe[] = "OmegaMeson/SE/";
-constexpr char PrefixOmegaMesonNeutralDauSe[] = "OmegaMesonNeutralDau/SE/";
-constexpr char PrefixOmegaMesonNeutralDauPhotonDau1Se[] = "OmegaMesonNeutralDauPhotonDau1Qa/SE/";
-constexpr char PrefixOmegaMesonNeutralDauPhotonDau2Se[] = "OmegaMesonNeutralDauPhotonDau2Qa/SE/";
+inline constexpr char PrefixOmegaMesonSe[] = "OmegaMeson/SE/";
+inline constexpr char PrefixOmegaMesonNeutralDauSe[] = "OmegaMesonNeutralDau/SE/";
+inline constexpr char PrefixOmegaMesonNeutralDauPhotonDau1Se[] = "OmegaMesonNeutralDauPhotonDau1Qa/SE/";
+inline constexpr char PrefixOmegaMesonNeutralDauPhotonDau2Se[] = "OmegaMesonNeutralDauPhotonDau2Qa/SE/";
 // same-event sibling, used only by a pair builder's mixed-event resonance manager
-constexpr char PrefixOmegaMesonMe[] = "OmegaMeson/ME/";
-constexpr char PrefixOmegaMesonNeutralDauMe[] = "OmegaMesonNeutralDau/ME/";
-constexpr char PrefixOmegaMesonNeutralDauPhotonDau1Me[] = "OmegaMesonNeutralDauPhotonDau1Qa/ME/";
-constexpr char PrefixOmegaMesonNeutralDauPhotonDau2Me[] = "OmegaMesonNeutralDauPhotonDau2Qa/ME/";
+inline constexpr char PrefixOmegaMesonMe[] = "OmegaMeson/ME/";
+inline constexpr char PrefixOmegaMesonNeutralDauMe[] = "OmegaMesonNeutralDau/ME/";
+inline constexpr char PrefixOmegaMesonNeutralDauPhotonDau1Me[] = "OmegaMesonNeutralDauPhotonDau1Qa/ME/";
+inline constexpr char PrefixOmegaMesonNeutralDauPhotonDau2Me[] = "OmegaMesonNeutralDauPhotonDau2Qa/ME/";
 
 constexpr std::string_view AnalysisDir = "Analysis/";
 constexpr std::string_view QaDir = "QA/";
