@@ -24,18 +24,23 @@
 
 #include <CCDB/BasicCCDBManager.h>
 #include <CommonConstants/LHCConstants.h>
+#include <CommonDataFormat/TimeStamp.h>
 #include <DataFormatsFIT/Triggers.h>
 #include <DataFormatsITSMFT/DPLAlpideParam.h>
 #include <DataFormatsParameters/AggregatedRunInfo.h>
 #include <Framework/ASoA.h>
 #include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
 #include <Framework/AnalysisTask.h>
 #include <Framework/Configurable.h>
+#include <Framework/DataTypes.h>
 #include <Framework/Expressions.h>
 #include <Framework/InitContext.h>
 #include <Framework/Logger.h>
 #include <Framework/runDataProcessing.h>
 #include <ReconstructionDataFormats/Vertex.h>
+
+#include <Rtypes.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -68,23 +73,22 @@ struct LumiProducer {
     float fv0A = MissingAmplitude;
     uint32_t nContrib = 0;
     uint32_t nProxyTracks = 0;
-    uint16_t reducedProxyTracks() const { return static_cast<uint16_t>(std::min<uint32_t>(nProxyTracks, std::numeric_limits<uint16_t>::max())); }
+    [[nodiscard]] uint16_t reducedProxyTracks() const { return static_cast<uint16_t>(std::min<uint32_t>(nProxyTracks, std::numeric_limits<uint16_t>::max())); }
   };
 
   struct RofInfo {
-    RofInfo() : flags(aod::udrof::UPCMode |
-                      aod::udrof::IsGoodITSLayer0123 | aod::udrof::IsGoodITSLayersAll |
-                      aod::udrof::NoCollInRofStrict | aod::udrof::NoCollInRofStandard |
-                      aod::udrof::IsGoodITSLayer3) {}
-    uint8_t flags;
+    uint8_t flags = aod::udrof::UPCMode |
+                    aod::udrof::IsGoodITSLayer0123 | aod::udrof::IsGoodITSLayersAll |
+                    aod::udrof::NoCollInRofStrict | aod::udrof::NoCollInRofStandard |
+                    aod::udrof::IsGoodITSLayer3;
     uint32_t nContribInROF = 0;
-    uint16_t reducedContribInROF() const { return static_cast<uint16_t>(std::min<uint32_t>(nContribInROF, std::numeric_limits<uint16_t>::max())); }
+    [[nodiscard]] uint16_t reducedContribInROF() const { return static_cast<uint16_t>(std::min<uint32_t>(nContribInROF, std::numeric_limits<uint16_t>::max())); }
     std::vector<std::pair<int64_t, uint16_t>> storedBCs;
   };
 
   struct TfInfo {
     explicit TfInfo(int64_t nRofs) : rofs(nRofs) {}
-    int64_t tfIndex;
+    int64_t tfIndex = -1;
     std::vector<RofInfo> rofs;
   };
 
@@ -128,7 +132,7 @@ struct LumiProducer {
   Produces<aod::UDBCs> udbcs;
   Produces<aod::UDTFs> udtfs;
   Produces<aod::UDROFs> udrofs;
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
   void init(InitContext const&)
   {
     ccdb->setLocalObjectValidityChecking();
@@ -149,8 +153,8 @@ struct LumiProducer {
     LOGP(debug, "Collect FT0 info");
     for (const auto& ft0 : ft0s) {
       auto& bcinfo = bcinfos[ft0.bcId()];
-      bcinfo.flags |= TESTBIT(ft0.triggerMask(), o2::fit::Triggers::bitVertex) ? TVX : 0;
-      bcinfo.flags |= TESTBIT(ft0.triggerMask(), o2::fit::Triggers::bitCen) ? TCE : 0;
+      bcinfo.flags |= TESTBIT(ft0.triggerMask(), o2::fit::Triggers::bitVertex) ? TVX : 0u;
+      bcinfo.flags |= TESTBIT(ft0.triggerMask(), o2::fit::Triggers::bitCen) ? TCE : 0u;
       bcinfo.ft0A = ft0.timeA() < MaxFITTime ? ft0.sumAmpA() : MissingAmplitude;
       bcinfo.ft0C = ft0.timeC() < MaxFITTime ? ft0.sumAmpC() : MissingAmplitude;
     }
@@ -158,7 +162,7 @@ struct LumiProducer {
     LOGP(debug, "Collect FV0 info");
     for (const auto& fv0 : fv0s) {
       auto& bcinfo = bcinfos[fv0.bcId()];
-      bcinfo.flags |= TESTBIT(fv0.triggerMask(), o2::fit::Triggers::bitTrgCharge) ? VCH : 0;
+      bcinfo.flags |= TESTBIT(fv0.triggerMask(), o2::fit::Triggers::bitTrgCharge) ? VCH : 0u;
       bcinfo.fv0A = fv0.time() < MaxFITTime ? std::accumulate(fv0.amplitude().begin(), fv0.amplitude().end(), 0.f) : MissingAmplitude;
     }
 
@@ -203,18 +207,18 @@ struct LumiProducer {
       const auto bcInROF = static_cast<uint16_t>(bcFromFirstROF % rofLength);
       auto& rofinfo = tfinfo.rofs[bcFromFirstROF / rofLength];
       rofinfo.nContribInROF += bcinfo.nContrib;
-      rofinfo.flags &= ~(bcinfo.noCollInRofStrict ? 0 : aod::udrof::NoCollInRofStrict);
-      rofinfo.flags &= ~(bcinfo.noCollInRofStandard ? 0 : aod::udrof::NoCollInRofStandard);
-      rofinfo.flags &= ~(bcinfo.hasNonUPCCollision ? aod::udrof::UPCMode : 0);
-      rofinfo.flags &= ~(bc.selection_bit(aod::evsel::kIsGoodITSLayer3) ? 0 : aod::udrof::IsGoodITSLayer3);
-      rofinfo.flags &= ~(bc.selection_bit(aod::evsel::kIsGoodITSLayer0123) ? 0 : aod::udrof::IsGoodITSLayer0123);
-      rofinfo.flags &= ~(bc.selection_bit(aod::evsel::kIsGoodITSLayersAll) ? 0 : aod::udrof::IsGoodITSLayersAll);
+      rofinfo.flags &= ~(bcinfo.noCollInRofStrict ? 0u : aod::udrof::NoCollInRofStrict);
+      rofinfo.flags &= ~(bcinfo.noCollInRofStandard ? 0u : aod::udrof::NoCollInRofStandard);
+      rofinfo.flags &= ~(bcinfo.hasNonUPCCollision ? aod::udrof::UPCMode : 0u);
+      rofinfo.flags &= ~(bc.selection_bit(aod::evsel::kIsGoodITSLayer3) ? 0u : aod::udrof::IsGoodITSLayer3);
+      rofinfo.flags &= ~(bc.selection_bit(aod::evsel::kIsGoodITSLayer0123) ? 0u : aod::udrof::IsGoodITSLayer0123);
+      rofinfo.flags &= ~(bc.selection_bit(aod::evsel::kIsGoodITSLayersAll) ? 0u : aod::udrof::IsGoodITSLayersAll);
 
       if (recordZNAZNC) {
-        bcinfo.flags |= bc.selection_bit(aod::evsel::kIsBBZNA) ? ZNA : 0;
-        bcinfo.flags |= bc.selection_bit(aod::evsel::kIsBBZNC) ? ZNC : 0;
+        bcinfo.flags |= bc.selection_bit(aod::evsel::kIsBBZNA) ? ZNA : 0u;
+        bcinfo.flags |= bc.selection_bit(aod::evsel::kIsBBZNC) ? ZNC : 0u;
       }
-      if (!(bcinfo.flags & (TVX | ZNA | ZNC | VCH)) && bcinfo.nProxyTracks == 0 &&
+      if ((bcinfo.flags & (TVX | ZNA | ZNC | VCH)) == 0u && bcinfo.nProxyTracks == 0 &&
           bcinfo.ft0A < minAmpFT0A && bcinfo.ft0C < minAmpFT0C && bcinfo.fv0A < minAmpFV0A) {
         continue;
       }

@@ -32,13 +32,13 @@ DECLARE_SOA_TABLE(UDTFs, "AOD", "UDTF", //! One row per recorded TF
 
 namespace udrof
 {
-enum RofFlag : uint8_t {
-  UPCMode = 1u << 0,             //! No non-UPC collisions in the ROF
-  NoCollInRofStrict = 1u << 1,   //! All collisions matched to the ROF pass the strict pileup selection
-  NoCollInRofStandard = 1u << 2, //! All collisions matched to the ROF pass the standard pileup selection
-  IsGoodITSLayer3 = 1u << 3,     //! All observed BCs pass the ITS layer 3 selection
-  IsGoodITSLayer0123 = 1u << 4,  //! All observed BCs pass the ITS layers 0–3 selection
-  IsGoodITSLayersAll = 1u << 5,  //! All observed BCs pass the all-ITS-layers selection
+enum RofFlag : uint32_t {
+  UPCMode = 1u << 0u,             //! No non-UPC collisions in the ROF
+  NoCollInRofStrict = 1u << 1u,   //! All collisions matched to the ROF pass the strict pileup selection
+  NoCollInRofStandard = 1u << 2u, //! All collisions matched to the ROF pass the standard pileup selection
+  IsGoodITSLayer3 = 1u << 3u,     //! All observed BCs pass the ITS layer 3 selection
+  IsGoodITSLayer0123 = 1u << 4u,  //! All observed BCs pass the ITS layers 0–3 selection
+  IsGoodITSLayersAll = 1u << 5u,  //! All observed BCs pass the all-ITS-layers selection
 };
 
 DECLARE_SOA_INDEX_COLUMN_FULL(UDTF, udTF, int32_t, UDTFs, "");
@@ -52,12 +52,12 @@ DECLARE_SOA_TABLE(UDROFs, "AOD", "UDROF", //! One row per ROF overlapping a reco
 
 namespace udbc
 {
-enum BcFlag : uint8_t {
-  TVX = 1u << 0,
-  TCE = 1u << 1,
-  VCH = 1u << 2,
-  ZNA = 1u << 3,
-  ZNC = 1u << 4,
+enum BcFlag : uint32_t {
+  TVX = 1u << 0u,
+  TCE = 1u << 1u,
+  VCH = 1u << 2u,
+  ZNA = 1u << 3u,
+  ZNC = 1u << 4u,
 };
 
 DECLARE_SOA_INDEX_COLUMN_FULL(UDROF, udROF, int32_t, UDROFs, "");

@@ -27,13 +27,18 @@
 #include <CommonConstants/LHCConstants.h>
 #include <DataFormatsParameters/AggregatedRunInfo.h>
 #include <DataFormatsParameters/GRPLHCIFData.h>
+#include <Framework/AnalysisHelpers.h>
 #include <Framework/AnalysisTask.h>
 #include <Framework/Configurable.h>
 #include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
 #include <Framework/Logger.h>
 #include <Framework/runDataProcessing.h>
 
+#include <TH1.h>
 #include <TH3.h>
+#include <TNamed.h>
 
 #include <algorithm>
 #include <array>
@@ -76,7 +81,7 @@ struct LumiTask {
   Configurable<int> nBinsTF{"nBinsTF", 130, "Number of TF bins"};
   Configurable<int> maxTF{"maxTF", 13000000, "Upper TF axis edge relative to the start of each run"};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   HistogramRegistry registry{"registry", {}};
 
   Preslice<aod::UDROFs> rofsPerTF = aod::udrof::udTFId;
@@ -192,15 +197,14 @@ struct LumiTask {
     const int rofLength = udtfs.begin().rofLength();
 
     LOGP(debug, "Build the mask of good BCs in TF after TF border and ITS ROF border cuts");
-    std::vector<bool> vNoBordersMask(bcsPerTF, 1);
+    std::vector<bool> vNoBordersMask(bcsPerTF);
     for (int64_t bcInTF = 0; bcInTF < bcsPerTF; ++bcInTF) {
       const auto bcInROF = (bcInTF + rofLength - rofOffset) % rofLength;
-      bool isGoodBC = 1;
-      isGoodBC &= requireNoTimeFrameBorder ? (bcInTF > tfStartBorderMargin) : 1;
-      isGoodBC &= requireNoTimeFrameBorder ? (bcInTF < bcsPerTF - tfEndBorderMargin) : 1;
-      isGoodBC &= requireNoITSROFrameBorder ? (bcInROF > itsRofStartBorderMargin) : 1;
-      isGoodBC &= requireNoITSROFrameBorder ? (bcInROF < rofLength - itsRofEndBorderMargin) : 1;
-      vNoBordersMask[bcInTF] = isGoodBC;
+      const bool passesTFBorder = !requireNoTimeFrameBorder ||
+                                  (bcInTF > tfStartBorderMargin && bcInTF < bcsPerTF - tfEndBorderMargin);
+      const bool passesROFBorder = !requireNoITSROFrameBorder ||
+                                   (bcInROF > itsRofStartBorderMargin && bcInROF < rofLength - itsRofEndBorderMargin);
+      vNoBordersMask[bcInTF] = passesTFBorder && passesROFBorder;
     }
 
     std::vector<bool> vSelectedBCs;
@@ -236,9 +240,8 @@ struct LumiTask {
         LOGP(debug, "Check ROF pileup");
         const auto noROFpileup = [&](uint8_t flags, uint16_t nContribInROF) {
           const bool checkFlags = requireNoCollInRofStrict || requireNoCollInRofStandard;
-          bool passesFlags = 1;
-          passesFlags &= requireNoCollInRofStrict ? (flags & aod::udrof::NoCollInRofStrict) != 0 : 1;
-          passesFlags &= requireNoCollInRofStandard ? (flags & aod::udrof::NoCollInRofStandard) != 0 : 1;
+          const bool passesFlags = (!requireNoCollInRofStrict || (flags & aod::udrof::NoCollInRofStrict) != 0u) &&
+                                   (!requireNoCollInRofStandard || (flags & aod::udrof::NoCollInRofStandard) != 0u);
           const bool checkContrib = maxContribInROF >= 0;
           return (!checkFlags && !checkContrib) ||
                  (checkFlags && passesFlags) ||
@@ -250,12 +253,9 @@ struct LumiTask {
 
         LOGP(debug, "Check for good ITS layer checks");
         const auto passesGoodITSLayerChecks = [&](const auto& flags) {
-          if ((requireGoodITSLayer3 && !(flags & aod::udrof::IsGoodITSLayer3)) ||
-              (requireGoodITSLayer0123 && !(flags & aod::udrof::IsGoodITSLayer0123)) ||
-              (requireGoodITSLayersAll && !(flags & aod::udrof::IsGoodITSLayersAll))) {
-            return false;
-          }
-          return true;
+          return (!requireGoodITSLayer3 || (flags & aod::udrof::IsGoodITSLayer3) != 0u) &&
+                 (!requireGoodITSLayer0123 || (flags & aod::udrof::IsGoodITSLayer0123) != 0u) &&
+                 (!requireGoodITSLayersAll || (flags & aod::udrof::IsGoodITSLayersAll) != 0u);
         };
 
         if (!goodRCT || !passesGoodITSLayerChecks(rof.flags())) {
@@ -263,8 +263,8 @@ struct LumiTask {
         }
 
         LOGP(debug, "Check UPC mode");
-        const auto upcMode = (rof.flags() & aod::udrof::UPCMode) != 0;
-        if (upcMode) {
+        const auto upcMode = static_cast<int32_t>((rof.flags() & aod::udrof::UPCMode) != 0u);
+        if (upcMode != 0) {
           std::fill(vUpcMode.begin() + firstRofBcInTF, vUpcMode.begin() + lastRofBcInTF, true);
         }
 
@@ -274,11 +274,11 @@ struct LumiTask {
           const auto bcInOrbit = (firstBC + bcInTF) % BCsPerOrbit;
           const auto flags = bc.flags();
           const bool collidingBC = collidingBCs[bcInOrbit];
-          const bool tvx = collidingBC && (flags & aod::udbc::TVX);
-          const bool tce = collidingBC && (flags & aod::udbc::TVX) && (flags & aod::udbc::TCE);
-          const bool vch = collidingBC && (flags & aod::udbc::TVX) && (flags & aod::udbc::VCH);
-          const bool znc = collidingBC && (flags & aod::udbc::ZNC);
-          const bool zed = collidingBC && (flags & aod::udbc::ZNA) && (flags & aod::udbc::ZNC);
+          const bool tvx = collidingBC && ((flags & aod::udbc::TVX) != 0u);
+          const bool tce = collidingBC && ((flags & aod::udbc::TVX) != 0u) && ((flags & aod::udbc::TCE) != 0u);
+          const bool vch = collidingBC && ((flags & aod::udbc::TVX) != 0u) && ((flags & aod::udbc::VCH) != 0u);
+          const bool znc = collidingBC && ((flags & aod::udbc::ZNC) != 0u);
+          const bool zed = collidingBC && ((flags & aod::udbc::ZNA) != 0u) && ((flags & aod::udbc::ZNC) != 0u);
 
           LOGP(debug, "Filling reference trigger counts before selections");
           if (tvx) {
@@ -354,7 +354,7 @@ struct LumiTask {
 
       LOGP(debug, "Counting unbiased BCs (all colliding BCs in TF) before and after vetoes");
       for (int64_t bcInTF = 0; bcInTF < bcsPerTF; ++bcInTF) {
-        const auto upcMode = vUpcMode[bcInTF];
+        const auto upcMode = static_cast<int32_t>(vUpcMode[bcInTF]);
         const auto bcInOrbit = (firstBC + bcInTF) % BCsPerOrbit;
         LOGP(debug, "Select BCs after RCT, Good-ITS and TF&ROF border selections");
         if (!vSelectedBCs[bcInTF]) {
