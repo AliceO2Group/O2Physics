@@ -15,6 +15,7 @@
 ///
 /// \author Jaeyoon Cho <jaeyoon.cho@cern.ch>, Inha University
 /// \author Minjung Kim <minjung.kim@cern.ch>, CERN
+/// \author Ran Tu <ran.tu@cern.ch>, Fudan University
 
 #include "PWGHF/Core/CentralityEstimation.h"
 #include "PWGHF/Core/HfHelper.h"
