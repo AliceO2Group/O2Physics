@@ -68,7 +68,7 @@ struct LumiStabilityTask {
   Configurable<int> minEmpty{"minEmpty", 13, "number of BCs empty for leading BC"};
   Configurable<int> nBCsOffSet{"nBCsOffSet", 7, "number of BCs offset for FDD"};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   parameters::GRPLHCIFData* grplhcif = nullptr;
   int nBCsPerOrbit = 3564;
   int lastRunNumber = -1;
@@ -77,8 +77,8 @@ struct LumiStabilityTask {
   double minOrbit = minOrbitConf;
   int minTimeFDD = 30;
   int64_t bcSOR = 0; // global bc of the start of the first orbit, setting 0 by default for unanchored MC
-  int64_t tsSOR;
-  int64_t tsEOR;
+  int64_t tsSOR{};
+  int64_t tsEOR{};
   int64_t nBCsPerTF = nOrbitsPerTF * nBCsPerOrbit; // duration of TF in bcs, should be 128*3564 or 32*3564, setting 128 orbits by default sfor unanchored MC
   std::bitset<o2::constants::lhc::LHCMaxBunches> beamPatternA;
   std::bitset<o2::constants::lhc::LHCMaxBunches> beamPatternC;

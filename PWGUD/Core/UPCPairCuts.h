@@ -172,7 +172,7 @@ bool UPCPairCuts::conversionCut(T const& track1, T const& track2, Particle conv,
     return false;
   }
 
-  double massD1, massD2, massM;
+  double massD1 = NAN, massD2 = NAN, massM = NAN;
 
   switch (conv) {
     case Photon:

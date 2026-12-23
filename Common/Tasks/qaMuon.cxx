@@ -19,6 +19,7 @@
 
 #include <CCDB/BasicCCDBManager.h>
 #include <CommonConstants/PhysicsConstants.h>
+#include <CommonUtils/ConfigurableParam.h>
 #include <DataFormatsMCH/Cluster.h>
 #include <DataFormatsParameters/GRPMagField.h>
 #include <DetectorsBase/GRPGeomHelper.h>
@@ -283,11 +284,11 @@ struct muonQa {
   TrackFitter trackFitter; // Track fitter from MCH tracking library
 
   globaltracking::MatchGlobalFwd mMatching;
-  int fCurrentRun;        // needed to detect if the run changed and trigger update of calibrations etc.
-  double mImproveCutChi2; // Chi2 cut for track improvement.
-  Service<ccdb::BasicCCDBManager> ccdb;
+  int fCurrentRun{};        // needed to detect if the run changed and trigger update of calibrations etc.
+  double mImproveCutChi2{}; // Chi2 cut for track improvement.
+  Service<ccdb::BasicCCDBManager> ccdb{};
   o2::field::MagneticField* fieldB = nullptr;
-  double Bz; // Bz for MFT
+  double Bz{}; // Bz for MFT
 
   o2::aod::rctsel::RCTFlagsChecker rctChecker{"CBT_muon_glo", false, false, true};
 
@@ -3041,8 +3042,8 @@ struct muonQa {
       double mass = GetMuMuInvariantMass(fgValuesMuonPV1, fgValuesMuonPV2);
       double pT = GetMuMuPt(fgValuesMuonPV1, fgValuesMuonPV2);
       double yPair = GetMuMuRap(fgValuesMuonPV1, fgValuesMuonPV2);
-      double dcaXPair;
-      double dcaYPair;
+      double dcaXPair = NAN;
+      double dcaYPair = NAN;
       if (configRealign.fDoRealign) {
         dcaXPair = muonPos.dcaX - muonNeg.dcaX;
         dcaYPair = muonPos.dcaY - muonNeg.dcaY;

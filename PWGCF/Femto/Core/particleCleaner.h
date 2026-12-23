@@ -78,6 +78,15 @@ using ConfD0Cleaner2 = ConfParticleCleaner<PrefixD0Cleaner2>;
 constexpr const char PrefixLcCleaner1[] = "LcCleaner1";
 using ConfLcCleaner1 = ConfParticleCleaner<PrefixLcCleaner1>;
 
+constexpr const char PrefixPi0Cleaner1[] = "Pi0Cleaner1";
+using ConfPi0Cleaner1 = ConfParticleCleaner<PrefixPi0Cleaner1>;
+
+constexpr const char PrefixEtaCleaner1[] = "EtaCleaner1";
+using ConfEtaCleaner1 = ConfParticleCleaner<PrefixEtaCleaner1>;
+
+constexpr const char PrefixTwoTrackResonanceCleaner1[] = "TwoTrackResonanceCleaner1";
+using ConfTwoTrackResonanceCleaner1 = ConfParticleCleaner<PrefixTwoTrackResonanceCleaner1>;
+
 constexpr const char PrefixK0shortCleaner1[] = "K0shortCleaner1";
 constexpr const char PrefixK0shortCleaner2[] = "K0shortCleaner2";
 using ConfK0shortCleaner1 = ConfParticleCleaner<PrefixK0shortCleaner1>;
@@ -97,6 +106,9 @@ constexpr const char PrefixSigmaPlusPcmCleaner1[] = "SigmaPlusPcmCleaner1";
 constexpr const char PrefixSigmaPlusPcmCleaner2[] = "SigmaPlusPcmCleaner2";
 using ConfSigmaPlusPcmCleaner1 = ConfParticleCleaner<PrefixSigmaPlusPcmCleaner1>;
 using ConfSigmaPlusPcmCleaner2 = ConfParticleCleaner<PrefixSigmaPlusPcmCleaner2>;
+
+constexpr const char PrefixSigma0Cleaner[] = "Sigma0Cleaner";
+using ConfSigma0Cleaner = ConfParticleCleaner<PrefixSigma0Cleaner>;
 
 constexpr const char PrefixXiCleaner1[] = "XiCleaner1";
 constexpr const char PrefixXiCleaner2[] = "XiCleaner2";
@@ -150,34 +162,31 @@ class ParticleCleaner
     mRejectedPartonicMotherPdgCodes = confMpc.rejectPartonicMotherPdgCodes.value;
   }
 
-  /// mc + reco
-  template <typename T1, typename T2, typename T3, typename T4>
-  bool isClean(T1 const& particle,
-               T2 const& /*mcParticles*/,
-               T3 const& mcMothers,
-               T4 const& mcPartonicMothers)
+  /// particle: a reconstructed particle labelled with an mc particle (mc + reco), or an mc particle itself (mc only)
+  /// mcParticles: FMcParticles, the mother and the partonic mother are rows of it
+  template <typename T1, typename T2>
+  bool isClean(T1 const& particle, T2 const& mcParticles)
   {
     if (!mActivate) {
       return true;
     }
-
-    // No MC particle at all → no mother/partonic-mother info is reachable either,
-    // since that lookup now goes through the mc particle row.
-    if (!particle.has_fMcParticle()) {
-      return !mRejectParticleWithoutMcParticle && mRequiredPdgCodes.empty() &&
-             !mRejectParticleWithoutMcMother && mRequiredMotherPdgCodes.empty() &&
-             !mRejectParticleWithoutMcPartonicMother && mRequiredPartonicMotherPdgCodes.empty();
+    if constexpr (requires { particle.has_fMcParticle(); }) {
+      // No MC particle at all → no mother/partonic-mother info is reachable either,
+      // since that lookup now goes through the mc particle row.
+      if (!particle.has_fMcParticle()) {
+        return !mRejectParticleWithoutMcParticle && mRequiredPdgCodes.empty() &&
+               !mRejectParticleWithoutMcMother && mRequiredMotherPdgCodes.empty() && !mActivateMotherKinematics &&
+               !mRejectParticleWithoutMcPartonicMother && mRequiredPartonicMotherPdgCodes.empty();
+      }
+      return this->isCleanMcParticle(particle.template fMcParticle_as<T2>(), mcParticles);
+    } else {
+      return this->isCleanMcParticle(particle, mcParticles);
     }
-
-    auto mcParticle = particle.template fMcParticle_as<T2>();
-    return this->isClean(mcParticle, mcMothers, mcPartonicMothers);
   }
 
-  // mc only
-  template <typename T1, typename T2, typename T3>
-  bool isClean(T1 const& mcParticle,
-               T2 const& /*mcMothers*/,
-               T3 const& /*mcPartonicMothers*/)
+ private:
+  template <typename T1, typename T2>
+  bool isCleanMcParticle(T1 const& mcParticle, T2 const& /*mcParticles*/)
   {
 
     if (!mActivate) {
@@ -214,9 +223,11 @@ class ParticleCleaner
       }
     }
 
-    // MC mother — looked up via mcParticle (T2 must be Join<FMcParticles, FMcMotherLabels>)
+    // MC mother — a row of FMcParticles, looked up via mcParticle (T2 is FMcParticles)
     if (!mcParticle.has_fMcMother()) {
-      if (mRejectParticleWithoutMcMother || !mRequiredMotherPdgCodes.empty()) {
+      // a cut on the mother (required pdg codes or kinematic window) needs a mother; a list of rejected mother pdg
+      // codes alone does not
+      if (mRejectParticleWithoutMcMother || !mRequiredMotherPdgCodes.empty() || mActivateMotherKinematics) {
         return false;
       }
     } else {
@@ -263,7 +274,7 @@ class ParticleCleaner
         return false;
       }
     } else {
-      auto partonicMother = mcParticle.template fMcPartMoth_as<T3>();
+      auto partonicMother = mcParticle.template fMcPartMoth_as<T2>();
 
       if (!mRequiredPartonicMotherPdgCodes.empty()) {
         hasPartonicMotherWithRequiredPdgCode = false;
@@ -291,7 +302,6 @@ class ParticleCleaner
            hasPartonicMotherWithRequiredPdgCode && !hasPartonicMotherWithRejectedPdgCode;
   }
 
- private:
   bool mActivate = false;
   bool mRejectParticleWithoutMcParticle = false;
   bool mRejectParticleWithoutMcMother = false;

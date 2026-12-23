@@ -27,15 +27,18 @@
 #include <THnSparse.h>
 #include <TLegend.h>
 #include <TMath.h>
+#include <TObject.h>
 #include <TString.h>
 
 #include <Rtypes.h>
 #include <RtypesCore.h>
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
 #include <stdexcept>
+#include <vector>
 
 DhCorrelationExtraction::DhCorrelationExtraction() : // default constructor
                                                      fFileMass(nullptr),
@@ -93,6 +96,7 @@ DhCorrelationExtraction::DhCorrelationExtraction() : // default constructor
                                                      fBkgScaleFactor(1.),
                                                      fSgnYieldNorm(1.),
                                                      fBkgYield(1.),
+                                                     fSBYield(1.),
                                                      fCorrectPoolsSeparately(kTRUE),
                                                      fSubtractSoftPiME(kFALSE),
                                                      fRebinAngCorr(kFALSE),
@@ -108,6 +112,7 @@ DhCorrelationExtraction::DhCorrelationExtraction() : // default constructor
 }
 
 DhCorrelationExtraction::DhCorrelationExtraction(const DhCorrelationExtraction& source) : // copy constructor
+                                                                                          TObject(source),
                                                                                           fFileMass(source.fFileMass),
                                                                                           fFileSE(source.fFileSE),
                                                                                           fFileME(source.fFileME),
@@ -163,6 +168,7 @@ DhCorrelationExtraction::DhCorrelationExtraction(const DhCorrelationExtraction& 
                                                                                           fBkgScaleFactor(source.fBkgScaleFactor),
                                                                                           fSgnYieldNorm(source.fSgnYieldNorm),
                                                                                           fBkgYield(source.fBkgYield),
+                                                                                          fSBYield(source.fSBYield),
                                                                                           fCorrectPoolsSeparately(source.fCorrectPoolsSeparately),
                                                                                           fSubtractSoftPiME(source.fSubtractSoftPiME),
                                                                                           fRebinAngCorr(source.fRebinAngCorr),
@@ -213,44 +219,44 @@ Bool_t DhCorrelationExtraction::extractCorrelations(Double_t ptCandMin, Double_t
   }
 
   // Histograms definition
-  TH2D* hSeSign[fNpools];
-  TH2D* hMeSign[fNpools];
-  TH2D* hMeSignSoftPi[fNpools];
-  TH2D* hSeSideb[fNpools];
-  TH2D* hMeSideb[fNpools];
-  TH2D* hMeSidebSoftPi[fNpools];
+  std::vector<TH2D*> hSeSign(fNpools, nullptr);
+  std::vector<TH2D*> hMeSign(fNpools, nullptr);
+  std::vector<TH2D*> hMeSignSoftPi(fNpools, nullptr);
+  std::vector<TH2D*> hSeSideb(fNpools, nullptr);
+  std::vector<TH2D*> hMeSideb(fNpools, nullptr);
+  std::vector<TH2D*> hMeSidebSoftPi(fNpools, nullptr);
 
-  TH2D* hCorrSign[fNpools];
-  TH2D* hCorrSideb[fNpools];
+  std::vector<TH2D*> hCorrSign(fNpools, nullptr);
+  std::vector<TH2D*> hCorrSideb(fNpools, nullptr);
 
-  TH2D* h2DSign;
-  TH2D* h2DSideb;
-  TH2D* h2DSubtr;
+  TH2D* h2DSign{nullptr};
+  TH2D* h2DSideb{nullptr};
+  TH2D* h2DSubtr{nullptr};
 
-  TH2D* h2DFdTemplatePrompt;
-  TH2D* h2DFdTemplateNonPrompt;
+  TH2D* h2DFdTemplatePrompt{nullptr};
+  TH2D* h2DFdTemplateNonPrompt{nullptr};
 
-  TH1D* h1DSign;
-  TH1D* h1DSideb;
-  TH1D* h1DSubtr;
-  TH1D* h1DSignNorm;
-  TH1D* h1DSidebNorm;
-  TH1D* h1DSubtrNorm;
-  TH1D* h1DFdTemplatePrompt;
-  TH1D* h1DFdTemplateNonPrompt;
-  TH1D* h1DTemplateTotal;
-  TH1D* h1DSubtrFdNorm;
-  TH1D* h1DPrimaryPartCorr;
-  TH1D* h1DAllPartCorr;
-  TH1D* h1DSecPartFrac;
-  TH1D* h1DSubtrNormSecPart;
-  TH1D* h1DBaselineSubtr;
-  TH1D* h1DReflCorr;
-  TH1D* h1DReflCorrBaselineSubtr;
-  TH1D* hModul;
-  TH1D* hBeforeModulCorr;
+  TH1D* h1DSign{nullptr};
+  TH1D* h1DSideb{nullptr};
+  TH1D* h1DSubtr{nullptr};
+  TH1D* h1DSignNorm{nullptr};
+  TH1D* h1DSidebNorm{nullptr};
+  TH1D* h1DSubtrNorm{nullptr};
+  TH1D* h1DFdTemplatePrompt{nullptr};
+  TH1D* h1DFdTemplateNonPrompt{nullptr};
+  TH1D* h1DTemplateTotal{nullptr};
+  TH1D* h1DSubtrFdNorm{nullptr};
+  TH1D* h1DPrimaryPartCorr{nullptr};
+  TH1D* h1DAllPartCorr{nullptr};
+  TH1D* h1DSecPartFrac{nullptr};
+  TH1D* h1DSubtrNormSecPart{nullptr};
+  TH1D* h1DBaselineSubtr{nullptr};
+  TH1D* h1DReflCorr{nullptr};
+  TH1D* h1DReflCorrBaselineSubtr{nullptr};
+  TH1D* hModul{nullptr};
+  TH1D* hBeforeModulCorr{nullptr};
 
-  Double_t fdPromptFrac;
+  Double_t fdPromptFrac{0.};
 
   // if (fIntegratePtBins && iBinPtHad>0) continue;
 
@@ -597,7 +603,7 @@ Bool_t DhCorrelationExtraction::extractCorrelations(Double_t ptCandMin, Double_t
     }
 
     Double_t const baselineFd = calculateBaseline(h1DTemplateTotal, kTRUE);
-    Double_t baselineData;
+    Double_t baselineData{};
     if (fSecPartContamination) {
       baselineData = calculateBaseline(h1DSubtrNormSecPart, kTRUE);
     } else {
@@ -714,7 +720,7 @@ Bool_t DhCorrelationExtraction::extractCorrelations(Double_t ptCandMin, Double_t
   cFinal->SaveAs(Form("Output_CorrelationExtraction_%s_Root/AzimCorrDistr_%s_Canvas_PtCand%.0fto%.0f_PoolInt_PtAssoc%.0fto%.0f.root", codeName.Data(), fDmesonLabel.Data(), ptCandMin, ptCandMax, ptHadMin, ptHadMax));
 
   // Baseline subtraction
-  Double_t baselineData, baselineDataErr;
+  Double_t baselineData{}, baselineDataErr{};
   TH1D* hBaseline = dynamic_cast<TH1D*>(h1DSubtrNorm->Clone("hBaseline"));
   hBaseline->Sumw2();
   if (fFDsubtraction) {
@@ -1080,8 +1086,8 @@ TH2D* DhCorrelationExtraction::getCorrelHisto(Int_t sEorMe, Int_t sorSb, Int_t p
   Int_t const binExtPtCandMax = hSparse->GetAxis(2)->FindBin(ptCandMax - 0.01);
   Int_t const binExtPtHadMin = hSparse->GetAxis(3)->FindBin(ptHadMin + 0.01); // axis3: ptHad
   Int_t const binExtPtHadMax = hSparse->GetAxis(3)->FindBin(ptHadMax - 0.01);
-  Int_t binExtPoolMin;
-  Int_t binExtPoolMax;
+  Int_t binExtPoolMin{};
+  Int_t binExtPoolMax{};
   if (fCorrectPoolsSeparately) {
     binExtPoolMin = hSparse->GetAxis(4)->FindBin(pool + 0.01); // axis4: pool bin
     binExtPoolMax = hSparse->GetAxis(4)->FindBin(pool + 0.99);
@@ -1230,8 +1236,8 @@ TH1D* DhCorrelationExtraction::getCorrelHistoSecondaryPart(Int_t partType, Doubl
   Int_t const binExtPtCandMax = hSparse->GetAxis(2)->FindBin(ptCandMax - 0.01);
   Int_t const binExtPtHadMin = hSparse->GetAxis(3)->FindBin(ptHadMin + 0.01); // axis3: ptHad
   Int_t const binExtPtHadMax = hSparse->GetAxis(3)->FindBin(ptHadMax - 0.01);
-  Int_t binExtPoolMin;
-  Int_t binExtPoolMax;
+  Int_t binExtPoolMin{};
+  Int_t binExtPoolMax{};
   if (partType == kAllPart) {
     binExtPoolMin = 1;
     binExtPoolMax = hSparse->GetAxis(4)->GetNbins();
@@ -1278,7 +1284,7 @@ TH1D* DhCorrelationExtraction::reflectCorrHistogram(TH1D*& histo)
   // h1D -> GetXaxis() -> SetRange(bin0Phi, binPiPhi);
 
   // reflection
-  Double_t reflectedContent, reflectedContentError;
+  Double_t reflectedContent{}, reflectedContentError{};
   for (int iBin = 0; iBin < nBinsPhiRefl / 2; iBin++) {
     reflectedContent = (histo->GetBinContent(bin0Phi - iBin - 1) + histo->GetBinContent(bin0Phi + iBin)) / 2;
     std::cout << "[INFO] Paired bins for reflection: " << bin0Phi - iBin - 1 << " - " << bin0Phi + iBin << std::endl;
@@ -1302,12 +1308,12 @@ TH1D* DhCorrelationExtraction::reflectCorrHistogram(TH1D*& histo)
 TH1D* DhCorrelationExtraction::reflectHistoRun2(TH1D* h, Double_t scale)
 {
 
-  TH1D* h2 = new TH1D(Form("%sReflected", h->GetName()), Form("%sReflected", h->GetName()), h->GetNbinsX() / 2., 0., TMath::Pi());
+  TH1D* h2 = new TH1D(Form("%sReflected", h->GetName()), Form("%sReflected", h->GetName()), static_cast<int>(h->GetNbinsX() / 2.), 0., TMath::Pi());
   for (Int_t j = 1; j <= h->GetNbinsX(); j++) {
     Double_t const x = h->GetBinCenter(j);
     Double_t const y0 = h->GetBinContent(j);
     Double_t const ey0 = h->GetBinError(j);
-    Int_t j2;
+    Int_t j2{};
     if (x > 0 && x < TMath::Pi()) {
       j2 = h2->FindBin(x);
     } else if (x < 0) {
@@ -1335,7 +1341,7 @@ Double_t DhCorrelationExtraction::getFdPromptFrac(Double_t ptCandMin, Double_t p
 
   Int_t const binPtCandMin = h1D->GetXaxis()->FindBin(ptCandMin + 0.01);
   Int_t const binPtCandMax = h1D->GetXaxis()->FindBin(ptCandMax - 0.01);
-  Double_t promptFraction;
+  Double_t promptFraction{};
   if (binPtCandMin == binPtCandMax) {
     promptFraction = h1D->GetBinContent(binPtCandMin);
   } else {
@@ -1381,7 +1387,7 @@ Double_t DhCorrelationExtraction::calculateBaseline(TH1D*& histo, Bool_t totalRa
   // total range = 2*Pi
   // half range = Pi , for histogram reflected under symmetric assumption
 
-  Double_t baseline;
+  Double_t baseline{};
   Int_t const nBinsPhi = histo->GetNbinsX();
   Int_t const binPhiHalf = nBinsPhi / 2;
   Int_t const binPhiHalfMinus1 = nBinsPhi / 2 - 1;
@@ -1461,7 +1467,7 @@ Double_t DhCorrelationExtraction::calculateBaselineError(TH1D*& histo, Bool_t to
   // total range = 2*Pi
   // half range = Pi , for histogram reflected under symmetric assumption
 
-  Double_t errBaseline;
+  Double_t errBaseline{};
   Int_t const nBinsPhi = histo->GetNbinsX();
   Int_t const binPhiHalf = nBinsPhi / 2;
   Int_t const binPhiHalfMinus1 = nBinsPhi / 2 - 1;

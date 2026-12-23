@@ -2562,43 +2562,69 @@ struct Kstarpbpb {
     }
   }
 
-  template <typename TCand>
-  MomDaughter getPosDaughter(const TCand& cand)
-  {
-    return {cand.posPx(), cand.posPy(), cand.posPz(), cand.posTPCNSigma(), cand.posTOFNSigma(), cand.posHasTOF()};
-  }
+  // One stored track of the event, with its kaon and pion PID as the derived analysis accepts them: the producer flag
+  // (isKaon/isPion, the PID at production) and passDerivedPID (the tighter candidate.nSigmaTPC/TOF cuts)
+  struct DerivedTrack {
+    MomDaughter asKaon;
+    MomDaughter asPion;
+    bool isKaon;
+    bool isPion;
+  };
 
-  template <typename TCand>
-  MomDaughter getNegDaughter(const TCand& cand)
-  {
-    return {cand.negPx(), cand.negPy(), cand.negPz(), cand.negTPCNSigma(), cand.negTOFNSigma(), cand.negHasTOF()};
-  }
+  struct DerivedTracks {
+    std::vector<DerivedTrack> pos;
+    std::vector<DerivedTrack> neg;
+  };
 
-  template <bool IsPhi, typename TCands, typename F>
-  void forEachDerivedCand(const TCands& cands, const F& f)
+  template <typename TTracks>
+  DerivedTracks splitDerivedTracks(const TTracks& tracks)
   {
-    ROOT::Math::PxPyPzMVector mother;
-    for (const auto& cand : cands) {
-      const auto pos = getPosDaughter(cand);
-      const auto neg = getNegDaughter(cand);
-      if (!passDerivedPID(pos) || !passDerivedPID(neg)) {
+    DerivedTracks split;
+    for (const auto& track : tracks) {
+      DerivedTrack t{.asKaon = {track.px(), track.py(), track.pz(), track.tpcNSigmaKa(), track.tofNSigmaKa(), track.hasTOF()},
+                     .asPion = {track.px(), track.py(), track.pz(), track.tpcNSigmaPi(), track.tofNSigmaPi(), track.hasTOF()},
+                     .isKaon = false,
+                     .isPion = false};
+      t.isKaon = track.isKaon() && passDerivedPID(t.asKaon);
+      t.isPion = track.isPion() && passDerivedPID(t.asPion);
+      if (!t.isKaon && !t.isPion) {
         continue;
       }
-      if constexpr (IsPhi) {
-        if (makeCandPair<true>(pos.px, pos.py, pos.pz, neg.px, neg.py, neg.pz, mother)) {
-          f(mother, ROOT::Math::PxPyPzMVector(neg.px, neg.py, neg.pz, MassKa));
-        }
+      if (track.sign() > 0) {
+        split.pos.push_back(t);
       } else {
-        const auto& kaon = cand.flavour() > 0 ? pos : neg;
-        const auto& pion = cand.flavour() > 0 ? neg : pos;
-        if (makeCandPair<false>(kaon.px, kaon.py, kaon.pz, pion.px, pion.py, pion.pz, mother)) {
-          f(mother, ROOT::Math::PxPyPzMVector(kaon.px, kaon.py, kaon.pz, MassKa));
+        split.neg.push_back(t);
+      }
+    }
+    return split;
+  }
+
+  // Unlike-sign candidates of one event, built from its stored tracks in the same way and order as the pair producer:
+  // phi = K+ K-, K*0 = K+ pi- and anti-K*0 = pi+ K- (a track that passes both PIDs enters both K* orientations).
+  // f(mother, daughter) gets the kaon (K*) or the K- (phi), the daughter used for cos(theta*).
+  template <bool IsPhi, typename F>
+  void forEachDerivedCand(const DerivedTracks& tracks, const F& f)
+  {
+    ROOT::Math::PxPyPzMVector mother;
+    for (const auto& pos : tracks.pos) {
+      for (const auto& neg : tracks.neg) {
+        if constexpr (IsPhi) {
+          if (pos.isKaon && neg.isKaon && makeCandPair<true>(pos.asKaon.px, pos.asKaon.py, pos.asKaon.pz, neg.asKaon.px, neg.asKaon.py, neg.asKaon.pz, mother)) {
+            f(mother, ROOT::Math::PxPyPzMVector(neg.asKaon.px, neg.asKaon.py, neg.asKaon.pz, MassKa));
+          }
+        } else {
+          if (pos.isKaon && neg.isPion && makeCandPair<false>(pos.asKaon.px, pos.asKaon.py, pos.asKaon.pz, neg.asPion.px, neg.asPion.py, neg.asPion.pz, mother)) {
+            f(mother, ROOT::Math::PxPyPzMVector(pos.asKaon.px, pos.asKaon.py, pos.asKaon.pz, MassKa));
+          }
+          if (pos.isPion && neg.isKaon && makeCandPair<false>(neg.asKaon.px, neg.asKaon.py, neg.asKaon.pz, pos.asPion.px, pos.asPion.py, pos.asPion.pz, mother)) {
+            f(mother, ROOT::Math::PxPyPzMVector(neg.asKaon.px, neg.asKaon.py, neg.asKaon.pz, MassKa));
+          }
         }
       }
     }
   }
 
-  void processMomentDerivedSE(aod::SpinAlignEvent const& event, aod::SAKstarCands const& kstars, aod::SAPhiCands const& phis)
+  void processMomentDerivedSE(aod::SpinAlignEvent const& event, aod::SAVMTracks const& tracks)
   {
     const double psiSA = getSAEventAngle(event.psiFT0C());
     const double centrality = event.centFT0C();
@@ -2606,10 +2632,11 @@ struct Kstarpbpb {
     histos.fill(HIST("moment/ResFT0CTPC"), centrality, std::cos(2.0 * (event.psiFT0C() - event.psiTPC())));
     histos.fill(HIST("moment/ResFT0CFT0A"), centrality, std::cos(2.0 * (event.psiFT0C() - event.psiFT0A())));
     histos.fill(HIST("moment/ResFT0ATPC"), centrality, std::cos(2.0 * (event.psiTPC() - event.psiFT0A())));
-    forEachDerivedCand<false>(kstars, [&](const auto& mother, const auto& daughter) {
+    const auto split = splitDerivedTracks(tracks);
+    forEachDerivedCand<false>(split, [&](const auto& mother, const auto& daughter) {
       fillMoments<false>(mother.M(), mother.Pt(), centrality, kMomSEUnlike, subsample, getCosThetaStar(mother, daughter, getSAAxis(mother, psiSA)));
     });
-    forEachDerivedCand<true>(phis, [&](const auto& mother, const auto& daughter) {
+    forEachDerivedCand<true>(split, [&](const auto& mother, const auto& daughter) {
       fillMoments<true>(mother.M(), mother.Pt(), centrality, kMomSEUnlike, subsample, getCosThetaStar(mother, daughter, getSAAxis(mother, psiSA)));
     });
   }
@@ -2648,8 +2675,7 @@ struct Kstarpbpb {
   static constexpr int64_t ReplCellStride = 4096;
   static constexpr double ReplEtaOffset = 10.0;
 
-  PresliceOptional<aod::SAKstarCands> kstarPerEventDerived = aod::savmcand::spinAlignEventId;
-  PresliceOptional<aod::SAPhiCands> phiPerEventDerived = aod::savmcand::spinAlignEventId;
+  PresliceOptional<aod::SAVMTracks> trackPerEventDerived = aod::savmtrack::spinAlignEventId;
 
   int64_t getReplCell(double pt, double eta, double phi)
   {
@@ -2858,7 +2884,7 @@ struct Kstarpbpb {
   }
   PROCESS_SWITCH(Kstarpbpb, processMCClosureReplacementMEPhi, "rho00 phi MC closure: replacement ME of the test sample with injected weights (sample 1), plane correlation hXD and hXC", false);
 
-  void processMomentDerivedMERepl(aod::SpinAlignEvents const& events, aod::SAKstarCands const& kstars, aod::SAPhiCands const& phis)
+  void processMomentDerivedMERepl(aod::SpinAlignEvents const& events, aod::SAVMTracks const& tracks)
   {
     BinningTypeRepl binning{{moment.replAxisVertex, moment.axisCentrality}, true};
     std::vector<ReplPool> pools(binning.getAllBinsCount());
@@ -2871,10 +2897,11 @@ struct Kstarpbpb {
       event.index = ev.globalIndex();
       event.psi = getSAEventAngle(ev.psiFT0C());
       event.centrality = ev.centFT0C();
-      forEachDerivedCand<false>(kstars.sliceBy(kstarPerEventDerived, ev.globalIndex()), [&](const auto& mother, const auto& daughter) {
+      const auto split = splitDerivedTracks(tracks.sliceBy(trackPerEventDerived, ev.globalIndex()));
+      forEachDerivedCand<false>(split, [&](const auto& mother, const auto& daughter) {
         addReplCand<false>(event, mother, daughter);
       });
-      forEachDerivedCand<true>(phis.sliceBy(phiPerEventDerived, ev.globalIndex()), [&](const auto& mother, const auto& daughter) {
+      forEachDerivedCand<true>(split, [&](const auto& mother, const auto& daughter) {
         addReplCand<true>(event, mother, daughter);
       });
       mixReplacement<false>(event, pools[bin]);
@@ -2902,7 +2929,6 @@ struct Kstarpbpb {
   };
 
   using BinningTypeV2Derived = ColumnBinningPolicy<aod::collision::PosZ, aod::cent::CentFT0C>;
-  PresliceOptional<aod::SAVMTracks> trackPerEventV2 = aod::savmtrack::spinAlignEventId;
 
   template <typename TEvent, typename TTracks>
   V2Event buildV2Event(const TEvent& event, const TTracks& tracks)
@@ -3001,7 +3027,7 @@ struct Kstarpbpb {
     }
   }
 
-  void processV2DerivedSE(aod::SpinAlignEvent const& event, aod::SAKstarCands const& kstars, aod::SAPhiCands const& phis, aod::SAVMTracks const& tracks)
+  void processV2DerivedSE(aod::SpinAlignEvent const& event, aod::SAVMTracks const& tracks)
   {
     const double centrality = event.centFT0C();
     const double psi = event.psiFT0C();
@@ -3010,10 +3036,11 @@ struct Kstarpbpb {
     histos.fill(HIST("v2derived/ResFT0CFT0ASP"), centrality, event.qFT0C() * event.qFT0A() * std::cos(2.0 * (event.psiFT0C() - event.psiFT0A())));
     histos.fill(HIST("v2derived/ResFT0ATPCSP"), centrality, event.qFT0A() * event.qTPC() * std::cos(2.0 * (event.psiFT0A() - event.psiTPC())));
 
-    forEachDerivedCand<false>(kstars, [&](const auto& mother, const auto&) {
+    const auto split = splitDerivedTracks(tracks);
+    forEachDerivedCand<false>(split, [&](const auto& mother, const auto&) {
       histos.fill(HIST("v2derived/kstar/hSEUnlike"), mother.M(), mother.Pt(), q * std::cos(2.0 * (mother.Phi() - psi)), centrality);
     });
-    forEachDerivedCand<true>(phis, [&](const auto& mother, const auto&) {
+    forEachDerivedCand<true>(split, [&](const auto& mother, const auto&) {
       histos.fill(HIST("v2derived/phi/hSEUnlike"), mother.M(), mother.Pt(), q * std::cos(2.0 * (mother.Phi() - psi)), centrality);
     });
 
@@ -3030,7 +3057,7 @@ struct Kstarpbpb {
       if (bin < 0) {
         continue;
       }
-      auto tracksThisEvent = tracks.sliceBy(trackPerEventV2, event.globalIndex());
+      auto tracksThisEvent = tracks.sliceBy(trackPerEventDerived, event.globalIndex());
       V2Event current = buildV2Event(event, tracksThisEvent);
       for (const auto& previous : pools[bin]) {
         histos.fill(HIST("v2derived/hMixedEventPairs"), current.centrality);

@@ -74,7 +74,7 @@ class DetectorResponse
 
  private:
   /// Parametrizations for the expected signal and sigma
-  std::array<Parametrization*, kNParams> mParam;
+  std::array<Parametrization*, kNParams> mParam{};
 };
 
 inline void DetectorResponse::LoadParam(const Param_t ptype, Parametrization* param)

@@ -10,7 +10,8 @@
 // or submit itself to any jurisdiction.
 
 /// \file spinAlignVecMesonTable.cxx
-/// \brief Derived-data producer for K*0 and phi spin alignment
+/// \brief Derived-data producer for K*0 and phi spin alignment: selected events and their kaon and pion tracks.
+///        The K*0 and phi candidates are built from these tracks in the analysis (kstarpbpb).
 
 #include "PWGLF/DataModel/EPCalibrationTables.h"
 #include "PWGLF/DataModel/LFSpinAlignVecMesonTables.h"
@@ -24,7 +25,6 @@
 #include "Common/DataModel/TrackSelectionTables.h"
 
 #include <CommonConstants/MathConstants.h>
-#include <CommonConstants/PhysicsConstants.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/AnalysisTask.h>
@@ -34,9 +34,6 @@
 #include <Framework/InitContext.h>
 #include <Framework/OutputObjHeader.h>
 #include <Framework/runDataProcessing.h>
-
-#include <Math/Vector4D.h> // IWYU pragma: keep
-#include <Math/Vector4Dfwd.h>
 
 #include <cmath>
 #include <cstdint>
@@ -50,8 +47,6 @@ using namespace o2::aod::rctsel;
 struct SpinAlignVecMesonTable {
 
   Produces<aod::SpinAlignEvents> eventTable;
-  Produces<aod::SAKstarCands> kstarTable;
-  Produces<aod::SAPhiCands> phiTable;
   Produces<aod::SAVMTracks> trackTable;
 
   Configurable<float> cfgCutVertex{"cfgCutVertex", 10.0f, "Maximum |Vz| (cm)"};
@@ -74,19 +69,10 @@ struct SpinAlignVecMesonTable {
   Configurable<float> cfgNSigmaTOFPi{"cfgNSigmaTOFPi", 3.0f, "Pion: maximum |n-sigma TOF|"};
   Configurable<bool> cfgRequireTOF{"cfgRequireTOF", false, "Require a TOF hit above cfgPtTOFRequired"};
   Configurable<float> cfgPtTOFRequired{"cfgPtTOFRequired", 0.5f, "pT (GeV/c) above which TOF is required"};
-
-  Configurable<float> cfgKstarMassMin{"cfgKstarMassMin", 0.70f, "Minimum K pi mass (GeV/c^2)"};
-  Configurable<float> cfgKstarMassMax{"cfgKstarMassMax", 1.10f, "Maximum K pi mass (GeV/c^2)"};
-  Configurable<float> cfgPhiMassMin{"cfgPhiMassMin", 0.99f, "Minimum K K mass (GeV/c^2)"};
-  Configurable<float> cfgPhiMassMax{"cfgPhiMassMax", 1.07f, "Maximum K K mass (GeV/c^2)"};
-  Configurable<float> cfgPairRapidity{"cfgPairRapidity", 0.5f, "Maximum pair |y|"};
-  Configurable<bool> cfgStoreTracks{"cfgStoreTracks", true, "Store the selected single kaon and pion tracks (SAVMTracks), needed for the v2 like-sign and mixed-event pairs (not for rho00)"};
+  Configurable<bool> cfgStorePions{"cfgStorePions", true, "Store pion tracks (needed for K*0); false gives a phi-only production with kaon tracks only"};
 
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
   RCTFlagsChecker rctChecker;
-
-  static constexpr double MassKa = o2::constants::physics::MassKaonCharged;
-  static constexpr double MassPi = o2::constants::physics::MassPionCharged;
 
   void init(InitContext&)
   {
@@ -94,12 +80,9 @@ struct SpinAlignVecMesonTable {
 
     histos.add("hEvents", "Number of events;;Events", kTH1F, {{2, 0.0f, 2.0f}});
     histos.add("hCent", "Selected events;FT0C centrality (%);Events", kTH1F, {{100, 0.0f, 100.0f}});
-    histos.add("hKstarMass", "K* candidates;M_{K#pi} (GeV/c^{2});Counts", kTH1F, {{200, 0.6f, 1.2f}});
-    histos.add("hPhiMass", "#phi candidates;M_{KK} (GeV/c^{2});Counts", kTH1F, {{200, 0.98f, 1.08f}});
     histos.add("hPsiFT0C", "Selected events;FT0C centrality (%);#Psi_{2}^{FT0C}", kTH2F, {{8, 0.0f, 80.0f}, {100, -o2::constants::math::PIHalf, o2::constants::math::PIHalf}});
-    if (cfgStoreTracks) {
-      histos.add("hNTracks", "Stored kaon/pion tracks per event;N_{tracks};Events", kTH1F, {{500, 0.0f, 2000.0f}});
-    }
+    histos.add("hNKaons", "Stored kaon tracks per event;N_{K};Events", kTH1F, {{500, 0.0f, 1000.0f}});
+    histos.add("hNPions", "Stored pion tracks per event;N_{#pi};Events", kTH1F, {{500, 0.0f, 2000.0f}});
   }
 
   Filter vertexFilter = nabs(aod::collision::posZ) < cfgCutVertex;
@@ -190,14 +173,6 @@ struct SpinAlignVecMesonTable {
     return true;
   }
 
-  template <typename T>
-  ROOT::Math::PxPyPzMVector makePair(T const& pos, double massPos, T const& neg, double massNeg)
-  {
-    ROOT::Math::PxPyPzMVector p4Pos(pos.px(), pos.py(), pos.pz(), massPos);
-    ROOT::Math::PxPyPzMVector p4Neg(neg.px(), neg.py(), neg.pz(), massNeg);
-    return p4Pos + p4Neg;
-  }
-
   void processData(EventCandidates::iterator const& collision,
                    TrackCandidates const& tracks,
                    aod::BCsWithTimestamps const&)
@@ -216,80 +191,32 @@ struct SpinAlignVecMesonTable {
                collision.qFT0C(), collision.qFT0A(), collision.qTPC());
     auto eventIndex = eventTable.lastIndex();
 
-    if (cfgStoreTracks) {
-      int nStored = 0;
-      for (const auto& track : tracks) {
-        if (track.sign() == 0 || !isGoodTrack(track)) {
-          continue;
-        }
-        const bool kaon = isKaon(track);
-        const bool pion = isPion(track);
-        if (!kaon && !pion) {
-          continue;
-        }
-        trackTable(eventIndex, track.px(), track.py(), track.pz(), static_cast<int8_t>(track.sign()),
-                   track.tpcNSigmaKa(), track.tpcNSigmaPi(), track.tofNSigmaKa(), track.tofNSigmaPi(),
-                   track.hasTOF(), kaon, pion);
-        ++nStored;
-      }
-      histos.fill(HIST("hNTracks"), nStored);
-    }
-
-    for (const auto& pos : tracks) {
-      if (pos.sign() <= 0 || !isGoodTrack(pos)) {
+    int nKaons = 0;
+    int nPions = 0;
+    for (const auto& track : tracks) {
+      if (track.sign() == 0 || !isGoodTrack(track)) {
         continue;
       }
-
-      for (const auto& neg : tracks) {
-        if (neg.sign() >= 0 || !isGoodTrack(neg)) {
-          continue;
-        }
-
-        if (isKaon(pos) && isKaon(neg)) {
-          auto phi = makePair(pos, MassKa, neg, MassKa);
-          float mass = phi.M();
-          if (mass > cfgPhiMassMin && mass < cfgPhiMassMax && std::abs(phi.Rapidity()) < cfgPairRapidity) {
-            phiTable(eventIndex, mass,
-                     static_cast<float>(phi.Px()), static_cast<float>(phi.Py()), static_cast<float>(phi.Pz()),
-                     pos.px(), pos.py(), pos.pz(),
-                     neg.px(), neg.py(), neg.pz(),
-                     pos.tpcNSigmaKa(), pos.tofNSigmaKa(), pos.hasTOF(),
-                     neg.tpcNSigmaKa(), neg.tofNSigmaKa(), neg.hasTOF());
-            histos.fill(HIST("hPhiMass"), mass);
-          }
-        }
-
-        if (isKaon(pos) && isPion(neg)) {
-          auto kstar = makePair(pos, MassKa, neg, MassPi);
-          float mass = kstar.M();
-          if (mass > cfgKstarMassMin && mass < cfgKstarMassMax && std::abs(kstar.Rapidity()) < cfgPairRapidity) {
-            kstarTable(eventIndex, static_cast<int8_t>(1), mass,
-                       static_cast<float>(kstar.Px()), static_cast<float>(kstar.Py()), static_cast<float>(kstar.Pz()),
-                       pos.px(), pos.py(), pos.pz(),
-                       neg.px(), neg.py(), neg.pz(),
-                       pos.tpcNSigmaKa(), pos.tofNSigmaKa(), pos.hasTOF(),
-                       neg.tpcNSigmaPi(), neg.tofNSigmaPi(), neg.hasTOF());
-            histos.fill(HIST("hKstarMass"), mass);
-          }
-        }
-
-        if (isPion(pos) && isKaon(neg)) {
-          auto kstar = makePair(pos, MassPi, neg, MassKa);
-          float mass = kstar.M();
-          if (mass > cfgKstarMassMin && mass < cfgKstarMassMax && std::abs(kstar.Rapidity()) < cfgPairRapidity) {
-            kstarTable(eventIndex, static_cast<int8_t>(-1), mass,
-                       static_cast<float>(kstar.Px()), static_cast<float>(kstar.Py()), static_cast<float>(kstar.Pz()),
-                       pos.px(), pos.py(), pos.pz(),
-                       neg.px(), neg.py(), neg.pz(),
-                       pos.tpcNSigmaPi(), pos.tofNSigmaPi(), pos.hasTOF(),
-                       neg.tpcNSigmaKa(), neg.tofNSigmaKa(), neg.hasTOF());
-            histos.fill(HIST("hKstarMass"), mass);
-          }
-        }
+      const bool kaon = isKaon(track);
+      const bool pion = cfgStorePions && isPion(track);
+      if (!kaon && !pion) {
+        continue;
       }
+      // compact storage (see LFSpinAlignVecMesonTables.h): truncated momentum, n-sigma x 10 as int8;
+      // the kaon/pion flags above use the full-precision n-sigma
+      trackTable(eventIndex,
+                 aod::savmtrack::truncateMomentum(track.px()), aod::savmtrack::truncateMomentum(track.py()), aod::savmtrack::truncateMomentum(track.pz()),
+                 static_cast<int8_t>(track.sign()),
+                 aod::savmtrack::packNSigma(track.tpcNSigmaKa()), aod::savmtrack::packNSigma(track.tpcNSigmaPi()),
+                 aod::savmtrack::packNSigma(track.tofNSigmaKa()), aod::savmtrack::packNSigma(track.tofNSigmaPi()),
+                 track.hasTOF(), kaon, pion);
+      nKaons += kaon;
+      nPions += pion;
     }
+    histos.fill(HIST("hNKaons"), nKaons);
+    histos.fill(HIST("hNPions"), nPions);
   }
-  PROCESS_SWITCH(SpinAlignVecMesonTable, processData, "Fill K* and phi derived tables", true);
+  PROCESS_SWITCH(SpinAlignVecMesonTable, processData, "Fill the event and kaon/pion track tables", true);
 };
 
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)

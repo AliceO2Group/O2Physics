@@ -22,9 +22,11 @@
 
 #include <Framework/Logger.h>
 
+#include <onnxruntime_c_api.h>
 #include <onnxruntime_cxx_api.h>
 
 #include <algorithm>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -184,7 +186,9 @@ class OnnxModel
   std::vector<std::vector<T>> evalModelFull(std::vector<T>& input)
   {
     const int64_t size = input.size();
-    assert(size % mInputShapes[0][1] == 0);
+    if (size % mInputShapes[0][1] != 0) {
+      LOGF(fatal, "Wrong input size");
+    }
     std::vector<int64_t> inputShape{size / mInputShapes[0][1], mInputShapes[0][1]};
     std::vector<Ort::Value> inputTensors;
     Ort::MemoryInfo memInfo = Ort::MemoryInfo::CreateCpu(OrtAllocatorType::OrtArenaAllocator, OrtMemType::OrtMemTypeDefault);
@@ -205,7 +209,9 @@ class OnnxModel
       for (std::size_t idim = 1; idim < mInputShapes[iinput].size(); idim++) {
         totalSize *= mInputShapes[iinput][idim];
       }
-      assert(size % totalSize == 0);
+      if (size % totalSize != 0) {
+        LOGF(fatal, "Wrong input size");
+      }
 
       std::vector<int64_t> inputShape{static_cast<int64_t>(size / totalSize)};
       for (std::size_t idim = 1; idim < mInputShapes[iinput].size(); idim++) {

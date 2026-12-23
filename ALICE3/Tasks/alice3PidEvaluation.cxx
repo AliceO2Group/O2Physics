@@ -156,7 +156,7 @@ struct Alice3PidEvaluation {
     };
 
     auto computeCombinedNSigma = [&](const std::vector<std::array<float, PidHypothesis::kCount>>& detectorNSigmas, float p) -> std::array<float, PidHypothesis::kCount> {
-      std::array<float, PidHypothesis::kCount> combinedNSigma;
+      std::array<float, PidHypothesis::kCount> combinedNSigma{};
       int totalValidDetectors = 0;
       for (const auto& detNSigma : detectorNSigmas) {
         bool detectorHasValidMeasurement = false;
@@ -276,7 +276,7 @@ struct Alice3PidEvaluation {
         continue;
       }
 
-      std::array<float, PidHypothesis::kCount> trackerNSigma;
+      std::array<float, PidHypothesis::kCount> trackerNSigma{};
       trackerNSigma[kElectron] = track.nSigmaTrkEl();
       trackerNSigma[kMuon] = track.nSigmaTrkMu();
       trackerNSigma[kPion] = track.nSigmaTrkPi();
@@ -289,7 +289,7 @@ struct Alice3PidEvaluation {
 
       analyzeDetector(trackerHists, trackerNSigma, trueParticleIndex, p);
 
-      std::array<float, PidHypothesis::kCount> tofInnerNSigma;
+      std::array<float, PidHypothesis::kCount> tofInnerNSigma{};
       tofInnerNSigma[kElectron] = track.nSigmaElectronInnerTOF();
       tofInnerNSigma[kMuon] = track.nSigmaMuonInnerTOF();
       tofInnerNSigma[kPion] = track.nSigmaPionInnerTOF();
@@ -302,7 +302,7 @@ struct Alice3PidEvaluation {
 
       analyzeDetector(tofInnerHists, tofInnerNSigma, trueParticleIndex, p);
 
-      std::array<float, PidHypothesis::kCount> tofOuterNSigma;
+      std::array<float, PidHypothesis::kCount> tofOuterNSigma{};
       tofOuterNSigma[kElectron] = track.nSigmaElectronOuterTOF();
       tofOuterNSigma[kMuon] = track.nSigmaMuonOuterTOF();
       tofOuterNSigma[kPion] = track.nSigmaPionOuterTOF();
@@ -315,7 +315,7 @@ struct Alice3PidEvaluation {
 
       analyzeDetector(tofOuterHists, tofOuterNSigma, trueParticleIndex, p);
 
-      std::array<float, PidHypothesis::kCount> richNSigma;
+      std::array<float, PidHypothesis::kCount> richNSigma{};
       richNSigma[kElectron] = track.nSigmaElectronRich();
       richNSigma[kMuon] = track.nSigmaMuonRich();
       richNSigma[kPion] = track.nSigmaPionRich();

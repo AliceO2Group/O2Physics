@@ -38,20 +38,19 @@ const TString multCalibrator::fCentEstimName[kNCentEstim] = {
   "RawV0M", "RawT0M", "RawFDD", "RawNTracks",
   "ZeqV0M", "ZeqT0M", "ZeqFDD", "ZeqNTracks"};
 
-multCalibrator::multCalibrator() : TNamed(),
-                                   lDesiredBoundaries(0),
+multCalibrator::multCalibrator() : lDesiredBoundaries(0),
                                    lNDesiredBoundaries(0),
                                    fkPrecisionWarningThreshold(1000.0),
                                    fInputFileName("AnalysisResults.root"),
                                    fOutputFileName("CCDB-objects.root"),
                                    fAnchorPointValue(-1),
                                    fAnchorPointPercentage(100),
-                                   fCalibHists(0x0),
+                                   fCalibHists(new TList()),
                                    fPrecisionHistogram(0x0)
 {
   // Constructor
   // Make sure the TList owns its objects
-  fCalibHists = new TList();
+
   fCalibHists->SetOwner(kTRUE);
 }
 
@@ -63,12 +62,12 @@ multCalibrator::multCalibrator(const char* name, const char* title) : TNamed(nam
                                                                       fOutputFileName("CCDB-objects.root"),
                                                                       fAnchorPointValue(-1),
                                                                       fAnchorPointPercentage(90),
-                                                                      fCalibHists(0x0),
+                                                                      fCalibHists(new TList()),
                                                                       fPrecisionHistogram(0x0)
 {
   // Named Constructor
   // Make sure the TList owns its objects
-  fCalibHists = new TList();
+
   fCalibHists->SetOwner(kTRUE);
 }
 //________________________________________________________________
@@ -349,7 +348,7 @@ TH1F* multCalibrator::GetCalibrationHistogram(TH1* histoRaw, const TString& lHis
   }
 
   // Aux vars
-  Double_t lMiddleOfBins[1000];
+  std::vector<Double_t> lMiddleOfBins(lNDesiredBoundaries);
   for (Long_t lB = 1; lB < lNDesiredBoundaries; lB++) {
     // place squarely at the middle to ensure it's all fine
     lMiddleOfBins[lB - 1] = 0.5 * (lDesiredBoundaries[lB] + lDesiredBoundaries[lB - 1]);
@@ -403,10 +402,10 @@ void multCalibrator::ResetPrecisionHistogram()
   }
   if (lNDesiredBoundaries > 0) { // only if initialized
     // invert boundaries, please
-    Double_t lInverseDesiredBoundaries[1100];
+    std::vector<Double_t> lInverseDesiredBoundaries(lNDesiredBoundaries);
     for (Int_t ii = 0; ii < lNDesiredBoundaries; ii++) {
       lInverseDesiredBoundaries[ii] = lDesiredBoundaries[lNDesiredBoundaries - (ii + 1)];
     }
-    fPrecisionHistogram = new TH1D("hPrecisionHistogram", "", lNDesiredBoundaries - 1, lInverseDesiredBoundaries);
+    fPrecisionHistogram = new TH1D("hPrecisionHistogram", "", lNDesiredBoundaries - 1, lInverseDesiredBoundaries.data());
   }
 }

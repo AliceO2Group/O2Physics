@@ -325,7 +325,7 @@ struct QAHistTask {
 
       float TPCnSigma_particle = -100;
 
-      float momentum;
+      float momentum = NAN;
       TLorentzVector lorentzVector{};
 
       switch (Partilce_type) {

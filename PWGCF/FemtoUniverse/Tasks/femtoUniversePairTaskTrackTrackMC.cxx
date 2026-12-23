@@ -71,7 +71,7 @@ static const float cutsTable[nPart][nCuts]{
 
 struct femtoUniversePairTaskTrackTrackMC {
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   /// Particle selection part
 
@@ -141,7 +141,7 @@ struct femtoUniversePairTaskTrackTrackMC {
   FemtoUniverseEventHisto eventHisto;
 
   /// The configurables need to be passed to an std::vector
-  int vPIDPartOne, vPIDPartTwo;
+  int vPIDPartOne{}, vPIDPartTwo{};
   std::vector<float> kNsigma;
 
   /// Particle part

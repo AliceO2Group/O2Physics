@@ -125,7 +125,7 @@ struct TimeDependentQaTask {
     enNumRctFlagsTotal, // counter
   };
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   HistogramRegistry histos{"Histos", {}, OutputObjHandlingPolicy::AnalysisObject};
   o2::tpc::TPCMShapeCorrection mshape; // object for simple access
   int lastRunNumber = -1;
@@ -144,7 +144,7 @@ struct TimeDependentQaTask {
   RCTFlagsChecker rctCheckerCBT_muon{"CBT_muon"};               // o2-linter: disable=name/function-variable (temporary fix)
   RCTFlagsChecker rctCheckerCBT_muon_glo{"CBT_muon_glo"};       // o2-linter: disable=name/function-variable (temporary fix)
 
-  TAxis* axRctFlags;
+  TAxis* axRctFlags{};
 
   void init(InitContext&)
   {

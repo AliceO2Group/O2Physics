@@ -98,7 +98,7 @@ using MCTracksIU = soa::Join<aod::TracksIU, aod::TracksExtra, aod::TracksDCA, ao
 struct qaMatchEff {
   int lastRunNumber = -1;
   bool timeMonitorSetUp = false;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   using BCsWithTimeStamp = soa::Join<aod::BCs, aod::Timestamps>;
 
   Configurable<bool> makethn{"makethn", false, "choose if produce thnsparse"};

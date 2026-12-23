@@ -133,7 +133,7 @@ void analyseTracks(std::vector<fastjet::PseudoJet>& inputParticles, T const& tra
  */
 
 template <typename T, typename U>
-void analyseTracksMultipleCandidates(std::vector<fastjet::PseudoJet>& inputParticles, T const& tracks, int trackSelection, bool rejectNonEmbedded, U const& candidates)
+void analyseTracksMultipleCandidates(std::vector<fastjet::PseudoJet>& inputParticles, T const& tracks, int trackSelection, bool rejectNonEmbedded, U const& candidates, float v0PtMin, float v0PtMax, float v0YMin, float v0YMax, int v0Index, bool useV0SignalFlags)
 {
   for (auto& track : tracks) {
     bool isSelected = true;
@@ -141,6 +141,9 @@ void analyseTracksMultipleCandidates(std::vector<fastjet::PseudoJet>& inputParti
       continue;
     }
     for (auto& candidate : candidates) {
+      if (!jetv0utilities::v0SelectionForJetFinding(candidate, v0PtMin, v0PtMax, v0YMin, v0YMax, v0Index, useV0SignalFlags)) {
+        continue;
+      }
       if (jetcandidateutilities::isDaughterTrack(track, candidate)) {
         isSelected = false;
         break;
@@ -233,36 +236,23 @@ template <typename T>
 bool analyseV0s(std::vector<fastjet::PseudoJet>& inputParticles, T const& v0s, float v0PtMin, float v0PtMax, float v0YMin, float v0YMax, int v0Index, bool useV0SignalFlags)
 {
   float v0Mass = 0;
-  float v0Y = -10.0;
 
   int nSelectedV0s = 0;
   for (auto const& v0 : v0s) {
+
+    if (!jetv0utilities::v0SelectionForJetFinding(v0, v0PtMin, v0PtMax, v0YMin, v0YMax, v0Index, useV0SignalFlags)) {
+      continue;
+    }
+
     if constexpr (jetv0utilities::isV0McTable<T>()) {
-      if (!v0.isPhysicalPrimary()) {
-        continue;
-      }
       v0Mass = v0.m();
-      v0Y = v0.y();
     } else {
-      if (useV0SignalFlags && v0.isRejectedCandidate()) {
-        continue;
-      }
       if (v0Index == 0) {
         v0Mass = o2::constants::physics::MassKaonNeutral;
       }
       if (v0Index == 1) {
         v0Mass = o2::constants::physics::MassLambda0;
       }
-      v0Y = v0.rapidity(v0Index);
-    }
-    if (std::isnan(v0Y)) {
-      continue;
-    }
-    if (v0Y < v0YMin || v0Y > v0YMax) {
-      continue;
-    }
-    if (v0.pt() < v0PtMin || v0.pt() >= v0PtMax) {
-      continue;
     }
     fastjetutilities::fillTracks(v0, inputParticles, v0.globalIndex(), JetConstituentStatus::candidate, v0Mass);
     nSelectedV0s++;
@@ -389,7 +379,7 @@ bool isParticleSelected(T const& particle, const std::string& particleSelection,
  * @param candidate optional hf candidiate
  */
 template <bool checkIsDaughter, typename T, typename U>
-void analyseParticles(std::vector<fastjet::PseudoJet>& inputParticles, const std::string& particleSelection, int jetTypeParticleLevel, T const& particles, o2::framework::Service<o2::framework::O2DatabasePDG> pdgDatabase, const U* candidate = nullptr)
+void analyseParticles(std::vector<fastjet::PseudoJet>& inputParticles, const std::string& particleSelection, int jetTypeParticleLevel, T const& particles, o2::framework::Service<o2::framework::O2DatabasePDG> pdgDatabase, const U* candidate = nullptr, float v0PtMin = 0.0, float v0PtMax = 1000.0, float v0YMin = -0.9, float v0YMax = 0.9, int v0Index = -1, bool useV0SignalFlags = false)
 {
   for (auto& particle : particles) {
     TParticlePDG const* pdgParticle = nullptr;
@@ -416,6 +406,9 @@ void analyseParticles(std::vector<fastjet::PseudoJet>& inputParticles, const std
           if (cand.mcParticleId() == particle.globalIndex()) {
             isSelected = false;
             break;
+          }
+          if (!jetv0utilities::v0SelectionForJetFinding(cand, v0PtMin, v0PtMax, v0YMin, v0YMax, v0Index, useV0SignalFlags)) {
+            continue;
           }
           auto v0Particle = cand.template mcParticle_as<T>();
           if (jetcandidateutilities::isDaughterParticle(v0Particle, particle.globalIndex())) {

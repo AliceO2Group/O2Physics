@@ -19,6 +19,7 @@
 #include <Framework/ASoA.h>
 #include <Framework/AnalysisDataModel.h>
 
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 
@@ -41,6 +42,16 @@ DECLARE_SOA_TABLE(PhiStrangeEvtSelDataLike, "AOD", "EVTSELDATA",
 DECLARE_SOA_TABLE(PhiStrangeEvtSelMcGen, "AOD", "EVTSELMCGEN",
                   lf_selection_event::SelectionLevel);
 
+// The mass window of a phi or strange candidate. A function, so that a candidate selected in phi-strange-correlation
+// instead of read from the tables applies the same rule
+namespace lf_selection_mass
+{
+inline bool isInMassRegion(float m, float minM, float maxM)
+{
+  return m >= minM && m <= maxM;
+}
+} // namespace lf_selection_mass
+
 namespace lf_selection_phi_candidate
 {
 DECLARE_SOA_INDEX_COLUMN(Collision, collision);
@@ -55,7 +66,7 @@ DECLARE_SOA_COLUMN(Phi, phi, float);
 
 DECLARE_SOA_DYNAMIC_COLUMN(InMassRegion, inMassRegion,
                            [](float m, float minM, float maxM) -> bool {
-                             return (m >= minM && m <= maxM);
+                             return lf_selection_mass::isInMassRegion(m, minM, maxM);
                            });
 } // namespace lf_selection_phi_candidate
 
@@ -97,7 +108,7 @@ DECLARE_SOA_COLUMN(Phi, phi, float);
 
 DECLARE_SOA_DYNAMIC_COLUMN(InMassRegion, inMassRegion,
                            [](float m, float minM, float maxM) -> bool {
-                             return (m >= minM && m <= maxM);
+                             return lf_selection_mass::isInMassRegion(m, minM, maxM);
                            });
 } // namespace lf_selection_strange_reduced
 
@@ -205,15 +216,22 @@ DECLARE_SOA_COLUMN(Phi, phi, float);
 // with TOF or not, so that one threshold, in one place, decides where the TOF is used.
 DECLARE_SOA_COLUMN(UseTOFInPID, useTOFInPID, bool);
 
+// The nSigma window of a pion: the TPC one always, the TOF one where the TOF enters the PID. A function, so that a pion
+// selected in phi-strange-correlation instead of read from the table applies the same rule
+inline bool isInNSigmaRegion(float nSigmaTPC, bool useTOFInPID, float nSigmaTOF, float pidTPCMax, float pidTOFMax)
+{
+  if (std::abs(nSigmaTPC) >= pidTPCMax) {
+    return false; // TPC check failed
+  }
+  if (useTOFInPID && std::abs(nSigmaTOF) >= pidTOFMax) {
+    return false; // TOF check failed
+  }
+  return true;
+}
+
 DECLARE_SOA_DYNAMIC_COLUMN(InNSigmaRegion, inNSigmaRegion,
                            [](float nSigmaTPC, bool useTOFInPID, float nSigmaTOF, float pidTPCMax, float pidTOFMax) -> bool {
-                             if (std::abs(nSigmaTPC) >= pidTPCMax) {
-                               return false; // TPC check failed
-                             }
-                             if (useTOFInPID && std::abs(nSigmaTOF) >= pidTOFMax) {
-                               return false; // TOF check failed
-                             }
-                             return true;
+                             return isInNSigmaRegion(nSigmaTPC, useTOFInPID, nSigmaTOF, pidTPCMax, pidTOFMax);
                            });
 } // namespace lf_selection_pion_track
 

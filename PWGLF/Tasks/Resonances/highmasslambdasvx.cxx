@@ -63,14 +63,14 @@ using namespace o2::framework::expressions;
 using std::array;
 struct highmasslambdasvx {
 
-  int mRunNumber;
-  int multEstimator;
-  float d_bz;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  Service<o2::framework::O2DatabasePDG> pdg;
+  int mRunNumber{};
+  int multEstimator{};
+  float d_bz{};
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   o2::vertexing::DCAFitterN<2> df; // 2-prong vertex fitter
-  o2::base::MatLayerCylSet* lut;
+  o2::base::MatLayerCylSet* lut{};
   o2::base::Propagator::MatCorrType matCorr = o2::base::Propagator::MatCorrType::USEMatCorrLUT;
   int runNumber{0};
   double bz = 0.;
@@ -518,7 +518,7 @@ struct highmasslambdasvx {
   // ROOT::Math::XYZVector threeVecDauCM, threeVecDauCMXY, eventplaneVec, eventplaneVecNorm, beamvector;
   double massPr = TDatabasePDG::Instance()->GetParticle(kProton)->Mass();   // FIXME: Get from the common header
   double massK0s = TDatabasePDG::Instance()->GetParticle(kK0Short)->Mass(); // FIXME: Get from the common header
-  double v2, v2Rot;
+  double v2{}, v2Rot{};
   void processSameEvent(EventCandidates::iterator const& collision, TrackCandidates const& tracks, AllTrackCandidates const&, ResoV0s const& V0s, aod::BCsWithTimestamps const&)
   {
     if (!collision.sel8()) {
@@ -633,10 +633,10 @@ struct highmasslambdasvx {
         if (firstprimarytrack == 0) {
           histos.fill(HIST("hV0decaylength"), v0decaylength);
         }
-        float v0x, v0y, v0z, v0px, v0py, v0pz;
+        float v0x = NAN, v0y = NAN, v0z = NAN, v0px = NAN, v0py = NAN, v0pz = NAN;
         // float v0PosPx, v0PosPy, v0PosPz, v0NegPx, v0NegPy, v0NegPz;
         // float dcaV0dau, dcaPosToPV, dcaNegToPV, v0cosPA;
-        float posTrackX, negTrackX;
+        float posTrackX = NAN, negTrackX = NAN;
         o2::track::TrackParCov trackParCovV0DaughPos;
         o2::track::TrackParCov trackParCovV0DaughNeg;
 
@@ -715,7 +715,7 @@ struct highmasslambdasvx {
         trackParCovBach.propagateToDCA(primaryVertex, bz, &impactParameter1);
 
         // get uncertainty of the decay length
-        double phi, theta;
+        double phi = NAN, theta = NAN;
         getPointDirection(std::array{collision.posX(), collision.posY(), collision.posZ()}, secondaryVertex, phi, theta);
         // auto errorDecayLength = std::sqrt(getRotatedCovMatrixXX(covMatrixPV, phi, theta) + getRotatedCovMatrixXX(covMatrixPCA, phi, theta));
         // auto errorDecayLengthXY = std::sqrt(getRotatedCovMatrixXX(covMatrixPV, phi, 0.) + getRotatedCovMatrixXX(covMatrixPCA, phi, 0.));

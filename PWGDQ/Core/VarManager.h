@@ -79,6 +79,7 @@
 #include <complex>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
 #include <map>
 #include <tuple>
@@ -259,6 +260,7 @@ class VarManager : public TObject
     kVtxNcontrib,
     kVtxNcontribReal,
     kMultNtrkGlobal,
+    kMultCorrelationSigma,
     kVtxCovXX,
     kVtxCovXY,
     kVtxCovXZ,
@@ -347,6 +349,11 @@ class VarManager : public TObject
     kMCVtxX,
     kMCVtxY,
     kMCVtxZ,
+    kVtxDeltaX,
+    kVtxDeltaY,
+    kVtxDeltaZ,
+    kVtxDeltaXYZ,
+    kVtxMatchChi2,
     kMCEventTime,
     kMCEventWeight,
     kMCEventImpParam,
@@ -1108,6 +1115,16 @@ class VarManager : public TObject
     kDeltaR2,
     kDeltaR,
     kVertexingQuadProcCode,
+    kDeltaRLeptonTrackMin,
+    kDeltaRLeptonTrackMax,
+    kDeltaPhiDileptonDitrack,
+    kPtBalanceDileptonDitrack,
+    kCosThetaDileptonQuadHelicity,
+    kCosThetaTrackDitrackHelicity,
+    kPhiDecayPlanes,
+    kCosOpenDileptonTrackMax,
+    kCosOpenDileptonTrackMin,
+    kCosOpenTracksQuadRest,
 
     // DQ-HF correlation variables
     kMassCharmHadron,
@@ -1524,6 +1541,8 @@ class VarManager : public TObject
   static void FillBC(T const& bc, float* values = nullptr);
   template <uint32_t fillMap, typename T>
   static void FillEvent(T const& event, float* values = nullptr);
+  template <typename T1, typename T2>
+  static void FillEventMCMatch(T1 const& collision, T2 const& mcCollision, float* values = nullptr);
   template <typename T>
   static void FillEventTracks(T const& tracks, float* values = nullptr);
   template <typename T>
@@ -1532,8 +1551,8 @@ class VarManager : public TObject
   static void FillEventFlowResoFactor(T const& hs_sp, T const& hs_ep, float* values = nullptr);
   template <typename T>
   static void FillTwoEvents(T const& ev1, T const& ev2, float* values = nullptr);
-  template <uint32_t fillMap, typename T1, typename T2>
-  static void FillTwoMixEvents(T1 const& ev1, T1 const& ev2, T2 const& tracks1, T2 const& tracks2, float* values = nullptr);
+  template <uint32_t fillMap, typename T1>
+  static void FillTwoMixEvents(T1 const& ev1, T1 const& ev2, float* values = nullptr);
   template <typename T>
   static void FillTwoMixEventsFlowResoFactor(T const& hs_sp, T const& hs_ep, float* values = nullptr);
   template <typename T, typename T1, typename T2>
@@ -1634,6 +1653,8 @@ class VarManager : public TObject
   static void FillPairVn(T1 const& t1, T2 const& t2, float* values = nullptr);
   template <int candidateType, typename T1, typename T2, typename T3>
   static void FillDileptonTrackTrack(T1 const& dilepton, T2 const& hadron1, T3 const& hadron2, float* values = nullptr);
+  template <int candidateType, typename T1>
+  static void FillDileptonTrackTrackTopology(T1 const& lepton1, T1 const& lepton2, T1 const& track1, T1 const& track2, float* values = nullptr);
   template <int candidateType, uint32_t collFillMap, uint32_t fillMap, typename C, typename T1>
   static void FillDileptonTrackTrackVertexing(C const& collision, T1 const& lepton1, T1 const& lepton2, T1 const& track1, T1 const& track2, float* values);
   template <typename T>
@@ -2670,9 +2691,13 @@ void VarManager::FillEvent(T const& event, float* values)
     values[kMCEventWeight] = event.weight();
     values[kMCEventImpParam] = event.impactParameter();
     values[kMCEventPlaneAngle] = event.eventPlaneAngle();
+
     if constexpr (requires { event.bestCollisionCentFT0C(); }) {
       // WARNING: temporary solution, ongoing work to provide proper MC gen. centrality
       values[kMCEventCentrFT0C] = event.bestCollisionCentFT0C();
+    }
+
+    if constexpr (requires { event.multMCNParticlesEta05(); event.multMCNParticlesEta08(); event.multMCNParticlesEta10(); }) {
       values[kMultMCNParticlesEta05] = event.multMCNParticlesEta05();
       values[kMultMCNParticlesEta08] = event.multMCNParticlesEta08();
       values[kMultMCNParticlesEta10] = event.multMCNParticlesEta10();
@@ -2777,7 +2802,79 @@ void VarManager::FillEvent(T const& event, float* values)
     values[kMultMCGlobalParticles] = event.multMCGlobalParticles();
   }
 
+  if constexpr (requires { event.multNTracksPV(); event.multNtrkGlobal(); }) {
+    // TODO: Find meaningful parameterization for that correlation
+    // Parameters obtained from fit to data LHC 25 MB
+    const double sigmaNpv = 1.247 + 0.11 * std::pow(values[kVtxNcontribReal], 0.789);
+    const double meanNpv = 0.042 + 0.745 * values[kVtxNcontribReal];
+    values[kMultCorrelationSigma] = (values[kMultNtrkGlobal] - meanNpv) / sigmaNpv;
+  }
+
   // FillEventDerived(values);
+}
+
+template <typename T1, typename T2>
+void VarManager::FillEventMCMatch(T1 const& collision, T2 const& mcCollision, float* values)
+{
+  if (!values) {
+    values = static_cast<float*>(fgValues);
+  }
+
+  if constexpr (requires { mcCollision.mcPosX(); mcCollision.mcPosY(); mcCollision.mcPosZ(); }) {
+    values[kVtxDeltaX] = mcCollision.mcPosX() - collision.posX();
+    values[kVtxDeltaY] = mcCollision.mcPosY() - collision.posY();
+    values[kVtxDeltaZ] = mcCollision.mcPosZ() - collision.posZ();
+  } else if constexpr (requires {mcCollision.posX(); mcCollision.posY(); mcCollision.posZ(); }) {
+    values[kVtxDeltaX] = mcCollision.posX() - collision.posX();
+    values[kVtxDeltaY] = mcCollision.posY() - collision.posY();
+    values[kVtxDeltaZ] = mcCollision.posZ() - collision.posZ();
+  } else {
+    values[kVtxDeltaX] = o2::dqconstants::InvalidValueF;
+    values[kVtxDeltaY] = o2::dqconstants::InvalidValueF;
+    values[kVtxDeltaZ] = o2::dqconstants::InvalidValueF;
+    values[kVtxDeltaXYZ] = o2::dqconstants::InvalidValueF;
+    values[kVtxMatchChi2] = o2::dqconstants::InvalidValueF;
+    return;
+  }
+
+  if (fgUsedVars[kVtxDeltaXYZ]) {
+    values[kVtxDeltaXYZ] = std::sqrt(values[kVtxDeltaX] * values[kVtxDeltaX] + values[kVtxDeltaY] * values[kVtxDeltaY] + values[kVtxDeltaZ] * values[kVtxDeltaZ]);
+  }
+
+  if (fgUsedVars[kVtxMatchChi2]) {
+    values[kVtxMatchChi2] = o2::dqconstants::InvalidValueF;
+
+    if constexpr (requires {collision.covXX(); collision.covXY(); collision.covXZ(); collision.covYY(); collision.covYZ(); collision.covZZ(); }) {
+      const double l11 = std::sqrt(collision.covXX());
+      const double l21 = collision.covXY() / l11;
+      const double l31 = collision.covXZ() / l11;
+
+      const double d22 = collision.covYY() - l21 * l21;
+      if (d22 <= 0.0) {
+        return;
+      }
+
+      const double l22 = std::sqrt(d22);
+      const double l32 = (collision.covYZ() - l31 * l21) / l22;
+
+      const double d33 = collision.covZZ() - l31 * l31 - l32 * l32;
+      if (d33 <= 0.) {
+        return;
+      }
+
+      const double l33 = std::sqrt(d33);
+
+      const double ux = values[kVtxDeltaX] / l11;
+      const double uy = (values[kVtxDeltaY] - l21 * ux) / l22;
+      const double uz = (values[kVtxDeltaZ] - l31 * ux - l32 * uy) / l33;
+
+      const double chi2 = ux * ux + uy * uy + uz * uz;
+
+      if (std::isfinite(chi2)) {
+        values[kVtxMatchChi2] = static_cast<float>(chi2);
+      }
+    }
+  }
 }
 
 template <typename T>
@@ -2894,18 +2991,10 @@ void VarManager::FillEventTracks(T const& tracks, float* values)
     }
   }
 
-  const auto totalTracks = dcazValues.size();
+  const float inverseTotalTracks = 1.0f / static_cast<float>(dcazValues.size());
 
-  if (totalTracks > 0) {
-    const float inverseTotalTracks = 1.0f / static_cast<float>(totalTracks);
-
-    for (std::size_t i = 0; i < thresholds.size(); ++i) {
-      values[variableIndices[i]] = static_cast<float>(counters[i]) * inverseTotalTracks;
-    }
-  } else {
-    for (const auto& index : variableIndices) {
-      values[index] = o2::dqconstants::InvalidValueF;
-    }
+  for (std::size_t i = 0; i < thresholds.size(); ++i) {
+    values[variableIndices[i]] = static_cast<float>(counters[i]) * inverseTotalTracks;
   }
 }
 
@@ -3015,18 +3104,28 @@ void VarManager::FillTwoEvents(T const& ev1, T const& ev2, float* values)
   values[kTwoEvDeltaR] = std::sqrt(values[kTwoEvDeltaX] * values[kTwoEvDeltaX] + values[kTwoEvDeltaY] * values[kTwoEvDeltaY]);
 }
 
-template <uint32_t fillMap, typename T1, typename T2>
-void VarManager::FillTwoMixEvents(T1 const& ev1, T1 const& ev2, T2 const& /*tracks1*/, T2 const& /*tracks2*/, float* values)
+template <uint32_t fillMap, typename T1>
+void VarManager::FillTwoMixEvents(T1 const& ev1, T1 const& ev2, float* values)
 {
   if (!values) {
     values = static_cast<float*>(fgValues);
   }
-  values[kTwoEvPosZ1] = ev1.posZ();
-  values[kTwoEvPosZ2] = ev2.posZ();
-  values[kTwoEvPosR1] = std::sqrt(ev1.posX() * ev1.posX() + ev1.posY() * ev1.posY());
-  values[kTwoEvPosR2] = std::sqrt(ev2.posX() * ev2.posX() + ev2.posY() * ev2.posY());
-  values[kTwoEvPVcontrib1] = ev1.numContrib();
-  values[kTwoEvPVcontrib2] = ev2.numContrib();
+
+  if constexpr (requires { ev1.qVector(); }) {
+    values[kQ2X0C1] = ev1.qVector()[0];
+    values[kQ2Y0C1] = ev1.qVector()[1];
+    values[kQ2X0C2] = ev2.qVector()[0];
+    values[kQ2Y0C2] = ev2.qVector()[1];
+  }
+
+  if constexpr (requires { ev1.posZ(); }) {
+    values[kTwoEvPosZ1] = ev1.posZ();
+    values[kTwoEvPosZ2] = ev2.posZ();
+    values[kTwoEvPosR1] = std::sqrt(ev1.posX() * ev1.posX() + ev1.posY() * ev1.posY());
+    values[kTwoEvPosR2] = std::sqrt(ev2.posX() * ev2.posX() + ev2.posY() * ev2.posY());
+    values[kTwoEvPVcontrib1] = ev1.numContrib();
+    values[kTwoEvPVcontrib2] = ev2.numContrib();
+  }
   /*
    uint32_t Track1Filter = 0;
    uint32_t Track2Filter = 0;
@@ -3089,8 +3188,8 @@ void VarManager::FillTrack(T const& track, float* values)
     uint64_t mftClsAndFlgs = track.mftClusterSizesAndTrackFlags();
     double meanClusterSize = 0;
     for (int i = 0; i < o2::dqconstants::defaults::NumMFTLayers; ++i) {
-      double size = (mftClsAndFlgs >> (i * 6)) & 0x3fULL;
-      values[kMftClusterSize + i] = (mftClsAndFlgs >> (i * 6)) & 0x3fULL;
+      double size = (mftClsAndFlgs >> static_cast<uint32_t>(i * 6)) & 0x3fULL;
+      values[kMftClusterSize + i] = (mftClsAndFlgs >> static_cast<uint32_t>(i * 6)) & 0x3fULL;
       if (size > 0) {
         meanClusterSize += size;
       }
@@ -3224,10 +3323,10 @@ void VarManager::FillTrack(T const& track, float* values)
       values[kIsITSibFirst] = static_cast<float>((track.itsClusterMap() & static_cast<uint8_t>(1)) > 0);
     }
     if (fgUsedVars[kIsITSibAny]) {
-      values[kIsITSibAny] = static_cast<float>((track.itsClusterMap() & (1 << static_cast<uint8_t>(0))) > 0 || (track.itsClusterMap() & (1 << static_cast<uint8_t>(1))) > 0 || (track.itsClusterMap() & (1 << static_cast<uint8_t>(2))) > 0);
+      values[kIsITSibAny] = static_cast<float>((track.itsClusterMap() & (1u << static_cast<uint8_t>(0))) > 0 || (track.itsClusterMap() & (1u << static_cast<uint8_t>(1))) > 0 || (track.itsClusterMap() & (1u << static_cast<uint8_t>(2))) > 0);
     }
     if (fgUsedVars[kIsITSibAll]) {
-      values[kIsITSibAll] = static_cast<float>((track.itsClusterMap() & (1 << static_cast<uint8_t>(0))) > 0 && (track.itsClusterMap() & (1 << static_cast<uint8_t>(1))) > 0 && (track.itsClusterMap() & (1 << static_cast<uint8_t>(2))) > 0);
+      values[kIsITSibAll] = static_cast<float>((track.itsClusterMap() & (1u << static_cast<uint8_t>(0))) > 0 && (track.itsClusterMap() & (1u << static_cast<uint8_t>(1))) > 0 && (track.itsClusterMap() & (1u << static_cast<uint8_t>(2))) > 0);
     }
 
     values[kTrackTime] = track.trackTime();
@@ -3263,7 +3362,7 @@ void VarManager::FillTrack(T const& track, float* values)
         uint32_t clsizeflag = track.itsClusterSizes();
         float mcls = 0.;
         for (unsigned int layer = 0; layer < o2::dqconstants::defaults::NumITSLayers; layer++) {
-          mcls += (clsizeflag >> (layer * 4)) & 0xF;
+          mcls += (clsizeflag >> (layer * 4u)) & 0xFu;
         }
         if (track.itsNCls() > 0) {
           values[kITSmeanClsSize] = mcls / track.itsNCls();
@@ -3274,7 +3373,7 @@ void VarManager::FillTrack(T const& track, float* values)
       if (fgUsedVars[kITSncls]) {
         values[kITSncls] = 0.0;
         for (int i = 0; i < o2::dqconstants::defaults::NumITSLayers; ++i) {
-          values[kITSncls] += ((track.itsClusterMap() & (1 << i)) ? 1 : 0);
+          values[kITSncls] += ((track.itsClusterMap() & (1u << static_cast<uint32_t>(i))) ? 1 : 0);
         }
       }
       if (fgUsedVars[kTPCnCRoverFindCls]) {
@@ -3337,7 +3436,7 @@ void VarManager::FillTrack(T const& track, float* values)
   // Quantities based on the dalitz selections
   if constexpr ((fillMap & DalitzBits) > 0) {
     for (int i = 0; i < o2::dqconstants::defaults::NumDalitzSelections; i++) {
-      values[kIsDalitzLeg + i] = static_cast<float>(track.dalitzBits() & (static_cast<uint8_t>(1) << i));
+      values[kIsDalitzLeg + i] = static_cast<float>(track.dalitzBits() & (static_cast<uint8_t>(1) << static_cast<uint32_t>(i)));
     }
   }
 
@@ -3539,8 +3638,8 @@ void VarManager::FillTrackCollision(T const& track, C const& collision, float* v
     }
   }
   if constexpr ((fillMap & MuonCov) > 0 || (fillMap & MuonCovRealign) > 0 || (fillMap & ReducedMuonCov) > 0) {
-    float dcaX;
-    float dcaY;
+    float dcaX = NAN;
+    float dcaY = NAN;
     if (static_cast<int>(track.trackType()) <= o2::aod::fwdtrack::ForwardTrackTypeEnum::GlobalForwardTrack) {
       // Global / MCH-MID: helix DCA only (for globals, kMuonPDca is filled from the matched MCH in skimMuons)
       float xShift = o2::dqconstants::defaults::InitialShift;
@@ -4905,6 +5004,14 @@ void VarManager::FillPairMEAcrossTFs(T const& t1, T const& t2, float* values)
   values[kPt2] = t2.pt;
   values[kEta2] = t2.eta;
   values[kPhi2] = t2.phi;
+  // Compute the two-track flow for mixed-event across TFs
+  if (fgUsedVars[kV2ME_SP]) {
+    // Note: here we use the Q-vector from the FT0C. Add more variables if you need it for a different reference detector
+    double u2q2_t1 = std::cos(2.0 * (t1.phi - values[kPhi])) * (std::cos(2.0 * t1.phi) * values[kQ2X0C1] + std::sin(2.0 * t1.phi) * values[kQ2Y0C1]);
+    double u2q2_t2 = std::cos(2.0 * (t2.phi - values[kPhi])) * (std::cos(2.0 * t2.phi) * values[kQ2X0C2] + std::sin(2.0 * t2.phi) * values[kQ2Y0C2]);
+    values[kV2ME_SP] = u2q2_t1 + u2q2_t2;
+    values[kWV2ME_SP] = 1.0 + u2q2_t1 * u2q2_t2 * std::cos(2.0 * (t1.phi - t2.phi));
+  }
   if (fgUsedVars[kDeltaPhiPair2]) {
     values[kDeltaPhiPair2] = RecoDecay::constrainAngle(v1.Phi() - v2.Phi(), -o2::constants::math::PIHalf);
   }
@@ -6651,13 +6758,17 @@ void VarManager::FillPairVn(T1 const& t1, T2 const& t2, float* values)
     values[kDeltaPhi_FT0A] = values[kDeltaPhi_FT0A] > o2::constants::math::PI ? o2::constants::math::TwoPI - values[kDeltaPhi_FT0A] : values[kDeltaPhi_FT0A];
     values[kDeltaPhi_FT0C] = phi > Psi2C ? phi - Psi2C : Psi2C - phi;
     values[kDeltaPhi_FT0C] = values[kDeltaPhi_FT0C] > o2::constants::math::PI ? o2::constants::math::TwoPI - values[kDeltaPhi_FT0C] : values[kDeltaPhi_FT0C];
+    values[kDeltaPhi_Random] = phi > values[kRandomPsi2] ? phi - values[kRandomPsi2] : values[kRandomPsi2] - phi;
+    values[kDeltaPhi_Random] = values[kDeltaPhi_Random] > o2::constants::math::PI ? o2::constants::math::TwoPI - values[kDeltaPhi_Random] : values[kDeltaPhi_Random];
     // fold delta phi to [0, pi/2]
     values[kDeltaPhi_TPC] = values[kDeltaPhi_TPC] > o2::constants::math::PIHalf ? o2::constants::math::PI - values[kDeltaPhi_TPC] : values[kDeltaPhi_TPC];
     values[kDeltaPhi_FT0A] = values[kDeltaPhi_FT0A] > o2::constants::math::PIHalf ? o2::constants::math::PI - values[kDeltaPhi_FT0A] : values[kDeltaPhi_FT0A];
     values[kDeltaPhi_FT0C] = values[kDeltaPhi_FT0C] > o2::constants::math::PIHalf ? o2::constants::math::PI - values[kDeltaPhi_FT0C] : values[kDeltaPhi_FT0C];
+    values[kDeltaPhi_Random] = values[kDeltaPhi_Random] > o2::constants::math::PIHalf ? o2::constants::math::PI - values[kDeltaPhi_Random] : values[kDeltaPhi_Random];
     values[kCos2DeltaPhi_TPC] = std::cos(2. * (phi - Psi2ATPC));
     values[kCos2DeltaPhi_FT0A] = std::cos(2. * (phi - Psi2B));
     values[kCos2DeltaPhi_FT0C] = std::cos(2. * (phi - Psi2C));
+    values[kCos2DeltaPhi_Random] = std::cos(2. * (phi - values[kRandomPsi2]));
 
     float A2RP_TPC = values[kCos2DeltaPhi_TPC] / values[kR2EP];
     float A2RP_FT0A = values[kCos2DeltaPhi_FT0A] / values[kR2EP];
@@ -7073,6 +7184,71 @@ void VarManager::FillDileptonTrackTrack(T1 const& dilepton, T2 const& hadron1, T
 }
 
 //__________________________________________________________________
+template <int candidateType, typename T1>
+void VarManager::FillDileptonTrackTrackTopology(T1 const& lepton1, T1 const& lepton2, T1 const& track1, T1 const& track2, float* values)
+{
+  if (!values) {
+    values = static_cast<float*>(fgValues);
+  }
+
+  if (fgUsedVars[kDeltaRLeptonTrackMin] || fgUsedVars[kDeltaRLeptonTrackMax] || fgUsedVars[kDeltaPhiDileptonDitrack] || fgUsedVars[kPtBalanceDileptonDitrack] || fgUsedVars[kCosThetaDileptonQuadHelicity] || fgUsedVars[kCosThetaTrackDitrackHelicity] || fgUsedVars[kPhiDecayPlanes] || fgUsedVars[kCosOpenDileptonTrackMax] || fgUsedVars[kCosOpenDileptonTrackMin] || fgUsedVars[kCosOpenTracksQuadRest]) {
+    double leptonMass = o2::constants::physics::MassElectron;
+    double hadronMass = o2::constants::physics::MassPionCharged;
+    if (candidateType == kChictoJpsiEE) {
+      hadronMass = o2::constants::physics::MassElectron;
+    }
+    if (candidateType == kNonResonantToKpKmPiPi) {
+      leptonMass = o2::constants::physics::MassKaonCharged;
+    }
+
+    ROOT::Math::PtEtaPhiMVector v1(lepton1.pt(), lepton1.eta(), lepton1.phi(), leptonMass);
+    ROOT::Math::PtEtaPhiMVector v2(lepton2.pt(), lepton2.eta(), lepton2.phi(), leptonMass);
+    ROOT::Math::PtEtaPhiMVector v3(track1.pt(), track1.eta(), track1.phi(), hadronMass);
+    ROOT::Math::PtEtaPhiMVector v4(track2.pt(), track2.eta(), track2.phi(), hadronMass);
+    // using negative sign convention for the first track
+    if (lepton1.sign() > 0 && lepton2.sign() < 0) {
+      std::swap(v1, v2);
+    }
+    if (track1.sign() > 0 && track2.sign() < 0) {
+      std::swap(v3, v4);
+    }
+    ROOT::Math::PtEtaPhiMVector v12 = v1 + v2;
+    ROOT::Math::PtEtaPhiMVector v34 = v3 + v4;
+    ROOT::Math::PtEtaPhiMVector v1234 = v12 + v34;
+
+    float deltaR13 = ROOT::Math::VectorUtil::DeltaR(v1, v3);
+    float deltaR14 = ROOT::Math::VectorUtil::DeltaR(v1, v4);
+    float deltaR23 = ROOT::Math::VectorUtil::DeltaR(v2, v3);
+    float deltaR24 = ROOT::Math::VectorUtil::DeltaR(v2, v4);
+    values[kDeltaRLeptonTrackMin] = std::min(std::min(deltaR13, deltaR14), std::min(deltaR23, deltaR24));
+    values[kDeltaRLeptonTrackMax] = std::max(std::max(deltaR13, deltaR14), std::max(deltaR23, deltaR24));
+    values[kDeltaPhiDileptonDitrack] = std::abs(ROOT::Math::VectorUtil::DeltaPhi(v12, v34));
+    values[kPtBalanceDileptonDitrack] = (v12.Pt() - v34.Pt()) / (v12.Pt() + v34.Pt());
+
+    // quadruplet rest frame
+    ROOT::Math::Boost boostv1234{v1234.BoostToCM()};
+    ROOT::Math::XYZVector v1_CM{boostv1234(v1).Vect()};
+    ROOT::Math::XYZVector v2_CM{boostv1234(v2).Vect()};
+    ROOT::Math::XYZVector v3_CM{boostv1234(v3).Vect()};
+    ROOT::Math::XYZVector v4_CM{boostv1234(v4).Vect()};
+    ROOT::Math::XYZVector v12_CM{boostv1234(v12).Vect()};
+    float cosOpen3 = ROOT::Math::VectorUtil::CosTheta(v12_CM, v3_CM);
+    float cosOpen4 = ROOT::Math::VectorUtil::CosTheta(v12_CM, v4_CM);
+    values[kCosOpenDileptonTrackMax] = std::max(cosOpen3, cosOpen4);
+    values[kCosOpenDileptonTrackMin] = std::min(cosOpen3, cosOpen4);
+    values[kCosOpenTracksQuadRest] = ROOT::Math::VectorUtil::CosTheta(v3_CM, v4_CM);
+    values[kCosThetaDileptonQuadHelicity] = ROOT::Math::VectorUtil::CosTheta(v12_CM, v1234.Vect());
+    values[kPhiDecayPlanes] = ROOT::Math::VectorUtil::Angle(v1_CM.Cross(v2_CM), v3_CM.Cross(v4_CM));
+
+    // ditrack rest frame, positive track
+    ROOT::Math::Boost boostv34{v34.BoostToCM()};
+    ROOT::Math::XYZVector v4_CM34{boostv34(v4).Vect()};
+    ROOT::Math::XYZVector v1234_CM34{boostv34(v1234).Vect()};
+    values[kCosThetaTrackDitrackHelicity] = ROOT::Math::VectorUtil::CosTheta(v4_CM34, -v1234_CM34);
+  }
+}
+
+//__________________________________________________________________
 template <int candidateType, uint32_t collFillMap, uint32_t fillMap, typename C, typename T1>
 void VarManager::FillDileptonTrackTrackVertexing(C const& collision, T1 const& lepton1, T1 const& lepton2, T1 const& track1, T1 const& track2, float* values)
 {
@@ -7161,6 +7337,8 @@ void VarManager::FillDileptonTrackTrackVertexing(C const& collision, T1 const& l
       values[kVertexingTauzProjected] = o2::dqconstants::InvalidValueF;
       values[kVertexingTauxyProjected] = o2::dqconstants::InvalidValueF;
       values[kVertexingTauxyzProjected] = o2::dqconstants::InvalidValueF;
+      values[kVertexingChi2PCA] = o2::dqconstants::InvalidValueF;
+      values[kCosPointingAngle] = o2::dqconstants::InvalidValueF;
       return;
     }
 
@@ -7324,10 +7502,10 @@ void VarManager::FillDileptonTrackTrackVertexing(C const& collision, T1 const& l
     values[kVertexingTauxyErr] = values[kVertexingLxyErr] * KFGeoFourProng.GetMass() / (KFGeoFourProng.GetPt() * o2::constants::physics::LightSpeedCm2NS);
     values[kVertexingTauzErr] = values[kVertexingLzErr] * KFGeoFourProng.GetMass() / (std::abs(KFGeoFourProng.GetPz()) * o2::constants::physics::LightSpeedCm2NS);
     values[kVertexingChi2PCA] = KFGeoFourProng.GetChi2();
-    values[kCosPointingAngle] = (std::sqrt(dxQuadlet2PV * dxQuadlet2PV) * v1234.Px() +
-                                 std::sqrt(dyQuadlet2PV * dyQuadlet2PV) * v1234.Py() +
-                                 std::sqrt(dzQuadlet2PV * dzQuadlet2PV) * v1234.Pz()) /
-                                (v1234.P() * values[VarManager::kVertexingLxyz]);
+    values[kCosPointingAngle] = (dxQuadlet2PV * KFGeoFourProng.GetPx() +
+                                 dyQuadlet2PV * KFGeoFourProng.GetPy() +
+                                 dzQuadlet2PV * KFGeoFourProng.GetPz()) /
+                                (KFGeoFourProng.GetP() * values[VarManager::kVertexingLxyz]);
     // // run 2 definitions: Decay length projected onto the momentum vector of the candidate
     values[kVertexingLzProjected] = (dzQuadlet2PV * KFGeoFourProng.GetPz()) / std::sqrt(KFGeoFourProng.GetPz() * KFGeoFourProng.GetPz());
     values[kVertexingLxyProjected] = (dxQuadlet2PV * KFGeoFourProng.GetPx()) + (dyQuadlet2PV * KFGeoFourProng.GetPy());
@@ -7406,7 +7584,7 @@ float VarManager::calculatePhiV(T1 const& t1, T2 const& t2)
   ROOT::Math::PtEtaPhiMVector v2(t2.pt(), t2.eta(), t2.phi(), m2);
   ROOT::Math::PtEtaPhiMVector v12 = v1 + v2;
 
-  float pairPhiV;
+  float pairPhiV = NAN;
   float bz = fgMagField;
 
   bool swapTracks = false;

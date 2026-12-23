@@ -181,8 +181,8 @@ struct LnnCandidate {
   float genPhi3H() const { return std::atan2(gMom3H[1], gMom3H[0]); }
   float genEta3H() const { return std::asinh(gMom3H[2] / genPt3H()); }
 
-  int posTrackID;
-  int negTrackID;
+  int posTrackID{};
+  int negTrackID{};
   float dcaV0dau = -10;
   float cosPA = -10;
   float nSigma3H = -10;
@@ -195,12 +195,12 @@ struct LnnCandidate {
   float dcaPvtoPi = -10.f;
   float beta = -10.f;
   float tpcChi3H = -10.f;
-  std::array<float, 3> mom3H;
-  std::array<float, 3> momPi;
-  std::array<float, 3> decVtx;
-  std::array<float, 3> gMom;
-  std::array<float, 3> gMom3H;
-  std::array<float, 3> gDecVtx;
+  std::array<float, 3> mom3H{};
+  std::array<float, 3> momPi{};
+  std::array<float, 3> decVtx{};
+  std::array<float, 3> gMom{};
+  std::array<float, 3> gMom3H{};
+  std::array<float, 3> gDecVtx{};
   uint16_t tpcSignal3H = 0u;
   uint16_t tpcSignalPi = 0u;
   uint8_t nTPCClusters3H = 0u;
@@ -222,7 +222,7 @@ struct LnnRecoTask {
 
   Produces<aod::DataLnnCands> outputDataTable;
   Produces<aod::MCLnnCands> outputMCTable;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // Selection criteria
   Configurable<double> v0cospa{"v0cospa", 0.95, "V0 CosPA"};
@@ -682,7 +682,7 @@ struct LnnRecoTask {
 
       // Building the mother particle: lnn
       constexpr std::size_t KMomDim = 3;
-      std::array<float, KMomDim> lnnMom;
+      std::array<float, KMomDim> lnnMom{};
 
       const auto& vtx = fitter.getPCACandidate();
 
@@ -730,7 +730,7 @@ struct LnnRecoTask {
       }
 
       // if survived all selections, propagate decay daughters to PV
-      std::array<float, 2> dcaInfo;
+      std::array<float, 2> dcaInfo{};
       o2::base::Propagator::Instance()->propagateToDCABxByBz({collision.posX(), collision.posY(), collision.posZ()}, h3PropTrack, 2.f, fitter.getMatCorrType(), &dcaInfo);
       lnnCand.h3DCAXY = dcaInfo[0];
 
@@ -1045,13 +1045,13 @@ struct LnnRecoTask {
       h2FT0CPtGenColGenCandMC->Fill(cent, chargeFactorGen * mcPart.pt());
 
       constexpr std::size_t KVtxDim = 3;
-      std::array<float, KVtxDim> secVtx;
+      std::array<float, KVtxDim> secVtx{};
       std::array<float, KVtxDim> primVtx = {mcPart.vx(), mcPart.vy(), mcPart.vz()};
 
       constexpr std::size_t KArrayDim = 3;
       std::array<float, KArrayDim> momMother = mcPart.pVector();
 
-      std::array<float, KArrayDim> mom3H;
+      std::array<float, KArrayDim> mom3H{};
 
       bool is3HFound = false;
 

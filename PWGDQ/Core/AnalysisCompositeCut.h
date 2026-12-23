@@ -20,6 +20,7 @@
 
 #include <RtypesCore.h>
 
+#include <stdexcept>
 #include <vector>
 
 //_________________________________________________________________________
@@ -34,6 +35,9 @@ class AnalysisCompositeCut : public AnalysisCut
 
   void addCut(AnalysisCut* cut)
   {
+    if (cut == nullptr) {
+      throw std::runtime_error("Invalid cut");
+    }
     if (auto* composite = dynamic_cast<AnalysisCompositeCut*>(cut)) {
       fCompositeCutList.push_back(*composite);
     } else {
