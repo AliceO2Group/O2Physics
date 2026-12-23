@@ -436,7 +436,7 @@ struct MultiparticleCumulants { // this name is used in lower-case format to nam
     std::map<int, TH1F*> fPtSimByRunMap; // MC sim data pt histograms, valid if processMonteCarlo
     std::map<int, TH2F*> fPhiByRunMap;   // Phi histograms, valid for both processRealData and processMonteCarlo
     // Make weight histograms locally. Upload weight histograms to CCDB:
-    std::vector<TH1*> fWeightHistograms;         // Get all weight histograms with that run number
+    std::vector<TH1*> fWeightHistograms;          // Get all weight histograms with that run number
     std::map<int, TH2F*> fPhiWeightHistogramsMap; // Get phi weight histograms
     std::map<int, TH1F*> fPtWeightHistogramsMap;  // Get pt weight histograms
     // Null weight histograms. Use them when no weight histograms found in the given run number:
