@@ -36,7 +36,6 @@
 #include <TCollection.h>
 #include <TF1.h>
 #include <TFile.h>
-#include <TGrid.h>
 #include <TH1.h>
 #include <TH2.h>
 #include <TList.h>
@@ -494,12 +493,6 @@ struct MultiparticleCorrelationsDm { // this name is used in lower-case format t
       // File you want to access is in your home directory in AliEn.
       // In this branch, there is a special code to support file access in that case.
 
-      const TGrid* alien = TGrid::Connect("alien", gSystem->Getenv("USER"), "", "");
-      // add #include <TGrid.h> for it to work
-
-      if (!alien) {
-        LOGF(fatal, "\033[1;31m%s at line %d\033[0m", __FUNCTION__, __LINE__);
-      }
       TFile* weightsFile = TFile::Open(Form("alien://%s", filePath), "READ"); // yes, ROOT can open a file transparently, even if it's sitting in AliEn, with this specific syntax
       if (!weightsFile) {
         LOGF(fatal, "\033[1;31m%s at line %d\033[0m", __FUNCTION__, __LINE__);
