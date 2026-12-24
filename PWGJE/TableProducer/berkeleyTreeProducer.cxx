@@ -81,11 +81,12 @@ DECLARE_SOA_COLUMN(ClusEta, clusEta, std::vector<float>);
 DECLARE_SOA_COLUMN(ClusPhi, clusPhi, std::vector<float>);
 DECLARE_SOA_COLUMN(ClusM02, clusM02, std::vector<float>);
 DECLARE_SOA_COLUMN(ClusM20, clusM20, std::vector<float>);
-DECLARE_SOA_COLUMN(ClusTime, clusTime, std::vector<float>);
 DECLARE_SOA_COLUMN(ClusNCells, clusNCells, std::vector<uint16_t>);
-DECLARE_SOA_COLUMN(ClusNlm, clusNlm, std::vector<uint8_t>);
-DECLARE_SOA_COLUMN(ClusExotic, clusExotic, std::vector<uint8_t>);
+DECLARE_SOA_COLUMN(ClusTime, clusTime, std::vector<float>);
+DECLARE_SOA_COLUMN(ClusIsExotic, clusIsExotic, std::vector<uint8_t>);
 DECLARE_SOA_COLUMN(ClusDistBadCh, clusDistBadCh, std::vector<float>);
+DECLARE_SOA_COLUMN(ClusNlm, clusNlm, std::vector<uint8_t>);
+DECLARE_SOA_COLUMN(ClusDefn, clusDefn, std::vector<uint8_t>);
 // DECLARE_SOA_COLUMN(ClusLeadCellE, clusLeadCellE, std::vector<float>); // just in case, might be useful later
 DECLARE_SOA_COLUMN(ClusNMatch, clusNMatch, std::vector<uint8_t>); // stored in cluster order
 
@@ -110,7 +111,7 @@ DECLARE_SOA_COLUMN(PhotonOrigin, photonOrigin, std::vector<uint16_t>); // o2::ao
 
 } // namespace berkeleytree
 
-DECLARE_SOA_TABLE(BerkeleyTree, "AOD", "BERKELEYTREE",
+DECLARE_SOA_TABLE(BerkeleyTreeJJ, "AOD", "BERKELEYTREEJJ",
                   berkeleytree::RunNumber,
                   berkeleytree::VtxZ,
                   berkeleytree::Weight,
@@ -162,11 +163,12 @@ DECLARE_SOA_TABLE(BerkeleyTreeGJ, "AOD", "BERKELEYTREEGJ",
                   berkeleytree::ClusPhi,
                   berkeleytree::ClusM02,
                   berkeleytree::ClusM20,
-                  berkeleytree::ClusTime,
                   berkeleytree::ClusNCells,
-                  berkeleytree::ClusNlm,
-                  berkeleytree::ClusExotic,
+                  berkeleytree::ClusTime,
+                  berkeleytree::ClusIsExotic,
                   berkeleytree::ClusDistBadCh,
+                  berkeleytree::ClusNlm,
+                  berkeleytree::ClusDefn,
                   // berkeleytree::ClusLeadCellE,
                   berkeleytree::ClusNMatch,
                   berkeleytree::ClusOrigin,
@@ -200,15 +202,14 @@ struct BerkeleyTreeProducer {
   Configurable<std::string> trackSelections{"trackSelections", "globalTracks", ""};
   Configurable<bool> skipMBGapEvents{"skipMBGapEvents", true, "skip MB gap events"};
 
-  Configurable<bool> truncateFloats{"truncateFloats", true, "truncate stored floats to 13 mantissa bits, only on GJ"};
+  Configurable<bool> truncateFloats{"truncateFloats", true, "truncate stored floats to 13 mantissa bits"};
 
   // GJ-specific configurables
   Configurable<int> clusterDefinition{"clusterDefinition", 0, "clusterizer definition to use (default: 0 = kV3NoSplit)"};
   Configurable<float> photonPtMin{"photonPtMin", 1., "minimum pT (GeV) for gen-level photons"};
-  Configurable<float> minLeadingClusterPt{"minLeadingClusterPt", 5., "minimum pT for leading cluster, set < 0 to disable cluster cut entirely (i.e. accepts no cluster events)"};
-  Configurable<float> minPtHat{"minPtHat", 5., "minimum pThat, set < 0 to disable pThat cut"};
+  Configurable<float> leadingClusterPtMin{"leadingClusterPtMin", 5., "minimum pT for leading cluster to store det-level (gen-level always stored), set < 0 to disable cluster cut entirely (i.e. even no-cluster events will have det-level stored)"};
 
-  Produces<aod::BerkeleyTree> tree;
+  Produces<aod::BerkeleyTreeJJ> treeJJ;
   Produces<aod::BerkeleyTreeGJ> treeGJ;
 
   HistogramRegistry registry;
@@ -217,11 +218,13 @@ struct BerkeleyTreeProducer {
   int trackSelection = -1;
   uint32_t floatTruncationMask = FloatTruncationMask13Bits;
 
-  Preslice<aod::JMcParticles> particlesPerMcCollision = aod::jmcparticle::mcCollisionId;
-  Preslice<aod::JEMCTracks> emcTracksPerCluster = aod::jemctrack::clusterId;
   Preslice<aod::JTracks> tracksPerCollision = aod::jtrack::collisionId;
   Preslice<aod::JClusters> clustersPerCollision = aod::jcluster::collisionId;
+  Preslice<aod::JEMCTracks> emcTracksPerCluster = aod::jemctrack::clusterId;
 
+  Filter clusterDefinitionFilter = aod::jcluster::definition == clusterDefinition;
+  Filter mcCollisionFilter = nabs(aod::jmccollision::posZ) <= vertexZCut &&
+                             (skipMBGapEvents.node() == false || aod::jmccollision::getSubGeneratorId != static_cast<int>(jetderiveddatautilities::JCollisionSubGeneratorId::mbGap));
   static constexpr int PdgPi0 = static_cast<int>(PDG_t::kPi0);
   static constexpr int PdgEta = static_cast<int>(o2::constants::physics::Pdg::kEta);
   // taken from gammaJetTreeProducer
@@ -232,35 +235,20 @@ struct BerkeleyTreeProducer {
 
   static constexpr uint32_t FloatTruncationMask13Bits = 0xFFFFFC00; // same as jet derived data writer
 
-  enum SelectionOutcome {
-    OutcomeNoRecoCollision = 0,
-    OutcomeFailedEventSelection,
-    OutcomeFailedVertex,
-    OutcomeSelected,
-    OutcomeSplit,
-    NSelectionOutcomes
-  };
-
-  bool isChargedParticle(int code)
-  {
-    const float chargeUnit = 3.;
-    auto p = pdg->GetParticle(code);
-    auto charge = 0.;
-    if (p != nullptr) {
-      charge = p->Charge();
-    }
-    return std::abs(charge) >= chargeUnit;
-  }
-
   int getCharge(int code)
   {
     auto p = pdg->GetParticle(code);
     if (!p) {
-      LOG(fatal) << "Cannot find particle with PDG code " << code;
+      LOGP(warning, "Cannot find particle with PDG code {}", code);
       return 0;
     }
-    auto charge = p->Charge() / 3.0;
-    return std::lround(charge);
+    return static_cast<int>(std::lround(p->Charge() / 3.));
+  }
+
+  float truncateFloat(float value) const
+  {
+    // just a shortcut
+    return o2::math_utils::detail::truncateFloatFraction(value, floatTruncationMask);
   }
 
   void init(InitContext const&)
@@ -283,84 +271,92 @@ struct BerkeleyTreeProducer {
     }
   }
 
-  using JetParticlesWithOriginal = soa::Join<aod::JetParticles, aod::JMcParticlePIs>;
-  void processMCJJ(aod::JetCollisionsMCD::iterator const& collision, aod::JetTracksMCD const& tracks, JetParticlesWithOriginal const& mcParticles, aod::JetMcCollisions const&, aod::JBCs const&)
+  template <soa::is_smallgroups Collisions> // ensure SmallGroups so that we don't accidentally filter through the whole table
+  int64_t getSelectedCollisionId(Collisions const& collisions)
   {
-    // do not do any RCT selections, will be done on analysis level
-    if (!jetderiveddatautilities::selectCollision(collision, eventSelectionBits, skipMBGapEvents, false, "", false, false))
+    int64_t selectedId = -1;
+    int nSelected = 0;
+    for (auto const& collision : collisions) {
+      if (!jetderiveddatautilities::selectCollision(collision, eventSelectionBits, skipMBGapEvents, false, "", false, false) || std::abs(collision.posZ()) > vertexZCut)
+        continue;
+      ++nSelected;
+      selectedId = collision.globalIndex();
+    }
+    return nSelected == 1 ? selectedId : -1;
+  }
+
+  template <soa::is_iterator Track>
+  bool selectTrack(Track const& track)
+  {
+    return jetderiveddatautilities::selectTrack(track, trackSelection) && (std::fabs(track.eta()) <= etaMaxDet) && (track.pt() >= ptMinDet);
+  }
+
+  template <soa::is_iterator Particle>
+  bool selectParticle(Particle const& particle)
+  {
+    return particle.isPhysicalPrimary() && (std::fabs(particle.eta()) <= etaMaxGen) && (particle.pt() >= ptMinGen) && getCharge(particle.pdgCode()) != 0;
+  }
+
+  void processMCJJ(soa::Filtered<aod::JetMcCollisions>::iterator const& mcCollision,
+                   soa::SmallGroups<aod::JetCollisionsMCD> const& collisions,
+                   aod::JetTracksMCD const& tracks,
+                   aod::JetParticles const& particles,
+                   aod::JBCs const&)
+  {
+    const int64_t selectedId = getSelectedCollisionId(collisions);
+    if (selectedId < 0) {
       return;
-    if (std::abs(collision.posZ()) > vertexZCut)
-      return;
-
-    float weight = collision.has_mcCollision() ? collision.mcCollision().weight() : 1.f;
-    float pthat = collision.has_mcCollision() ? collision.mcCollision().ptHard() : 1.f;
-    int runNumber = collision.bc_as<aod::JBCs>().runNumber();
-
-    std::vector<float> detPt, detEta, detPhi;
-    std::vector<uint8_t> detTrackSel;
-    std::vector<int64_t> detMcId; // track.mcParticleId() returns int/int32_t, casting to int64_t
-
-    std::vector<float> genPt, genEta, genPhi, genE;
-    std::vector<int> genCharge, pdgId;
-    std::vector<int64_t> genMcId; // mcParticle.globalIndex() returns long/int64_t
-
-    for (auto const& track : tracks) {
-      if (!jetderiveddatautilities::selectTrack(track, trackSelection))
-        continue;
-
-      if (std::fabs(track.eta()) > etaMaxDet)
-        continue;
-      if (track.pt() < ptMinDet)
-        continue;
-
-      detPt.push_back(track.pt());
-      detEta.push_back(track.eta());
-      detPhi.push_back(track.phi());
-      detTrackSel.push_back(track.trackSel());
-      if (track.has_mcParticle())
-        detMcId.push_back(track.mcParticleId());
-      else
-        detMcId.push_back(-1);
     }
 
-    int mcId = collision.has_mcCollision() ? collision.mcCollisionId() : -1;
-
-    if (mcId >= 0) {
-      auto particles = mcParticles.sliceBy(particlesPerMcCollision, mcId);
-
-      for (auto const& p : particles) {
-        if (!p.isPhysicalPrimary())
-          continue;
-        if (std::fabs(p.eta()) > etaMaxGen)
-          continue;
-        if (p.pt() < ptMinGen)
-          continue;
-        if (!isChargedParticle(p.pdgCode()))
-          continue;
-
-        genPt.push_back(p.pt());
-        genEta.push_back(p.eta());
-        genPhi.push_back(p.phi());
-        genE.push_back(p.e());
-        genCharge.push_back(getCharge(p.pdgCode()));
-        genMcId.push_back(p.globalIndex());
-        pdgId.push_back(p.pdgCode());
+    for (auto const& collision : collisions) {
+      if (collision.globalIndex() != selectedId) {
+        continue;
       }
-    }
+      int runNumber = collision.bc_as<aod::JBCs>().runNumber();
 
-    tree(runNumber, collision.posZ(), weight, pthat, collision.multFT0C(), collision.eventSel(), collision.trackOccupancyInTimeRange(), collision.rct_raw(), detPt, detEta, detPhi, detTrackSel, detMcId, genPt, genEta, genPhi, genE, genCharge, genMcId, pdgId);
+      std::vector<float> detPt, detEta, detPhi;
+      std::vector<uint8_t> detTrackSel;
+      std::vector<int64_t> detMcId; // track.mcParticleId() returns int/int32_t, casting to int64_t
+
+      std::vector<float> genPt, genEta, genPhi, genE;
+      std::vector<int> genCharge, pdgId;
+      std::vector<int64_t> genMcId; // mcParticle.globalIndex() returns long/int64_t
+
+      for (auto const& track : tracks.sliceBy(tracksPerCollision, selectedId)) {
+        if (!selectTrack(track)) {
+          continue;
+        }
+
+        detPt.push_back(truncateFloat(track.pt()));
+        detEta.push_back(truncateFloat(track.eta()));
+        detPhi.push_back(truncateFloat(track.phi()));
+        detTrackSel.push_back(track.trackSel());
+        detMcId.push_back(track.has_mcParticle() ? track.mcParticleId() : -1);
+      }
+
+      for (auto const& particle : particles) {
+        if (!selectParticle(particle)) {
+          continue;
+        }
+
+        genPt.push_back(truncateFloat(particle.pt()));
+        genEta.push_back(truncateFloat(particle.eta()));
+        genPhi.push_back(truncateFloat(particle.phi()));
+        genE.push_back(truncateFloat(particle.e()));
+        genCharge.push_back(getCharge(particle.pdgCode()));
+        genMcId.push_back(particle.globalIndex());
+        pdgId.push_back(particle.pdgCode());
+      }
+
+      treeJJ(runNumber, truncateFloat(collision.posZ()), mcCollision.weight(), mcCollision.ptHard(), truncateFloat(collision.multFT0C()), collision.eventSel(), collision.trackOccupancyInTimeRange(), collision.rct_raw(), detPt, detEta, detPhi, detTrackSel, detMcId, genPt, genEta, genPhi, genE, genCharge, genMcId, pdgId);
+      break;
+    }
   }
 
   PROCESS_SWITCH(BerkeleyTreeProducer, processMCJJ, "MC processing for JJ simulations", false);
 
   using CollisionsMCDGJ = soa::Join<aod::JetCollisionsMCD, aod::JEMCCollisionLbs>;
-  using ClustersMCD = soa::Join<aod::JClusters, aod::JMcClusterLbs>;
-
-  float truncateFloat(float value) const
-  {
-    // just a shortcut
-    return o2::math_utils::detail::truncateFloatFraction(value, floatTruncationMask);
-  }
+  using ClustersMCDFiltered = soa::Filtered<soa::Join<aod::JClusters, aod::JMcClusterLbs>>;
 
   template <typename E>
   static uint16_t originBit(E bit)
@@ -651,36 +647,22 @@ struct BerkeleyTreeProducer {
     return {origin, returnMCIndex};
   }
 
-  template <typename Collision>
-  SelectionOutcome getCollisionSelectionOutcome(Collision const& collision)
-  {
-    if (!jetderiveddatautilities::selectCollision(collision, eventSelectionBits, skipMBGapEvents, false, "", false, false))
-      return OutcomeFailedEventSelection;
-    if (std::abs(collision.posZ()) > vertexZCut)
-      return OutcomeFailedVertex;
-    return OutcomeSelected;
-  }
-
   template <typename McCollision, typename Collision, typename Tracks, typename Clusters, typename Particles>
   void fillGJCollision(McCollision const& mcCollision, Collision const& collision,
                        Tracks const& tracks, Clusters const& clusters,
                        aod::JEMCTracks const& emcTracks, Particles const& particles)
   {
     bool recoPass = false;
-    if (minLeadingClusterPt < 0.) {
+    if (leadingClusterPtMin < 0.) {
       // need this in case cut is disabled but there are no clusters
       recoPass = true;
     } else {
       for (auto const& cluster : clusters) {
-        if (cluster.definition() == clusterDefinition && (cluster.energy() / std::cosh(cluster.eta()) >= minLeadingClusterPt)) {
+        if (cluster.energy() / std::cosh(cluster.eta()) >= leadingClusterPtMin) {
           recoPass = true;
           break;
         }
       }
-    }
-    const bool genPass = mcCollision.ptHard() >= minPtHat;
-    if (!recoPass && !genPass) {
-      return;
     }
 
     std::vector<float> detPt, detEta, detPhi;
@@ -689,7 +671,7 @@ struct BerkeleyTreeProducer {
     std::vector<float> clusE, clusEta, clusPhi, clusM02, clusM20, clusTime, clusDistBadCh, clusLeadFrac;
     // std::vector<float> clusLeadCellE;
     std::vector<uint16_t> clusNCells, clusOrigin;
-    std::vector<uint8_t> clusNlm, clusExotic, clusNMatch;
+    std::vector<uint8_t> clusIsExotic, clusNlm, clusDefn, clusNMatch;
     std::vector<int64_t> clusTruthMcId;
     std::vector<float> matchPt, matchP;
     std::vector<uint8_t> matchTrackSel;
@@ -697,8 +679,10 @@ struct BerkeleyTreeProducer {
 
     if (recoPass) {
       for (auto const& track : tracks) {
-        if (!jetderiveddatautilities::selectTrack(track, trackSelection) || std::fabs(track.eta()) > etaMaxDet || track.pt() < ptMinDet)
+        if (!selectTrack(track)) {
           continue;
+        }
+
         detPt.push_back(truncateFloat(track.pt()));
         detEta.push_back(truncateFloat(track.eta()));
         detPhi.push_back(truncateFloat(track.phi()));
@@ -707,18 +691,17 @@ struct BerkeleyTreeProducer {
       }
 
       for (auto const& cluster : clusters) {
-        if (cluster.definition() != clusterDefinition)
-          continue;
         clusE.push_back(truncateFloat(cluster.energy()));
         clusEta.push_back(truncateFloat(cluster.eta()));
         clusPhi.push_back(truncateFloat(cluster.phi()));
         clusM02.push_back(truncateFloat(cluster.m02()));
         clusM20.push_back(truncateFloat(cluster.m20()));
-        clusTime.push_back(truncateFloat(cluster.time()));
         clusNCells.push_back(static_cast<uint16_t>(std::clamp(cluster.nCells(), 0, static_cast<int>(UINT16_MAX))));
-        clusNlm.push_back(static_cast<uint8_t>(std::clamp(cluster.nlm(), 0, static_cast<int>(UINT8_MAX))));
-        clusExotic.push_back(static_cast<uint8_t>(cluster.isExotic()));
+        clusTime.push_back(truncateFloat(cluster.time()));
+        clusIsExotic.push_back(static_cast<uint8_t>(cluster.isExotic()));
         clusDistBadCh.push_back(truncateFloat(cluster.distanceToBadChannel()));
+        clusNlm.push_back(static_cast<uint8_t>(std::clamp(cluster.nlm(), 0, static_cast<int>(UINT8_MAX))));
+        clusDefn.push_back(static_cast<uint8_t>(std::clamp(cluster.definition(), 0, static_cast<int>(UINT8_MAX))));
         // clusLeadCellE.push_back(truncateFloat(cluster.leadingCellEnergy()));
 
         uint8_t nMatch = 0;
@@ -754,18 +737,21 @@ struct BerkeleyTreeProducer {
     std::vector<uint16_t> photonOrigin;
 
     for (auto const& p : particles) {
-      if (!p.isPhysicalPrimary() || std::fabs(p.eta()) > etaMaxGen)
-        continue;
-      if (p.pdgCode() == PDG_t::kGamma && p.pt() >= photonPtMin) {
-        // save all physical primary photons within barrel acceptance and above pT threshold
-        photonPt.push_back(truncateFloat(p.pt()));
-        photonEta.push_back(truncateFloat(p.eta()));
-        photonPhi.push_back(truncateFloat(p.phi()));
-        photonMcId.push_back(p.globalIndex());
-        photonOrigin.push_back(getMCParticleOrigin(particles, p.globalIndex()));
+      if (!p.isPhysicalPrimary()) {
         continue;
       }
-      if (p.pt() < ptMinGen || !isChargedParticle(p.pdgCode())) {
+      if (p.pdgCode() == PDG_t::kGamma) {
+        if (std::fabs(p.eta()) <= etaMaxGen && p.pt() >= photonPtMin) {
+          // save all physical primary photons within barrel acceptance and above pT threshold
+          photonPt.push_back(truncateFloat(p.pt()));
+          photonEta.push_back(truncateFloat(p.eta()));
+          photonPhi.push_back(truncateFloat(p.phi()));
+          photonMcId.push_back(p.globalIndex());
+          photonOrigin.push_back(getMCParticleOrigin(particles, p.globalIndex()));
+        }
+        continue;
+      }
+      if (!selectParticle(p)) {
         continue;
       }
       // save all physical primary charged particles
@@ -783,46 +769,32 @@ struct BerkeleyTreeProducer {
     treeGJ(runNumber, truncateFloat(collision.posZ()), mcCollision.weight(), mcCollision.ptHard(), truncateFloat(collision.multFT0C()), collision.eventSel(), collision.trackOccupancyInTimeRange(), collision.rct_raw(),
            detPt, detEta, detPhi, detTrackSel, detMcId,
            genPt, genEta, genPhi, genE, genCharge, genMcId, genPdg,
-           clusE, clusEta, clusPhi, clusM02, clusM20, clusTime, clusNCells, clusNlm, clusExotic, clusDistBadCh, /* clusLeadCellE, */ clusNMatch,
+           clusE, clusEta, clusPhi, clusM02, clusM20, clusNCells, clusTime, clusIsExotic, clusDistBadCh, clusNlm, clusDefn, /* clusLeadCellE, */ clusNMatch,
            clusOrigin, clusTruthMcId, clusLeadFrac,
            matchPt, matchP, matchTrackSel, matchDEta, matchDPhi,
            photonPt, photonEta, photonPhi, photonMcId, photonOrigin);
   }
 
-  void processMCGJ(aod::JetMcCollisions::iterator const& mcCollision,
+  void processMCGJ(soa::Filtered<aod::JetMcCollisions>::iterator const& mcCollision,
                    soa::SmallGroups<CollisionsMCDGJ> const& collisions,
                    aod::JetTracksMCD const& tracks,
-                   ClustersMCD const& clusters,
+                   ClustersMCDFiltered const& clusters,
                    aod::JEMCTracks const& emcTracks,
                    aod::JetParticles const& particles,
                    aod::JBCs const&)
   {
-    if (skipMBGapEvents && mcCollision.getSubGeneratorId() == jetderiveddatautilities::JCollisionSubGeneratorId::mbGap)
+    const int64_t selectedId = getSelectedCollisionId(collisions);
+    if (selectedId < 0) {
       return;
-    if (std::abs(mcCollision.posZ()) > vertexZCut)
-      return;
-
-    int outcome = OutcomeNoRecoCollision;
-    int nSelected = 0;
-    for (auto const& collision : collisions) {
-      const SelectionOutcome step = getCollisionSelectionOutcome(collision);
-      outcome = std::max(outcome, static_cast<int>(step));
-      if (step == OutcomeSelected) {
-        nSelected += 1;
-      }
-    }
-    if (nSelected > 1) {
-      outcome = OutcomeSplit;
     }
 
-    if (outcome != OutcomeSelected) {
-      return;
-    }
     for (auto const& collision : collisions) {
-      if (getCollisionSelectionOutcome(collision) != OutcomeSelected)
+      if (collision.globalIndex() != selectedId) {
         continue;
-      auto collisionTracks = tracks.sliceBy(tracksPerCollision, collision.globalIndex());
-      auto collisionClusters = clusters.sliceBy(clustersPerCollision, collision.globalIndex());
+      }
+
+      auto collisionTracks = tracks.sliceBy(tracksPerCollision, selectedId);
+      auto collisionClusters = clusters.sliceBy(clustersPerCollision, selectedId);
       fillGJCollision(mcCollision, collision, collisionTracks, collisionClusters, emcTracks, particles);
       break; // can break safely since we know this is the only reco selected collision
     }
@@ -833,6 +805,7 @@ struct BerkeleyTreeProducer {
   void processMCNorm(aod::JetMcCollisions const& mcCollisions)
   {
     for (auto const& mcCollision : mcCollisions) {
+      // do not apply ANY cuts other than subgenerator ID
       if (skipMBGapEvents && mcCollision.getSubGeneratorId() == jetderiveddatautilities::JCollisionSubGeneratorId::mbGap)
         continue;
       registry.fill(HIST("hNormalisation"), 0.);
