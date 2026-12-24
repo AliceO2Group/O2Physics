@@ -353,6 +353,8 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
   template <typename T>
   bool isItsOnlyCandidate(const T& track, bool applyDcaCuts = true);
   template <typename T>
+  bool isItsOnlyTrack(const T& track, bool applyDcaCuts = true);
+  template <typename T>
   bool passesDcaXY(const T& track) const;
   template <typename T>
   bool passesDcaZ(const T& track) const;
@@ -608,7 +610,7 @@ void ChargedParticles::init(InitContext& ic)
   histos.add("multDist_evt_meas", "", kTH1D, {multMeasAxis});               // measured event distribution (contains contamination from events not in specified class or with wrong vertex position)
   histos.add("multPtSpec_trk_meas", "", kTH2D, {multMeasAxis, ptMeasAxis}); // measured tracks (contains contamination from secondary particles, particles smeared into acceptance and tracks originating from background events as defined above )
   if (isRun3) {
-    histos.add("multPtSpec_trkItsOnly_meas", "", kTH2D, {multMeasAxis, ptMeasAxis}); // its-only tracks of the multiplicity estimator; with multPtSpec_trk_meas: its-tpc matched fraction
+    histos.add("multPtSpec_trkItsOnly_meas", "", kTH2D, {multMeasAxis, ptMeasAxis}); // its-only tracks selected as in the multiplicity estimator, pt below 10 (down to 0.075 with lowPt); with multPtSpec_trk_meas: its-tpc matched fraction
   }
 
   if (doprocessData) {
@@ -1131,14 +1133,25 @@ uint32_t ChargedParticles::getTrackRepetitions(const T& track, bool& isValidPart
 
 //**************************************************************************************************
 /**
- * ITS-only track (run 3): no TPC, passes every selection that does not concern the TPC (with the varied cut of a
- * systematic variant, if not a TPC cut) and (unless switched off) the dca cuts, in the eta/pt and multiplicity window.
+ * ITS-only track counted by the multiplicity estimator: isItsOnlyTrack in the multiplicity window 0.15-10.
  */
 //**************************************************************************************************
 template <typename T>
 bool ChargedParticles::isItsOnlyCandidate(const T& track, bool applyDcaCuts)
 {
-  if (track.hasTPC() || std::abs(track.eta()) >= etaCut || track.pt() <= ptMin || track.pt() >= ptMax || !isInMultWindow(track.pt())) {
+  return isInMultWindow(track.pt()) && isItsOnlyTrack(track, applyDcaCuts);
+}
+
+//**************************************************************************************************
+/**
+ * ITS-only track (run 3): no TPC, passes every selection that does not concern the TPC (with the varied cut of a
+ * systematic variant, if not a TPC cut) and (unless switched off) the dca cuts, in the eta/pt window of the spectra.
+ */
+//**************************************************************************************************
+template <typename T>
+bool ChargedParticles::isItsOnlyTrack(const T& track, bool applyDcaCuts)
+{
+  if (track.hasTPC() || std::abs(track.eta()) >= etaCut || track.pt() <= ptMin || track.pt() >= ptMax) {
     return false;
   }
   constexpr uint32_t TpcBits = static_cast<uint32_t>(TrackSelectionFlags::kTPCNCls) | TrackSelectionFlags::kTPCCrossedRows | TrackSelectionFlags::kTPCCrossedRowsOverNCls | TrackSelectionFlags::kTPCChi2NDF | TrackSelectionFlags::kTPCRefit;
@@ -1758,7 +1771,7 @@ void ChargedParticles::processMeas(const T& tracks, bool isRepresentative)
       }
     }
     if (!initTrack(track)) {
-      if (isRun3 && isItsOnlyCandidate(track)) { // its-only tracks of the multiplicity estimator, also when not counted
+      if (isRun3 && track.pt() < FiducialPtMax && isItsOnlyTrack(track)) { // also when not counted and below 0.15 (lowPt)
         bool isValidItsOnly{false};
         const uint32_t nRepItsOnly = getTrackRepetitions<IS_MC, P>(track, isValidItsOnly);
         for (auto i = 0u; i < nRepItsOnly; ++i) {
