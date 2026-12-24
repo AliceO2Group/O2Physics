@@ -199,6 +199,8 @@ struct HfCorrelatorDplusHadrons {
 
   Configurable<int> selectionFlagDplus{"selectionFlagDplus", 7, "Selection Flag for Dplus"}; // 7 corresponds to topo+PID cuts
   Configurable<int> numberEventsMixed{"numberEventsMixed", 5, "Number of events mixed in ME process"};
+  Configurable<float> downSampleMcGenMixedEvent{"downSampleMcGenMixedEvent", 1., "Fraction of D+ triggers to keep in the MC Gen mixed event, for D+ with pT below ptMaxDownSampleMcGenMixedEvent"};
+  Configurable<float> ptMaxDownSampleMcGenMixedEvent{"ptMaxDownSampleMcGenMixedEvent", 10., "Maximum D+ pT for the downsampling of the MC Gen mixed event"};
   Configurable<bool> removeUnreconstructedGenCollisions{"removeUnreconstructedGenCollisions", true, "Remove generator-level collisions that were not reconstructed"};
   Configurable<bool> removeCollWSplitVtx{"removeCollWSplitVtx", true, "Flag for rejecting the splitted collisions"};
   Configurable<bool> useSel8{"useSel8", true, "Flag for applying sel8 for collision selection"};
@@ -954,6 +956,14 @@ struct HfCorrelatorDplusHadrons {
         // fast rejection of the non-D+ triggers, before retrieving the particles from the full table (plain column, no index binding needed)
         if (std::abs(candidateMixed.pdgCode()) != Pdg::kDPlus) {
           continue;
+        }
+        // downsampling of the low-pT D+ triggers, to reduce the size of the MC Gen mixed-event output
+        if (downSampleMcGenMixedEvent < 1.) {
+          float const ptTrig = candidateMixed.pt();
+          float const pseudoRndm = ptTrig * 1000. - static_cast<int64_t>(ptTrig * 1000);
+          if (ptTrig < ptMaxDownSampleMcGenMixedEvent && pseudoRndm >= downSampleMcGenMixedEvent) {
+            continue;
+          }
         }
         // the iterators of the mixed-event slices are not bound to the full McParticles table:
         // retrieve the same particles from the full table before following daughter/mother indices
