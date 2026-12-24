@@ -11,11 +11,10 @@
 
 ///
 /// \file   spectraTOFLight.cxx
-/// \author Nicolò Jacazio nicolo.jacazio@cern.ch, Flavio Pio Volpe
+/// \author Nicolò Jacazio nicolo.jacazio@cern.ch, Flavio Pio Volpe fvolpe@cern.ch
 ///
 /// \brief Task for the analysis of the spectra with the TPC and TOF detector.
 ///
-
 #include "PWGLF/DataModel/LFParticleIdentification.h" // IWYU pragma: keep
 #include "PWGLF/DataModel/mcCentrality.h"
 #include "PWGLF/DataModel/spectraTOF.h"
@@ -55,6 +54,7 @@
 #include <cstddef>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace o2;
@@ -100,14 +100,14 @@ struct SpectraTOFLight {
   Configurable<bool> requireITS{"requireITS", true, "Additional cut on the ITS requirement"};
   Configurable<bool> requireTPC{"requireTPC", true, "Additional cut on the TPC requirement"};
   Configurable<bool> requireGoldenChi2{"requireGoldenChi2", true, "Additional cut on the GoldenChi2"};
-  Configurable<float> minNCrossedRowsTPC{"minNCrossedRowsTPC", 70.f, "Additional cut on the minimum number of crossed rows in the TPC"};
+  Configurable<int> minNCrossedRowsTPC{"minNCrossedRowsTPC", 70, "Additional cut on the minimum number of crossed rows in the TPC"};
   Configurable<float> minNCrossedRowsOverFindableClustersTPC{"minNCrossedRowsOverFindableClustersTPC", 0.8f, "Additional cut on the minimum value of the ratio between crossed rows and findable clusters in the TPC"};
   Configurable<float> maxChi2PerClusterTPC{"maxChi2PerClusterTPC", 4.f, "Additional cut on the maximum value of the chi2 per cluster in the TPC"};
   Configurable<float> minChi2PerClusterTPC{"minChi2PerClusterTPC", 0.5f, "Additional cut on the minimum value of the chi2 per cluster in the TPC"};
   Configurable<float> maxChi2PerClusterITS{"maxChi2PerClusterITS", 36.f, "Additional cut on the maximum value of the chi2 per cluster in the ITS"};
   Configurable<float> maxDcaXYFactor{"maxDcaXYFactor", 1.f, "Additional cut on the maximum value of the DCA xy (multiplicative factor)"};
   Configurable<float> maxDcaZ{"maxDcaZ", 2.f, "Additional cut on the maximum value of the DCA z"};
-  Configurable<float> minTPCNClsFound{"minTPCNClsFound", 100.f, "Additional cut on the minimum value of the number of found clusters in the TPC"};
+  Configurable<int> minTPCNClsFound{"minTPCNClsFound", 100, "Additional cut on the minimum value of the number of found clusters in the TPC"};
   Configurable<bool> makeTHnSparseChoice{"makeTHnSparseChoice", false, "choose if produce thnsparse"}; // RD
   Configurable<bool> enableTPCTOFvsEtaHistograms{"enableTPCTOFvsEtaHistograms", false, "choose if produce TPC tof vs Eta"};
   Configurable<bool> includeCentralityMC{"includeCentralityMC", false, "choose if include Centrality to MC"};
@@ -133,12 +133,29 @@ struct SpectraTOFLight {
   Configurable<bool> doDCAxyCut{"doDCAxyCut", false, "do DCAxy Cut"};
   Configurable<bool> doDCAzCut{"doDCAzCut", false, "do DCAz Cut"};
 
+  static constexpr std::string_view RawYieldsMCPredictionMB[NpCharge] = {"MCPrediction/MinimumBias/RawYields/el/pos", "MCPrediction/MinimumBias/RawYields/mu/pos", "MCPrediction/MinimumBias/RawYields/pi/pos",
+                                                                         "MCPrediction/MinimumBias/RawYields/ka/pos", "MCPrediction/MinimumBias/RawYields/pr/pos", "MCPrediction/MinimumBias/RawYields/de/pos",
+                                                                         "MCPrediction/MinimumBias/RawYields/tr/pos", "MCPrediction/MinimumBias/RawYields/he/pos", "MCPrediction/MinimumBias/RawYields/al/pos",
+                                                                         "MCPrediction/MinimumBias/RawYields/el/neg", "MCPrediction/MinimumBias/RawYields/mu/neg", "MCPrediction/MinimumBias/RawYields/pi/neg",
+                                                                         "MCPrediction/MinimumBias/RawYields/ka/neg", "MCPrediction/MinimumBias/RawYields/pr/neg", "MCPrediction/MinimumBias/RawYields/de/neg",
+                                                                         "MCPrediction/MinimumBias/RawYields/tr/neg", "MCPrediction/MinimumBias/RawYields/he/neg", "MCPrediction/MinimumBias/RawYields/al/neg"};
+
+  static constexpr std::string_view yXimXipMCPrediction[NpCharge] = {"MCPrediction/XiTrig/y/el/pos", "MCPrediction/XiTrig/y/mu/pos", "MCPrediction/XiTrig/y/pi/pos",
+                                                                     "MCPrediction/XiTrig/y/ka/pos", "MCPrediction/XiTrig/y/pr/pos", "MCPrediction/XiTrig/y/de/pos",
+                                                                     "MCPrediction/XiTrig/y/tr/pos", "MCPrediction/XiTrig/y/he/pos", "MCPrediction/XiTrig/y/al/pos",
+                                                                     "MCPrediction/XiTrig/y/el/neg", "MCPrediction/XiTrig/y/mu/neg", "MCPrediction/XiTrig/y/pi/neg",
+                                                                     "MCPrediction/XiTrig/y/ka/neg", "MCPrediction/XiTrig/y/pr/neg", "MCPrediction/XiTrig/y/de/neg",
+                                                                     "MCPrediction/XiTrig/y/tr/neg", "MCPrediction/XiTrig/y/he/neg", "MCPrediction/XiTrig/y/al/neg"};
+
+  std::vector<double> yXimInRap;
+  std::vector<double> yXipInRap;
   // Histograms
   HistogramRegistry histos{"Histos", {}, OutputObjHandlingPolicy::AnalysisObject};
   void init(o2::framework::InitContext&)
   {
     LOG(info) << "doprocessMC = " << doprocessMC;
     LOG(info) << "doprocessStandard = " << doprocessStandard;
+
     //  Custom track cuts
     if (useCustomTrackCuts.value) {
       LOG(info) << "Using custom track cuts from values:";
@@ -230,7 +247,7 @@ struct SpectraTOFLight {
     h->GetXaxis()->SetBinLabel(kNoITSROFBorderCut, "kNoITSROFBorder cut");
     h->GetXaxis()->SetBinLabel(kPosZCut, "posZ cut");
     h->GetXaxis()->SetBinLabel(kINELGt0Cut, "INEL>0 cut");
-    h->GetXaxis()->SetBinLabel(kXimXimb, "With at least a #Xi^{-}-#bar{#Xi^{-}} pair");
+    h->GetXaxis()->SetBinLabel(kXimXimb, "With at least a #Xi^{-}-#bar{#Xi}^{+} pair");
 
     h = histos.add<TH1>("tracksel", "tracksel", HistType::kTH1D, {{10, 0.5, 10.5}});
     h->GetXaxis()->SetBinLabel(1, "Tracks read");
@@ -400,6 +417,18 @@ struct SpectraTOFLight {
         }
       }
     }
+    // --- MCPrediction ---
+
+    if (doprocessMCPrediction) {
+      histos.add("MCPrediction/Centrality/FT0M", "FT0M", HistType::kTH1D, {{binsOptions.binsPercentile, "Centrality FT0M"}});
+      histos.add("MCPrediction/Centrality/INELgt0", "INELgt0", HistType::kTH1D, {{binsOptions.binsPercentile, "Centrality FT0M"}});
+
+      for (int i = 0; i < NpCharge; i++) {
+        histos.add(RawYieldsMCPredictionMB[i].data(), pTCharge[i], HistType::kTH1D, {{binsOptions.binsPercentile, "Centrality FT0M"}});
+        histos.add(yXimXipMCPrediction[i].data(), pTCharge[i], HistType::kTHnSparseF, {{binsOptions.binsY, "y_{#Xi^{-}}"}, {binsOptions.binsY, "y_{#bar{#Xi}^{+}}"}, {binsOptions.binsY, Form("y_{%s}", pTCharge[i])}, {binsOptions.binsPercentile, "Centrality FT0M"}});
+      }
+    }
+
     // Print output histograms statistics
     LOG(info) << "Size of the histograms in spectraTOFLight";
     histos.print();
@@ -832,14 +861,11 @@ struct SpectraTOFLight {
   float getMultiplicityMC(const GenMCCollisions::iterator& collision) { return getMultiplicity<GenMCCollisions::iterator, true>(collision); }
 
   template <std::size_t id>
-  bool isParticleEnabled()
+  constexpr bool isParticleEnabled()
   {
-    if constexpr (id == PID::Pion || id == Np + PID::Pion) {
-      return true;
-    } else if constexpr (id == PID::Kaon || id == Np + PID::Kaon) {
-      return true;
-    }
-    return false;
+    constexpr std::size_t kPi = static_cast<std::size_t>(PID::Pion);
+    constexpr std::size_t kKa = static_cast<std::size_t>(PID::Kaon);
+    return id == kPi || id == Np + kPi || id == kKa || id == Np + kKa;
   }
 
   using RecoMCCollisions = soa::Join<aod::Collisions, aod::McCollisionLabels, aod::EvSels, aod::CentFT0As, aod::CentFT0Cs, aod::TPCMults, aod::PVMults, aod::MultZeqs, aod::CentFT0Ms>; // RD
@@ -1187,6 +1213,93 @@ struct SpectraTOFLight {
     }
   }
   PROCESS_SWITCH(SpectraTOFLight, processMC, "Process MC", false);
+
+  // --- MCPrediction ---
+  enum class FillMode {
+    MB,
+    XiTrig
+  };
+
+  template <FillMode Mode, std::size_t i>
+  void fillParticleHistogram(const int pdg, const double y, const float multiplicity)
+  {
+    if (!isParticleEnabled<i>() || pdg != PDGs[i]) {
+      return;
+    }
+    if constexpr (Mode == FillMode::MB) {
+      histos.fill(HIST(RawYieldsMCPredictionMB[i]), multiplicity);
+    } else if constexpr (Mode == FillMode::XiTrig) {
+      for (const double yXim : yXimInRap) {
+        for (const double yXip : yXipInRap) {
+          histos.fill(HIST(yXimXipMCPrediction[i]), yXim, yXip, y, multiplicity);
+        }
+      }
+    }
+  }
+  void processMCPrediction(aod::McParticles const& mcParticles,
+                           GenMCCollisions const& mcCollisions)
+  {
+    LOG(info) << "--------- Starting ProcessMC Prediction ---------------";
+
+    for (const auto& mcCollision : mcCollisions) {
+      if (std::abs(mcCollision.posZ()) > evselOptions.cfgCutVertex) {
+        continue;
+      }
+      const auto& particlesInCollision = mcParticles.sliceByCached(aod::mcparticle::mcCollisionId, mcCollision.globalIndex(), cache);
+
+      // INEL > 0
+      if (!o2::pwglf::isINELgt0mc(particlesInCollision, pdgDB)) {
+        continue;
+      }
+      const float multiplicity = mcCollision.centFT0M();
+      histos.fill(HIST("MCPrediction/Centrality/FT0M"), multiplicity);
+      histos.fill(HIST("MCPrediction/Centrality/INELgt0"), multiplicity);
+
+      yXimInRap.clear();
+      yXipInRap.clear();
+
+      for (const auto& mcParticle : particlesInCollision) {
+        if (!mcParticle.isPhysicalPrimary()) {
+          continue;
+        }
+
+        const double y = mcParticle.y();
+        if (std::abs(y) > trkselOptions.cfgCutY) {
+          continue;
+        }
+
+        const int pdg = mcParticle.pdgCode();
+        if (pdg == 3312) {
+          yXimInRap.push_back(y);
+        } else if (pdg == -3312) {
+          yXipInRap.push_back(y);
+        }
+
+        static_for<0, 17>([&](auto i) {
+          fillParticleHistogram<FillMode::MB, i>(pdg, y, multiplicity);
+        });
+      }
+
+      // Trigger Condition
+      if (yXimInRap.empty() || yXipInRap.empty()) {
+        continue;
+      }
+      for (const auto& mcParticle : particlesInCollision) {
+        if (!mcParticle.isPhysicalPrimary()) {
+          continue;
+        }
+        const double y = mcParticle.y();
+        if (std::abs(y) > trkselOptions.cfgCutY) {
+          continue;
+        }
+        const int pdg = mcParticle.pdgCode();
+        static_for<0, 17>([&](auto i) {
+          fillParticleHistogram<FillMode::XiTrig, i>(pdg, y, multiplicity);
+        });
+      }
+    }
+  }
+  PROCESS_SWITCH(SpectraTOFLight, processMCPrediction, "MCPrediction data processor", true);
 
 }; // end of spectra task
 
