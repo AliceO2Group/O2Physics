@@ -1438,10 +1438,9 @@ struct HfTaskFlow {
       }
       LOGF(fatal, "Channel ID %d out of range for FT0A", channelId);
       return FT0InnerOrOuter::FT0Error;
-    } else {
-      LOGF(fatal, "Fit type %d is not valid for FT0", fitType);
-      return FT0InnerOrOuter::FT0Error;
     }
+    LOGF(fatal, "Fit type %d is not valid for FT0", fitType);
+    return FT0InnerOrOuter::FT0Error;
   }
 
   void loadEfficiencyCorrection(uint64_t timestamp)
@@ -2705,7 +2704,7 @@ struct HfTaskFlow {
         if (iteratorRecoMcCollisionId == recoLookup.mcCollisionId.end()) {
           continue;
         }
-        const int mcCollisionIdReco = iteratorRecoMcCollisionId->second;
+        const float mcCollisionIdReco = iteratorRecoMcCollisionId->second;
 
         if (configTask.useOnlyMcMatchedMftTracks && mcCollisionIdReco != reassociatedMftTrack1.mcParticle().mcCollisionId()) {
           if (!configTask.removeQAForSystematics && isSameEvent && (loopCounter == 1)) {
@@ -2900,7 +2899,7 @@ struct HfTaskFlow {
             if (iteratorRecoMcCollisionId == recoLookup.mcCollisionId.end()) {
               continue;
             }
-            const int mcCollisionIdReco = iteratorRecoMcCollisionId->second;
+            const float mcCollisionIdReco = iteratorRecoMcCollisionId->second;
 
             if (configTask.useOnlyMcMatchedMftTracks && mcCollisionIdReco != reassociatedMftTrack2.mcParticle().mcCollisionId()) {
               if (!configTask.removeQAForSystematics && isSameEvent && (loopCounter == 1)) {
