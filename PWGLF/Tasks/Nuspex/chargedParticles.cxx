@@ -46,6 +46,7 @@
 #include <TAxis.h>
 #include <TH1.h>
 #include <TH2.h>
+#include <TH3.h>
 #include <TProfile.h>
 
 #include <fairmq/Device.h>
@@ -221,6 +222,12 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
                            kOriginDuplicate,
                            kOriginNoLabel,
                            NOrigins };
+  static constexpr uint16_t McMaskItsTpcMismatch = 1u << 13u; // bits of mcMask
+  static constexpr uint16_t McMaskItsLayerMismatch = 0x7Fu;   // bits 0-6: cluster of another particle in its layer 0-6
+  static constexpr uint16_t McMaskFakeLabel = 1u << 15u;      // fake label of the outermost detector: its for its-only tracks (tof if matched)
+  static constexpr int NPullClasses = 4;
+  static constexpr int NPullBins = 2 * NPullClasses; // negative and positive charge
+  static constexpr std::array<const char*, NPullClasses> PullClassLabels{"no mismatch flag", "its-tpc mismatch", "its cluster of another particle", "fake label"};
   static constexpr std::array<const char*, NOrigins> OriginLabels{"primary", "primary, wrong match", "primary, fake its clusters", "secondary", "other collision", "outside acceptance", "duplicate", "no label"};
   Configurable<uint32_t> seedOffset{"seedOffset", 0, "offset for the (deterministic) random numbers of the particle composition correction"};
 
@@ -752,6 +759,11 @@ void ChargedParticles::init(InitContext& ic)
       histos.add("QA/events/zVtxGen", "", kTH1D, {{61, -30.5, 30.5, "#it{V}_{z} (cm)"}});
       histos.add("QA/tracks/tracksPerParticle", "", kTH2D, {ptTrueAxis, {6, 0.5, 6.5, "selected tracks per particle"}});
       histos.add("QA/tracks/collisionsPerParticle", "", kTH2D, {ptTrueAxis, {4, 0.5, 4.5, "reco collisions per particle"}});
+      // curvature pull of primaries: is sigma(1/pt) of the track the spread of its true residual; per charge and mc mismatch flag
+      auto pull1Pt = histos.add<TH3>("QA/tracks/pull1Pt", "", kTH3D, {ptTrueAxis, {200, -10., 10., "(1/#it{p}^{ meas}_{T} #minus 1/#it{p}_{T}) / #sigma(1/#it{p}^{ meas}_{T})"}, {NPullBins, -0.5, NPullBins - 0.5}});
+      for (int i = 0; i < NPullBins; ++i) {
+        pull1Pt->GetZaxis()->SetBinLabel(i + 1, (std::string(i < NPullClasses ? "negative, " : "positive, ") + PullClassLabels[i % NPullClasses]).c_str());
+      }
       if (isRun3) {
         histos.add("QA/itsOnly/deltaPt", "", kTH2D, {ptMeasAxis, {200, -1., 1., "(#it{p}^{ meas}_{T} #minus #it{p}_{T}) / #it{p}^{ meas}_{T}"}}); // primaries
         // mc origin of the tracks counted as measured multiplicity, its-tpc and its-only separately
@@ -1668,13 +1680,10 @@ void ChargedParticles::fillOriginQA(const T& tracks)
     if (!vars.isChargedPrimary) {
       return kOriginSecondary;
     }
-    constexpr uint16_t ItsTpcMismatch = 1u << 13u; // bits of mcMask
-    constexpr uint16_t ItsLayerMismatch = 0x7Fu;   // bits 0-6: cluster of another particle in its layer 0-6
-    constexpr uint16_t FakeLabel = 1u << 15u;      // fake label of the outermost detector: its for its-only tracks (tof if matched)
-    if ((track.mcMask() & ItsTpcMismatch) != 0) {
+    if ((track.mcMask() & McMaskItsTpcMismatch) != 0) {
       return kOriginPrimaryWrongMatch;
     }
-    const uint16_t fakeIts = track.hasTPC() ? ItsLayerMismatch : (ItsLayerMismatch | FakeLabel);
+    const uint16_t fakeIts = track.hasTPC() ? McMaskItsLayerMismatch : (McMaskItsLayerMismatch | McMaskFakeLabel);
     return (track.mcMask() & fakeIts) != 0 ? kOriginPrimaryFakeIts : kOriginPrimary;
   };
   // tracks counted as measured multiplicity
@@ -1779,6 +1788,22 @@ void ChargedParticles::processMeas(const T& tracks, bool isRepresentative)
       if constexpr (IS_MC) {
         if (isValidParticle && vars.isChargedPrimary) {
           const float relDeltaPt = (track.pt() - track.template mcParticle_as<P>().pt()) / track.pt();
+          if (!isPileup) {
+            const uint16_t mask = isRun3 ? track.mcMask() : 0u; // mismatch flags defined for run 3 only
+            int pullClass{0};
+            if ((mask & McMaskItsTpcMismatch) != 0) {
+              pullClass = 1;
+            } else if ((mask & McMaskItsLayerMismatch) != 0) {
+              pullClass = 2;
+            } else if ((mask & McMaskFakeLabel) != 0) {
+              pullClass = 3;
+            }
+            const float particlePt = track.template mcParticle_as<P>().pt();
+            const float pull = (1.f / track.pt() - 1.f / particlePt) / track.sigma1Pt();
+            for (auto i = 0u; i < nRepetitions; ++i) {
+              histos.fill(HIST("QA/tracks/pull1Pt"), particlePt, pull, (track.sign() > 0 ? NPullClasses : 0) + pullClass);
+            }
+          }
           forEachDir([&](auto dir) {
             constexpr int Dir = decltype(dir)::value;
             if (isTrueEvent(Dir)) {
