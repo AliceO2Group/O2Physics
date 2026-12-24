@@ -180,6 +180,7 @@ struct DedxPidAnalysis {
     V0RapidityK0s,
     V0ProperLifetimeK0s,
     MassCutK0s,
+    MassVetoK0s,
     AllLambda,
     SingleTrackSelectionLambda,
     V0TypeLambda,
@@ -187,6 +188,7 @@ struct DedxPidAnalysis {
     V0RapidityLambda,
     V0ProperLifetimeLambda,
     MassCutLambda,
+    MassVetoLambda,
     AllAntiLambda,
     SingleTrackSelectionAntiLambda,
     V0TypeAntiLambda,
@@ -194,11 +196,13 @@ struct DedxPidAnalysis {
     V0RapidityAntiLambda,
     V0ProperLifetimeAntiLambda,
     MassCutAntiLambda,
+    MassVetoAntiLambda,
     AllGamma,
     SingleTrackSelectionGamma,
     V0TypeGamma,
     V0RapidityGamma,
-    MassCutGamma
+    MassCutGamma,
+    MassVetoGamma
   };
   // Configurable Parameters
   // Tracks cuts
@@ -258,6 +262,8 @@ struct DedxPidAnalysis {
   Configurable<float> invMassCutK0s{"invMassCutK0s", 0.015f, "invariant Mass Cut for K0s"};
   Configurable<float> invMassCutLambda{"invMassCutLambda", 0.015f, "invariant Mass Cut for Lambda"};
   Configurable<float> invMassCutGamma{"invMassCutGamma", 0.015f, "invariant Mass Cut for Gamma"};
+  Configurable<float> massVeto{"massVeto", 0.010f, "veto window for K0s/Lambda/AntiLambda hypotheses (GeV/c2)"};
+  Configurable<float> massVetoGamma{"massVetoGamma", 0.100f, "veto window for gamma hypothesis (GeV/c2)"};
   Configurable<bool> calibrationMode{"calibrationMode", false, "calibration mode"};
   Configurable<bool> separateCharges{"separateCharges", true, "true: fill Pos and Neg separately; false: fill both charges in one histogram"};
   Configurable<bool> phiVarCut{"phiVarCut", true, "phi var cut"};
@@ -659,6 +665,16 @@ struct DedxPidAnalysis {
       registryDeDx.add("hMassGamma", "Invariant mass #gamma;m_{ee} (GeV/c^{2});Counts",
                        HistType::kTH1F, {{200, 0.0, 0.1}});
 
+      // Invariant mass vs pT before the mass cut (for window optimization)
+      registryDeDx.add("hMassVsPtK0s", "K0s mass vs pT before mass cut;m_{#pi#pi} (GeV/c^{2});#it{p}_{T} (GeV/c)",
+                       HistType::kTH2F, {{200, 0.4, 0.6}, {ptAxis}});
+      registryDeDx.add("hMassVsPtLambda", "#Lambda mass vs pT before mass cut;m_{p#pi} (GeV/c^{2});#it{p}_{T} (GeV/c)",
+                       HistType::kTH2F, {{100, 1.07, 1.17}, {ptAxis}});
+      registryDeDx.add("hMassVsPtAntiLambda", "#bar{#Lambda} mass vs pT before mass cut;m_{#bar{p}#pi} (GeV/c^{2});#it{p}_{T} (GeV/c)",
+                       HistType::kTH2F, {{100, 1.07, 1.17}, {ptAxis}});
+      registryDeDx.add("hMassVsPtGamma", "#gamma mass vs pT before mass cut;m_{ee} (GeV/c^{2});#it{p}_{T} (GeV/c)",
+                       HistType::kTH2F, {{100, 0.0, 0.1}, {ptAxis}});
+
       // Armenteros-Podolanski plot
       registryDeDx.add("hArmenterosAll", "Armenteros-Podolanski (all V0s);#alpha;q_{T} (GeV/c)",
                        HistType::kTH2F, {{200, -1, 1}, {200, 0, 0.3}});
@@ -910,7 +926,7 @@ struct DedxPidAnalysis {
     xAll->SetBinLabel(NClTPCPIDCutPri, "NClTPCPIDCutPri");
     xAll->SetBinLabel(NClTPCFoundCutPri, "NClTPCFoundCutPri");
 
-    registryDeDx.add("trackselSec", "track selected sec particles", HistType::kTH1F, {{34, 0.5, 34.5, ""}});
+    registryDeDx.add("trackselSec", "track selected sec particles", HistType::kTH1F, {{38, 0.5, 38.5, ""}});
     auto htrackSec = registryDeDx.get<TH1>(HIST("trackselSec"));
     auto* xSec = htrackSec->GetXaxis();
     xSec->SetBinLabel(AllSec, "AllSec");
@@ -928,6 +944,7 @@ struct DedxPidAnalysis {
     xSec->SetBinLabel(V0RapidityK0s, "V0RapidityK0s");
     xSec->SetBinLabel(V0ProperLifetimeK0s, "V0ProperLifetimeK0s");
     xSec->SetBinLabel(MassCutK0s, "MassCutK0s");
+    xSec->SetBinLabel(MassVetoK0s, "MassVetoK0s");
     xSec->SetBinLabel(AllLambda, "AllLambda");
     xSec->SetBinLabel(SingleTrackSelectionLambda, "SingleTrackSelectionLambda");
     xSec->SetBinLabel(V0TypeLambda, "V0TypeLambda");
@@ -935,6 +952,7 @@ struct DedxPidAnalysis {
     xSec->SetBinLabel(V0RapidityLambda, "V0RapidityLambda");
     xSec->SetBinLabel(V0ProperLifetimeLambda, "V0ProperLifetimeLambda");
     xSec->SetBinLabel(MassCutLambda, "MassCutLambda");
+    xSec->SetBinLabel(MassVetoLambda, "MassVetoLambda");
     xSec->SetBinLabel(AllAntiLambda, "AllAntiLambda");
     xSec->SetBinLabel(SingleTrackSelectionAntiLambda, "SingleTrackSelectionAntiLambda");
     xSec->SetBinLabel(V0TypeAntiLambda, "V0TypeAntiLambda");
@@ -942,11 +960,13 @@ struct DedxPidAnalysis {
     xSec->SetBinLabel(V0RapidityAntiLambda, "V0RapidityAntiLambda");
     xSec->SetBinLabel(V0ProperLifetimeAntiLambda, "V0ProperLifetimeAntiLambda");
     xSec->SetBinLabel(MassCutAntiLambda, "MassCutAntiLambda");
+    xSec->SetBinLabel(MassVetoAntiLambda, "MassVetoAntiLambda");
     xSec->SetBinLabel(AllGamma, "AllGamma");
     xSec->SetBinLabel(SingleTrackSelectionGamma, "SingleTrackSelectionGamma");
     xSec->SetBinLabel(V0TypeGamma, "V0TypeGamma");
     xSec->SetBinLabel(V0RapidityGamma, "V0RapidityGamma");
     xSec->SetBinLabel(MassCutGamma, "MassCutGamma");
+    xSec->SetBinLabel(MassVetoGamma, "MassVetoGamma");
 
     mySelectionPrim = myTrackSelection();
   }
@@ -1009,6 +1029,21 @@ struct DedxPidAnalysis {
       return false;
     registryDeDx.fill(HIST("trackselSec"), TrkSecCutLabel::V0Daughters);
 
+    return true;
+  }
+
+  // V0 Mass Veto
+  template <typename T1>
+  bool passedMassVeto(const T1& v0, bool vK0s, bool vLambda, bool vAntiLambda, bool vGamma)
+  {
+    if (vK0s && std::abs(v0.mK0Short() - MassK0Short) < massVeto)
+      return false;
+    if (vLambda && std::abs(v0.mLambda() - MassLambda) < massVeto)
+      return false;
+    if (vAntiLambda && std::abs(v0.mAntiLambda() - MassLambda) < massVeto)
+      return false;
+    if (vGamma && std::abs(v0.mGamma() - MassGamma) < massVetoGamma)
+      return false;
     return true;
   }
 
@@ -1089,13 +1124,21 @@ struct DedxPidAnalysis {
     float properLifetime = v0.distovertotmom(collision.posX(), collision.posY(), collision.posZ()) * MassK0Short;
     if (properLifetime > v0ProperLifetimeCutK0s) // Proper lifetime
       return false;
-    if (fillHist)
+    if (fillHist) {
       registryDeDx.fill(HIST("trackselSec"), TrkSecCutLabel::V0ProperLifetimeK0s);
+      registryDeDx.fill(HIST("hMassVsPtK0s"), v0.mK0Short(), v0.pt());
+    }
 
     if (std::abs(v0.mK0Short() - MassK0Short) > invMassCutK0s) // Invarian mass
       return false;
     if (fillHist)
       registryDeDx.fill(HIST("trackselSec"), TrkSecCutLabel::MassCutK0s);
+
+    // Veto Lambda, AntiLambda and gamma hypotheses
+    if (!passedMassVeto(v0, false, true, true, true))
+      return false;
+    if (fillHist)
+      registryDeDx.fill(HIST("trackselSec"), TrkSecCutLabel::MassVetoK0s);
 
     return true;
   }
@@ -1173,13 +1216,21 @@ struct DedxPidAnalysis {
     float properLifetime = v0.distovertotmom(collision.posX(), collision.posY(), collision.posZ()) * MassLambda;
     if (properLifetime > v0ProperLifetimeCutLambda) // Proper lifetime
       return false;
-    if (fillHist)
+    if (fillHist) {
       registryDeDx.fill(HIST("trackselSec"), TrkSecCutLabel::V0ProperLifetimeLambda);
+      registryDeDx.fill(HIST("hMassVsPtLambda"), v0.mLambda(), v0.pt());
+    }
 
     if (std::abs(v0.mLambda() - MassLambda) > invMassCutLambda) // Invarian mass
       return false;
     if (fillHist)
       registryDeDx.fill(HIST("trackselSec"), TrkSecCutLabel::MassCutLambda);
+
+    // Veto K0s, AntiLambda and gamma hypotheses
+    if (!passedMassVeto(v0, true, false, true, true))
+      return false;
+    if (fillHist)
+      registryDeDx.fill(HIST("trackselSec"), TrkSecCutLabel::MassVetoLambda);
 
     return true;
   }
@@ -1257,13 +1308,21 @@ struct DedxPidAnalysis {
     float properLifetime = v0.distovertotmom(collision.posX(), collision.posY(), collision.posZ()) * MassLambda;
     if (properLifetime > v0ProperLifetimeCutLambda) // Proper lifetime
       return false;
-    if (fillHist)
+    if (fillHist) {
       registryDeDx.fill(HIST("trackselSec"), TrkSecCutLabel::V0ProperLifetimeAntiLambda);
+      registryDeDx.fill(HIST("hMassVsPtAntiLambda"), v0.mAntiLambda(), v0.pt());
+    }
 
     if (std::abs(v0.mAntiLambda() - MassLambda) > invMassCutLambda) // Invarian mass
       return false;
     if (fillHist)
       registryDeDx.fill(HIST("trackselSec"), TrkSecCutLabel::MassCutAntiLambda);
+
+    // Veto K0s, Lambda and gamma hypotheses
+    if (!passedMassVeto(v0, true, true, false, true))
+      return false;
+    if (fillHist)
+      registryDeDx.fill(HIST("trackselSec"), TrkSecCutLabel::MassVetoAntiLambda);
 
     return true;
   }
@@ -1329,13 +1388,21 @@ struct DedxPidAnalysis {
     const float yGamma = RecoDecay::y(std::array{v0.px(), v0.py(), v0.pz()}, MassGamma);
     if (std::abs(yGamma) > v0rapidityCut) // Rapidity selection
       return false;
-    if (fillHist)
+    if (fillHist) {
       registryDeDx.fill(HIST("trackselSec"), TrkSecCutLabel::V0RapidityGamma);
+      registryDeDx.fill(HIST("hMassVsPtGamma"), v0.mGamma(), v0.pt());
+    }
 
     if (std::abs(v0.mGamma() - MassGamma) > invMassCutGamma) // Invarian mass
       return false;
     if (fillHist)
       registryDeDx.fill(HIST("trackselSec"), TrkSecCutLabel::MassCutGamma);
+
+    // Veto K0s, Lambda and AntiLambda hypotheses
+    if (!passedMassVeto(v0, true, true, true, false))
+      return false;
+    if (fillHist)
+      registryDeDx.fill(HIST("trackselSec"), TrkSecCutLabel::MassVetoGamma);
 
     return true;
   }
