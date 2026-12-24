@@ -60,6 +60,7 @@
 #include <filesystem>
 #include <initializer_list>
 #include <map>
+#include <span>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -223,36 +224,74 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
   static constexpr std::array<const char*, NOrigins> OriginLabels{"primary", "primary, wrong match", "primary, fake its clusters", "secondary", "other collision", "outside acceptance", "duplicate", "no label"};
   Configurable<uint32_t> seedOffset{"seedOffset", 0, "offset for the (deterministic) random numbers of the particle composition correction"};
 
-  // systematic variations, numbering as in run 2 where the cut exists (unfolding framework expects these ids);
-  // 107: max shared tpc cluster fraction 0.4 (nominal: no cut; one-sided, 108 unused);
-  // 109-110 (golden chi2) and 118-119 (geometric cut) do not exist in run 3 (fatal);
-  // 116-117 are tpc crossed rows (run 2: geometric length cut); 130+ are new in run 3
-  enum : uint32_t {
-    kSystNominal = 100,
-    kSystDownChi2PerClusterITS = 101,
-    kSystUpChi2PerClusterITS = 102,
-    kSystDownChi2PerClusterTPC = 103,
-    kSystUpChi2PerClusterTPC = 104,
-    kSystDownTPCCrossedRowsOverNCls = 105,
-    kSystUpTPCCrossedRowsOverNCls = 106,
-    kSystDownTPCFracSharedCls = 107,
-    kSystDownDCAxy = 111, // 4 sigma (nominal 7)
-    kSystUpDCAxy = 112,   // 10 sigma
-    kSystDownDCAz = 113,  // 6 sigma (nominal 10)
-    kSystUpDCAz = 114,    // 14 sigma
-    kSystITSHits = 115,   // only relevant for converted data
-    kSystDownTPCCrossedRows = 116,
-    kSystUpTPCCrossedRows = 117,
-    kSystDownPCC = 120,
-    kSystUpPCC = 121,
-    kSystDownVtxZ = 130,               // |z| < 7 cm (reco and true vertex)
-    kSystEvSelNoCollInRof = 131,       // + kNoCollInRofStandard (run 3 only)
-    kSystEvSelNoCollInTimeRange = 132, // + kNoCollInTimeRangeStandard (run 3 only)
-    kSystMultItsTpc = 133              // measured multiplicity from its-tpc tracks only (run 3 only)
-  };
-  Configurable<uint32_t> systMode{"systMode", kSystNominal, "variation for systematic uncertainties"};
-  float vtxZCut() const { return (systMode.value == kSystDownVtxZ) ? 7.f : 10.f; } // cm, applied |z| cut (reco and true vertex): nominal 10, systMode 130: 7
-  uint16_t trackSelMask{TrackSelectionFlags::kGlobalTrackWoPtEta};                 // track selection bitmask (without cut that is being varied)
+  // systematic variations: one entry per varied cut; systMode numbers them, per run (tables below)
+  enum class Syst { Nominal,
+                    ItsChi2Down,
+                    ItsChi2Up,
+                    TpcChi2Down,             // 3 (nominal 4)
+                    TpcChi2Up,               // 5
+                    CrossedRowsOverFindDown, // 0.7 (nominal 0.8)
+                    CrossedRowsOverFindUp,   // 0.9
+                    SharedClsFrac,           // shared / found tpc clusters < 0.4 (nominal: no cut)
+                    DcaXyDown,               // 4 sigma (nominal 7)
+                    DcaXyUp,                 // 10 sigma
+                    DcaZDown,                // 6 sigma (nominal 10)
+                    DcaZUp,                  // 14 sigma
+                    NoItsHit,                // no its hit required
+                    ItsLayer0,               // hit in its layer 0 (nominal: one hit in layers 0-2)
+                    CrossedRowsDown,         // 60 (nominal 70)
+                    CrossedRowsUp,           // 80
+                    PccDown,
+                    PccUp,
+                    VtxZDown,            // |z| < 7 cm (reco and true vertex)
+                    NoCollInRof,         // + kNoCollInRofStandard
+                    NoCollInTimeRange,   // + kNoCollInTimeRangeStandard
+                    WithSameBunchPileup, // without kNoSameBunchPileup
+                    MultItsTpc };        // measured multiplicity from its-tpc tracks only
+  using SystNumber = std::pair<uint32_t, Syst>;
+  static constexpr uint32_t SystNominal = 100;
+  // run 2 (converted data): numbering of the run 2 analysis (unfolding framework); 116-117 are tpc crossed rows
+  // (run 2: geometric length cut); 108-110, 118-119 do not exist here
+  static constexpr auto SystRun2 = std::to_array<SystNumber>({{SystNominal, Syst::Nominal},
+                                                              {101, Syst::ItsChi2Down},
+                                                              {102, Syst::ItsChi2Up},
+                                                              {103, Syst::TpcChi2Down},
+                                                              {104, Syst::TpcChi2Up},
+                                                              {105, Syst::CrossedRowsOverFindDown},
+                                                              {106, Syst::CrossedRowsOverFindUp},
+                                                              {107, Syst::SharedClsFrac},
+                                                              {111, Syst::DcaXyDown},
+                                                              {112, Syst::DcaXyUp},
+                                                              {113, Syst::DcaZDown},
+                                                              {114, Syst::DcaZUp},
+                                                              {115, Syst::NoItsHit},
+                                                              {116, Syst::CrossedRowsDown},
+                                                              {117, Syst::CrossedRowsUp},
+                                                              {120, Syst::PccDown},
+                                                              {121, Syst::PccUp}});
+  // run 3: own consecutive numbering (tighter setting first)
+  static constexpr auto SystRun3 = std::to_array<SystNumber>({{SystNominal, Syst::Nominal},
+                                                              {201, Syst::TpcChi2Down},
+                                                              {202, Syst::TpcChi2Up},
+                                                              {203, Syst::CrossedRowsUp},
+                                                              {204, Syst::CrossedRowsDown},
+                                                              {205, Syst::SharedClsFrac},
+                                                              {206, Syst::ItsLayer0},
+                                                              {207, Syst::DcaXyDown},
+                                                              {208, Syst::DcaXyUp},
+                                                              {209, Syst::DcaZDown},
+                                                              {210, Syst::DcaZUp},
+                                                              {211, Syst::VtxZDown},
+                                                              {212, Syst::NoCollInRof},
+                                                              {213, Syst::NoCollInTimeRange},
+                                                              {214, Syst::WithSameBunchPileup},
+                                                              {215, Syst::MultItsTpc},
+                                                              {216, Syst::PccDown},
+                                                              {217, Syst::PccUp}});
+  Configurable<uint32_t> systMode{"systMode", uint32_t{SystNominal}, "variation for systematic uncertainties: run 2 100-107, 111-117, 120-121; run 3 100, 201-217"};
+  Syst syst{Syst::Nominal};                                               // from systMode and the run
+  float vtxZCut() const { return (syst == Syst::VtxZDown) ? 7.f : 10.f; } // cm, applied |z| cut (reco and true vertex): nominal 10, variation 7
+  uint16_t trackSelMask{TrackSelectionFlags::kGlobalTrackWoPtEta};        // track selection bitmask (without cut that is being varied)
   uint16_t cutVarFlag{0};
   bool isCutVar{false}; // a single cut is varied (checked with trackSel)
   TrackSelection trackSel;
@@ -407,6 +446,17 @@ void ChargedParticles::init(InitContext& ic)
   }
   isRun3 = ((dataRun != kRunAuto) ? dataRun.value : runFromMetadata) == kRun3;
   LOGP(info, "data from run {} ({})", isRun3 ? 3 : 2, (dataRun != kRunAuto) ? "dataRun" : "ao2d metadata");
+  const std::span<const SystNumber> systTable = isRun3 ? std::span<const SystNumber>(SystRun3) : std::span<const SystNumber>(SystRun2);
+  const auto systEntry = std::find_if(systTable.begin(), systTable.end(), [&](const SystNumber& e) { return e.first == systMode.value; });
+  if (systEntry == systTable.end()) {
+    std::string valid;
+    for (const auto& e : systTable) {
+      valid += (valid.empty() ? "" : ", ") + std::to_string(e.first);
+    }
+    LOGP(fatal, "systMode {} does not exist for run {} data (valid: {})", systMode.value, isRun3 ? 3 : 2, valid);
+  } else {
+    syst = systEntry->second;
+  }
   if (!isRun3 && evSelBits.value != "auto") {
     LOGP(fatal, "evSelBits '{}' is not applied to run 2 data (run 2 uses sel7 and kINT7): keep evSelBits = auto", evSelBits.value);
   }
@@ -504,16 +554,22 @@ void ChargedParticles::init(InitContext& ic)
     evSelBitList.push_back(bit);
   }
   // event selection variations: one more bit on top of the configured ones
-  if (systMode == kSystEvSelNoCollInRof || systMode == kSystEvSelNoCollInTimeRange) {
-    const int bit = (systMode == kSystEvSelNoCollInRof) ? aod::evsel::kNoCollInRofStandard : aod::evsel::kNoCollInTimeRangeStandard;
-    if (!isRun3) {
-      LOGP(fatal, "systMode {} (event selection variation) exists only for run 3", systMode.value);
-    }
+  if (syst == Syst::NoCollInRof || syst == Syst::NoCollInTimeRange) {
+    const int bit = (syst == Syst::NoCollInRof) ? aod::evsel::kNoCollInRofStandard : aod::evsel::kNoCollInTimeRangeStandard;
     if (hasBit(evSelMask, bit)) {
       LOGP(fatal, "systMode {}: {} is already in evSelBits (variation would equal nominal)", systMode.value, aod::evsel::selectionLabels[bit]);
     }
     evSelMask |= bitOf(bit);
     evSelBitList.push_back(bit);
+  }
+  // event selection variation: kNoSameBunchPileup dropped
+  if (syst == Syst::WithSameBunchPileup) {
+    const int bit = aod::evsel::kNoSameBunchPileup;
+    if (!hasBit(evSelMask, bit)) {
+      LOGP(fatal, "systMode {}: {} is not in evSelBits (variation would equal nominal)", systMode.value, aod::evsel::selectionLabels[bit]);
+    }
+    evSelMask &= ~bitOf(bit);
+    std::erase(evSelBitList, bit);
   }
 
   std::vector<double> ptBinEdges = {0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75,
@@ -581,7 +637,7 @@ void ChargedParticles::init(InitContext& ic)
   }
 
   // event selection qa: each evsel bit separately on top of sel8 (run 2: kINT7 and sel7) (data vs mc rejection vs multiplicity)
-  isNominal = (systMode == kSystNominal);
+  isNominal = (syst == Syst::Nominal);
   const AxisSpec bitAxis{aod::evsel::kNsel + 2, -0.5, static_cast<double>(aod::evsel::kNsel) + 1.5, "", "evsel_bit"};
   const int nStages = static_cast<int>(evSelBitList.size()) + (isRun3 ? 3 : 4); // all, (run 2: kINT7,) sel8 (run 2: sel7), bits (cumulative), |z|
   if (isNominal) {
@@ -818,68 +874,69 @@ void ChargedParticles::init(InitContext& ic)
   }
 
   trackSel = getGlobalTrackSelection();
-  if (systMode == kSystDownChi2PerClusterITS) {
+  if (syst == Syst::ItsChi2Down) {
     trackSel.SetMaxChi2PerClusterITS(25.);
     cutVarFlag = TrackSelectionFlags::kITSChi2NDF;
     trackSelFlag = TrackSelection::TrackCuts::kITSChi2NDF;
-  } else if (systMode == kSystUpChi2PerClusterITS) {
+  } else if (syst == Syst::ItsChi2Up) {
     trackSel.SetMaxChi2PerClusterITS(49.);
     cutVarFlag = TrackSelectionFlags::kITSChi2NDF;
     trackSelFlag = TrackSelection::TrackCuts::kITSChi2NDF;
-  } else if (systMode == kSystDownChi2PerClusterTPC) {
+  } else if (syst == Syst::TpcChi2Down) {
     trackSel.SetMaxChi2PerClusterTPC(3.0);
     cutVarFlag = TrackSelectionFlags::kTPCChi2NDF;
     trackSelFlag = TrackSelection::TrackCuts::kTPCChi2NDF;
-  } else if (systMode == kSystUpChi2PerClusterTPC) {
+  } else if (syst == Syst::TpcChi2Up) {
     trackSel.SetMaxChi2PerClusterTPC(5.0);
     cutVarFlag = TrackSelectionFlags::kTPCChi2NDF;
     trackSelFlag = TrackSelection::TrackCuts::kTPCChi2NDF;
-  } else if (systMode == kSystDownTPCCrossedRowsOverNCls) {
+  } else if (syst == Syst::CrossedRowsOverFindDown) {
     trackSel.SetMinNCrossedRowsOverFindableClustersTPC(0.7);
     cutVarFlag = TrackSelectionFlags::kTPCCrossedRowsOverNCls;
     trackSelFlag = TrackSelection::TrackCuts::kTPCCrossedRowsOverNCls;
-  } else if (systMode == kSystUpTPCCrossedRowsOverNCls) {
+  } else if (syst == Syst::CrossedRowsOverFindUp) {
     trackSel.SetMinNCrossedRowsOverFindableClustersTPC(0.9);
     cutVarFlag = TrackSelectionFlags::kTPCCrossedRowsOverNCls;
     trackSelFlag = TrackSelection::TrackCuts::kTPCCrossedRowsOverNCls;
-  } else if (systMode == kSystDownTPCFracSharedCls) {
+  } else if (syst == Syst::SharedClsFrac) {
     trackSel.SetMaxTPCFractionSharedCls(0.4f); // not in the nominal mask: nothing to remove from it
     trackSelFlag = TrackSelection::TrackCuts::kTPCFracSharedCls;
-  } else if (systMode == kSystDownDCAxy || systMode == kSystUpDCAxy || systMode == kSystDownDCAz || systMode == kSystUpDCAz) {
+  } else if (syst == Syst::DcaXyDown || syst == Syst::DcaXyUp || syst == Syst::DcaZDown || syst == Syst::DcaZUp) {
     // own dca cuts with another number of sigmas (below)
-  } else if (systMode == kSystITSHits) {
+  } else if (syst == Syst::NoItsHit || syst == Syst::ItsLayer0) {
     trackSel.ResetITSRequirements();
+    if (syst == Syst::ItsLayer0) {
+      trackSel.SetRequireHitsInITSLayers(1, {0});
+    }
     cutVarFlag = TrackSelectionFlags::kITSHits;
     trackSelFlag = TrackSelection::TrackCuts::kITSHits;
-  } else if (systMode == kSystDownTPCCrossedRows) {
+  } else if (syst == Syst::CrossedRowsDown) {
     trackSel.SetMinNCrossedRowsTPC(60);
     cutVarFlag = TrackSelectionFlags::kTPCCrossedRows;
     trackSelFlag = TrackSelection::TrackCuts::kTPCCrossedRows;
-  } else if (systMode == kSystUpTPCCrossedRows) {
+  } else if (syst == Syst::CrossedRowsUp) {
     trackSel.SetMinNCrossedRowsTPC(80);
     cutVarFlag = TrackSelectionFlags::kTPCCrossedRows;
     trackSelFlag = TrackSelection::TrackCuts::kTPCCrossedRows;
-  } else if (systMode == kSystDownPCC || systMode == kSystUpPCC) {
+  } else if (syst == Syst::PccDown || syst == Syst::PccUp) {
     if (!doprocessMC) {
       LOGP(fatal, "systMode {} (pcc variation) needs processMC (with pcc)", systMode.value);
     }
-  } else if (systMode != kSystNominal && systMode != kSystDownVtxZ && systMode != kSystEvSelNoCollInRof && systMode != kSystEvSelNoCollInTimeRange && systMode != kSystMultItsTpc) {
-    LOGP(fatal, "undefined systMode {} (valid: 100-107, 111-117, 120-121, 130-133)", systMode.value);
   }
-  isCutVar = (cutVarFlag != 0) || (systMode == kSystDownTPCFracSharedCls);
+  isCutVar = (cutVarFlag != 0) || (syst == Syst::SharedClsFrac);
   trackSelMask &= static_cast<uint16_t>(~static_cast<uint32_t>(cutVarFlag));
 
   // own dca cuts replace the dca bits of the central track selection
   trackSelMask &= static_cast<uint16_t>(~static_cast<uint32_t>(TrackSelectionFlags::kDCAxy | TrackSelectionFlags::kDCAz));
   float nSigmaXY = NSigmaDcaXY;
   float nSigmaZ = NSigmaDcaZ;
-  if (systMode == kSystDownDCAxy) {
+  if (syst == Syst::DcaXyDown) {
     nSigmaXY = 4.f;
-  } else if (systMode == kSystUpDCAxy) {
+  } else if (syst == Syst::DcaXyUp) {
     nSigmaXY = 10.f;
-  } else if (systMode == kSystDownDCAz) {
+  } else if (syst == Syst::DcaZDown) {
     nSigmaZ = 6.f;
-  } else if (systMode == kSystUpDCAz) {
+  } else if (syst == Syst::DcaZUp) {
     nSigmaZ = 14.f;
   }
   const DcaPars resXY = isRun3 ? DcaResRun3XY : DefaultDcaXY;
@@ -888,10 +945,7 @@ void ChargedParticles::init(InitContext& ic)
   dcaCutZ = {.p0 = nSigmaZ * resZ.p0, .p1 = nSigmaZ * resZ.p1, .p2 = resZ.p2};
 
   // measured multiplicity: run 3 also its-only tracks (run 2: its-tpc only)
-  if (systMode == kSystMultItsTpc && !isRun3) {
-    LOGP(fatal, "systMode {} (its-tpc only multiplicity) exists only for run 3", systMode.value);
-  }
-  countItsOnly = isRun3 && systMode != kSystMultItsTpc;
+  countItsOnly = isRun3 && syst != Syst::MultItsTpc;
   if (rateRun != nullptr) { // ctp scalers: run 3 only
     ccdb->setURL("http://alice-ccdb.cern.ch");
     ccdb->setCaching(true);
@@ -1020,9 +1074,9 @@ bool ChargedParticles::initParticle(const P& particle)
   float pccWeight = 1.f;
   if constexpr (requires { particle.pccWeight(); }) {
     pccWeight = particle.pccWeight();
-    if (systMode == kSystDownPCC) {
+    if (syst == Syst::PccDown) {
       pccWeight = particle.pccWeightSysDown();
-    } else if (systMode == kSystUpPCC) {
+    } else if (syst == Syst::PccUp) {
       pccWeight = particle.pccWeightSysUp();
     }
   }
