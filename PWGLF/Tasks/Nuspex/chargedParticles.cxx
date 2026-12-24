@@ -139,15 +139,14 @@ struct ChargedParticles { // NOLINT(clang-analyzer-optin.performance.Padding): o
   int maxMultTrue{100};
   std::string irSource{"T0VTX"}; // interaction rate estimator (ctp rate fetcher), from collisionSystem
   Configurable<float> etaCut{"etaCut", 0.8f, "eta cut"};
-  Configurable<std::string> ptRange{"ptRange", "nominal", "pt window and binning of tracks and particles: nominal (0.15-10), lowPt (0.075-10, low field), highPt (0.15-50)"};
-  Configurable<bool> fiducialMult{"fiducialMult", true, "count n_ch (measured and true, and so the event class fiducial) only in the fiducial window 0.15 < pt < 10, whatever ptRange"};
+  Configurable<std::string> ptRange{"ptRange", "nominal", "pt window and binning of tracks and particles: nominal (0.15-60), lowPt (0.075-60, low field); n_ch always in 0.15-10"};
   bool countItsOnly{false}; // measured multiplicity also counts its-only tracks (run 3; spectra stay its-tpc), from systMode
   static constexpr float FiducialPtMin = 0.15f;
   static constexpr float FiducialPtMax = 10.f;
   float ptMin{FiducialPtMin}; // from ptRange
   float ptMax{FiducialPtMax};
-  bool isInMultWindow(float pt) const { return !fiducialMult.value || (pt > FiducialPtMin && pt < FiducialPtMax); }
-  Configurable<std::string> eventClasses{"eventClasses", "fiducial", "mc event classes, comma separated: fiducial (N_ch > 0, N_ch as set by ptRange and fiducialMult), inelgt0, triggered (tvx; run 2: v0and, 2010/2011: int1), inel; one subfolder per class"};
+  bool isInMultWindow(float pt) const { return pt > FiducialPtMin && pt < FiducialPtMax; } // n_ch always in 0.15-10, whatever ptRange
+  Configurable<std::string> eventClasses{"eventClasses", "fiducial", "mc event classes, comma separated: fiducial (N_ch > 0, N_ch in 0.15 < pt < 10), inelgt0, triggered (tvx; run 2: v0and, 2010/2011: int1), inel; one subfolder per class"};
   enum EventClass { kFiducial,
                     kINELGT0,
                     kTriggered,
@@ -582,14 +581,12 @@ void ChargedParticles::init(InitContext& ic)
   std::vector<double> ptBinEdges = {0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75,
                                     0.8, 0.85, 0.9, 0.95, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9,
                                     2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.2, 3.4, 3.6, 3.8, 4.0, 4.5, 5.0, 5.5,
-                                    6.0, 6.5, 7.0, 8.0, 9.0, 10.0};
+                                    6.0, 6.5, 7.0, 8.0, 9.0, 10.0, 12.0, 14.0, 16.0, 20.0, 30.0, 40.0, 50.0, 60.0};
   // pt window = first and last edge
   if (ptRange.value == "lowPt") {
     ptBinEdges.insert(ptBinEdges.begin(), {0.075, 0.1, 0.125});
-  } else if (ptRange.value == "highPt") {
-    ptBinEdges.insert(ptBinEdges.end(), {11., 12., 13., 14., 15., 16., 18., 20., 22., 24., 26., 30., 34., 40., 50.});
   } else if (ptRange.value != "nominal") {
-    LOGP(fatal, "unknown ptRange '{}' (nominal, lowPt, highPt)", ptRange.value);
+    LOGP(fatal, "unknown ptRange '{}' (nominal, lowPt)", ptRange.value);
   }
   ptMin = ptBinEdges.front();
   ptMax = ptBinEdges.back();
@@ -868,7 +865,7 @@ void ChargedParticles::init(InitContext& ic)
       metaLabel += ", session " + session; // hyperloop tests: test number (dpl_<n>: random local default)
     }
     if (ptRange.value != "nominal") {
-      metaLabel += ", ptRange " + ptRange.value + ", fiducialMult " + (fiducialMult.value ? "true" : "false");
+      metaLabel += ", ptRange " + ptRange.value;
     }
     if (doprocessMC || doprocessMCnoPCC) {
       metaLabel += ", " + eventClasses.value;
