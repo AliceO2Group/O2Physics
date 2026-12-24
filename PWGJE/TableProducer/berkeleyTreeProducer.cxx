@@ -190,7 +190,7 @@ DECLARE_SOA_TABLE(BerkeleyTreeGJ, "AOD", "BERKELEYTREEGJ",
 } // namespace o2::aod
 
 struct BerkeleyTreeProducer {
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   Configurable<float> vertexZCut{"vertexZCut", 10.0f, "maximum Z vertex"};
   Configurable<float> etaMaxDet{"etaMaxDet", 0.9f, "maximum eta for det-level tracks"};
@@ -277,8 +277,9 @@ struct BerkeleyTreeProducer {
     int64_t selectedId = -1;
     int nSelected = 0;
     for (auto const& collision : collisions) {
-      if (!jetderiveddatautilities::selectCollision(collision, eventSelectionBits, skipMBGapEvents, false, "", false, false) || std::abs(collision.posZ()) > vertexZCut)
+      if (!jetderiveddatautilities::selectCollision(collision, eventSelectionBits, skipMBGapEvents, false, "", false, false) || std::abs(collision.posZ()) > vertexZCut) {
         continue;
+      }
       ++nSelected;
       selectedId = collision.globalIndex();
     }
@@ -361,7 +362,7 @@ struct BerkeleyTreeProducer {
   template <typename E>
   static uint16_t originBit(E bit)
   {
-    return static_cast<uint16_t>(1u << static_cast<int>(bit));
+    return static_cast<uint16_t>(1u << static_cast<unsigned>(bit));
   }
 
   template <typename Particles>
@@ -696,12 +697,12 @@ struct BerkeleyTreeProducer {
         clusPhi.push_back(truncateFloat(cluster.phi()));
         clusM02.push_back(truncateFloat(cluster.m02()));
         clusM20.push_back(truncateFloat(cluster.m20()));
-        clusNCells.push_back(static_cast<uint16_t>(std::clamp(cluster.nCells(), 0, static_cast<int>(UINT16_MAX))));
+        clusNCells.push_back(static_cast<uint16_t>(std::clamp(cluster.nCells(), 0, UINT16_MAX)));
         clusTime.push_back(truncateFloat(cluster.time()));
         clusIsExotic.push_back(static_cast<uint8_t>(cluster.isExotic()));
         clusDistBadCh.push_back(truncateFloat(cluster.distanceToBadChannel()));
-        clusNlm.push_back(static_cast<uint8_t>(std::clamp(cluster.nlm(), 0, static_cast<int>(UINT8_MAX))));
-        clusDefn.push_back(static_cast<uint8_t>(std::clamp(cluster.definition(), 0, static_cast<int>(UINT8_MAX))));
+        clusNlm.push_back(static_cast<uint8_t>(std::clamp(cluster.nlm(), 0, UINT8_MAX)));
+        clusDefn.push_back(static_cast<uint8_t>(std::clamp(cluster.definition(), 0, UINT8_MAX)));
         // clusLeadCellE.push_back(truncateFloat(cluster.leadingCellEnergy()));
 
         uint8_t nMatch = 0;
@@ -806,8 +807,9 @@ struct BerkeleyTreeProducer {
   {
     for (auto const& mcCollision : mcCollisions) {
       // do not apply ANY cuts other than subgenerator ID
-      if (skipMBGapEvents && mcCollision.getSubGeneratorId() == jetderiveddatautilities::JCollisionSubGeneratorId::mbGap)
+      if (skipMBGapEvents && mcCollision.getSubGeneratorId() == jetderiveddatautilities::JCollisionSubGeneratorId::mbGap) {
         continue;
+      }
       registry.fill(HIST("hNormalisation"), 0.);
       registry.fill(HIST("hNormalisation"), 1., mcCollision.weight());
       registry.fill(HIST("pXsection"), 0.5, mcCollision.xsectGen(), static_cast<double>(mcCollision.accepted()));
