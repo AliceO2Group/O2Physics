@@ -35,9 +35,11 @@
 #include <Framework/runDataProcessing.h>
 
 #include <TH1.h>
+#include <TH2.h>
 #include <TMCProcess.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -129,11 +131,27 @@ struct TrackEfficiency {
     ConfigurableAxis multFT0MThreshMCDetLevel{"multFT0MThreshMCDetLevel", {VARIABLE_WIDTH, 0.0, 0.142622, 0.262095, 0.397069, 0.558622, 0.762008, 1.01685, 1.33219, 1.72377, 2.24008, 3.26309, 25.}, "Percentiles of scaled FT0M: 100%, 90%, 80%, 70%, 60%, 50%, 40%, 30%, 20%, 10%, 1%"};
   } hist;
 
-  // New efficiency task configurables
-  struct Efficiency : ConfigurableGroup {
-    std::string prefix = "effGapQaCfg";
+  struct cfgVertexSplitting : ConfigurableGroup {
+    std::string prefix = "cfgVertexSplitting";
+    ConfigurableAxis ptHardBinning{"ptHardBinning", {VARIABLE_WIDTH, 0., 5., 7., 10., 15., 20., 30., 50., 80., 120., 200., 600.}, "pThard axis binning"};
+    Configurable<bool> applyMcVertexZCut{"applyMcVertexZCut", true, "apply vertex Z cut on MC collisions"};
+    Configurable<bool> useEventWeight{"useEventWeight", true, "fill with the MC collision weight"};
+  } cfgVertexSplitting;
 
-    Configurable<int> ptHardMin{"ptHardMin", -1, "minimum pThat for MC collisions; set to negative value to remove this check"};
+  // categories are NOT exclusive
+  enum SplitResult { splitResultAll = 0,            // all MC collisions within z-vertex and passing subgenerator ID filter
+                     splitResultAtLeastOneReco,     // >= 1 associated reco collision
+                     splitResultAtLeastTwoReco,     // >= 2 associated reco collisions
+                     splitResultExactlyOneSelected, // exactly 1 selected reco collision
+                     splitResultAtLeastTwoSelected, // >= 2 selected reco collisions (split vertex)
+                     NSplitResults };
+
+  // New efficiency task configurables
+  struct cfgEffGapQa : ConfigurableGroup {
+    std::string prefix = "cfgEffGapQa";
+
+    Configurable<int> ptHardMin{"ptHardMin", -1, "minimum pThard for MC collisions; set to negative value to remove this check"};
+    Configurable<bool> requireSingleSelectedColl{"requireSingleSelectedColl", false, "only look at MC collisions with exactly one selected reco collision"};
     Configurable<float> trackEtaRange{"trackEtaRange", 0.9, "eta acceptance for tracks"};
     Configurable<float> trackPtMin{"trackPtMin", 0.15, "minimum track pT"};
     Configurable<float> trackPtMax{"trackPtMax", 100.0, "maximum track pT"};
@@ -145,7 +163,7 @@ struct TrackEfficiency {
     ConfigurableAxis ptHardBinning{"ptHardBinning", {60, 0., 300.0}, "pThard axis binning in GeV/c"};
     ConfigurableAxis etaBinning{"etaBinning", {60, -0.9, 0.9}, "eta axis binning"};
     ConfigurableAxis phiBinning{"phiBinning", {60, 0, o2::constants::math::TwoPI}, "phi axis binning"};
-  } effGapQaCfg;
+  } cfgEffGapQa;
   // should check if this actually works this way or not
   Filter mcCollisionCuts = (nabs(aod::jmccollision::posZ) <= vertexZCut &&
                             ((skipMBGapEvents.node() == false) || (aod::jmccollision::getSubGeneratorId != static_cast<int>(jetderiveddatautilities::JCollisionSubGeneratorId::mbGap))));
@@ -572,15 +590,15 @@ struct TrackEfficiency {
     }
 
     if (doprocessEfficiencyGapQa) {
-      if ((static_cast<int>(effGapQaCfg.doWrtIr.value) + static_cast<int>(effGapQaCfg.doWrtPtHard.value) + static_cast<int>(effGapQaCfg.doWrtEtaPhi.value)) > 1) {
-        LOGP(fatal, "Cannot do efficiency over multiple secondary variables; make sure only one of doWrtIr ({}), doWrtPatHat ({}), and doWrtEtaPhi ({}) is set to true!", effGapQaCfg.doWrtIr.value, effGapQaCfg.doWrtPtHard.value, effGapQaCfg.doWrtEtaPhi.value);
+      if ((static_cast<int>(cfgEffGapQa.doWrtIr.value) + static_cast<int>(cfgEffGapQa.doWrtPtHard.value) + static_cast<int>(cfgEffGapQa.doWrtEtaPhi.value)) > 1) {
+        LOGP(fatal, "Cannot do efficiency over multiple secondary variables; make sure only one of doWrtIr ({}), doWrtPatHat ({}), and doWrtEtaPhi ({}) is set to true!", cfgEffGapQa.doWrtIr.value, cfgEffGapQa.doWrtPtHard.value, cfgEffGapQa.doWrtEtaPhi.value);
       }
 
-      AxisSpec ptAxis = {effGapQaCfg.ptBinning, "#it{p}_{T,gen} (GeV/#it{c})"};
-      AxisSpec irAxis = {effGapQaCfg.irBinning, "interaction rate (kHz)"};
-      AxisSpec ptHardAxis = {effGapQaCfg.ptHardBinning, "#hat{#it{p}}_{T} (GeV/#it{c})"};
-      AxisSpec etaAxis = {effGapQaCfg.etaBinning, "#eta"};
-      AxisSpec phiAxis = {effGapQaCfg.phiBinning, "#phi"};
+      AxisSpec ptAxis = {cfgEffGapQa.ptBinning, "#it{p}_{T,gen} (GeV/#it{c})"};
+      AxisSpec irAxis = {cfgEffGapQa.irBinning, "interaction rate (kHz)"};
+      AxisSpec ptHardAxis = {cfgEffGapQa.ptHardBinning, "#hat{#it{p}}_{T} (GeV/#it{c})"};
+      AxisSpec etaAxis = {cfgEffGapQa.etaBinning, "#eta"};
+      AxisSpec phiAxis = {cfgEffGapQa.phiBinning, "#phi"};
 
       for (const auto& [name, title] : {
              std::pair<std::string, std::string>{"pt_mcp", "Particle #it{p}_{T} spectrum"},
@@ -588,15 +606,25 @@ struct TrackEfficiency {
              {"pt_mcp_reco_sel", "Associated particle #it{p}_{T} spectrum (collision selected)"},
              {"pt_mcp_reco_rej", "Associated particle #it{p}_{T} spectrum (collision rejected)"},
              {"pt_mcp_reco_mig", "Associated particle #it{p}_{T} spectrum (wrong/no collision)"}}) {
-        if (effGapQaCfg.doWrtIr) {
+        if (cfgEffGapQa.doWrtIr) {
           registry.add(name.c_str(), title.c_str(), HistType::kTH2F, {ptAxis, irAxis}, true);
-        } else if (effGapQaCfg.doWrtPtHard) {
+        } else if (cfgEffGapQa.doWrtPtHard) {
           registry.add(name.c_str(), title.c_str(), HistType::kTH2F, {ptAxis, ptHardAxis}, true);
-        } else if (effGapQaCfg.doWrtEtaPhi) {
+        } else if (cfgEffGapQa.doWrtEtaPhi) {
           registry.add(name.c_str(), title.c_str(), HistType::kTH3F, {ptAxis, etaAxis, phiAxis}, true);
         } else {
           registry.add(name.c_str(), title.c_str(), HistType::kTH1F, {ptAxis}, true);
         }
+      }
+    }
+    if (doprocessVertexSplitting) {
+      AxisSpec ptHatAxis = {cfgVertexSplitting.ptHardBinning, "#it{#hat{p}}_{T} (GeV/#it{c})"};
+      AxisSpec countAxis = {NSplitResults, -0.5, static_cast<double>(NSplitResults) - 0.5};
+      registry.add("h2_mccollision_split", "MC collisions by number of (selected) reco collisions;", {HistType::kTH2D, {ptHatAxis, countAxis}}, true);
+      auto splitHist = registry.get<TH2>(HIST("h2_mccollision_split"));
+      const std::array<const char*, NSplitResults> axisLabels{"all", "#geq 1 reco", "#geq 2 reco", "= 1 selected", "#geq 2 selected"};
+      for (int i = 0; i < NSplitResults; i++) {
+        splitHist->GetYaxis()->SetBinLabel(i + 1, axisLabels[i]);
       }
     }
   }
@@ -1001,11 +1029,11 @@ struct TrackEfficiency {
   template <auto hist, soa::is_iterator Particle>
   void fillTrackingHistograms(const Particle& particle, const float weight, const float ir, const float ptHard)
   {
-    if (effGapQaCfg.doWrtIr) {
+    if (cfgEffGapQa.doWrtIr) {
       registry.fill(hist, particle.pt(), ir, weight);
-    } else if (effGapQaCfg.doWrtPtHard) {
+    } else if (cfgEffGapQa.doWrtPtHard) {
       registry.fill(hist, particle.pt(), ptHard, weight);
-    } else if (effGapQaCfg.doWrtEtaPhi) {
+    } else if (cfgEffGapQa.doWrtEtaPhi) {
       registry.fill(hist, particle.pt(), particle.eta(), particle.phi(), weight);
     } else {
       registry.fill(hist, particle.pt(), weight);
@@ -1021,10 +1049,10 @@ struct TrackEfficiency {
     if (!isChargedParticle(particle.pdgCode())) {
       return false;
     }
-    if (particle.pt() < effGapQaCfg.trackPtMin) {
+    if (particle.pt() < cfgEffGapQa.trackPtMin) {
       return false;
     }
-    if (std::fabs(particle.eta()) > effGapQaCfg.trackEtaRange) {
+    if (std::fabs(particle.eta()) > cfgEffGapQa.trackEtaRange) {
       return false;
     }
     return true;
@@ -1033,7 +1061,7 @@ struct TrackEfficiency {
   template <soa::is_iterator McCollision, soa::is_table RecoCollisions>
   bool selectMcCollision(McCollision const& col, RecoCollisions const& recoCols)
   {
-    if (col.ptHard() < effGapQaCfg.ptHardMin) {
+    if (col.ptHard() < cfgEffGapQa.ptHardMin) {
       return false;
     }
     if (recoCols.size() < 1) {
@@ -1075,6 +1103,11 @@ struct TrackEfficiency {
     if (selectedCollisionIds.empty()) {
       return;
     }
+    // optionally drop MC collisions with more than one selected reco collision (split vertices)
+    if (cfgEffGapQa.requireSingleSelectedColl && selectedCollisionIds.size() != 1) {
+      return;
+    }
+
     const float w = mcCollision.weight();
     const float ir = mcCollision.hadronicRate();
     const float ptHard = mcCollision.ptHard();
@@ -1087,7 +1120,7 @@ struct TrackEfficiency {
 
       bool isReco = false, isRecoSelectedColl = false, isRecoRejectedColl = false;
       for (auto const& track : tracks.sliceBy(tracksPerJParticles, particle.globalIndex())) {
-        if (!jetderiveddatautilities::selectTrack(track, trackSelection) || track.pt() < effGapQaCfg.trackPtMin || std::abs(track.eta()) > effGapQaCfg.trackEtaRange) {
+        if (!jetderiveddatautilities::selectTrack(track, trackSelection) || track.pt() < cfgEffGapQa.trackPtMin || std::abs(track.eta()) > cfgEffGapQa.trackEtaRange) {
           continue;
         }
         // loosest check: particle is reconstructed, but no checks on its associated reco collision;
@@ -1126,6 +1159,40 @@ struct TrackEfficiency {
     }
   }
   PROCESS_SWITCH(TrackEfficiency, processEfficiencyGapQa, "Measure efficiency (TEST ONLY)", false);
+
+  // splitting probability of MC collisions vs pT-hat
+  void processVertexSplitting(aod::JetMcCollisions::iterator const& mcCollision,
+                              soa::SmallGroups<aod::JetCollisionsMCD> const& collisions)
+  {
+    if (skipMBGapEvents && mcCollision.getSubGeneratorId() == jetderiveddatautilities::JCollisionSubGeneratorId::mbGap) {
+      return;
+    }
+    if (cfgVertexSplitting.applyMcVertexZCut && !(std::abs(mcCollision.posZ()) < vertexZCut)) {
+      return;
+    }
+
+    int nReco = 0;
+    int nSelected = 0;
+    for (auto const& collision : collisions) {
+      nReco++;
+      if (!jetderiveddatautilities::selectCollision(collision, eventSelectionBits, skipMBGapEvents, applyRCTSelections, rctSelection)) {
+        continue;
+      }
+      if (!(std::abs(collision.posZ()) < vertexZCut)) {
+        continue;
+      }
+      nSelected++;
+    }
+
+    const std::array<bool, NSplitResults> passed{true, nReco >= 1, nReco >= 2, nSelected == 1, nSelected >= 2}; // o2-linter: disable=magic-number (collision counts)
+    const float weight = cfgVertexSplitting.useEventWeight ? mcCollision.weight() : 1.f;
+    for (int count = 0; count < NSplitResults; count++) {
+      if (passed[count]) {
+        registry.fill(HIST("h2_mccollision_split"), mcCollision.ptHard(), count, weight);
+      }
+    }
+  }
+  PROCESS_SWITCH(TrackEfficiency, processVertexSplitting, "splitting probability of MC collisions vs pT-hat", false);
 
   void processTracksFromData(soa::Filtered<aod::JetCollisions>::iterator const& collision,
                              soa::Filtered<soa::Join<aod::JetTracks, aod::JTrackExtras, aod::JTrackPIs>> const& jetTracks,
