@@ -2247,7 +2247,7 @@ struct HfTaskFlow {
           if (iteratorRecoMcCollisionId == recoLookup.mcCollisionId.end()) {
             continue;
           }
-          const int mcCollisionIdReco = iteratorRecoMcCollisionId->second;
+          const float mcCollisionIdReco = iteratorRecoMcCollisionId->second;
 
           if (configTask.useOnlyMcMatchedMftTracks && mcCollisionIdReco != reassociatedMftTrack.mcParticle().mcCollisionId()) {
             if (!configTask.removeQAForSystematics && isSameEvent && (loopCounter == 1)) {
