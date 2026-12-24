@@ -221,13 +221,13 @@ static constexpr std::array<std::string_view, 3> WhatParticles = {"ChPartChPart/
 static constexpr std::array<std::string_view, 3> WhatCentralityEstimator = {"centFT0C", "CentFT0CVariant1", "centFT0M"};
 static constexpr std::array<std::string_view, 4> WhatMultiplicityEstimator = {"multNTracksPV", "multNumContrib", "multFT0C", "multFT0M"};
 auto static constexpr MinFt0cCell = 96;
-std::unordered_map<int, float> recoVtxX;
-std::unordered_map<int, float> recoVtxY;
-std::unordered_map<int, float> recoVtxZ;
-std::unordered_map<int, float> recoMultiplicity;
-std::unordered_map<int, float> recoNumContrib;
-std::unordered_map<int, float> recoMcCollisionId;
-std::unordered_map<int, float> recoMcCollBestCollisionIndex;
+// std::unordered_map<int, float> recoVtxX;
+// std::unordered_map<int, float> recoVtxY;
+// std::unordered_map<int, float> recoVtxZ;
+// std::unordered_map<int, float> recoMultiplicity;
+// std::unordered_map<int, float> recoNumContrib;
+// std::unordered_map<int, float> recoLookup.mcCollisionId;
+// std::unordered_map<int, float> recoMcCollBestCollisionIndex;
 
 static constexpr std::array<std::array<float, 5>, 1> PairCutDefaults{{{{-1, -1, -1, -1, -1}}}};
 
@@ -390,6 +390,10 @@ struct HfTaskFlow {
   TH1D* mEfficiencyNch = nullptr;
   TH1D* mCentralityWeight = nullptr;
   bool areCorrectionsLoaded = false;
+
+  struct RecoLookupTables {
+    std::unordered_map<int, float> mcCollisionId;
+  } recoLookup;
 
   // o2::aod::rctsel::RCTFlagsChecker rctChecker{"CBT_muon_glo", false, false, true};
 
@@ -1199,12 +1203,12 @@ struct HfTaskFlow {
         if (isSameEvent && !configTask.removeQAForSystematics) {
           registry.fill(HIST("Data/hMultiplicity_multFT0C"), collision.multFT0C());
         }
-        return collision.multFT0C();
+        return static_cast<int64_t>(collision.multFT0C());
       case MultiplicityEstimators::MultFT0M:
         if (isSameEvent && !configTask.removeQAForSystematics) {
           registry.fill(HIST("Data/hMultiplicity_multFT0M"), collision.multFT0M());
         }
-        return collision.multFT0M();
+        return static_cast<int64_t>(collision.multFT0M());
       default:
         return collision.multNTracksPV();
     }
@@ -1409,7 +1413,8 @@ struct HfTaskFlow {
           registry.fill(HIST("Data/FT0IsInnerOrOuter"), FT0InnerOrOuter::FT0InnerRing);
         }
         return FT0InnerOrOuter::FT0InnerRing;
-      } else if (channelId >= FT0DetectorChannels::FT0COuterRingMin && channelId <= FT0DetectorChannels::FT0COuterRingMax) {
+      }
+      if (channelId >= FT0DetectorChannels::FT0COuterRingMin && channelId <= FT0DetectorChannels::FT0COuterRingMax) {
         if (!configTask.removeQAForSystematics) {
           registry.fill(HIST("Data/FT0IsInnerOrOuter"), FT0InnerOrOuter::FT0OuterRing);
         }
@@ -1417,13 +1422,15 @@ struct HfTaskFlow {
       }
       LOGF(fatal, "Channel ID %d out of range for FT0C", channelId);
       return FT0InnerOrOuter::FT0Error;
-    } else if (fitType == isFT0A) {
+    }
+    if (fitType == isFT0A) {
       if (channelId >= FT0DetectorChannels::FT0AInnerRingMin && channelId <= FT0DetectorChannels::FT0AInnerRingMax) {
         if (!configTask.removeQAForSystematics) {
           registry.fill(HIST("Data/FT0IsInnerOrOuter"), FT0InnerOrOuter::FT0InnerRing);
         }
         return FT0InnerOrOuter::FT0InnerRing;
-      } else if (channelId >= FT0DetectorChannels::FT0AOuterRingMin && channelId <= FT0DetectorChannels::FT0AOuterRingMax) {
+      }
+      if (channelId >= FT0DetectorChannels::FT0AOuterRingMin && channelId <= FT0DetectorChannels::FT0AOuterRingMax) {
         if (!configTask.removeQAForSystematics) {
           registry.fill(HIST("Data/FT0IsInnerOrOuter"), FT0InnerOrOuter::FT0OuterRing);
         }
@@ -1715,7 +1722,7 @@ struct HfTaskFlow {
     auto etaCandidate = candidate.eta();
 
     if constexpr (std::is_same_v<HfCandidatesSelLc, TTrack>) { // For now, that means we do LambdaC
-      if (!(candidate.hfflag() & 1 << aod::hf_cand_3prong::DecayType::LcToPKPi)) {
+      if (!(candidate.hfflag() & (1u << aod::hf_cand_3prong::DecayType::LcToPKPi))) {
         return false;
       }
       if (configCandidates.etaCandidateMax >= 0. && std::abs(etaCandidate) > configCandidates.etaCandidateMax) {
@@ -1727,7 +1734,7 @@ struct HfTaskFlow {
       return true;
     } else { // For now, that means we do D0
       // Doesn't this exclude D0bar ?
-      if (!(candidate.hfflag() & 1 << aod::hf_cand_2prong::DecayType::D0ToPiK)) {
+      if (!(candidate.hfflag() & (1u << aod::hf_cand_2prong::DecayType::D0ToPiK))) {
         return false;
       }
       if (configCandidates.etaCandidateMax >= 0. && std::abs(etaCandidate) > configCandidates.etaCandidateMax) {
@@ -2237,8 +2244,8 @@ struct HfTaskFlow {
           }
 
           const int bestRecoColl = track2.bestCollisionId();
-          auto iteratorRecoMcCollisionId = recoMcCollisionId.find(bestRecoColl);
-          if (iteratorRecoMcCollisionId == recoMcCollisionId.end()) {
+          auto iteratorRecoMcCollisionId = recoLookup.mcCollisionId.find(bestRecoColl);
+          if (iteratorRecoMcCollisionId == recoLookup.mcCollisionId.end()) {
             continue;
           }
           const int mcCollisionIdReco = iteratorRecoMcCollisionId->second;
@@ -2643,16 +2650,16 @@ struct HfTaskFlow {
         }
       }
 
-      auto reassociatedMftTrack = track1.template mfttrack_as<TMftTemplate>();
-      auto reassociatedMftTrackDcaXY = 0.f;
-      auto reassociatedMftTrackDcaZ = 0.f;
+      auto reassociatedMftTrack1 = track1.template mfttrack_as<TMftTemplate>();
+      auto reassociatedMftTrack1DcaXY = 0.f;
+      auto reassociatedMftTrack1DcaZ = 0.f;
 
       if constexpr (std::is_same_v<soa::SmallGroups<aod::BestCollisionsFwd>, TTracksTrig>) {
-        reassociatedMftTrackDcaXY = track1.bestDCAXY();
+        reassociatedMftTrack1DcaXY = track1.bestDCAXY();
       }
       if constexpr (std::is_same_v<soa::SmallGroups<aod::BestCollisionsFwd3d>, TTracksTrig>) {
-        reassociatedMftTrackDcaXY = track1.bestDCAXY();
-        reassociatedMftTrackDcaZ = track1.bestDCAZ();
+        reassociatedMftTrack1DcaXY = track1.bestDCAXY();
+        reassociatedMftTrack1DcaZ = track1.bestDCAZ();
       }
 
       if (isSameEvent && loopCounter == 1) { // To avoid double counting, we fill the plots only the first time
@@ -2660,11 +2667,11 @@ struct HfTaskFlow {
           registry.fill(HIST("Data/Mft/hMftTracksSelection"), MftTrackSelectionStep::NoSelection);
         }
 
-        if (!isAcceptedMftTrack(reassociatedMftTrack, reassociatedMftTrackDcaXY, reassociatedMftTrackDcaZ, true)) {
+        if (!isAcceptedMftTrack(reassociatedMftTrack1, reassociatedMftTrack1DcaXY, reassociatedMftTrack1DcaZ, true)) {
           continue;
         }
       } else { // After the first loop, we don't fill the plots anymore but still do the selection
-        if (!isAcceptedMftTrack(reassociatedMftTrack, reassociatedMftTrackDcaXY, reassociatedMftTrackDcaZ, false)) {
+        if (!isAcceptedMftTrack(reassociatedMftTrack1, reassociatedMftTrack1DcaXY, reassociatedMftTrack1DcaZ, false)) {
           continue;
         }
       }
@@ -2675,14 +2682,14 @@ struct HfTaskFlow {
           registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::SelectedMcRecMftTracks);
         }
 
-        if (!reassociatedMftTrack.has_mcParticle()) {
+        if (!reassociatedMftTrack1.has_mcParticle()) {
           continue;
         }
 
         if (!configTask.removeQAForSystematics && isSameEvent && (loopCounter == 1)) {
           registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::McRecMftTracksHasMcParticle);
         }
-        if (configTask.useOnlyPrimaryInMc && !reassociatedMftTrack.mcParticle().isPhysicalPrimary()) {
+        if (configTask.useOnlyPrimaryInMc && !reassociatedMftTrack1.mcParticle().isPhysicalPrimary()) {
           if (!configTask.removeQAForSystematics && isSameEvent && (loopCounter == 1)) {
             registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::McRecMftTracksIsSecondary);
           }
@@ -2694,13 +2701,13 @@ struct HfTaskFlow {
         }
 
         const int bestRecoColl = track1.bestCollisionId();
-        auto iteratorRecoMcCollisionId = recoMcCollisionId.find(bestRecoColl);
-        if (iteratorRecoMcCollisionId == recoMcCollisionId.end()) {
+        auto iteratorRecoMcCollisionId = recoLookup.mcCollisionId.find(bestRecoColl);
+        if (iteratorRecoMcCollisionId == recoLookup.mcCollisionId.end()) {
           continue;
         }
         const int mcCollisionIdReco = iteratorRecoMcCollisionId->second;
 
-        if (configTask.useOnlyMcMatchedMftTracks && mcCollisionIdReco != reassociatedMftTrack.mcParticle().mcCollisionId()) {
+        if (configTask.useOnlyMcMatchedMftTracks && mcCollisionIdReco != reassociatedMftTrack1.mcParticle().mcCollisionId()) {
           if (!configTask.removeQAForSystematics && isSameEvent && (loopCounter == 1)) {
             registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::McRecMftTracksIsNotMcMatched);
           }
@@ -2718,9 +2725,9 @@ struct HfTaskFlow {
         }
       }
 
-      float const eta1 = reassociatedMftTrack.eta();
-      float const pt1 = reassociatedMftTrack.pt();
-      float phi1 = reassociatedMftTrack.phi();
+      float const eta1 = reassociatedMftTrack1.eta();
+      float const pt1 = reassociatedMftTrack1.pt();
+      float phi1 = reassociatedMftTrack1.phi();
       o2::math_utils::bringTo02Pi(phi1);
 
       if (configTask.useEfficiencyCorrection && !getEfficiencyCorrectionMft(triggerWeight, pt1, eta1, posZ)) {
@@ -2836,17 +2843,17 @@ struct HfTaskFlow {
             }
           }
 
-          auto reassociatedMftTrack = track2.template mfttrack_as<TMftTemplate>();
+          auto reassociatedMftTrack2 = track2.template mfttrack_as<TMftTemplate>();
 
-          auto reassociatedMftTrackDcaXY = 0.f;
-          auto reassociatedMftTrackDcaZ = 0.f;
+          auto reassociatedMftTrack2DcaXY = 0.f;
+          auto reassociatedMftTrack2DcaZ = 0.f;
 
           if constexpr (std::is_same_v<soa::SmallGroups<aod::BestCollisionsFwd>, TTracksAssoc>) {
-            reassociatedMftTrackDcaXY = track2.bestDCAXY();
+            reassociatedMftTrack2DcaXY = track2.bestDCAXY();
           }
           if constexpr (std::is_same_v<soa::SmallGroups<aod::BestCollisionsFwd3d>, TTracksAssoc>) {
-            reassociatedMftTrackDcaXY = track2.bestDCAXY();
-            reassociatedMftTrackDcaZ = track2.bestDCAZ();
+            reassociatedMftTrack2DcaXY = track2.bestDCAXY();
+            reassociatedMftTrack2DcaZ = track2.bestDCAZ();
           }
 
           if (isSameEvent && loopCounter == 1) { // To avoid double counting, we fill the plots only the first time
@@ -2855,11 +2862,11 @@ struct HfTaskFlow {
               registry.fill(HIST("Data/Mft/hMftTracksSelection"), MftTrackSelectionStep::NoSelection);
             }
 
-            if (!isAcceptedMftTrack(reassociatedMftTrack, reassociatedMftTrackDcaXY, reassociatedMftTrackDcaZ, true)) {
+            if (!isAcceptedMftTrack(reassociatedMftTrack2, reassociatedMftTrack2DcaXY, reassociatedMftTrack2DcaZ, true)) {
               continue;
             }
           } else { // After the first loop, we don't fill the plots anymore but still do the selection
-            if (!isAcceptedMftTrack(reassociatedMftTrack, reassociatedMftTrackDcaXY, reassociatedMftTrackDcaZ, false)) {
+            if (!isAcceptedMftTrack(reassociatedMftTrack2, reassociatedMftTrack2DcaXY, reassociatedMftTrack2DcaZ, false)) {
               continue;
             }
           }
@@ -2870,14 +2877,14 @@ struct HfTaskFlow {
               registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::SelectedMcRecMftTracks);
             }
 
-            if (!reassociatedMftTrack.has_mcParticle()) {
+            if (!reassociatedMftTrack2.has_mcParticle()) {
               continue;
             }
 
             if (!configTask.removeQAForSystematics && isSameEvent && (loopCounter == 1)) {
               registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::McRecMftTracksHasMcParticle);
             }
-            if (configTask.useOnlyPrimaryInMc && !reassociatedMftTrack.mcParticle().isPhysicalPrimary()) {
+            if (configTask.useOnlyPrimaryInMc && !reassociatedMftTrack2.mcParticle().isPhysicalPrimary()) {
               if (!configTask.removeQAForSystematics && isSameEvent && (loopCounter == 1)) {
                 registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::McRecMftTracksIsSecondary);
               }
@@ -2889,13 +2896,13 @@ struct HfTaskFlow {
             }
 
             const int bestRecoColl = track2.bestCollisionId();
-            auto iteratorRecoMcCollisionId = recoMcCollisionId.find(bestRecoColl);
-            if (iteratorRecoMcCollisionId == recoMcCollisionId.end()) {
+            auto iteratorRecoMcCollisionId = recoLookup.mcCollisionId.find(bestRecoColl);
+            if (iteratorRecoMcCollisionId == recoLookup.mcCollisionId.end()) {
               continue;
             }
             const int mcCollisionIdReco = iteratorRecoMcCollisionId->second;
 
-            if (configTask.useOnlyMcMatchedMftTracks && mcCollisionIdReco != reassociatedMftTrack.mcParticle().mcCollisionId()) {
+            if (configTask.useOnlyMcMatchedMftTracks && mcCollisionIdReco != reassociatedMftTrack2.mcParticle().mcCollisionId()) {
               if (!configTask.removeQAForSystematics && isSameEvent && (loopCounter == 1)) {
                 registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::McRecMftTracksIsNotMcMatched);
               }
@@ -2924,15 +2931,15 @@ struct HfTaskFlow {
             }
           }
 
-          if (reassociatedMftTrack.collisionId() != track2.bestCollisionId()) {
+          if (reassociatedMftTrack2.collisionId() != track2.bestCollisionId()) {
             if (isSameEvent && (loopCounter == 1) && !configTask.removeQAForSystematics) {
               registry.fill(HIST("Data/Mft/hReassociationMftTracks"), ReassociationMftTracks::ReassociatedMftTracks);
             }
           }
 
-          float eta2 = reassociatedMftTrack.eta();
-          float pt2 = reassociatedMftTrack.pt();
-          float phi2 = reassociatedMftTrack.phi();
+          float eta2 = reassociatedMftTrack2.eta();
+          float pt2 = reassociatedMftTrack2.pt();
+          float phi2 = reassociatedMftTrack2.phi();
           o2::math_utils::bringTo02Pi(phi2);
 
           if (configTask.useEfficiencyCorrection && !getEfficiencyCorrectionMft(associatedWeight, pt2, eta2, posZ)) {
@@ -3505,35 +3512,13 @@ struct HfTaskFlow {
     } // end of for loop
   }
 
-  void processCreateLookupTable(FilteredCollisionsWSelMultMcLabels const& collisions, soa::Join<aod::McCollisions, aod::McCollsExtra> const& mcCollisions)
+  void processCreateLookupTable(FilteredCollisionsWSelMultMcLabels const& collisions)
   {
-    recoVtxX.clear();
-    recoVtxY.clear();
-    recoVtxZ.clear();
-    recoMultiplicity.clear();
-    recoNumContrib.clear();
-    recoMcCollisionId.clear();
-    recoMcCollBestCollisionIndex.clear();
-
-    recoVtxX.reserve(collisions.size());
-    recoVtxY.reserve(collisions.size());
-    recoVtxZ.reserve(collisions.size());
-    recoMultiplicity.reserve(collisions.size());
-    recoNumContrib.reserve(collisions.size());
-    recoMcCollisionId.reserve(collisions.size());
-    recoMcCollBestCollisionIndex.reserve(mcCollisions.size());
+    recoLookup.mcCollisionId.clear();
+    recoLookup.mcCollisionId.reserve(collisions.size());
 
     for (auto const& col : collisions) {
-      recoVtxX.emplace(col.globalIndex(), col.posX());
-      recoVtxY.emplace(col.globalIndex(), col.posY());
-      recoVtxZ.emplace(col.globalIndex(), col.posZ());
-      recoMultiplicity.emplace(col.globalIndex(), getMultiplicityEstimator(col, false));
-      recoNumContrib.emplace(col.globalIndex(), col.numContrib());
-      recoMcCollisionId.emplace(col.globalIndex(), col.mcCollisionId());
-    }
-
-    for (auto const& mcCol : mcCollisions) {
-      recoMcCollBestCollisionIndex.emplace(mcCol.globalIndex(), mcCol.bestCollisionIndex());
+      recoLookup.mcCollisionId.emplace(col.globalIndex(), col.mcCollisionId());
     }
   }
   PROCESS_SWITCH(HfTaskFlow, processCreateLookupTable, "Process look uptable creation", false);
@@ -4664,7 +4649,7 @@ struct HfTaskFlow {
       }
       registry.fill(HIST("MC/hMultiplicityTracksSize"), multiplicity);
     } else {
-      multiplicity = mcCollision.multMCFT0C();
+      multiplicity = static_cast<int>(mcCollision.multMCFT0C());
       registry.fill(HIST("MC/hMultiplicity_multMCFT0C"), multiplicity);
     }
 
