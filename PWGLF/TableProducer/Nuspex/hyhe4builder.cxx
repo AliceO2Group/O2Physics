@@ -75,7 +75,7 @@ using LabeledTracksExtra = soa::Join<aod::TracksExtra, aod::McTrackLabels>;
 struct hyhefourbuilder {
   Produces<aod::StoredHyHe4Datas> hyhe4data;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb; // <-- for CCDB access
+  Service<o2::ccdb::BasicCCDBManager> ccdb{}; // <-- for CCDB access
 
   Configurable<int> tpcrefit{"tpcrefit", 0, "demand TPC refit"};
   Preslice<aod::Decay3Bodys> perCollision = o2::aod::decay3body::collisionId; // used for grouping, here we use the collisionID
@@ -100,10 +100,10 @@ struct hyhefourbuilder {
   Filter taggedFilter = aod::hyhe4tag::isInteresting == true;
 
   // bookkeeping propagation / run number / magnetic field
-  int mRunNumber;
-  float d_bz;
-  float maxSnp;                            // max sine phi for propagation
-  float maxStep;                           // max step size (cm) for propagation
+  int mRunNumber{};
+  float d_bz{};
+  float maxSnp{};                          // max sine phi for propagation
+  float maxStep{};                         // max step size (cm) for propagation
   o2::base::MatLayerCylSet* lut = nullptr; // lut pointer
 
   // storing output
@@ -181,7 +181,7 @@ struct hyhefourbuilder {
     float decayRadius;
     float massHyHe4;
     float massAntiHyHe4;
-  } hyHe4Candidate;
+  } hyHe4Candidate{};
 
   // ccdb to fetch the magnetic fieldd
   void initCCDB(aod::BCsWithTimestamps::iterator const& bc)
@@ -252,7 +252,7 @@ struct hyhefourbuilder {
 
     //---/---/---/---/---/---/---/---/---/---/---/---/---/
     // Calculate DCA with respect to the collision associated to the V0, not individual tracks
-    std::array<float, 2> dcaInfo;
+    std::array<float, 2> dcaInfo{};
     o2::base::Propagator::Instance()->propagateToDCABxByBz({collision.posX(), collision.posY(), collision.posZ()}, lHelium3TrackForDCA, 2.f, fitter.getMatCorrType(), &dcaInfo);
     hyHe4Candidate.dcaXY3He = dcaInfo[0];
     o2::base::Propagator::Instance()->propagateToDCABxByBz({collision.posX(), collision.posY(), collision.posZ()}, lProtonTrackForDCA, 2.f, fitter.getMatCorrType(), &dcaInfo);

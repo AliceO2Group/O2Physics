@@ -52,6 +52,7 @@
 #include <RtypesCore.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -75,21 +76,21 @@ struct lambdapolsp {
     Configurable<int64_t> nolaterthan{"ccdb-no-later-than", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(), "Latest acceptable timestamp of creation for the object"};
   } cfgCcdbParam;
 
-  int mRunNumber;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  Service<o2::framework::O2DatabasePDG> pdg;
+  int mRunNumber{};
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  Service<o2::framework::O2DatabasePDG> pdg{};
   o2::ccdb::CcdbApi ccdbApi;
-  TH1D* hwgtAL;
-  TH1D* heffL;
-  TH1D* heffAL;
-  TH1D* hwgtRESO;
+  TH1D* hwgtAL{};
+  TH1D* heffL{};
+  TH1D* heffAL{};
+  TH1D* hwgtRESO{};
   // fill output
   struct : ConfigurableGroup {
     Configurable<bool> additionalEvSel{"additionalEvSel", false, "additionalEvSel"};
     Configurable<bool> additionalEvSel2{"additionalEvSel2", false, "additionalEvSel2"};
     Configurable<bool> additionalEvSel4{"additionalEvSel4", false, "additionalEvSel4"};
-    Configurable<int> cfgMaxOccupancy{"cfgMaxOccupancy", 1000, "maximum occupancy of tracks in neighbouring collisions in a given time range"};
-    Configurable<int> cfgMinOccupancy{"cfgMinOccupancy", 0, "maximum occupancy of tracks in neighbouring collisions in a given time range"};
+    // Configurable<int> cfgMaxOccupancy{"cfgMaxOccupancy", 1000, "maximum occupancy of tracks in neighbouring collisions in a given time range"};
+    // Configurable<int> cfgMinOccupancy{"cfgMinOccupancy", 0, "maximum occupancy of tracks in neighbouring collisions in a given time range"};
   } evselGrp;
   Configurable<bool> globalpt{"globalpt", true, "select tracks based on pt global vs tpc"};
   Configurable<bool> cqvas{"cqvas", false, "change q vectors after shift correction"};
@@ -97,6 +98,20 @@ struct lambdapolsp {
   Configurable<int> useprofile{"useprofile", 3, "flag to select profile vs Sparse"};
   Configurable<int> centestim{"centestim", 0, "flag to select centrality estimator"};
   Configurable<bool> needetaaxis{"needetaaxis", false, "flag to use last axis"};
+  Configurable<bool> needxxyycorr{"needxxyycorr", false, "flag to use xxyycorr"};
+  Configurable<bool> fillSPDiagnostics{"fillSPDiagnostics", true, "Store additional SP and EP diagnostic moments"};
+  Configurable<bool> fillSPVzDiag{
+    "fillSPVzDiag", true,
+    "Store additional vertex-dependent SP moments for offline recentering"};
+
+  // Vz bins and event subsets
+  static constexpr int nSPVzCells = 13;
+  static constexpr int nSPVzFolds = 2;
+  static constexpr int nSPVzEventMoments = 9;
+  static constexpr int nSPVzCandidateMoments = 95;
+
+  uint64_t spVzEventCounter{};
+  int spVzBlock{-1};
 
   struct : ConfigurableGroup {
     Configurable<bool> doRandomPsi{"doRandomPsi", true, "randomize psi"};
@@ -108,9 +123,13 @@ struct lambdapolsp {
     Configurable<bool> useSP{"useSP", false, "use scalar product"};
   } randGrp;
   // events
-  Configurable<float> cfgCutVertex{"cfgCutVertex", 10.0f, "Accepted z-vertex range"};
-  Configurable<float> cfgCutCentralityMax{"cfgCutCentralityMax", 50.0f, "Accepted maximum Centrality"};
-  Configurable<float> cfgCutCentralityMin{"cfgCutCentralityMin", 30.0f, "Accepted minimum Centrality"};
+
+  struct : ConfigurableGroup {
+    Configurable<float> cfgCutVertex{"cfgCutVertex", 10.0f, "Accepted z-vertex range"};
+    Configurable<float> cfgCutCentralityMax{"cfgCutCentralityMax", 50.0f, "Accepted maximum Centrality"};
+    Configurable<float> cfgCutCentralityMin{"cfgCutCentralityMin", 30.0f, "Accepted minimum Centrality"};
+  } evGrp;
+
   // proton track cut
   Configurable<float> cfgCutPT{"cfgCutPT", 0.15, "PT cut on daughter track"};
   Configurable<float> cfgCutEta{"cfgCutEta", 0.8, "Eta cut on daughter track"};
@@ -425,6 +444,92 @@ struct lambdapolsp {
       histos.add("hpSinPsiA", "hpSinPsiA", HistType::kTHnSparseF, {axisGrp.configcentAxis, thnAxisres});
       histos.add("hpSinPsiC", "hpSinPsiC", HistType::kTHnSparseF, {axisGrp.configcentAxis, thnAxisres});*/
       if (randGrp.useSP) {
+
+        if (fillSPDiagnostics) {
+          AxisSpec spMomentAxis{
+            77, -0.5, 76.5, "SP moment index"};
+
+          AxisSpec epMomentAxis{
+            120, -0.5, 119.5, "EP moment index"};
+
+          AxisSpec eventMomentAxis{
+            9, -0.5, 8.5, "Event moment index"};
+
+          AxisSpec eventEPMomentAxis{
+            18, -0.5, 17.5, "Event EP moment index"};
+
+          for (const auto* species : {"Lambda", "AntiLambda"}) {
+
+            std::string prefix = "hSparse";
+            prefix += species;
+
+            histos.add(
+              prefix + "SPDiagJoint",
+              "Exact SP joint moments",
+              HistType::kTH3D,
+              {thnAxisInvMass,
+               axisGrp.configcentAxis,
+               spMomentAxis});
+
+            histos.add(
+              prefix + "SPDiagEP",
+              "Cartesian EP moments",
+              HistType::kTH3D,
+              {thnAxisInvMass,
+               axisGrp.configcentAxis,
+               epMomentAxis});
+          }
+
+          histos.add(
+            "hSPDiagEventQ",
+            "Exact event Q-vector moments",
+            HistType::kTH2D,
+            {axisGrp.configcentAxis, eventMomentAxis});
+
+          histos.add(
+            "hSPDiagEventEP",
+            "Exact event unit Q-vector moments",
+            HistType::kTH2D,
+            {axisGrp.configcentAxis, eventEPMomentAxis});
+
+          if (fillSPVzDiag) {
+
+            constexpr int nCandidateSlots =
+              nSPVzCells * nSPVzFolds * nSPVzCandidateMoments;
+
+            constexpr int nEventSlots =
+              nSPVzCells * nSPVzFolds * nSPVzEventMoments;
+
+            AxisSpec spVzMomentAxis{
+              nCandidateSlots, -0.5, nCandidateSlots - 0.5,
+              "fold, vz cell, candidate moment"};
+
+            AxisSpec eventVzMomentAxis{
+              nEventSlots, -0.5, nEventSlots - 0.5,
+              "fold, vz cell, event moment"};
+
+            for (const auto* species : {"Lambda", "AntiLambda"}) {
+
+              std::string prefix = "hSparse";
+              prefix += species;
+
+              histos.add(
+                prefix + "SPDiagJointVz",
+                "Exact SP joint moments by vertex and event fold",
+                HistType::kTH3D,
+                {thnAxisInvMass,
+                 axisGrp.configcentAxis,
+                 spVzMomentAxis});
+            }
+
+            histos.add(
+              "hSPDiagEventQVz",
+              "Exact event Q-vector moments by vertex and event fold",
+              HistType::kTH2D,
+              {axisGrp.configcentAxis, eventVzMomentAxis});
+          }
+        }
+
         histos.add("hcentQxZDCA", "hcentQxZDCA", kTH2F, {axisGrp.configcentAxis, spAxis});
         histos.add("hcentQyZDCA", "hcentQyZDCA", kTH2F, {axisGrp.configcentAxis, spAxis});
         histos.add("hcentQxZDCC", "hcentQxZDCC", kTH2F, {axisGrp.configcentAxis, spAxis});
@@ -445,6 +550,40 @@ struct lambdapolsp {
         histos.add("hSparseAntiLambdaPolSP_yAwgt", "hSparseAntiLambdaPolSP_yAwgt", HistType::kTHnSparseF, runaxes, true);
         histos.add("hSparseAntiLambdaPolSP_xCwgt", "hSparseAntiLambdaPolSP_xCwgt", HistType::kTHnSparseF, runaxes, true);
         histos.add("hSparseAntiLambdaPolSP_yCwgt", "hSparseAntiLambdaPolSP_yCwgt", HistType::kTHnSparseF, runaxes, true);
+
+        for (const auto* species : {"Lambda", "AntiLambda"}) {
+
+          std::string prefix = "hSparse";
+          prefix += species;
+
+          // Additional IRC correlations
+          for (const auto* suffix : {
+                 "SP_xXAwgt",
+                 "SP_yYAwgt",
+                 "SP_xXCwgt",
+                 "SP_yYCwgt",
+
+                 // Daughter residual offsets
+                 "SP_uxwgt",
+                 "SP_uywgt",
+
+                 // Candidate-weighted ZDC components
+                 "SP_QxA",
+                 "SP_QyA",
+                 "SP_QxC",
+                 "SP_QyC",
+
+                 // Off-diagonal angular acceptance
+                 "_corr2c"}) {
+
+            std::string histname = prefix + suffix;
+
+            histos.add(histname,
+                       histname.c_str(),
+                       HistType::kTHnSparseF,
+                       runaxes, true);
+          }
+        }
       }
 
       if (usesubdet) {
@@ -490,6 +629,16 @@ struct lambdapolsp {
       histos.add("hSparseLambda_corr2a", "hSparseLambda_corr2a", HistType::kTHnSparseF, runaxes, true);
       // histos.add("hSparseLambda_corr2b", "hSparseLambda_corr2b", HistType::kTHnSparseF, runaxes, true);
       histos.add("hSparseAntiLambda_corr2a", "hSparseAntiLambda_corr2a", HistType::kTHnSparseF, runaxes, true);
+
+      if (needxxyycorr) {
+        histos.add("hSparseLambda_corr2b",
+                   "hSparseLambda_corr2b",
+                   HistType::kTHnSparseF, runaxes, true);
+
+        histos.add("hSparseAntiLambda_corr2b",
+                   "hSparseAntiLambda_corr2b",
+                   HistType::kTHnSparseF, runaxes, true);
+      }
       // histos.add("hSparseAntiLambda_corr2b", "hSparseAntiLambda_corr2b", HistType::kTHnSparseF, runaxes, true);
       /*if (randGrp.useSP) {
         histos.add("hSparseAntiLambda_avgux", "hSparseAntiLambda_avgux", HistType::kTHnSparseF, {thnAxisInvMass, axisGrp.configthnAxispT, axisGrp.configthnAxisPol, axisGrp.configcentAxis}, true);
@@ -601,7 +750,7 @@ struct lambdapolsp {
 
       for (int i = 0; i < systGrp.nTopoSyst.value; ++i) {
 
-        TopoSystCuts cuts;
+        TopoSystCuts cuts{};
 
         cuts.lifeMax =
           drawUniform(systGrp.systLifeCutMin.value,
@@ -975,10 +1124,397 @@ struct lambdapolsp {
             (AntiLambdadummy.M() > minMass && AntiLambdadummy.M() < maxMass));
   }
 
-  double modqxZDCA;
-  double modqyZDCA;
-  double modqxZDCC;
-  double modqyZDCC;
+  double modqxZDCA{};
+  double modqyZDCA{};
+  double modqxZDCC{};
+  double modqyZDCC{};
+
+  static int getSPVzCell(double vz)
+  {
+    if (!std::isfinite(vz)) {
+      return 12;
+    }
+
+    if (vz < -10.) {
+      return 0;
+    }
+
+    if (vz >= 10.) {
+      return 11;
+    }
+
+    return 1 + std::min(
+                 9, static_cast<int>((vz + 10.) / 2.));
+  }
+
+  int nextSPVzFold()
+  {
+    uint64_t h = ++spVzEventCounter;
+
+    h = (h ^ (h >> 30U)) * 0xbf58476d1ce4e5b9ULL;
+    h = (h ^ (h >> 27U)) * 0x94d049bb133111ebULL;
+    h ^= h >> 31U;
+
+    return static_cast<int>(h & 1ULL);
+  }
+
+  template <typename HSP, typename HEP, typename HVZ>
+  void fillSPDiagnosticMoments(
+    const HSP& hsp,
+    const HEP& hep,
+    const HVZ& hvz,
+    double mass,
+    double cent,
+    double uxw,
+    double uyw,
+    double w,
+    double psiA,
+    double psiC,
+    double sinThetaStar,
+    double acvalue)
+  {
+    const double xa = modqxZDCA;
+    const double ya = modqyZDCA;
+    const double xc = modqxZDCC;
+    const double yc = modqyZDCC;
+
+    if (!std::isfinite(uxw) ||
+        !std::isfinite(uyw) ||
+        !std::isfinite(w) ||
+        !std::isfinite(xa) ||
+        !std::isfinite(ya) ||
+        !std::isfinite(xc) ||
+        !std::isfinite(yc)) {
+      return;
+    }
+
+    const double w2 = w * w;
+
+    // Rotated daughter vector:
+    // x = sin(phi*) / A0
+    // y = -cos(phi*) / A0
+
+    const double x = uyw;
+    const double y = -uxw;
+
+    // All Cartesian SP correlations
+    const std::array<double, 10> z{
+
+      x, // 0: daughter x
+      y, // 1: daughter y
+
+      x * xa, // 2: XX A
+      y * ya, // 3: YY A
+      x * ya, // 4: XY A
+      y * xa, // 5: YX A
+
+      x * xc, // 6: XX C
+      y * yc, // 7: YY C
+      x * yc, // 8: XY C
+      y * xc  // 9: YX C
+    };
+
+    int k = 0;
+
+    const bool fillVz =
+      fillSPVzDiag && spVzBlock >= 0;
+
+    const int vzOffset =
+      fillVz ? spVzBlock * nSPVzCandidateMoments : 0;
+
+    auto fillMoment = [&](double value) {
+      histos.fill(
+        hsp, mass, cent,
+        static_cast<double>(k), value);
+
+      if (fillVz) {
+        histos.fill(
+          hvz, mass, cent,
+          static_cast<double>(vzOffset + k), value);
+      }
+
+      ++k;
+    };
+
+    // Sum of candidate weights
+    fillMoment(w);
+    fillMoment(w2);
+
+    // First moments
+    for (double v : z) {
+      fillMoment(w * v);
+    }
+
+    // First moments weighted by w^2
+    for (double v : z) {
+      fillMoment(w2 * v);
+    }
+
+    // Second and mixed moments
+    for (std::size_t i = 0; i < z.size(); ++i) {
+      for (std::size_t j = i; j < z.size(); ++j) {
+        fillMoment(w2 * z[i] * z[j]);
+      }
+    }
+
+    if (fillVz) {
+
+      auto fillVzExtra = [&](double value) {
+        histos.fill(
+          hvz, mass, cent,
+          static_cast<double>(vzOffset + k++),
+          value);
+      };
+
+      // Slots 77-80: exact candidate-weighted Q sums
+      for (double q : {xa, ya, xc, yc}) {
+        fillVzExtra(w * q);
+      }
+
+      // Slots 81-94: angular acceptance diagnostics
+      if (std::isfinite(sinThetaStar) &&
+          std::isfinite(acvalue) && acvalue > 0.) {
+
+        const double ux = uxw * acvalue;
+        const double uy = uyw * acvalue;
+        const double a0 = sinThetaStar / acvalue;
+
+        const std::array<double, 3> response{
+          a0,
+          a0 * (ux * ux - uy * uy),
+          a0 * (2. * ux * uy)};
+
+        fillVzExtra(w);
+        fillVzExtra(w2);
+
+        for (double v : response) {
+          fillVzExtra(w * v);
+        }
+
+        for (double v : response) {
+          fillVzExtra(w2 * v);
+        }
+
+        for (std::size_t i = 0; i < response.size(); ++i) {
+          for (std::size_t j = i; j < response.size(); ++j) {
+            fillVzExtra(w2 * response[i] * response[j]);
+          }
+        }
+      }
+    }
+
+    // ==========================================
+    // EP Cartesian correlations using unit Q
+    // ==========================================
+    const double magA = std::hypot(xa, ya);
+    const double magC = std::hypot(xc, yc);
+
+    if (!(magA > 0.) ||
+        !(magC > 0.) ||
+        !std::isfinite(magA) ||
+        !std::isfinite(magC) ||
+        !std::isfinite(psiA) ||
+        !std::isfinite(psiC)) {
+      return;
+    }
+
+    auto fillUnitEP = [&](int plane,
+                          double qx,
+                          double qy) {
+      const double mag = std::hypot(qx, qy);
+
+      if (!(mag > 0.) || !std::isfinite(mag)) {
+        return;
+      }
+
+      const double cosPsi = qx / mag;
+      const double sinPsi = qy / mag;
+
+      const std::array<double, 4> ep{
+
+        x * cosPsi, // XX
+        y * sinPsi, // YY
+        x * sinPsi, // XY
+        y * cosPsi  // YX
+      };
+
+      int slot = 20 * plane;
+
+      auto fillEP = [&](double value) {
+        histos.fill(
+          hep, mass, cent,
+          static_cast<double>(slot++), value);
+      };
+
+      // Weight sums
+      fillEP(w);
+      fillEP(w2);
+
+      // First moments
+      for (double v : ep) {
+        fillEP(w * v);
+      }
+
+      // First moments weighted by w^2
+      for (double v : ep) {
+        fillEP(w2 * v);
+      }
+
+      // Second and mixed moments
+      for (std::size_t i = 0; i < ep.size(); ++i) {
+        for (std::size_t j = i; j < ep.size(); ++j) {
+          fillEP(w2 * ep[i] * ep[j]);
+        }
+      }
+    };
+
+    // ZDCA
+    fillUnitEP(0, xa, ya);
+
+    // ZDCC
+    fillUnitEP(1, xc, yc);
+
+    // Combined spectator plane: C - A
+    fillUnitEP(2, xc - xa, yc - ya);
+
+    // Shift-calibrated EP components
+    const double cosPsiA = std::cos(psiA);
+    const double sinPsiA = std::sin(psiA);
+
+    const double cosPsiC = std::cos(psiC);
+    const double sinPsiC = std::sin(psiC);
+
+    // Shift-calibrated ZDCA
+    fillUnitEP(3, cosPsiA, sinPsiA);
+
+    // Shift-calibrated ZDCC
+    fillUnitEP(4, cosPsiC, sinPsiC);
+
+    // Reconstruct Q-vectors using shifted angles
+    // const double magA = std::hypot(xa, ya);
+    // const double magC = std::hypot(xc, yc);
+
+    const double qxShift =
+      magC * cosPsiC - magA * cosPsiA;
+
+    const double qyShift =
+      magC * sinPsiC - magA * sinPsiA;
+
+    // Combined shift-calibrated spectator plane
+    fillUnitEP(5, qxShift, qyShift);
+  }
+
+  void fillSPDiagnosticEvent(
+    double cent,
+    double psiA,
+    double psiC,
+    double vz)
+  {
+    spVzBlock = -1;
+    const double xa = modqxZDCA;
+    const double ya = modqyZDCA;
+    const double xc = modqxZDCC;
+    const double yc = modqyZDCC;
+
+    if (!std::isfinite(xa) ||
+        !std::isfinite(ya) ||
+        !std::isfinite(xc) ||
+        !std::isfinite(yc)) {
+      return;
+    }
+
+    auto fillEventMoments = [&](const auto& name,
+                                double a,
+                                double b,
+                                double c,
+                                double d,
+                                int offset = 0) {
+      const std::array<double, 9> values{
+
+        1.0, // Number of events
+
+        a, // XA
+        b, // YA
+        c, // XC
+        d, // YC
+
+        a * c, // XA XC
+        b * d, // YA YC
+        a * d, // XA YC
+        b * c  // YA XC
+      };
+
+      for (std::size_t i = 0;
+           i < values.size(); ++i) {
+
+        histos.fill(
+          name,
+          cent,
+          static_cast<double>(offset + i),
+          values[i]);
+      }
+    };
+
+    // SP event-level moments
+    fillEventMoments(
+      HIST("hSPDiagEventQ"),
+      xa, ya, xc, yc);
+
+    if (fillSPVzDiag) {
+
+      spVzBlock =
+        nextSPVzFold() * nSPVzCells + getSPVzCell(vz);
+
+      const std::array<double, nSPVzEventMoments> moments{
+        1.,
+        xa, ya, xc, yc,
+        xa * xc,
+        ya * yc,
+        xa * yc,
+        ya * xc};
+
+      const int offset =
+        spVzBlock * nSPVzEventMoments;
+
+      for (std::size_t i = 0; i < moments.size(); ++i) {
+
+        histos.fill(
+          HIST("hSPDiagEventQVz"),
+          cent,
+          static_cast<double>(offset + i),
+          moments[i]);
+      }
+    }
+
+    // EP event-level moments
+    const double magA = std::hypot(xa, ya);
+    const double magC = std::hypot(xc, yc);
+
+    if (magA > 0. && magC > 0. &&
+        std::isfinite(magA) &&
+        std::isfinite(magC) &&
+        std::isfinite(psiA) &&
+        std::isfinite(psiC)) {
+
+      // Unshifted EP moments: slots 0-8
+      fillEventMoments(
+        HIST("hSPDiagEventEP"),
+        xa / magA,
+        ya / magA,
+        xc / magC,
+        yc / magC,
+        0);
+
+      // Shift-calibrated EP moments: slots 9-17
+      fillEventMoments(
+        HIST("hSPDiagEventEP"),
+        std::cos(psiA),
+        std::sin(psiA),
+        std::cos(psiC),
+        std::sin(psiC),
+        9);
+    }
+  }
 
   void fillHistograms(bool tag1, bool tag2, const ROOT::Math::PxPyPzMVector& particle,
                       const ROOT::Math::PxPyPzMVector& daughter,
@@ -1009,6 +1545,7 @@ struct lambdapolsp {
     auto cosPhiStar = TMath::Cos(GetPhiInRange(phiangle));
     // auto sinThetaStarcosphiphiStar = sinThetaStar * TMath::Cos(2 * GetPhiInRange(particle.Phi() - phiangle));
     // auto phiphiStar = GetPhiInRange(particle.Phi() - phiangle);
+    auto sinThetaStarcos2PhiStar = sinThetaStar * TMath::Cos(2.0 * phiangle);
 
     acvalue = (4 / 3.14) * acvalue;
     if (useResoRBR) {
@@ -1057,7 +1594,26 @@ struct lambdapolsp {
       PolCwgt = PolSP_C / acvalue;
     }
 
+    //////other moments for mass dependent modulation////////////////////////////
+    // Additional Cartesian correlations for IRC cross-check
+    auto xXAwgt = ux * modqxZDCA / acvalue;
+    auto yYAwgt = uy * modqyZDCA / acvalue;
+
+    auto xXCwgt = ux * modqxZDCC / acvalue;
+    auto yYCwgt = uy * modqyZDCC / acvalue;
     //////////////////////////////
+
+    // Daughter components for residual-offset correction
+    auto uxwgt = ux / acvalue;
+    auto uywgt = uy / acvalue;
+
+    auto QxA = modqxZDCA;
+    auto QyA = modqyZDCA;
+    auto QxC = modqxZDCC;
+    auto QyC = modqyZDCC;
+
+    auto sinThetaStarsin2PhiStar = sinThetaStar * TMath::Sin(2.0 * phiangle);
+    //////////////////////////////////////////////////////////////////////////////
 
     if (QAgrp.fillnominal) {
       // Fill histograms using constructed names
@@ -1069,14 +1625,17 @@ struct lambdapolsp {
             histos.fill(HIST("hSparseAntiLambdaSinPsiA"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDCA))), centrality, desbinvalue, wgtfactor);
             histos.fill(HIST("hSparseAntiLambdaSinPsiC"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDCC))), centrality, desbinvalue, wgtfactor);
           }
-          histos.fill(HIST("hSparseAntiLambdaCosPsi"), candmass, candpt, (TMath::Cos(GetPhiInRange(psiZDC))), centrality, desbinvalue, wgtfactor);
-          histos.fill(HIST("hSparseAntiLambdaSinPsi"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDC))), centrality, desbinvalue, wgtfactor);
+          if (!randGrp.useSP) {
+            histos.fill(HIST("hSparseAntiLambdaCosPsi"), candmass, candpt, (TMath::Cos(GetPhiInRange(psiZDC))), centrality, desbinvalue, wgtfactor);
+            histos.fill(HIST("hSparseAntiLambdaSinPsi"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDC))), centrality, desbinvalue, wgtfactor);
+          }
           if (usesubdet) {
             histos.fill(HIST("hSparseAntiLambdaPolA"), candmass, candpt, PolA, centrality, desbinvalue, wgtfactor);
             histos.fill(HIST("hSparseAntiLambdaPolC"), candmass, candpt, PolC, centrality, desbinvalue, wgtfactor);
             histos.fill(HIST("hSparseAntiLambdaPolAwgt"), candmass, candpt, PolAwgt, centrality, desbinvalue, wgtfactor);
             histos.fill(HIST("hSparseAntiLambdaPolCwgt"), candmass, candpt, PolCwgt, centrality, desbinvalue, wgtfactor);
           }
+          // if (!randGrp.useSP) {
           histos.fill(HIST("hSparseAntiLambdaPol"), candmass, candpt, Pol, centrality, desbinvalue, wgtfactor);
           histos.fill(HIST("hSparseAntiLambdaPolwgt"), candmass, candpt, Polwgt, centrality, desbinvalue, wgtfactor);
           histos.fill(HIST("hSparseAntiLambda_corr1a"), candmass, candpt, sinPhiStar, centrality, desbinvalue, wgtfactor);
@@ -1084,11 +1643,9 @@ struct lambdapolsp {
           // histos.fill(HIST("hSparseAntiLambda_corr1c"), candmass, candpt, phiphiStar, centrality, desbinvalue, wgtfactor);
           histos.fill(HIST("hSparseAntiLambda_corr2a"), candmass, candpt, sinThetaStar, centrality, desbinvalue, wgtfactor);
           // histos.fill(HIST("hSparseAntiLambda_corr2b"), candmass, candpt, sinThetaStarcosphiphiStar, centrality, desbinvalue, wgtfactor);
+          // histos.fill(HIST("hSparseAntiLambda_corr2b"), candmass, candpt, sinThetaStarcos2PhiStar, centrality, desbinvalue, wgtfactor);
+          // }
           if (randGrp.useSP) {
-            // histos.fill(HIST("hSparseAntiLambda_avgux"), candmass, candpt, ux, centrality);
-            // histos.fill(HIST("hSparseAntiLambda_avguy"), candmass, candpt, uy, centrality);
-
-            histos.fill(HIST("hSparseAntiLambdaPolwgt"), candmass, candpt, Polwgt, centrality, desbinvalue, wgtfactor);
 
             histos.fill(HIST("hSparseAntiLambdaPolSP_xAwgt"),
                         candmass, candpt, PolSP_xAwgt,
@@ -1105,6 +1662,8 @@ struct lambdapolsp {
             histos.fill(HIST("hSparseAntiLambdaPolSP_yCwgt"),
                         candmass, candpt, PolSP_yCwgt,
                         centrality, desbinvalue, wgtfactor);
+            if (needxxyycorr)
+              histos.fill(HIST("hSparseAntiLambda_corr2b"), candmass, candpt, sinThetaStarcos2PhiStar, centrality, desbinvalue, wgtfactor);
           }
 
         } else {
@@ -1114,14 +1673,17 @@ struct lambdapolsp {
             histos.fill(HIST("hSparseAntiLambdaSinPsiA"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDCA))), centrality, wgtfactor);
             histos.fill(HIST("hSparseAntiLambdaSinPsiC"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDCC))), centrality, wgtfactor);
           }
-          histos.fill(HIST("hSparseAntiLambdaCosPsi"), candmass, candpt, (TMath::Cos(GetPhiInRange(psiZDC))), centrality, wgtfactor);
-          histos.fill(HIST("hSparseAntiLambdaSinPsi"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDC))), centrality, wgtfactor);
+          if (!randGrp.useSP) {
+            histos.fill(HIST("hSparseAntiLambdaCosPsi"), candmass, candpt, (TMath::Cos(GetPhiInRange(psiZDC))), centrality, wgtfactor);
+            histos.fill(HIST("hSparseAntiLambdaSinPsi"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDC))), centrality, wgtfactor);
+          }
           if (usesubdet) {
             histos.fill(HIST("hSparseAntiLambdaPolA"), candmass, candpt, PolA, centrality, wgtfactor);
             histos.fill(HIST("hSparseAntiLambdaPolC"), candmass, candpt, PolC, centrality, wgtfactor);
             histos.fill(HIST("hSparseAntiLambdaPolAwgt"), candmass, candpt, PolAwgt, centrality, wgtfactor);
             histos.fill(HIST("hSparseAntiLambdaPolCwgt"), candmass, candpt, PolCwgt, centrality, wgtfactor);
           }
+          // if (!randGrp.useSP) {
           histos.fill(HIST("hSparseAntiLambdaPol"), candmass, candpt, Pol, centrality, wgtfactor);
           histos.fill(HIST("hSparseAntiLambdaPolwgt"), candmass, candpt, Polwgt, centrality, wgtfactor);
           histos.fill(HIST("hSparseAntiLambda_corr1a"), candmass, candpt, sinPhiStar, centrality, wgtfactor);
@@ -1129,11 +1691,8 @@ struct lambdapolsp {
           // histos.fill(HIST("hSparseAntiLambda_corr1c"), candmass, candpt, phiphiStar, centrality, wgtfactor);
           histos.fill(HIST("hSparseAntiLambda_corr2a"), candmass, candpt, sinThetaStar, centrality, wgtfactor);
           // histos.fill(HIST("hSparseAntiLambda_corr2b"), candmass, candpt, sinThetaStarcosphiphiStar, centrality, wgtfactor);
+          //}
           if (randGrp.useSP) {
-            // histos.fill(HIST("hSparseAntiLambda_avgux"), candmass, candpt, ux, centrality);
-            // histos.fill(HIST("hSparseAntiLambda_avguy"), candmass, candpt, uy, centrality);
-
-            histos.fill(HIST("hSparseAntiLambdaPolwgt"), candmass, candpt, Polwgt, centrality, wgtfactor);
 
             histos.fill(HIST("hSparseAntiLambdaPolSP_xAwgt"),
                         candmass, candpt, PolSP_xAwgt,
@@ -1150,6 +1709,9 @@ struct lambdapolsp {
             histos.fill(HIST("hSparseAntiLambdaPolSP_yCwgt"),
                         candmass, candpt, PolSP_yCwgt,
                         centrality, wgtfactor);
+
+            if (needxxyycorr)
+              histos.fill(HIST("hSparseAntiLambda_corr2b"), candmass, candpt, sinThetaStarcos2PhiStar, centrality, wgtfactor);
           }
         }
       }
@@ -1161,14 +1723,17 @@ struct lambdapolsp {
             histos.fill(HIST("hSparseLambdaSinPsiA"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDCA))), centrality, desbinvalue, wgtfactor);
             histos.fill(HIST("hSparseLambdaSinPsiC"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDCC))), centrality, desbinvalue, wgtfactor);
           }
-          histos.fill(HIST("hSparseLambdaCosPsi"), candmass, candpt, (TMath::Cos(GetPhiInRange(psiZDC))), centrality, desbinvalue, wgtfactor);
-          histos.fill(HIST("hSparseLambdaSinPsi"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDC))), centrality, desbinvalue, wgtfactor);
+          if (!randGrp.useSP) {
+            histos.fill(HIST("hSparseLambdaCosPsi"), candmass, candpt, (TMath::Cos(GetPhiInRange(psiZDC))), centrality, desbinvalue, wgtfactor);
+            histos.fill(HIST("hSparseLambdaSinPsi"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDC))), centrality, desbinvalue, wgtfactor);
+          }
           if (usesubdet) {
             histos.fill(HIST("hSparseLambdaPolA"), candmass, candpt, PolA, centrality, desbinvalue, wgtfactor);
             histos.fill(HIST("hSparseLambdaPolC"), candmass, candpt, PolC, centrality, desbinvalue, wgtfactor);
             histos.fill(HIST("hSparseLambdaPolAwgt"), candmass, candpt, PolAwgt, centrality, desbinvalue, wgtfactor);
             histos.fill(HIST("hSparseLambdaPolCwgt"), candmass, candpt, PolCwgt, centrality, desbinvalue, wgtfactor);
           }
+          // if (!randGrp.useSP) {
           histos.fill(HIST("hSparseLambdaPol"), candmass, candpt, Pol, centrality, desbinvalue, wgtfactor);
           histos.fill(HIST("hSparseLambdaPolwgt"), candmass, candpt, Polwgt, centrality, desbinvalue, wgtfactor);
           histos.fill(HIST("hSparseLambda_corr1a"), candmass, candpt, sinPhiStar, centrality, desbinvalue, wgtfactor);
@@ -1176,11 +1741,8 @@ struct lambdapolsp {
           // histos.fill(HIST("hSparseLambda_corr1c"), candmass, candpt, phiphiStar, centrality, desbinvalue, wgtfactor);
           histos.fill(HIST("hSparseLambda_corr2a"), candmass, candpt, sinThetaStar, centrality, desbinvalue, wgtfactor);
           // histos.fill(HIST("hSparseLambda_corr2b"), candmass, candpt, sinThetaStarcosphiphiStar, centrality, desbinvalue, wgtfactor);
+          //}
           if (randGrp.useSP) {
-            // histos.fill(HIST("hSparseLambda_avgux"), candmass, candpt, ux, centrality);
-            // histos.fill(HIST("hSparseLambda_avguy"), candmass, candpt, uy, centrality);
-
-            histos.fill(HIST("hSparseLambdaPolwgt"), candmass, candpt, Polwgt, centrality, desbinvalue, wgtfactor);
 
             histos.fill(HIST("hSparseLambdaPolSP_xAwgt"),
                         candmass, candpt, PolSP_xAwgt,
@@ -1197,6 +1759,9 @@ struct lambdapolsp {
             histos.fill(HIST("hSparseLambdaPolSP_yCwgt"),
                         candmass, candpt, PolSP_yCwgt,
                         centrality, desbinvalue, wgtfactor);
+
+            if (needxxyycorr)
+              histos.fill(HIST("hSparseLambda_corr2b"), candmass, candpt, sinThetaStarcos2PhiStar, centrality, desbinvalue, wgtfactor);
           }
         } else {
           if (usesubdet) {
@@ -1205,14 +1770,17 @@ struct lambdapolsp {
             histos.fill(HIST("hSparseLambdaSinPsiA"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDCA))), centrality, wgtfactor);
             histos.fill(HIST("hSparseLambdaSinPsiC"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDCC))), centrality, wgtfactor);
           }
-          histos.fill(HIST("hSparseLambdaCosPsi"), candmass, candpt, (TMath::Cos(GetPhiInRange(psiZDC))), centrality, wgtfactor);
-          histos.fill(HIST("hSparseLambdaSinPsi"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDC))), centrality, wgtfactor);
+          if (!randGrp.useSP) {
+            histos.fill(HIST("hSparseLambdaCosPsi"), candmass, candpt, (TMath::Cos(GetPhiInRange(psiZDC))), centrality, wgtfactor);
+            histos.fill(HIST("hSparseLambdaSinPsi"), candmass, candpt, (TMath::Sin(GetPhiInRange(psiZDC))), centrality, wgtfactor);
+          }
           if (usesubdet) {
             histos.fill(HIST("hSparseLambdaPolA"), candmass, candpt, PolA, centrality, wgtfactor);
             histos.fill(HIST("hSparseLambdaPolC"), candmass, candpt, PolC, centrality, wgtfactor);
             histos.fill(HIST("hSparseLambdaPolAwgt"), candmass, candpt, PolAwgt, centrality, wgtfactor);
             histos.fill(HIST("hSparseLambdaPolCwgt"), candmass, candpt, PolCwgt, centrality, wgtfactor);
           }
+          // if (!randGrp.useSP) {
           histos.fill(HIST("hSparseLambdaPol"), candmass, candpt, Pol, centrality, wgtfactor);
           histos.fill(HIST("hSparseLambdaPolwgt"), candmass, candpt, Polwgt, centrality, wgtfactor);
           histos.fill(HIST("hSparseLambda_corr1a"), candmass, candpt, sinPhiStar, centrality, wgtfactor);
@@ -1220,11 +1788,8 @@ struct lambdapolsp {
           // histos.fill(HIST("hSparseLambda_corr1c"), candmass, candpt, phiphiStar, centrality, wgtfactor);
           histos.fill(HIST("hSparseLambda_corr2a"), candmass, candpt, sinThetaStar, centrality, wgtfactor);
           // histos.fill(HIST("hSparseLambda_corr2b"), candmass, candpt, sinThetaStarcosphiphiStar, centrality, wgtfactor);
+          //}
           if (randGrp.useSP) {
-            // histos.fill(HIST("hSparseLambda_avgux"), candmass, candpt, ux, centrality);
-            // histos.fill(HIST("hSparseLambda_avguy"), candmass, candpt, uy, centrality);
-
-            histos.fill(HIST("hSparseLambdaPolwgt"), candmass, candpt, Polwgt, centrality, wgtfactor);
 
             histos.fill(HIST("hSparseLambdaPolSP_xAwgt"),
                         candmass, candpt, PolSP_xAwgt,
@@ -1241,10 +1806,113 @@ struct lambdapolsp {
             histos.fill(HIST("hSparseLambdaPolSP_yCwgt"),
                         candmass, candpt, PolSP_yCwgt,
                         centrality, wgtfactor);
+
+            if (needxxyycorr)
+              histos.fill(HIST("hSparseLambda_corr2b"), candmass, candpt, sinThetaStarcos2PhiStar, centrality, wgtfactor);
           }
         }
       }
     }
+
+    if (!checkwithpub && randGrp.useSP && QAgrp.fillnominal) {
+
+      auto fillSPextra = [&](const auto& histname, double value) {
+        if (needetaaxis) {
+          histos.fill(histname,
+                      candmass, candpt, value,
+                      centrality, desbinvalue, wgtfactor);
+        } else {
+          histos.fill(histname,
+                      candmass, candpt, value,
+                      centrality, wgtfactor);
+        }
+      };
+
+      // Lambda
+      if (tag1) {
+
+        if (fillSPDiagnostics &&
+            analyzeLambda &&
+            candpt >= 0.5 &&
+            candpt < 5.0 &&
+            std::isfinite(acvalue) &&
+            acvalue > 0.) {
+
+          fillSPDiagnosticMoments(
+            HIST("hSparseLambdaSPDiagJoint"),
+            HIST("hSparseLambdaSPDiagEP"),
+            HIST("hSparseLambdaSPDiagJointVz"),
+            candmass,
+            centrality,
+            uxwgt,
+            uywgt,
+            wgtfactor,
+            psiZDCA,
+            psiZDCC,
+            sinThetaStar,
+            acvalue);
+        }
+
+        fillSPextra(HIST("hSparseLambdaSP_xXAwgt"), xXAwgt);
+        fillSPextra(HIST("hSparseLambdaSP_yYAwgt"), yYAwgt);
+        fillSPextra(HIST("hSparseLambdaSP_xXCwgt"), xXCwgt);
+        fillSPextra(HIST("hSparseLambdaSP_yYCwgt"), yYCwgt);
+
+        fillSPextra(HIST("hSparseLambdaSP_uxwgt"), uxwgt);
+        fillSPextra(HIST("hSparseLambdaSP_uywgt"), uywgt);
+
+        fillSPextra(HIST("hSparseLambdaSP_QxA"), QxA);
+        fillSPextra(HIST("hSparseLambdaSP_QyA"), QyA);
+        fillSPextra(HIST("hSparseLambdaSP_QxC"), QxC);
+        fillSPextra(HIST("hSparseLambdaSP_QyC"), QyC);
+
+        fillSPextra(HIST("hSparseLambda_corr2c"),
+                    sinThetaStarsin2PhiStar);
+      }
+
+      // AntiLambda
+      if (tag2) {
+
+        if (fillSPDiagnostics &&
+            analyzeLambda &&
+            candpt >= 0.5 &&
+            candpt < 5.0 &&
+            std::isfinite(acvalue) &&
+            acvalue > 0.) {
+
+          fillSPDiagnosticMoments(
+            HIST("hSparseAntiLambdaSPDiagJoint"),
+            HIST("hSparseAntiLambdaSPDiagEP"),
+            HIST("hSparseAntiLambdaSPDiagJointVz"),
+            candmass,
+            centrality,
+            uxwgt,
+            uywgt,
+            wgtfactor,
+            psiZDCA,
+            psiZDCC,
+            sinThetaStar,
+            acvalue);
+        }
+
+        fillSPextra(HIST("hSparseAntiLambdaSP_xXAwgt"), xXAwgt);
+        fillSPextra(HIST("hSparseAntiLambdaSP_yYAwgt"), yYAwgt);
+        fillSPextra(HIST("hSparseAntiLambdaSP_xXCwgt"), xXCwgt);
+        fillSPextra(HIST("hSparseAntiLambdaSP_yYCwgt"), yYCwgt);
+
+        fillSPextra(HIST("hSparseAntiLambdaSP_uxwgt"), uxwgt);
+        fillSPextra(HIST("hSparseAntiLambdaSP_uywgt"), uywgt);
+
+        fillSPextra(HIST("hSparseAntiLambdaSP_QxA"), QxA);
+        fillSPextra(HIST("hSparseAntiLambdaSP_QyA"), QyA);
+        fillSPextra(HIST("hSparseAntiLambdaSP_QxC"), QxC);
+        fillSPextra(HIST("hSparseAntiLambdaSP_QyC"), QyC);
+
+        fillSPextra(HIST("hSparseAntiLambda_corr2c"),
+                    sinThetaStarsin2PhiStar);
+      }
+    }
+
     if (systGrp.doTopoSyst &&
         systIDs != nullptr &&
         !systIDs->empty()) {
@@ -1329,8 +1997,8 @@ struct lambdapolsp {
   static constexpr double massPr = o2::constants::physics::MassProton;
   static constexpr double massPi = o2::constants::physics::MassPionCharged;
 
-  Filter collisionFilter = nabs(aod::collision::posZ) < cfgCutVertex;
-  Filter centralityFilter = (nabs(aod::cent::centFT0C) < cfgCutCentralityMax && nabs(aod::cent::centFT0C) > cfgCutCentralityMin);
+  Filter collisionFilter = nabs(aod::collision::posZ) < evGrp.cfgCutVertex;
+  Filter centralityFilter = (nabs(aod::cent::centFT0C) < evGrp.cfgCutCentralityMax && nabs(aod::cent::centFT0C) > evGrp.cfgCutCentralityMin);
   Filter acceptanceFilter = (nabs(aod::track::eta) < cfgCutEta && nabs(aod::track::pt) > cfgCutPT);
   Filter dcaCutFilter = (nabs(aod::track::dcaXY) < cfgCutDCAxy) && (nabs(aod::track::dcaZ) < cfgCutDCAz);
 
@@ -1340,146 +2008,146 @@ struct lambdapolsp {
   using AllTrackCandidates = soa::Filtered<soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::TrackSelection, aod::pidTPCFullPi, aod::pidTPCFullPr, aod::pidTPCFullKa>>;
   using ResoV0s = aod::V0Datas;
 
-  TProfile2D* accprofileL;
-  TProfile2D* accprofileAL;
+  TProfile2D* accprofileL{};
+  TProfile2D* accprofileAL{};
   int currentRunNumber = -999;
   int lastRunNumber = -999;
   THnSparseF* hNUAWeights = nullptr;
 
   using BCsRun3 = soa::Join<aod::BCsWithTimestamps, aod::Run3MatchedToBCSparse>;
+  /*
+    void processDatav1(EventCandidatescalibstage::iterator const& collision, AllTrackCandidates const& tracks, BCsRun3 const&)
+    {
 
-  void processDatav1(EventCandidatescalibstage::iterator const& collision, AllTrackCandidates const& tracks, BCsRun3 const&)
-  {
+      if (!collision.sel8()) {
+        return;
+      }
+      double centrality = -999.;
+      if (centestim == 0)
+        centrality = collision.centFT0C();
 
-    if (!collision.sel8()) {
-      return;
-    }
-    double centrality = -999.;
-    if (centestim == 0)
-      centrality = collision.centFT0C();
-
-    if (!collision.triggerSP()) {
-      return;
-    }
-
-    if (evselGrp.additionalEvSel && (!collision.selection_bit(aod::evsel::kNoSameBunchPileup) || !collision.selection_bit(aod::evsel::kIsGoodZvtxFT0vsPV))) {
-      return;
-    }
-    if (evselGrp.additionalEvSel2 && (collision.trackOccupancyInTimeRange() > evselGrp.cfgMaxOccupancy || collision.trackOccupancyInTimeRange() < evselGrp.cfgMinOccupancy)) {
-      return;
-    }
-    if (evselGrp.additionalEvSel4 && !collision.selection_bit(o2::aod::evsel::kIsGoodITSLayersAll)) {
-      return;
-    }
-
-    if (rctCut.requireRCTFlagChecker && !rctChecker(collision)) {
-      return;
-    }
-
-    auto qxZDCA = collision.qxZDCA();
-    auto qxZDCC = collision.qxZDCC();
-    auto qyZDCA = collision.qyZDCA();
-    auto qyZDCC = collision.qyZDCC();
-
-    histos.fill(HIST("hCentrality"), centrality);
-
-    auto QxtQxp = qxZDCA * qxZDCC;
-    auto QytQyp = qyZDCA * qyZDCC;
-    auto Qxytp = QxtQxp + QytQyp;
-    auto QxpQyt = qxZDCA * qyZDCC;
-    auto QxtQyp = qxZDCC * qyZDCA;
-
-    histos.fill(HIST("hpQxtQxpvscent"), centrality, QxtQxp);
-    histos.fill(HIST("hpQytQypvscent"), centrality, QytQyp);
-    histos.fill(HIST("hpQxytpvscent"), centrality, Qxytp);
-    histos.fill(HIST("hpQxpQytvscent"), centrality, QxpQyt);
-    histos.fill(HIST("hpQxtQypvscent"), centrality, QxtQyp);
-
-    int wNUA = 1;
-
-    for (const auto& track : tracks) {
-      if (!selectionTrack(track)) {
-        continue;
+      if (!collision.triggerSP()) {
+        return;
       }
 
-      float sign = track.sign();
-      if (sign == 0.0) // removing neutral particles
-        continue;
+      if (evselGrp.additionalEvSel && (!collision.selection_bit(aod::evsel::kNoSameBunchPileup) || !collision.selection_bit(aod::evsel::kIsGoodZvtxFT0vsPV))) {
+        return;
+      }
+      if (evselGrp.additionalEvSel2 && (collision.trackOccupancyInTimeRange() > evselGrp.cfgMaxOccupancy || collision.trackOccupancyInTimeRange() < evselGrp.cfgMinOccupancy)) {
+        return;
+      }
+      if (evselGrp.additionalEvSel4 && !collision.selection_bit(o2::aod::evsel::kIsGoodITSLayersAll)) {
+        return;
+      }
 
-      auto ux = TMath::Cos(GetPhiInRange(track.phi()));
-      auto uy = TMath::Sin(GetPhiInRange(track.phi()));
+      if (rctCut.requireRCTFlagChecker && !rctChecker(collision)) {
+        return;
+      }
 
-      auto uxQxp = ux * qxZDCA;
-      auto uyQyp = uy * qyZDCA;
-      auto uxyQxyp = uxQxp + uyQyp;
-      auto uxQxt = ux * qxZDCC;
-      auto uyQyt = uy * qyZDCC;
-      auto uxyQxyt = uxQxt + uyQyt;
-      auto oddv1 = ux * (qxZDCA - qxZDCC) + uy * (qyZDCA - qyZDCC);
-      auto evenv1 = ux * (qxZDCA + qxZDCC) + uy * (qyZDCA + qyZDCC);
+      auto qxZDCA = collision.qxZDCA();
+      auto qxZDCC = collision.qxZDCC();
+      auto qyZDCA = collision.qyZDCA();
+      auto qyZDCC = collision.qyZDCC();
 
-      if (globalpt) {
-        histos.fill(HIST("hpuxQxpvscentpteta"), centrality, track.pt(), track.eta(), uxQxp, wNUA);
-        histos.fill(HIST("hpuyQypvscentpteta"), centrality, track.pt(), track.eta(), uyQyp, wNUA);
-        histos.fill(HIST("hpuxQxtvscentpteta"), centrality, track.pt(), track.eta(), uxQxt, wNUA);
-        histos.fill(HIST("hpuyQytvscentpteta"), centrality, track.pt(), track.eta(), uyQyt, wNUA);
+      histos.fill(HIST("hCentrality"), centrality);
 
-        histos.fill(HIST("hpuxvscentpteta"), centrality, track.pt(), track.eta(), ux, wNUA);
-        histos.fill(HIST("hpuyvscentpteta"), centrality, track.pt(), track.eta(), uy, wNUA);
+      auto QxtQxp = qxZDCA * qxZDCC;
+      auto QytQyp = qyZDCA * qyZDCC;
+      auto Qxytp = QxtQxp + QytQyp;
+      auto QxpQyt = qxZDCA * qyZDCC;
+      auto QxtQyp = qxZDCC * qyZDCA;
 
-        histos.fill(HIST("hpuxyQxytvscentpteta"), centrality, track.pt(), track.eta(), uxyQxyt, wNUA);
-        histos.fill(HIST("hpuxyQxypvscentpteta"), centrality, track.pt(), track.eta(), uxyQxyp, wNUA);
-        histos.fill(HIST("hpoddv1vscentpteta"), centrality, track.pt(), track.eta(), oddv1, wNUA);
-        histos.fill(HIST("hpevenv1vscentpteta"), centrality, track.pt(), track.eta(), evenv1, wNUA);
+      histos.fill(HIST("hpQxtQxpvscent"), centrality, QxtQxp);
+      histos.fill(HIST("hpQytQypvscent"), centrality, QytQyp);
+      histos.fill(HIST("hpQxytpvscent"), centrality, Qxytp);
+      histos.fill(HIST("hpQxpQytvscent"), centrality, QxpQyt);
+      histos.fill(HIST("hpQxtQypvscent"), centrality, QxtQyp);
 
-        histos.fill(HIST("hpQxtQxpvscentptetaTrack"),
-                    centrality, track.pt(), track.eta(), QxtQxp, wNUA);
+      int wNUA = 1;
 
-        histos.fill(HIST("hpQytQypvscentptetaTrack"),
-                    centrality, track.pt(), track.eta(), QytQyp, wNUA);
+      for (const auto& track : tracks) {
+        if (!selectionTrack(track)) {
+          continue;
+        }
 
-        histos.fill(HIST("hpQxytpvscentptetaTrack"),
-                    centrality, track.pt(), track.eta(), Qxytp, wNUA);
+        float sign = track.sign();
+        if (sign == 0.0) // removing neutral particles
+          continue;
 
-        histos.fill(HIST("hpQxpQytvscentptetaTrack"),
-                    centrality, track.pt(), track.eta(), QxpQyt, wNUA);
+        auto ux = TMath::Cos(GetPhiInRange(track.phi()));
+        auto uy = TMath::Sin(GetPhiInRange(track.phi()));
 
-        histos.fill(HIST("hpQxtQypvscentptetaTrack"),
-                    centrality, track.pt(), track.eta(), QxtQyp, wNUA);
-      } else {
-        histos.fill(HIST("hpuxQxpvscentpteta"), centrality, track.tpcInnerParam(), track.eta(), uxQxp, wNUA);
-        histos.fill(HIST("hpuyQypvscentpteta"), centrality, track.tpcInnerParam(), track.eta(), uyQyp, wNUA);
-        histos.fill(HIST("hpuxQxtvscentpteta"), centrality, track.tpcInnerParam(), track.eta(), uxQxt, wNUA);
-        histos.fill(HIST("hpuyQytvscentpteta"), centrality, track.tpcInnerParam(), track.eta(), uyQyt, wNUA);
+        auto uxQxp = ux * qxZDCA;
+        auto uyQyp = uy * qyZDCA;
+        auto uxyQxyp = uxQxp + uyQyp;
+        auto uxQxt = ux * qxZDCC;
+        auto uyQyt = uy * qyZDCC;
+        auto uxyQxyt = uxQxt + uyQyt;
+        auto oddv1 = ux * (qxZDCA - qxZDCC) + uy * (qyZDCA - qyZDCC);
+        auto evenv1 = ux * (qxZDCA + qxZDCC) + uy * (qyZDCA + qyZDCC);
 
-        histos.fill(HIST("hpuxvscentpteta"), centrality, track.pt(), track.eta(), ux, wNUA);
-        histos.fill(HIST("hpuyvscentpteta"), centrality, track.pt(), track.eta(), uy, wNUA);
+        if (globalpt) {
+          histos.fill(HIST("hpuxQxpvscentpteta"), centrality, track.pt(), track.eta(), uxQxp, wNUA);
+          histos.fill(HIST("hpuyQypvscentpteta"), centrality, track.pt(), track.eta(), uyQyp, wNUA);
+          histos.fill(HIST("hpuxQxtvscentpteta"), centrality, track.pt(), track.eta(), uxQxt, wNUA);
+          histos.fill(HIST("hpuyQytvscentpteta"), centrality, track.pt(), track.eta(), uyQyt, wNUA);
 
-        histos.fill(HIST("hpuxyQxytvscentpteta"), centrality, track.tpcInnerParam(), track.eta(), uxyQxyt, wNUA);
-        histos.fill(HIST("hpuxyQxypvscentpteta"), centrality, track.tpcInnerParam(), track.eta(), uxyQxyp, wNUA);
-        histos.fill(HIST("hpoddv1vscentpteta"), centrality, track.pt(), track.eta(), oddv1, wNUA);
-        histos.fill(HIST("hpevenv1vscentpteta"), centrality, track.pt(), track.eta(), evenv1, wNUA);
+          histos.fill(HIST("hpuxvscentpteta"), centrality, track.pt(), track.eta(), ux, wNUA);
+          histos.fill(HIST("hpuyvscentpteta"), centrality, track.pt(), track.eta(), uy, wNUA);
 
-        histos.fill(HIST("hpQxtQxpvscentptetaTrack"),
-                    centrality, track.pt(), track.eta(), QxtQxp, wNUA);
+          histos.fill(HIST("hpuxyQxytvscentpteta"), centrality, track.pt(), track.eta(), uxyQxyt, wNUA);
+          histos.fill(HIST("hpuxyQxypvscentpteta"), centrality, track.pt(), track.eta(), uxyQxyp, wNUA);
+          histos.fill(HIST("hpoddv1vscentpteta"), centrality, track.pt(), track.eta(), oddv1, wNUA);
+          histos.fill(HIST("hpevenv1vscentpteta"), centrality, track.pt(), track.eta(), evenv1, wNUA);
 
-        histos.fill(HIST("hpQytQypvscentptetaTrack"),
-                    centrality, track.pt(), track.eta(), QytQyp, wNUA);
+          histos.fill(HIST("hpQxtQxpvscentptetaTrack"),
+                      centrality, track.pt(), track.eta(), QxtQxp, wNUA);
 
-        histos.fill(HIST("hpQxytpvscentptetaTrack"),
-                    centrality, track.pt(), track.eta(), Qxytp, wNUA);
+          histos.fill(HIST("hpQytQypvscentptetaTrack"),
+                      centrality, track.pt(), track.eta(), QytQyp, wNUA);
 
-        histos.fill(HIST("hpQxpQytvscentptetaTrack"),
-                    centrality, track.pt(), track.eta(), QxpQyt, wNUA);
+          histos.fill(HIST("hpQxytpvscentptetaTrack"),
+                      centrality, track.pt(), track.eta(), Qxytp, wNUA);
 
-        histos.fill(HIST("hpQxtQypvscentptetaTrack"),
-                    centrality, track.pt(), track.eta(), QxtQyp, wNUA);
+          histos.fill(HIST("hpQxpQytvscentptetaTrack"),
+                      centrality, track.pt(), track.eta(), QxpQyt, wNUA);
+
+          histos.fill(HIST("hpQxtQypvscentptetaTrack"),
+                      centrality, track.pt(), track.eta(), QxtQyp, wNUA);
+        } else {
+          histos.fill(HIST("hpuxQxpvscentpteta"), centrality, track.tpcInnerParam(), track.eta(), uxQxp, wNUA);
+          histos.fill(HIST("hpuyQypvscentpteta"), centrality, track.tpcInnerParam(), track.eta(), uyQyp, wNUA);
+          histos.fill(HIST("hpuxQxtvscentpteta"), centrality, track.tpcInnerParam(), track.eta(), uxQxt, wNUA);
+          histos.fill(HIST("hpuyQytvscentpteta"), centrality, track.tpcInnerParam(), track.eta(), uyQyt, wNUA);
+
+          histos.fill(HIST("hpuxvscentpteta"), centrality, track.pt(), track.eta(), ux, wNUA);
+          histos.fill(HIST("hpuyvscentpteta"), centrality, track.pt(), track.eta(), uy, wNUA);
+
+          histos.fill(HIST("hpuxyQxytvscentpteta"), centrality, track.tpcInnerParam(), track.eta(), uxyQxyt, wNUA);
+          histos.fill(HIST("hpuxyQxypvscentpteta"), centrality, track.tpcInnerParam(), track.eta(), uxyQxyp, wNUA);
+          histos.fill(HIST("hpoddv1vscentpteta"), centrality, track.pt(), track.eta(), oddv1, wNUA);
+          histos.fill(HIST("hpevenv1vscentpteta"), centrality, track.pt(), track.eta(), evenv1, wNUA);
+
+          histos.fill(HIST("hpQxtQxpvscentptetaTrack"),
+                      centrality, track.pt(), track.eta(), QxtQxp, wNUA);
+
+          histos.fill(HIST("hpQytQypvscentptetaTrack"),
+                      centrality, track.pt(), track.eta(), QytQyp, wNUA);
+
+          histos.fill(HIST("hpQxytpvscentptetaTrack"),
+                      centrality, track.pt(), track.eta(), Qxytp, wNUA);
+
+          histos.fill(HIST("hpQxpQytvscentptetaTrack"),
+                      centrality, track.pt(), track.eta(), QxpQyt, wNUA);
+
+          histos.fill(HIST("hpQxtQypvscentptetaTrack"),
+                      centrality, track.pt(), track.eta(), QxtQyp, wNUA);
+        }
       }
     }
-  }
 
-  PROCESS_SWITCH(lambdapolsp, processDatav1, "Process datav1", false);
-
+    PROCESS_SWITCH(lambdapolsp, processDatav1, "Process datav1", false);
+  */
   void processData(EventCandidates::iterator const& collision, AllTrackCandidates const& tracks, ResoV0s const& V0s, BCsRun3 const&)
   {
 
@@ -1507,9 +2175,9 @@ struct lambdapolsp {
     }
     // histos.fill(HIST("hCentrality2"), centrality);
     // if (evselGrp.additionalEvSel2 && (!collision.selection_bit(o2::aod::evsel::kNoCollInTimeRangeStandard))) {
-    if (evselGrp.additionalEvSel2 && (collision.trackOccupancyInTimeRange() > evselGrp.cfgMaxOccupancy || collision.trackOccupancyInTimeRange() < evselGrp.cfgMinOccupancy)) {
+    /*if (evselGrp.additionalEvSel2 && (collision.trackOccupancyInTimeRange() > evselGrp.cfgMaxOccupancy || collision.trackOccupancyInTimeRange() < evselGrp.cfgMinOccupancy)) {
       return;
-    }
+      }*/
     // histos.fill(HIST("hCentrality3"), centrality);
     if (evselGrp.additionalEvSel4 && !collision.selection_bit(o2::aod::evsel::kIsGoodITSLayersAll)) {
       return;
@@ -1585,6 +2253,9 @@ struct lambdapolsp {
       // histos.fill(HIST("hVtxZ"), collision.posZ());
       if (randGrp.useSP) {
         histos.fill(HIST("hpRes"), centrality, ((modqxZDCA * modqxZDCC) + (modqyZDCA * modqyZDCC)));
+        if (fillSPDiagnostics) {
+          fillSPDiagnosticEvent(centrality, psiZDCA, psiZDCC, vz);
+        }
         histos.fill(HIST("hcentQxZDCA"), centrality, modqxZDCA);
         histos.fill(HIST("hcentQyZDCA"), centrality, modqyZDCA);
         histos.fill(HIST("hcentQxZDCC"), centrality, modqxZDCC);
@@ -1851,15 +2522,15 @@ struct lambdapolsp {
           continue;
 
         int taga = LambdaTag;
-        int tagb = aLambdaTag;
+        int tagb{}; // = aLambdaTag; // FIXME: unused
 
         if (useAccCorr) {
           accprofileL = ccdb->getForTimeStamp<TProfile2D>(ConfAccPathL.value, bc.timestamp());
           accprofileAL = ccdb->getForTimeStamp<TProfile2D>(ConfAccPathAL.value, bc.timestamp());
         }
         double acvalue = 1.0;
-        int binxwgt;
-        double wgtvalue;
+        int binxwgt = 0;
+        double wgtvalue = NAN;
         if (useyldwgt) {
           binxwgt = hwgtAL->GetXaxis()->FindBin(v0.pt());
           wgtvalue = hwgtAL->GetBinContent(binxwgt);
@@ -1978,9 +2649,9 @@ struct lambdapolsp {
     }
     // histos.fill(HIST("hCentrality2"), centrality);
     //  if (evselGrp.additionalEvSel2 && (!collision.selection_bit(o2::aod::evsel::kNoCollInTimeRangeStandard))) {
-    if (evselGrp.additionalEvSel2 && (collision.trackOccupancyInTimeRange() > evselGrp.cfgMaxOccupancy || collision.trackOccupancyInTimeRange() < evselGrp.cfgMinOccupancy)) {
+    /*if (evselGrp.additionalEvSel2 && (collision.trackOccupancyInTimeRange() > evselGrp.cfgMaxOccupancy || collision.trackOccupancyInTimeRange() < evselGrp.cfgMinOccupancy)) {
       return;
-    }
+      }*/
     // histos.fill(HIST("hCentrality3"), centrality);
 
     if (evselGrp.additionalEvSel4 && !collision.selection_bit(o2::aod::evsel::kIsGoodITSLayersAll)) {
@@ -2064,6 +2735,9 @@ struct lambdapolsp {
         }
         // histos.fill(HIST("hpRes"), centrality, ((modqxZDCA * modqxZDCC) + (modqyZDCA * modqyZDCC)));
         histos.fill(HIST("hpRes"), centrality, cosPsiAminusC);
+        if (fillSPDiagnostics) {
+          fillSPDiagnosticEvent(centrality, psiZDCA, psiZDCC, vz);
+        }
         histos.fill(HIST("hcentQxZDCA"), centrality, modqxZDCA);
         histos.fill(HIST("hcentQyZDCA"), centrality, modqyZDCA);
         histos.fill(HIST("hcentQxZDCC"), centrality, modqxZDCC);
@@ -2220,7 +2894,7 @@ struct lambdapolsp {
       }
 
       int taga = LambdaTag;
-      int tagb = aLambdaTag;
+      int tagb{}; // = aLambdaTag; // FIXME: unused
       int tagc = K0sTag;
 
       if (analyzeK0s && K0sTag) {
@@ -2229,11 +2903,11 @@ struct lambdapolsp {
         fillHistograms(tagc, 0, K0s, Pion, psiZDCC, psiZDCA, psiZDC, centrality, v0.mK0Short(), v0.pt(), v0.eta(), acvalue, 1.0, resowgt, &K0sSystIDs, 1);
       }
 
-      int binxwgt;
-      double wgtvalue;
-      int binxwgtAL;
-      double effwgtvalueAL;
-      double effwgtvalueL;
+      int binxwgt = 0;
+      double wgtvalue = NAN;
+      int binxwgtAL = 0;
+      double effwgtvalueAL = NAN;
+      double effwgtvalueL = NAN;
 
       if (useyldwgt) {
         binxwgt = hwgtAL->GetXaxis()->FindBin(v0.pt());
@@ -2247,6 +2921,15 @@ struct lambdapolsp {
         effwgtvalueL = heffL->GetBinContent(binxwgtAL);
       } else {
         effwgtvalueAL = 1.0;
+        effwgtvalueL = 1.0;
+      }
+
+      // LOG(info)<<"******value of eff******"<<effwgtvalueAL<<" "<<effwgtvalueL<<" "<<"pt is:"<<v0.pt();
+      if (effwgtvalueAL == 0.0) {
+        effwgtvalueAL = 1.0;
+        // LOG(info)<<"******value of eff with zero******"<<effwgtvalueAL<<" "<<effwgtvalueL<<" "<<"pt is:"<<v0.pt();
+      }
+      if (effwgtvalueL == 0.0) {
         effwgtvalueL = 1.0;
       }
 

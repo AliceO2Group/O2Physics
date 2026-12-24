@@ -273,6 +273,7 @@ DECLARE_SOA_COLUMN(CascNegPhi, cascNegPhi, float);                 //! phi of th
 DECLARE_SOA_COLUMN(CascNegEta, cascNegEta, float);                 //! eta of the negative Lambda daughter track from the Xi cascade
 DECLARE_SOA_COLUMN(FlagMc, flagMc, int);                           //! MC matching flag for the selected charm hadron decay channel
 DECLARE_SOA_COLUMN(OriginMcRec, originMcRec, int);               //! flag for reconstruction level matching (1 for prompt, 2 for non-prompt)
+DECLARE_SOA_COLUMN(FlagMcResonance, flagMcResonance, int);       //! flag for a charm hadron from a Ds1(2536) or Ds2*(2573) decay chain (1: yes, 0: no)
 DECLARE_SOA_COLUMN(OriginMcGen, originMcGen, int);               //! flag for generator level matching (1 for prompt, 2 for non-prompt)
 DECLARE_SOA_COLUMN(IsCandidateSwapped, isCandidateSwapped, int); //! swapping of the prongs order (0 for Lc -> pkpi, 1 for Lc -> pikp)
 DECLARE_SOA_COLUMN(TrkPt, trkPt, float);                         //! Transverse momentum of associate femto particle
@@ -323,6 +324,10 @@ DECLARE_SOA_DYNAMIC_COLUMN(Eta, eta,                                            
                                                                                                                                                     RecoDecayPtEtaPhi::pVector(pt0, eta0, phi0),
                                                                                                                                                     RecoDecayPtEtaPhi::pVector(pt1, eta1, phi1),
                                                                                                                                                     RecoDecayPtEtaPhi::pVector(pt2, eta2, phi2))); }); //! Eta distribution of charm hadron
+
+DECLARE_SOA_COLUMN(K0sDcaToPv, k0sDcaToPv, float); //! DCA of the K0s candidate to the primary vertex (cm)
+DECLARE_SOA_COLUMN(OriginMcV0, originMcV0, int);   //! MC truth origin of the V0 candidate, see ParticleOriginMCTruth
+DECLARE_SOA_COLUMN(OriginMcTrack, originMcTrack, int); //! Track origin from ParticleOriginMCTruth; -1 if unavailable
 
 } // namespace fdhf
 
@@ -410,6 +415,55 @@ DECLARE_SOA_DYNAMIC_COLUMN(Y, y, //!
                                                                                                                                                                         RecoDecayPtEtaPhi::pVector(pt2, eta2, phi2)),
                                                                                                                                                                       o2::constants::physics::MassXiCPlus); }); //! Rapidity distribution of Xic candidates
 } // namespace fdhf_xic
+
+namespace fdhf_sigmac
+{
+DECLARE_SOA_COLUMN(SoftPiId, softPiId, int);         //! original soft-pion track ID
+DECLARE_SOA_COLUMN(SoftPiPt, softPiPt, float);       //! soft-pion pT
+DECLARE_SOA_COLUMN(SoftPiEta, softPiEta, float);     //! soft-pion eta
+DECLARE_SOA_COLUMN(SoftPiPhi, softPiPhi, float);     //! soft-pion phi
+DECLARE_SOA_COLUMN(ChargeLc, chargeLc, int8_t);      //! LambdaC charge, also particle/antiparticle tag for neutral SigmaC
+DECLARE_SOA_COLUMN(MassLc, massLc, float);           //! LambdaC mass for the accepted hypothesis
+DECLARE_SOA_COLUMN(DeltaMass, deltaMass, float);     //! M(Lc_reco pi) - M(Lc_reco)
+DECLARE_SOA_COLUMN(SourceScId, sourceScId, int64_t); //! source HF SigmaC candidate, shared by its hypotheses
+DECLARE_SOA_COLUMN(SoftPiDcaXY, softPiDcaXY, float); //! DCA to the SigmaC collision, including reassociation
+DECLARE_SOA_COLUMN(SoftPiDcaZ, softPiDcaZ, float);   //! DCA to the SigmaC collision, including reassociation
+} // namespace fdhf_sigmac
+
+DECLARE_SOA_TABLE(FDHfCandSc, "AOD", "FDHFCANDSC", //! SigmaC(2455) -> Lc(p K pi) pi, one row per accepted Lc hypothesis
+                  o2::soa::Index<>,
+                  femtodreamparticle::FDCollisionId,
+                  fdhf::TimeStamp,
+                  fdhf::Charge,
+                  fdhf::Prong0Id,
+                  fdhf::Prong1Id,
+                  fdhf::Prong2Id,
+                  fdhf::Prong0Pt,
+                  fdhf::Prong1Pt,
+                  fdhf::Prong2Pt,
+                  fdhf::Prong0Eta,
+                  fdhf::Prong1Eta,
+                  fdhf::Prong2Eta,
+                  fdhf::Prong0Phi,
+                  fdhf::Prong1Phi,
+                  fdhf::Prong2Phi,
+                  fdhf::CandidateSelFlag,
+                  fdhf::BDTBkg,
+                  fdhf::BDTPrompt,
+                  fdhf::BDTFD,
+                  femtodreamparticle::Pt,
+                  femtodreamparticle::Eta,
+                  femtodreamparticle::Phi,
+                  fdhf_sigmac::SoftPiId,
+                  fdhf_sigmac::SoftPiPt,
+                  fdhf_sigmac::SoftPiEta,
+                  fdhf_sigmac::SoftPiPhi,
+                  fdhf_sigmac::ChargeLc,
+                  fdhf_sigmac::MassLc,
+                  fdhf_sigmac::DeltaMass,
+                  fdhf_sigmac::SourceScId,
+                  fdhf_sigmac::SoftPiDcaXY,
+                  fdhf_sigmac::SoftPiDcaZ);
 
 DECLARE_SOA_TABLE(FDHfCand3Prong, "AOD", "FDHFCAND3PRONG", //! Table to store the derived data for charm 3prong candidates
                   o2::soa::Index<>,
@@ -552,7 +606,8 @@ DECLARE_SOA_TABLE(FDHfCharmTrkPairs, "AOD", "FDHFCHARMTRKPAIRS", //! table to st
                   fdhf::CharmTrkM,
                   fdhf::ProcessType,
                   fdhf::FlagMc,
-                  fdhf::OriginMcRec);
+                  fdhf::OriginMcRec,
+                  fdhf::FlagMcResonance);
 
 DECLARE_SOA_TABLE(FDHfCharm3Prong, "AOD", "FDHFCHARM3PRONG", //! table to store results for HF femtoscopy
                   fdhf::GIndexCol,
@@ -569,7 +624,8 @@ DECLARE_SOA_TABLE(FDHfCharm3Prong, "AOD", "FDHFCHARM3PRONG", //! table to store 
                   fdhf::BDTPrompt,
                   fdhf::BDTFD,
                   fdhf::FlagMc,
-                  fdhf::OriginMcRec);
+                  fdhf::OriginMcRec,
+                  fdhf::FlagMcResonance);
 
 DECLARE_SOA_TABLE(FDHfCharm2Prong, "AOD", "FDHFCHARM2PRONG", //! table to store results for HF femtoscopy
                   fdhf::GIndexCol,
@@ -585,7 +641,8 @@ DECLARE_SOA_TABLE(FDHfCharm2Prong, "AOD", "FDHFCHARM2PRONG", //! table to store 
                   fdhf::BDTPrompt,
                   fdhf::BDTFD,
                   fdhf::FlagMc,
-                  fdhf::OriginMcRec);
+                  fdhf::OriginMcRec,
+                  fdhf::FlagMcResonance);
 
 DECLARE_SOA_TABLE(FDHfCharmDstar, "AOD", "FDHFCHARMDSTAR", //! table to store results for HF femtoscopy
                   fdhf::GIndexCol,
@@ -603,7 +660,31 @@ DECLARE_SOA_TABLE(FDHfCharmDstar, "AOD", "FDHFCHARMDSTAR", //! table to store re
                   fdhf::BDTPrompt,
                   fdhf::BDTFD,
                   fdhf::FlagMc,
-                  fdhf::OriginMcRec);
+                  fdhf::OriginMcRec,
+                  fdhf::FlagMcResonance);
+
+DECLARE_SOA_TABLE(FDHfCharmSc, "AOD", "FDHFCHARMSC", //! table to store results for HF femtoscopy
+                  fdhf::GIndexCol,
+                  fdhf::TimeStamp,
+                  fdhf::CharmM,
+                  fdhf::CharmDaughM,
+                  fdhf::CharmPt,
+                  fdhf::CharmEta,
+                  fdhf::CharmPhi,
+                  fdhf::Prong0Id,
+                  fdhf::Prong1Id,
+                  fdhf::Prong2Id,
+                  fdhf_sigmac::SoftPiId,
+                  fdhf_sigmac::ChargeLc,
+                  fdhf_sigmac::SourceScId,
+                  fdhf::CandidateSelFlag,
+                  fdhf::Charge,
+                  fdhf::BDTBkg,
+                  fdhf::BDTPrompt,
+                  fdhf::BDTFD,
+                  fdhf::FlagMc,
+                  fdhf::OriginMcRec,
+                  fdhf::FlagMcResonance);
 
 DECLARE_SOA_TABLE(FDHfTrk, "AOD", "FDHFTRK", //! table to store results for HF femtoscopy
                   fdhf::GIndexCol,
@@ -617,7 +698,9 @@ DECLARE_SOA_TABLE(FDHfTrk, "AOD", "FDHFTRK", //! table to store results for HF f
                   track::TPCNClsFindable,
                   femtodreamparticle::TPCNClsCrossedRows,
                   femtodreamparticle::TPCNSigmaPr,
-                  femtodreamparticle::TOFNSigmaPr);
+                  femtodreamparticle::TOFNSigmaPr,
+                  track::DcaXY,
+                  fdhf::OriginMcTrack);
 
 DECLARE_SOA_TABLE(FDHfV0, "AOD", "FDHFV0", //! table to store results for HF femtoscopy
                   fdhf::GIndexCol,
@@ -633,7 +716,9 @@ DECLARE_SOA_TABLE(FDHfV0, "AOD", "FDHFV0", //! table to store results for HF fem
                   track::TPCNClsFindable,
                   femtodreamparticle::TPCNClsCrossedRows,
                   femtodreamparticle::TPCNSigmaPr,
-                  femtodreamparticle::TOFNSigmaPr);
+                  femtodreamparticle::TOFNSigmaPr,
+                  fdhf::K0sDcaToPv,
+                  fdhf::OriginMcV0);
 
 DECLARE_SOA_TABLE(FDHfColl, "AOD", "FDHFCOLL", //! table to store results for HF femtoscopy
                   fdhf::GIndexCol,
@@ -644,7 +729,8 @@ DECLARE_SOA_TABLE(FDHfColl, "AOD", "FDHFCOLL", //! table to store results for HF
 DECLARE_SOA_TABLE(FDHfCandMC, "AOD", "FDHFCANDMC", //! Table for reconstructed MC charm hadron candidates
                   o2::soa::Index<>,
                   fdhf::FlagMc,
-                  fdhf::OriginMcRec);
+                  fdhf::OriginMcRec,
+                  fdhf::FlagMcResonance);
 
 DECLARE_SOA_TABLE(FDParticlesIndex, "AOD", "FDPARTICLEINDEX", //! Table track index to match associate particle with charm hadron prongs
                   o2::soa::Index<>,
@@ -743,6 +829,10 @@ enum ParticleOriginMCTruth {
   kSecondaryDaughterXistar0,     //! Daughter from a Xi*^0 decay
   kSecondaryDaughterXistarMinus, //! Daughter from a Xi*^- decay
   kElse,                         //! none of the above; (NOTE: used to catch bugs. will be removed once MC usage is properly validated)
+  kSecondaryFromHF,              //! Kaon from a charm- or beauty-hadron decay chain
+  kSecondaryFromLF,              //! Kaon from a light-flavour decay without a heavy-flavour ancestor
+  kSecondaryFromPhi,             //! Kaon from a phi decay chain (phi -> K0/K0bar -> K0S)
+  kSecondaryFromDsResonance,     //! Kaon from a Ds1(2536) or Ds2*(2573) decay chain
   kNOriginMCTruthTypes
 };
 
@@ -762,7 +852,11 @@ static constexpr std::string_view ParticleOriginMCTruthName[kNOriginMCTruthTypes
   "_SecondaryDaughterOmegaMinus",
   "_SecondaryDaughterXistar0",
   "_SecondaryDaughterXistarMinus",
-  "_Else"};
+  "_Else",
+  "_SecondaryFromHF",
+  "_SecondaryFromLF",
+  "_SecondaryFromPhi",
+  "_SecondaryFromDsResonance"};
 
 /// Distinguished between reconstructed and truth
 enum MCType {

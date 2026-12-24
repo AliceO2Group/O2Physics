@@ -98,7 +98,7 @@ using MCTracksIU = soa::Join<aod::TracksIU, aod::TracksExtra, aod::TracksDCA, ao
 struct qaMatchEff {
   int lastRunNumber = -1;
   bool timeMonitorSetUp = false;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   using BCsWithTimeStamp = soa::Join<aod::BCs, aod::Timestamps>;
 
   Configurable<bool> makethn{"makethn", false, "choose if produce thnsparse"};
@@ -1565,7 +1565,7 @@ struct qaMatchEff {
       //
       // here n of clusters of TPC assigned to float for histos (and to hack it if needed) :)
       //
-      Float_t clustpc = (Float_t)track.tpcNClsFound();
+      Float_t clustpc = static_cast<Float_t>(track.tpcNClsFound());
       //      Float_t findcltpc = (Float_t)track.tpcNClsFindable();
       //      Float_t crowstpc = (Float_t)track.tpcNClsCrossedRows();
       //      Float_t finclusmincrotpc = (Float_t)track.tpcNClsFindableMinusCrossedRows();

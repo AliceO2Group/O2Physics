@@ -26,6 +26,7 @@
 #include "PWGHF/Core/DecayChannels.h"
 
 #include "Common/Core/RecoDecay.h"
+#include "Common/DataModel/Multiplicity.h"
 
 #include <CommonConstants/MathConstants.h>
 #include <CommonConstants/PhysicsConstants.h>
@@ -43,13 +44,16 @@
 #include <Framework/OutputObjHeader.h>
 #include <Framework/runDataProcessing.h>
 
+#include <TH1.h>
 #include <TPDGCode.h>
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <numeric>
 #include <string>
 #include <utility>
+#include <vector>
 
 using namespace o2;
 using namespace o2::aod;
@@ -69,6 +73,10 @@ inline o2::framework::expressions::Node coshEta(o2::framework::expressions::Node
   return (nexp(std::move(e1)) + nexp(std::move(e2) * (-1.0f))) * 0.5f;
 }
 
+// Track origin stored in FDHfTrk (originMcTrack) for kaons from beauty-hadron decays, outside the ParticleOriginMCTruth range.
+// With the charm/beauty split of kaons enabled, kSecondaryFromHF then means kaons from charm-hadron decays.
+constexpr int OriginMcTrackKaonFromBeauty = o2::aod::femtodreamMCparticle::ParticleOriginMCTruth::kNOriginMCTruthTypes;
+
 struct HfTaskCharmHadronsTrackFemtoDream {
 
   enum TrackCharge {
@@ -87,20 +95,26 @@ struct HfTaskCharmHadronsTrackFemtoDream {
                       LcToPKPi,
                       D0ToPiK,
                       DstarToD0Pi,
-                      XicToXiPiPi
+                      XicToXiPiPi,
+                      ScToLcPi,
+                      DsToKKPi
   };
 
   constexpr static int OriginRecPrompt = 1;
   constexpr static int OriginRecFD = 2;
-  constexpr static int CutBitChargePositive = 2;
+  constexpr static uint32_t CutBitChargePositive = 2u;
   constexpr static uint32_t PidTrackPass = 1u;
+  static constexpr int ChargeDoublyCharged = 2;
 
-  Produces<o2::aod::FDHfCharmTrkPairs> rowFemtoResultPairs;
-  Produces<o2::aod::FDHfCharm3Prong> rowFemtoResultCharm3Prong;
-  Produces<o2::aod::FDHfCharm2Prong> rowFemtoResultCharm2Prong;
-  Produces<o2::aod::FDHfCharmDstar> rowFemtoResultCharmDstar;
-  Produces<o2::aod::FDHfTrk> rowFemtoResultTrk;
-  Produces<o2::aod::FDHfColl> rowFemtoResultColl;
+  struct : ProducesGroup {
+    Produces<o2::aod::FDHfCharmTrkPairs> rowFemtoResultPairs;
+    Produces<o2::aod::FDHfCharm3Prong> rowFemtoResultCharm3Prong;
+    Produces<o2::aod::FDHfCharm2Prong> rowFemtoResultCharm2Prong;
+    Produces<o2::aod::FDHfCharmDstar> rowFemtoResultCharmDstar;
+    Produces<o2::aod::FDHfCharmSc> rowFemtoResultCharmSc;
+    Produces<o2::aod::FDHfTrk> rowFemtoResultTrk;
+    Produces<o2::aod::FDHfColl> rowFemtoResultColl;
+  } tables;
 
   Configurable<int> confTempFitVarMomentum{"confTempFitVarMomentum", 0, "Momentum used for binning: 0 -> pt; 1 -> preco; 2 -> ptpc"};
 
@@ -111,11 +125,10 @@ struct HfTaskCharmHadronsTrackFemtoDream {
     Configurable<int> charmHadMcSel{"charmHadMcSel", DecayChannelMain::LcToPKPi, "MC matching flag for the selected charm hadron decay channel"};
     Configurable<float> charmHadFdBDTmin{"charmHadFdBDTmin", 0., "Minimum feed-down bdt score Charm Hadron (particle 2)"};
     Configurable<float> charmHadFdBDTmax{"charmHadFdBDTmax", 1., "Maximum feed-down bdt score Charm Hadron (particle 2)"};
-    Configurable<float> charmHadMaxInvMass{"charmHadMaxInvMass", 2.45, "Maximum invariant mass of Charm Hadron (particle 2)"};
-    Configurable<float> charmHadMinInvMass{"charmHadMinInvMass", 2.15, "Minimum invariant mass of Charm Hadron (particle 2)"};
+    Configurable<float> charmHadMaxInvMass{"charmHadMaxInvMass", 2.45, "Maximum charm invariant mass or DeltaM (GeV/c2)"};
+    Configurable<float> charmHadMinInvMass{"charmHadMinInvMass", 2.15, "Minimum charm invariant mass or DeltaM (GeV/c2)"};
     Configurable<float> charmHadMinPt{"charmHadMinPt", 0., "Minimum pT of Charm Hadron (particle 2)"};
     Configurable<float> charmHadMaxPt{"charmHadMaxPt", 999., "Maximum pT of Charm Hadron (particle 2)"};
-    Configurable<int> charmHadPDGCode{"charmHadPDGCode", Pdg::kLambdaCPlus, "PDG code of particle 2 Charm Hadron"};
     Configurable<float> charmHadPromptBDTmin{"charmHadPromptBDTmin", 0., "Minimum prompt bdt score Charm Hadron (particle 2)"};
     Configurable<float> charmHadPromptBDTmax{"charmHadPromptBDTmax", 1., "Maximum prompt bdt score Charm Hadron (particle 2)"};
   } charmSel;
@@ -160,7 +173,18 @@ struct HfTaskCharmHadronsTrackFemtoDream {
     Configurable<float> etaTrack1Min{"etaTrack1Min", -10., "Minimum eta of partricle 1 (Track)"};
     Configurable<float> ptTrack1Min{"ptTrack1Min", 0., "Minimum pT of partricle 1 (Track)"};
   } trackSel;
+  struct : ConfigurableGroup {
+    ConfigurableAxis binGenKstar{"binGenKstar", {200, 0., 2.}, "Generated k* binning (GeV/c)"};
+    ConfigurableAxis binGenPtCharm{"binGenPtCharm", {32, 0., 16.}, "Generated charm pT binning (GeV/c)"};
+    ConfigurableAxis binGenPtTrack{"binGenPtTrack", {20, 0., 10.}, "Generated proton pT binning (GeV/c)"};
+    Configurable<double> genKstarMin{"genKstarMin", 0., "Minimum k* for 1D Gen QA histograms (GeV/c)"};
+    Configurable<double> genKstarMax{"genKstarMax", 2., "Maximum k* for 1D Gen QA histograms (GeV/c)"};
+    Configurable<int> genKstarNBins{"genKstarNBins", 200, "Number of k* bins for 1D Gen QA histograms"};
+  } genCfg;
   SliceCache cache;
+
+  using GenCollisions = soa::Join<aod::McCollisions, aod::MultsExtraMC>;
+  using CharmGenCandidates = soa::Join<aod::FDHfCandMCGen, aod::FDMCCollisions>;
 
   using FilteredCharmCand3Prongs = soa::Filtered<aod::FDHfCand3Prong>;
   using FilteredCharmCand3Prong = FilteredCharmCand3Prongs::iterator;
@@ -173,6 +197,8 @@ struct HfTaskCharmHadronsTrackFemtoDream {
 
   using FilteredCharmCandDstars = soa::Filtered<aod::FDHfCandDstar>;
   using FilteredCharmCandDstar = FilteredCharmCandDstars::iterator;
+  using FilteredCharmCandScs = soa::Filtered<aod::FDHfCandSc>;
+  using FilteredCharmMcCandScs = soa::Filtered<soa::Join<aod::FDHfCandSc, aod::FDHfCandMC>>;
 
   using FilteredCharmMcCand3Prongs = soa::Filtered<soa::Join<aod::FDHfCand3Prong, aod::FDHfCandMC>>;
   using FilteredCharmMcCand3Prong = FilteredCharmMcCand3Prongs::iterator;
@@ -201,11 +227,14 @@ struct HfTaskCharmHadronsTrackFemtoDream {
   Filter eventMultiplicity = aod::femtodreamcollision::multNtr >= eventSel.multMin && aod::femtodreamcollision::multNtr <= eventSel.multMax;
   Filter eventMultiplicityPercentile = aod::femtodreamcollision::multV0M >= eventSel.multPercentileMin && aod::femtodreamcollision::multV0M <= eventSel.multPercentileMax;
   Filter hfCandSelFilter = aod::fdhf::candidateSelFlag >= charmSel.charmHadCandSel;
-  Filter hfMcSelFilter = (nabs(aod::fdhf::flagMc) == charmSel.charmHadMcSel);
-  Filter trackEtaFilterLow = ifnode(aod::femtodreamparticle::partType == uint8_t(aod::femtodreamparticle::ParticleType::kTrack), aod::femtodreamparticle::eta < trackSel.etaTrack1Max, true);
-  Filter trackEtaFilterUp = ifnode(aod::femtodreamparticle::partType == uint8_t(aod::femtodreamparticle::ParticleType::kTrack), aod::femtodreamparticle::eta > trackSel.etaTrack1Min, true);
-  Filter trackPtFilterLow = ifnode(aod::femtodreamparticle::partType == uint8_t(aod::femtodreamparticle::ParticleType::kTrack), aod::femtodreamparticle::pt < trackSel.ptTrack1Max, true);
-  Filter trackPtFilterUp = ifnode(aod::femtodreamparticle::partType == uint8_t(aod::femtodreamparticle::ParticleType::kTrack), aod::femtodreamparticle::pt > trackSel.ptTrack1Min, true);
+  Filter hfMcSelFilter = ifnode(o2::framework::expressions::PlaceholderNode{false, std::string{"processMcScTrk"}},
+                                (nabs(aod::fdhf::flagMc) == static_cast<int>(o2::hf_decay::hf_cand_sigmac::DecayChannelMain::Sc0ToPKPiPi) ||
+                                 nabs(aod::fdhf::flagMc) == static_cast<int>(o2::hf_decay::hf_cand_sigmac::DecayChannelMain::ScplusplusToPKPiPi)),
+                                nabs(aod::fdhf::flagMc) == charmSel.charmHadMcSel);
+  Filter trackEtaFilterLow = ifnode(aod::femtodreamparticle::partType == static_cast<uint8_t>(aod::femtodreamparticle::ParticleType::kTrack), aod::femtodreamparticle::eta < trackSel.etaTrack1Max, true);
+  Filter trackEtaFilterUp = ifnode(aod::femtodreamparticle::partType == static_cast<uint8_t>(aod::femtodreamparticle::ParticleType::kTrack), aod::femtodreamparticle::eta > trackSel.etaTrack1Min, true);
+  Filter trackPtFilterLow = ifnode(aod::femtodreamparticle::partType == static_cast<uint8_t>(aod::femtodreamparticle::ParticleType::kTrack), aod::femtodreamparticle::pt < trackSel.ptTrack1Max, true);
+  Filter trackPtFilterUp = ifnode(aod::femtodreamparticle::partType == static_cast<uint8_t>(aod::femtodreamparticle::ParticleType::kTrack), aod::femtodreamparticle::pt > trackSel.ptTrack1Min, true);
 
   struct : PresliceGroup {
     Preslice<FilteredFDParticles> perCol = aod::femtodreamparticle::fdCollisionId;
@@ -213,28 +242,32 @@ struct HfTaskCharmHadronsTrackFemtoDream {
     Preslice<FilteredCharmCand3ProngsXic> perHf3ProngXicByCol = aod::femtodreamparticle::fdCollisionId;
     Preslice<FilteredCharmCand2Prongs> perHf2ProngByCol = aod::femtodreamparticle::fdCollisionId;
     Preslice<FilteredCharmCandDstars> perHfDstarByCol = aod::femtodreamparticle::fdCollisionId;
+    Preslice<FilteredCharmCandScs> perHfScByCol = aod::femtodreamparticle::fdCollisionId;
+    PresliceOptional<CharmGenCandidates> perGenMcCol = aod::femtodreamMCcollision::multMCgenPartEta08;
   } preslices;
 
   /// Partition for particle 1
-  Partition<FilteredFDParticles> partitionTrk1 = (aod::femtodreamparticle::partType == uint8_t(aod::femtodreamparticle::ParticleType::kTrack)) && (ncheckbit(aod::femtodreamparticle::cut, trackSel.cutBitTrack1)) && ifnode(aod::femtodreamparticle::pt * coshEta(aod::femtodreamparticle::eta) <= trackSel.pidThresTrack1, ncheckbit(aod::femtodreamparticle::pidcut, trackSel.tpcBitTrack1), ncheckbit(aod::femtodreamparticle::pidcut, trackSel.tpcTofBitTrack1));
-  Partition<FilteredFDParticles> partitionTrk1Ka = (aod::femtodreamparticle::partType == uint8_t(aod::femtodreamparticle::ParticleType::kTrack)) && (ncheckbit(aod::femtodreamparticle::cut, trackSel.cutBitTrack1)) && (aod::femtodreamparticle::pidcut == PidTrackPass);
+  Partition<FilteredFDParticles> partitionTrk1 = (aod::femtodreamparticle::partType == static_cast<uint8_t>(aod::femtodreamparticle::ParticleType::kTrack)) && (ncheckbit(aod::femtodreamparticle::cut, trackSel.cutBitTrack1)) && ifnode(aod::femtodreamparticle::pt * coshEta(aod::femtodreamparticle::eta) <= trackSel.pidThresTrack1, ncheckbit(aod::femtodreamparticle::pidcut, trackSel.tpcBitTrack1), ncheckbit(aod::femtodreamparticle::pidcut, trackSel.tpcTofBitTrack1));
+  Partition<FilteredFDParticles> partitionTrk1Ka = (aod::femtodreamparticle::partType == static_cast<uint8_t>(aod::femtodreamparticle::ParticleType::kTrack)) && (ncheckbit(aod::femtodreamparticle::cut, trackSel.cutBitTrack1)) && (aod::femtodreamparticle::pidcut == PidTrackPass);
 
-  Partition<FilteredFDMcParts> partitionMcTrk1 = (aod::femtodreamparticle::partType == uint8_t(aod::femtodreamparticle::ParticleType::kTrack)) &&
+  Partition<FilteredFDMcParts> partitionMcTrk1 = (aod::femtodreamparticle::partType == static_cast<uint8_t>(aod::femtodreamparticle::ParticleType::kTrack)) &&
                                                  (ncheckbit(aod::femtodreamparticle::cut, trackSel.cutBitTrack1)) &&
                                                  ifnode(aod::femtodreamparticle::pt * coshEta(aod::femtodreamparticle::eta) <= trackSel.pidThresTrack1, ncheckbit(aod::femtodreamparticle::pidcut, trackSel.tpcBitTrack1), ncheckbit(aod::femtodreamparticle::pidcut, trackSel.tpcTofBitTrack1));
 
-  Partition<FilteredFDMcParts> partitionMcTrk1Ka = (aod::femtodreamparticle::partType == uint8_t(aod::femtodreamparticle::ParticleType::kTrack)) && (ncheckbit(aod::femtodreamparticle::cut, trackSel.cutBitTrack1)) && (aod::femtodreamparticle::pidcut == PidTrackPass);
+  Partition<FilteredFDMcParts> partitionMcTrk1Ka = (aod::femtodreamparticle::partType == static_cast<uint8_t>(aod::femtodreamparticle::ParticleType::kTrack)) && (ncheckbit(aod::femtodreamparticle::cut, trackSel.cutBitTrack1)) && (aod::femtodreamparticle::pidcut == PidTrackPass);
 
   /// Partition for particle 2
   Partition<FilteredCharmCand3Prongs> partitionCharmHadron3Prong = aod::fdhf::bdtBkg < charmSel.charmHadBkgBDTmax && aod::fdhf::bdtFD < charmSel.charmHadFdBDTmax && aod::fdhf::bdtFD > charmSel.charmHadFdBDTmin&& aod::fdhf::bdtPrompt<charmSel.charmHadPromptBDTmax && aod::fdhf::bdtPrompt> charmSel.charmHadPromptBDTmin;
   Partition<FilteredCharmCand3ProngsXic> partitionCharmHadron3ProngXic = aod::fdhf::bdtBkg < charmSel.charmHadBkgBDTmax && aod::fdhf::bdtFD < charmSel.charmHadFdBDTmax && aod::fdhf::bdtFD > charmSel.charmHadFdBDTmin&& aod::fdhf::bdtPrompt<charmSel.charmHadPromptBDTmax && aod::fdhf::bdtPrompt> charmSel.charmHadPromptBDTmin;
   Partition<FilteredCharmCand2Prongs> partitionCharmHadron2Prong = aod::fdhf::bdtBkg < charmSel.charmHadBkgBDTmax && aod::fdhf::bdtFD < charmSel.charmHadFdBDTmax && aod::fdhf::bdtFD > charmSel.charmHadFdBDTmin&& aod::fdhf::bdtPrompt<charmSel.charmHadPromptBDTmax && aod::fdhf::bdtPrompt> charmSel.charmHadPromptBDTmin;
   Partition<FilteredCharmCandDstars> partitionCharmHadronDstar = aod::fdhf::bdtBkg < charmSel.charmHadBkgBDTmax && aod::fdhf::bdtFD < charmSel.charmHadFdBDTmax && aod::fdhf::bdtFD > charmSel.charmHadFdBDTmin&& aod::fdhf::bdtPrompt<charmSel.charmHadPromptBDTmax && aod::fdhf::bdtPrompt> charmSel.charmHadPromptBDTmin;
+  Partition<FilteredCharmCandScs> partitionCharmHadronSc = aod::fdhf::bdtBkg < charmSel.charmHadBkgBDTmax && aod::fdhf::bdtFD < charmSel.charmHadFdBDTmax && aod::fdhf::bdtFD > charmSel.charmHadFdBDTmin&& aod::fdhf::bdtPrompt<charmSel.charmHadPromptBDTmax && aod::fdhf::bdtPrompt> charmSel.charmHadPromptBDTmin;
 
   Partition<FilteredCharmMcCand3Prongs> partitionMcCharmHadron3Prong = aod::fdhf::originMcRec == OriginRecPrompt || aod::fdhf::originMcRec == OriginRecFD;
   Partition<FilteredCharmMcCand3ProngsXic> partitionMcCharmHadron3ProngXic = aod::fdhf::originMcRec == OriginRecPrompt || aod::fdhf::originMcRec == OriginRecFD;
   Partition<FilteredCharmMcCand2Prongs> partitionMcCharmHadron2Prong = aod::fdhf::originMcRec == OriginRecPrompt || aod::fdhf::originMcRec == OriginRecFD;
   Partition<FilteredCharmMcCandDstars> partitionMcCharmHadronDstar = aod::fdhf::originMcRec == OriginRecPrompt || aod::fdhf::originMcRec == OriginRecFD;
+  Partition<FilteredCharmMcCandScs> partitionMcCharmHadronSc = aod::fdhf::originMcRec == OriginRecPrompt || aod::fdhf::originMcRec == OriginRecFD;
 
   /// Axis configurables
   ConfigurableAxis dummy{"dummy", {1, 0, 1}, "dummy axis"};
@@ -243,7 +276,7 @@ struct HfTaskCharmHadronsTrackFemtoDream {
   ConfigurableAxis bin4DMult{"bin4DMult", {VARIABLE_WIDTH, 0.0f, 4.0f, 8.0f, 12.0f, 16.0f, 20.0f, 24.0f, 28.0f, 32.0f, 36.0f, 40.0f, 44.0f, 48.0f, 52.0f, 56.0f, 60.0f, 64.0f, 68.0f, 72.0f, 76.0f, 80.0f, 84.0f, 88.0f, 92.0f, 96.0f, 100.0f, 200.0f}, "multiplicity Binning for the 4Dimensional plot: k* vs multiplicity vs multiplicity percentile vs mT (set <<Confuse4D>> to true in order to use)"};
   ConfigurableAxis bin4DmT{"bin4DmT", {VARIABLE_WIDTH, 1.02f, 1.14f, 1.20f, 1.26f, 1.38f, 1.56f, 1.86f, 4.50f}, "mT Binning for the 4Dimensional plot: k* vs multiplicity vs multiplicity percentile vs mT (set <<Confuse4D>> to true in order to use)"};
   ConfigurableAxis bin4DmultPercentile{"bin4DmultPercentile", {10, 0.0f, 100.0f}, "multiplicity percentile Binning for the 4Dimensional plot: k* vs multiplicity vs multiplicity percentile vs mT (set <<Confuse4D>> to true in order to use)"};
-  ConfigurableAxis binInvMass{"binInvMass", {400, 2.10, 2.50}, "InvMass binning"};
+  ConfigurableAxis binInvMass{"binInvMass", {400, 2.10, 2.50}, "Charm invariant mass binning"};
   ConfigurableAxis binpTCharm{"binpTCharm", {360, 0, 36}, "pT binning of charm hadron"};
   ConfigurableAxis binTempFitVarTrack{"binTempFitVarTrack", {300, -0.15, 0.15}, "binning of the TempFitVar in the pT vs. TempFitVar plot (Track)"};
   ConfigurableAxis binmT{"binmT", {225, 0., 7.5}, "binning mT"};
@@ -281,7 +314,7 @@ struct HfTaskCharmHadronsTrackFemtoDream {
   FemtoDreamDetaDphiStar<aod::femtodreamparticle::ParticleType::kTrack, aod::femtodreamparticle::ParticleType::kCharmHadronDstar> pairCloseRejectionSEDstar;
   FemtoDreamDetaDphiStar<aod::femtodreamparticle::ParticleType::kTrack, aod::femtodreamparticle::ParticleType::kCharmHadronDstar> pairCloseRejectionMEDstar;
 
-  femtodreamcollision::BitMaskType bitMask = 1 << 0;
+  static constexpr femtodreamcollision::BitMaskType BitMask = 1u;
 
   /// Histogramming for particle 1
   FemtoDreamParticleHisto<aod::femtodreamparticle::ParticleType::kTrack, 1> allTrackHisto;
@@ -291,25 +324,83 @@ struct HfTaskCharmHadronsTrackFemtoDream {
   FemtoDreamEventHisto eventHisto;
   /// Histogram output
   HistogramRegistry registry{"CorrelationsAndQA", {}, OutputObjHandlingPolicy::AnalysisObject};
+  bool fillKaonHfTemplates{false}; // fill the charm/beauty split of the HF DCA template of kaons
   HistogramRegistry registryMixQa{"registryMixQa"};
   HistogramRegistry registryCharmHadronQa{"registryCharmHadronQa"};
 
   float massOne = 0.f;
   float massTwo = 0.f;
-  int64_t processType = 0;
 
   void init(InitContext& /*context*/)
   {
-    std::array<bool, 10> processes = {doprocessDataLcTrk, doprocessDataDplusTrk, doprocessDataD0Trk, doprocessDataDstarTrk, doprocessDataXicTrk, doprocessMcLcTrk, doprocessMcDplusTrk, doprocessMcD0Trk, doprocessMcDstarTrk, doprocessMcXicTrk};
-    if (std::accumulate(processes.begin(), processes.end(), 0) != 1) {
-      LOGP(fatal, "One and only one process function must be enabled at a time.");
+    std::array<bool, 17> processes = {doprocessDataScTrk, doprocessMcScTrk, doprocessDataLcTrk, doprocessMcLcTrk,
+                                      doprocessDataDplusTrk, doprocessMcDplusTrk, doprocessMcDplusTrkGen,
+                                      doprocessDataDsTrk, doprocessMcDsTrk, doprocessMcDsTrkGen,
+                                      doprocessDataD0Trk, doprocessMcD0Trk, doprocessDataDstarTrk, doprocessMcDstarTrk,
+                                      doprocessMcDstarTrkGen, doprocessDataXicTrk, doprocessMcXicTrk};
+    const int nProcesses = std::accumulate(processes.begin(), processes.end(), 0);
+    const bool isSingleProcess = (nProcesses == 1);
+    constexpr int GenRecProcessCount{2};
+    const bool isMatchingGenRecPair = (nProcesses == GenRecProcessCount && ((doprocessMcDstarTrkGen && doprocessMcDstarTrk) ||
+                                                                            (doprocessMcDplusTrkGen && doprocessMcDplusTrk) ||
+                                                                            (doprocessMcDsTrkGen && doprocessMcDsTrk)));
+    if (!isSingleProcess && !isMatchingGenRecPair) {
+      LOGP(fatal, "Enable one process, or corresponding reconstructed and generated MC processes together.");
     }
-    bool process3Prong = doprocessDataLcTrk || doprocessDataDplusTrk || doprocessDataXicTrk || doprocessMcLcTrk || doprocessMcDplusTrk || doprocessMcXicTrk;
+    bool process3Prong = doprocessDataDsTrk || doprocessMcDsTrk || doprocessDataLcTrk || doprocessDataDplusTrk || doprocessDataXicTrk || doprocessMcLcTrk || doprocessMcDplusTrk || doprocessMcXicTrk;
     bool process2Prong = doprocessDataD0Trk || doprocessMcD0Trk;
     bool processDstar = doprocessDataDstarTrk || doprocessMcDstarTrk;
 
+    bool const processSc = doprocessDataScTrk || doprocessMcScTrk;
+    if (processSc) {
+      isMc.value = doprocessMcScTrk.value;
+      if (charmSel.charmHadMinInvMass.value >= charmSel.charmHadMaxInvMass.value) {
+        LOG(fatal) << "Invalid SigmaC mass window.";
+      }
+    }
+
     massOne = o2::analysis::femtoDream::getMass(trackSel.pdgCodeTrack1.value);
-    massTwo = o2::analysis::femtoDream::getMass(charmSel.charmHadPDGCode.value);
+    int charmHadPDGCode = -1;
+    // The mass hypothesis of the charm hadron enters the pair kT, k* and mT and the
+    // internal calculations of the container, so it is defined by the process function in use.
+    if (processSc) {
+      // the mass is set per candidate, since it depends on the SigmaC charge; a supported
+      // placeholder is needed here, because the containers are initialised with it
+      charmHadPDGCode = Pdg::kSigmaCPlusPlus;
+    } else if (doprocessDataLcTrk || doprocessMcLcTrk) {
+      charmHadPDGCode = Pdg::kLambdaCPlus;
+    } else if (doprocessDataDsTrk || doprocessMcDsTrk || doprocessMcDsTrkGen) {
+      charmHadPDGCode = Pdg::kDS;
+      isMc.value = doprocessMcDsTrk || doprocessMcDsTrkGen;
+      if ((doprocessDataDsTrk || doprocessMcDsTrk) && (charmSel.charmHadMinInvMass.value > MassDS || charmSel.charmHadMaxInvMass.value < MassDS)) {
+        LOG(warning) << "The configured invariant-mass window excludes the Ds mass.";
+      }
+      if (doprocessMcDsTrk && charmSel.charmHadMcSel.value != DecayChannelMain::DsToPiKK) {
+        LOGP(warning, "Set charmHadMcSel to {} to select matched Ds candidates.", static_cast<int>(DecayChannelMain::DsToPiKK));
+      }
+    } else if (doprocessDataDplusTrk || doprocessMcDplusTrk || doprocessMcDplusTrkGen) {
+      charmHadPDGCode = Pdg::kDPlus;
+    } else if (doprocessDataD0Trk || doprocessMcD0Trk) {
+      charmHadPDGCode = Pdg::kD0;
+    } else if (doprocessDataXicTrk || doprocessMcXicTrk) {
+      charmHadPDGCode = Pdg::kXiCPlus;
+    } else {
+      charmHadPDGCode = Pdg::kDStar;
+    }
+    massTwo = processSc ? 0.f : o2::analysis::femtoDream::getMass(charmHadPDGCode);
+
+    if (doprocessMcDstarTrkGen || doprocessMcDplusTrkGen || doprocessMcDsTrkGen) {
+      AxisSpec axisOrigin{2, static_cast<double>(RecoDecay::OriginType::Prompt) - 0.5, static_cast<double>(RecoDecay::OriginType::NonPrompt) + 0.5, "Charm origin"};
+      AxisSpec axisSign{2, static_cast<double>(LikeSignPair) - 0.5, static_cast<double>(UnLikeSignPair) + 0.5, "Pair sign"};
+      const char* pairTitle = doprocessMcDsTrkGen ? ";k* (GeV/c);pT D_{s} (GeV/c);pT track (GeV/c);Charm origin;Pair sign" : ";k* (GeV/c);pT D (GeV/c);pT proton (GeV/c);Charm origin;Pair sign";
+      registryCharmHadronQa.add("Gen/hSE", pairTitle, {HistType::kTHnSparseD, {genCfg.binGenKstar, genCfg.binGenPtCharm, genCfg.binGenPtTrack, axisOrigin, axisSign}}, true);
+      registryCharmHadronQa.add("Gen/hME", pairTitle, {HistType::kTHnSparseD, {genCfg.binGenKstar, genCfg.binGenPtCharm, genCfg.binGenPtTrack, axisOrigin, axisSign}}, true);
+      registryCharmHadronQa.add("Gen/hPtCharm", ";pT D (GeV/c);Charm origin", {HistType::kTH2D, {genCfg.binGenPtCharm, axisOrigin}}, true);
+      const AxisSpec axisKstar1D{genCfg.genKstarNBins.value, genCfg.genKstarMin.value, genCfg.genKstarMax.value, "k* (GeV/c)"};
+      registryCharmHadronQa.add("Gen/hSEPairs", ";k* (GeV/c);Entries", {HistType::kTH1D, {axisKstar1D}}, true);
+      registryCharmHadronQa.add("Gen/hMEPairs", ";k* (GeV/c);Entries", {HistType::kTH1D, {axisKstar1D}}, true);
+      registryCharmHadronQa.add("Gen/hRawCF", ";k* (GeV/c);SE / ME", {HistType::kTH1D, {axisKstar1D}}, true);
+    }
 
     // setup columnpolicy for binning
     colBinningMult = {{mixingBinVztx, mixingBinMult}};
@@ -318,6 +409,20 @@ struct HfTaskCharmHadronsTrackFemtoDream {
     eventHisto.init(&registry);
     allTrackHisto.init(&registry, binmultTempFit, binMulPercentile, binpTTrack, binEta, binPhi, binTempFitVarTrack, binNSigmaTPC, binNSigmaTOF, binNSigmaTPCTOF, binTPCClusters, dummy, dummy, isMc, trackSel.pdgCodeTrack1, true);
     selectedTrackHisto.init(&registry, binmultTempFit, binMulPercentile, binpTTrack, binEta, binPhi, binTempFitVarTrack, binNSigmaTPC, binNSigmaTOF, binNSigmaTPCTOF, binTPCClusters, dummy, dummy, isMc, trackSel.pdgCodeTrack1, true);
+    if (isMc && std::abs(trackSel.pdgCodeTrack1.value) == kKPlus) {
+      // DCA templates of kaons from heavy-flavour decays, split into charm and beauty origin (to reweight them separately).
+      // For kaons from beauty-hadron decays the producer stores the PDG code of the beauty-hadron ancestor in motherPDG.
+      // Booked next to hDCAxy_SecondaryFromHF of all tracks (Track_one_MC) and of the tracks in same-event pairs (Track_allSelected_MC).
+      const AxisSpec axisPt{binpTTrack, "#it{p}_{T} (GeV/#it{c})"};
+      const AxisSpec axisDcaXy{binTempFitVarTrack, "DCA_{xy} (cm)"};
+      const AxisSpec axisDcaZ{binTempFitVarTrack, "DCA_{z} (cm)"};
+      const AxisSpec axisMult{binmultTempFit, "Multiplicity"};
+      for (const auto& folder : {"Track_one_MC", "Track_allSelected_MC"}) {
+        registry.add((std::string(folder) + "/hDCAxy_SecondaryFromCharm").c_str(), "Kaons from charm-hadron decays; #it{p}_{T} (GeV/#it{c}); DCA_{xy} (cm)", kTHnSparseF, {axisPt, axisDcaXy, axisDcaZ, axisMult});
+        registry.add((std::string(folder) + "/hDCAxy_SecondaryFromBeauty").c_str(), "Kaons from beauty-hadron decays; #it{p}_{T} (GeV/#it{c}); DCA_{xy} (cm)", kTHnSparseF, {axisPt, axisDcaXy, axisDcaZ, axisMult});
+      }
+      fillKaonHfTemplates = true;
+    }
 
     sameEventCont.init(&registry,
                        binkstar, binpTTrack, binkT, binmT, mixingBinMult, mixingBinMultPercentile,
@@ -326,7 +431,7 @@ struct HfTaskCharmHadronsTrackFemtoDream {
                        highkstarCut,
                        smearingByOrigin, binInvMass);
 
-    sameEventCont.setPDGCodes(trackSel.pdgCodeTrack1.value, charmSel.charmHadPDGCode.value);
+    sameEventCont.setPDGCodes(trackSel.pdgCodeTrack1.value, charmHadPDGCode);
     mixedEventCont.init(&registry,
                         binkstar, binpTTrack, binkT, binmT, mixingBinMult, mixingBinMultPercentile,
                         bin4Dkstar, bin4DmT, bin4DMult, bin4DmultPercentile,
@@ -334,7 +439,7 @@ struct HfTaskCharmHadronsTrackFemtoDream {
                         highkstarCut,
                         smearingByOrigin, binInvMass);
 
-    mixedEventCont.setPDGCodes(trackSel.pdgCodeTrack1.value, charmSel.charmHadPDGCode.value);
+    mixedEventCont.setPDGCodes(trackSel.pdgCodeTrack1.value, charmHadPDGCode);
     registryMixQa.add("MixingQA/hSECollisionBins", "; bin; Entries", kTH1F, {{120, -0.5, 119.5}});
     registryMixQa.add("MixingQA/hSECollisionPool", "; Vz (cm); Mul", kTH2F, {{100, -10, 10}, {200, 0, 200}});
     registryMixQa.add("MixingQA/hMECollisionBins", "; bin; Entries", kTH1F, {{120, -0.5, 119.5}});
@@ -363,18 +468,24 @@ struct HfTaskCharmHadronsTrackFemtoDream {
   }
 
   /// Compute the charm hadron candidates mass with the daughter masses
-  /// assumes the candidate is either a D+ or Λc+ or D0 or Dstar or Ξc+
   template <DecayChannel Channel, typename Candidate>
   float getCharmHadronMass(const Candidate& cand, bool ReturnDaughMass = false)
   {
     float invMass = 0.0f;
-    if constexpr (Channel == DecayChannel::LcToPKPi) {
+    if constexpr (Channel == DecayChannel::ScToLcPi) {
+      return ReturnDaughMass ? cand.massLc() : cand.deltaMass();
+    } else if constexpr (Channel == DecayChannel::LcToPKPi) {
       if (cand.candidateSelFlag() == 1) {
         invMass = cand.m(std::array{MassProton, MassKPlus, MassPiPlus});
         return invMass;
       }
       invMass = cand.m(std::array{MassPiPlus, MassKPlus, MassProton});
       return invMass;
+    } else if constexpr (Channel == DecayChannel::DsToKKPi) {
+      if (cand.candidateSelFlag() == 1) {
+        return cand.m(std::array{MassKPlus, MassKPlus, MassPiPlus});
+      }
+      return cand.m(std::array{MassPiPlus, MassKPlus, MassKPlus});
     } else if constexpr (Channel == DecayChannel::DplusToPiKPi) { // D+ → π K π (PDG: 411)
       invMass = cand.m(std::array{MassPiPlus, MassKPlus, MassPiPlus});
       return invMass;
@@ -434,6 +545,11 @@ struct HfTaskCharmHadronsTrackFemtoDream {
         LOG(fatal) << "Invalid PDG code for track mass hypothesis: " << trkPDGCode;
     }
 
+    if constexpr (Channel == DecayChannel::ScToLcPi) {
+      auto pVecSc = RecoDecayPtEtaPhi::pVector(cand.pt(), cand.eta(), cand.phi());
+      return RecoDecay::m(std::array{pVecSc, pVecTrack}, std::array{static_cast<double>(cand.massLc() + cand.deltaMass()), trackMassHyp});
+    }
+
     // D0 → K π + track (2-prong)
     if constexpr (Channel == DecayChannel::D0ToPiK) {
       const auto pVecCharmTrk = std::array{pVecProng0, pVecProng1, pVecTrack};
@@ -456,8 +572,8 @@ struct HfTaskCharmHadronsTrackFemtoDream {
       return static_cast<float>(RecoDecay::m(pVecCharmTrk, massCharmTrk));
     }
 
-    // 3-prong: Λc → p K π, D+ → π K π, D* → D0π + track
-    if constexpr (Channel == DecayChannel::LcToPKPi || Channel == DecayChannel::DplusToPiKPi || Channel == DecayChannel::DstarToD0Pi) {
+    // 3-prong: Λc → p K π, Ds → K K π, D+ → π K π, D* → D0π + track
+    if constexpr (Channel == DecayChannel::LcToPKPi || Channel == DecayChannel::DsToKKPi || Channel == DecayChannel::DplusToPiKPi || Channel == DecayChannel::DstarToD0Pi) {
       auto pVecProng2 = RecoDecayPtEtaPhi::pVector(cand.prong2Pt(), cand.prong2Eta(), cand.prong2Phi());
       const auto pVecCharmTrk = std::array{pVecProng0, pVecProng1, pVecProng2, pVecTrack};
       std::array<double, 4> massCharmTrk{};
@@ -468,6 +584,12 @@ struct HfTaskCharmHadronsTrackFemtoDream {
           massCharmTrk = {MassProton, MassKPlus, MassPiPlus, trackMassHyp};
         } else {
           massCharmTrk = {MassPiPlus, MassKPlus, MassProton, trackMassHyp};
+        }
+      } else if constexpr (Channel == DecayChannel::DsToKKPi) {
+        if (cand.candidateSelFlag() == 1) {
+          massCharmTrk = {MassKPlus, MassKPlus, MassPiPlus, trackMassHyp};
+        } else {
+          massCharmTrk = {MassPiPlus, MassKPlus, MassKPlus, trackMassHyp};
         }
       } else if constexpr (Channel == DecayChannel::DplusToPiKPi) {
         // D⁺ → π K π
@@ -486,12 +608,77 @@ struct HfTaskCharmHadronsTrackFemtoDream {
     return -1.f;
   }
 
+  template <DecayChannel Channel, typename Candidate>
+  bool isCharmCandidateSelected(Candidate const& candidate, float mass) const
+  {
+    if constexpr (Channel == DecayChannel::ScToLcPi) {
+      int const chargeAbs = std::abs(candidate.charge());
+      return (chargeAbs == 0 || chargeAbs == ChargeDoublyCharged) &&
+             mass >= charmSel.charmHadMinInvMass.value && mass <= charmSel.charmHadMaxInvMass.value &&
+             candidate.pt() >= charmSel.charmHadMinPt.value && candidate.pt() <= charmSel.charmHadMaxPt.value;
+    }
+    return mass >= charmSel.charmHadMinInvMass.value && mass <= charmSel.charmHadMaxInvMass.value;
+  }
+
+  template <DecayChannel Channel, typename Candidate>
+  float getCharmHadronPdgMass(Candidate const& candidate) const
+  {
+    if constexpr (Channel == DecayChannel::ScToLcPi) {
+      return candidate.charge() == 0 ? MassSigmaC0 : MassSigmaCPlusPlus;
+    }
+    return massTwo;
+  }
+
+  template <bool IsMc, DecayChannel Channel, typename Container, typename Track, typename Candidate, typename Collision>
+  void fillPairHistogram(Container& container, Track const& track, Candidate const& candidate, Collision const& col)
+  {
+    if constexpr (Channel == DecayChannel::ScToLcPi) {
+      int const pdg = candidate.charge() == 0 ? Pdg::kSigmaC0 : Pdg::kSigmaCPlusPlus;
+      container.setPDGCodes(trackSel.pdgCodeTrack1.value, pdg);
+    }
+    container.template setPair<IsMc, true>(track, candidate, col.multNtr(), col.multV0M(), pairQASetting.use4D, pairQASetting.extendedPlots, smearingByOrigin);
+  }
+
+  /// Whether a kaon from a heavy-flavour decay (kSecondaryFromHF) comes from a beauty-hadron decay
+  /// (for these kaons the producer stores the PDG code of the beauty-hadron ancestor in motherPDG)
+  template <typename TrackType>
+  bool isHfKaonFromBeauty(TrackType const& track)
+  {
+    const int pdgHfAncestor = std::abs(track.fdExtMCParticle().motherPDG());
+    return pdgHfAncestor / RecoDecay::PdgDivisorMeson == kBottom || pdgHfAncestor / RecoDecay::PdgDivisorBaryon == kBottom;
+  }
+
+  /// Fill the DCA templates of kaons from heavy-flavour decays, split into charm and beauty origin
+  /// \tparam IsPairTrack true for a track in a same-event pair (folder Track_allSelected_MC), false for all tracks (folder Track_one_MC)
+  template <bool IsPairTrack, typename TrackType>
+  void fillKaonHfOriginTemplates(TrackType const& track, const int mult)
+  {
+    if (!fillKaonHfTemplates || !track.has_fdMCParticle() ||
+        track.fdMCParticle().partOriginMCTruth() != aod::femtodreamMCparticle::ParticleOriginMCTruth::kSecondaryFromHF) {
+      return;
+    }
+    const bool isFromBeauty = isHfKaonFromBeauty(track);
+    if constexpr (IsPairTrack) {
+      if (isFromBeauty) {
+        registry.fill(HIST("Track_allSelected_MC/hDCAxy_SecondaryFromBeauty"), track.pt(), track.tempFitVar(), track.dcaZ(), mult);
+      } else {
+        registry.fill(HIST("Track_allSelected_MC/hDCAxy_SecondaryFromCharm"), track.pt(), track.tempFitVar(), track.dcaZ(), mult);
+      }
+    } else {
+      if (isFromBeauty) {
+        registry.fill(HIST("Track_one_MC/hDCAxy_SecondaryFromBeauty"), track.pt(), track.tempFitVar(), track.dcaZ(), mult);
+      } else {
+        registry.fill(HIST("Track_one_MC/hDCAxy_SecondaryFromCharm"), track.pt(), track.tempFitVar(), track.dcaZ(), mult);
+      }
+    }
+  }
+
   /// This function processes the same event and takes care of all the histogramming
   template <bool IsMc, DecayChannel Channel, typename CandType, typename PartitionType, typename TableTracks, typename Collision>
   void doSameEvent(CandType& sliceCharmHad, PartitionType& sliceTrk1, TableTracks const& parts, Collision const& col)
   {
     fillCollision(col);
-    processType = 1; // for same event
+    constexpr int64_t ProcessType = 1; // same event
     for (auto const& [p1, p2] : combinations(CombinationsFullIndexPolicy(sliceTrk1, sliceCharmHad))) {
 
       if constexpr (Channel == DecayChannel::D0ToPiK) {
@@ -510,7 +697,7 @@ struct HfTaskCharmHadronsTrackFemtoDream {
         }
       }
 
-      if constexpr (Channel == DecayChannel::LcToPKPi || Channel == DecayChannel::DplusToPiKPi) {
+      if constexpr (Channel == DecayChannel::LcToPKPi || Channel == DecayChannel::DsToKKPi || Channel == DecayChannel::DplusToPiKPi) {
         if (p1.trackId() == p2.prong0Id() || p1.trackId() == p2.prong1Id() || p1.trackId() == p2.prong2Id()) {
           continue;
         }
@@ -538,6 +725,13 @@ struct HfTaskCharmHadronsTrackFemtoDream {
         }
       }
 
+      if constexpr (Channel == DecayChannel::ScToLcPi) {
+        if (p1.trackId() == p2.prong0Id() || p1.trackId() == p2.prong1Id() ||
+            p1.trackId() == p2.prong2Id() || p1.trackId() == p2.softPiId()) {
+          continue;
+        }
+      }
+
       if constexpr (Channel == DecayChannel::DstarToD0Pi) {
         if (p1.trackId() == p2.prong0Id() || p1.trackId() == p2.prong1Id() || p1.trackId() == p2.prong2Id()) {
           continue;
@@ -553,13 +747,14 @@ struct HfTaskCharmHadronsTrackFemtoDream {
         }
       }
 
-      float kstar = FemtoDreamMath::getkstar(p1, massOne, p2, massTwo);
+      float const charmMass = getCharmHadronPdgMass<Channel>(p2);
+      float kstar = FemtoDreamMath::getkstar(p1, massOne, p2, charmMass);
       if (kstar > highkstarCut) {
         continue;
       }
       float invMass = getCharmHadronMass<Channel>(p2);
 
-      if (invMass < charmSel.charmHadMinInvMass || invMass > charmSel.charmHadMaxInvMass) {
+      if (!isCharmCandidateSelected<Channel>(p2, invMass)) {
         continue;
       }
 
@@ -567,7 +762,11 @@ struct HfTaskCharmHadronsTrackFemtoDream {
         continue;
       }
 
-      float deltaInvMassPair = getCharmHadronTrackMass<Channel>(p2, p1, trackSel.pdgCodeTrack1.value) - invMass;
+      float massForPairDifference = invMass;
+      if constexpr (Channel == DecayChannel::ScToLcPi) {
+        massForPairDifference += p2.massLc();
+      }
+      float deltaInvMassPair = getCharmHadronTrackMass<Channel>(p2, p1, trackSel.pdgCodeTrack1.value) - massForPairDifference;
 
       // associated track charge
       float chargeTrack = 0.;
@@ -577,7 +776,9 @@ struct HfTaskCharmHadronsTrackFemtoDream {
         chargeTrack = NegativeCharge;
       }
       int pairSign = 0;
-      if (chargeTrack == p2.charge()) {
+      if constexpr (Channel == DecayChannel::ScToLcPi) {
+        pairSign = p2.charge() == 0 ? PairNotDefined : (chargeTrack * p2.charge() > 0 ? LikeSignPair : UnLikeSignPair);
+      } else if (chargeTrack == p2.charge()) {
         pairSign = LikeSignPair;
       } else if (chargeTrack == -p2.charge()) {
         pairSign = UnLikeSignPair;
@@ -587,15 +788,20 @@ struct HfTaskCharmHadronsTrackFemtoDream {
 
       /// Filling QA histograms of the selected tracks
       selectedTrackHisto.fillQA<IsMc, true>(p1, static_cast<aod::femtodreamparticle::MomentumType>(confTempFitVarMomentum.value), col.multNtr(), col.multV0M());
+      if constexpr (IsMc) {
+        fillKaonHfOriginTemplates<true>(p1, col.multNtr());
+      }
 
       int charmHadMc = 0;
       int originType = 0;
+      int flagMcResonance = 0;
       if constexpr (IsMc) {
         charmHadMc = p2.flagMc();
         originType = p2.originMcRec();
+        flagMcResonance = p2.flagMcResonance();
       }
 
-      rowFemtoResultPairs(
+      tables.rowFemtoResultPairs(
         invMass,
         p2.pt(),
         p1.pt(),
@@ -603,30 +809,30 @@ struct HfTaskCharmHadronsTrackFemtoDream {
         p2.bdtPrompt(),
         p2.bdtFD(),
         kstar,
-        FemtoDreamMath::getkT(p1, massOne, p2, massTwo),
-        FemtoDreamMath::getmT(p1, massOne, p2, massTwo),
+        FemtoDreamMath::getkT(p1, massOne, p2, charmMass),
+        FemtoDreamMath::getmT(p1, massOne, p2, charmMass),
         col.multNtr(),
         col.multV0M(),
         p2.charge(),
         pairSign,
         deltaInvMassPair,
-        processType,
+        ProcessType,
         charmHadMc,
-        originType);
+        originType, flagMcResonance);
 
-      sameEventCont.setPair<IsMc, true>(p1, p2, col.multNtr(), col.multV0M(), pairQASetting.use4D, pairQASetting.extendedPlots, smearingByOrigin);
+      fillPairHistogram<IsMc, Channel>(sameEventCont, p1, p2, col);
     }
   }
 
   template <bool IsMc, DecayChannel Channel, typename CollisionType, typename PartitionType1, typename PartitionType2, typename TableTracks, typename BinningType>
   void doMixedEvent(CollisionType const& cols, PartitionType1& charms, PartitionType2& trks, TableTracks const& parts, BinningType const& policy)
   {
-    processType = 2; // for mixed event
+    constexpr int64_t ProcessType = 2; // mixed event
     // Mixed events that contain the pair of interest
-    Partition<CollisionType> partitionMaskedCol1 = (aod::femtodreamcollision::bitmaskTrackOne & bitMask) == bitMask;
+    Partition<CollisionType> partitionMaskedCol1 = (aod::femtodreamcollision::bitmaskTrackOne & BitMask) == BitMask;
     partitionMaskedCol1.bindTable(cols);
 
-    Partition<CollisionType> partitionMaskedCol2 = (aod::femtodreamcollision::bitmaskTrackTwo & bitMask) == bitMask;
+    Partition<CollisionType> partitionMaskedCol2 = (aod::femtodreamcollision::bitmaskTrackTwo & BitMask) == BitMask;
     partitionMaskedCol2.bindTable(cols);
 
     for (auto const& [collision1, collision2] : combinations(soa::CombinationsBlockFullIndexPolicy(policy, mixSetting.mixingDepth, -1, *partitionMaskedCol1.mFiltered, *partitionMaskedCol2.mFiltered))) {
@@ -655,7 +861,7 @@ struct HfTaskCharmHadronsTrackFemtoDream {
           }
         }
 
-        if constexpr (Channel == DecayChannel::DplusToPiKPi || Channel == DecayChannel::LcToPKPi) {
+        if constexpr (Channel == DecayChannel::DplusToPiKPi || Channel == DecayChannel::LcToPKPi || Channel == DecayChannel::DsToKKPi) {
 
           if (pairQASetting.useCPR.value) {
             if (pairCloseRejectionME3Prong.isClosePair(p1, p2, parts, collision1.magField())) {
@@ -689,14 +895,15 @@ struct HfTaskCharmHadronsTrackFemtoDream {
           }
         }
 
-        float kstar = FemtoDreamMath::getkstar(p1, massOne, p2, massTwo);
+        float const charmMass = getCharmHadronPdgMass<Channel>(p2);
+        float kstar = FemtoDreamMath::getkstar(p1, massOne, p2, charmMass);
         if (kstar > highkstarCut) {
           continue;
         }
 
         float invMass = getCharmHadronMass<Channel>(p2);
 
-        if (invMass < charmSel.charmHadMinInvMass || invMass > charmSel.charmHadMaxInvMass) {
+        if (!isCharmCandidateSelected<Channel>(p2, invMass)) {
           continue;
         }
 
@@ -704,7 +911,11 @@ struct HfTaskCharmHadronsTrackFemtoDream {
           continue;
         }
 
-        float deltaInvMassPair = getCharmHadronTrackMass<Channel>(p2, p1, trackSel.pdgCodeTrack1.value) - invMass;
+        float massForPairDifference = invMass;
+        if constexpr (Channel == DecayChannel::ScToLcPi) {
+          massForPairDifference += p2.massLc();
+        }
+        float deltaInvMassPair = getCharmHadronTrackMass<Channel>(p2, p1, trackSel.pdgCodeTrack1.value) - massForPairDifference;
 
         // associated track charge
         float chargeTrack = 0.;
@@ -714,7 +925,9 @@ struct HfTaskCharmHadronsTrackFemtoDream {
           chargeTrack = NegativeCharge;
         }
         int pairSign = 0;
-        if (chargeTrack == p2.charge()) {
+        if constexpr (Channel == DecayChannel::ScToLcPi) {
+          pairSign = p2.charge() == 0 ? PairNotDefined : (chargeTrack * p2.charge() > 0 ? LikeSignPair : UnLikeSignPair);
+        } else if (chargeTrack == p2.charge()) {
           pairSign = LikeSignPair;
         } else if (chargeTrack == -p2.charge()) {
           pairSign = UnLikeSignPair;
@@ -724,12 +937,14 @@ struct HfTaskCharmHadronsTrackFemtoDream {
 
         int charmHadMc = 0;
         int originType = 0;
+        int flagMcResonance = 0;
         if constexpr (IsMc) {
           charmHadMc = p2.flagMc();
           originType = p2.originMcRec();
+          flagMcResonance = p2.flagMcResonance();
         }
 
-        rowFemtoResultPairs(
+        tables.rowFemtoResultPairs(
           invMass,
           p2.pt(),
           p1.pt(),
@@ -737,18 +952,18 @@ struct HfTaskCharmHadronsTrackFemtoDream {
           p2.bdtPrompt(),
           p2.bdtFD(),
           kstar,
-          FemtoDreamMath::getkT(p1, massOne, p2, massTwo),
-          FemtoDreamMath::getmT(p1, massOne, p2, massTwo),
+          FemtoDreamMath::getkT(p1, massOne, p2, charmMass),
+          FemtoDreamMath::getmT(p1, massOne, p2, charmMass),
           collision1.multNtr(),
           collision1.multV0M(),
           p2.charge(),
           pairSign,
           deltaInvMassPair,
-          processType,
+          ProcessType,
           charmHadMc,
-          originType);
+          originType, flagMcResonance);
 
-        mixedEventCont.setPair<IsMc, true>(p1, p2, collision1.multNtr(), collision1.multV0M(), pairQASetting.use4D, pairQASetting.extendedPlots, smearingByOrigin);
+        fillPairHistogram<IsMc, Channel>(mixedEventCont, p1, p2, collision1);
       }
     }
   }
@@ -766,18 +981,25 @@ struct HfTaskCharmHadronsTrackFemtoDream {
         HIST("CharmHadronQA/hPtVsMass"),
         part.pt(), invMass);
 
+      if constexpr (Channel == DecayChannel::ScToLcPi) {
+        if (!isCharmCandidateSelected<Channel>(part, invMass)) {
+          continue;
+        }
+      }
       timeStamp = part.timeStamp();
 
       int charmHadMc = 0;
       int originType = 0;
+      int flagMcResonance = 0;
       if constexpr (IsMc) {
         charmHadMc = part.flagMc();
         originType = part.originMcRec();
+        flagMcResonance = part.flagMcResonance();
       }
 
-      if constexpr (Channel == DecayChannel::DplusToPiKPi || Channel == DecayChannel::LcToPKPi) {
+      if constexpr (Channel == DecayChannel::DplusToPiKPi || Channel == DecayChannel::LcToPKPi || Channel == DecayChannel::DsToKKPi) {
 
-        rowFemtoResultCharm3Prong(
+        tables.rowFemtoResultCharm3Prong(
           col.globalIndex(),
           timeStamp,
           invMass,
@@ -792,9 +1014,30 @@ struct HfTaskCharmHadronsTrackFemtoDream {
           part.bdtPrompt(),
           part.bdtFD(),
           charmHadMc,
-          originType);
+          originType, flagMcResonance);
+      } else if constexpr (Channel == DecayChannel::ScToLcPi) {
+        tables.rowFemtoResultCharmSc(col.globalIndex(),
+                                     timeStamp,
+                                     invMass,
+                                     part.massLc(),
+                                     part.pt(),
+                                     part.eta(),
+                                     part.phi(),
+                                     part.prong0Id(),
+                                     part.prong1Id(),
+                                     part.prong2Id(),
+                                     part.softPiId(),
+                                     part.chargeLc(),
+                                     part.sourceScId(),
+                                     part.candidateSelFlag(),
+                                     part.charge(),
+                                     part.bdtBkg(),
+                                     part.bdtPrompt(),
+                                     part.bdtFD(),
+                                     charmHadMc,
+                                     originType, flagMcResonance);
       } else if constexpr (Channel == DecayChannel::XicToXiPiPi) {
-        rowFemtoResultCharm3Prong(
+        tables.rowFemtoResultCharm3Prong(
           col.globalIndex(),
           timeStamp,
           invMass,
@@ -809,9 +1052,9 @@ struct HfTaskCharmHadronsTrackFemtoDream {
           part.bdtPrompt(),
           part.bdtFD(),
           charmHadMc,
-          originType);
+          originType, flagMcResonance);
       } else if constexpr (Channel == DecayChannel::D0ToPiK) {
-        rowFemtoResultCharm2Prong(
+        tables.rowFemtoResultCharm2Prong(
           col.globalIndex(),
           timeStamp,
           invMass,
@@ -825,10 +1068,10 @@ struct HfTaskCharmHadronsTrackFemtoDream {
           part.bdtPrompt(),
           part.bdtFD(),
           charmHadMc,
-          originType);
+          originType, flagMcResonance);
       } else if constexpr (Channel == DecayChannel::DstarToD0Pi) {
         float invMassD0 = getCharmHadronMass<Channel>(part, true);
-        rowFemtoResultCharmDstar(
+        tables.rowFemtoResultCharmDstar(
           col.globalIndex(),
           timeStamp,
           invMass,
@@ -844,7 +1087,7 @@ struct HfTaskCharmHadronsTrackFemtoDream {
           part.bdtPrompt(),
           part.bdtFD(),
           charmHadMc,
-          originType);
+          originType, flagMcResonance);
       }
     }
     // ---- Fill Track Table ----
@@ -854,6 +1097,9 @@ struct HfTaskCharmHadronsTrackFemtoDream {
         static_cast<aod::femtodreamparticle::MomentumType>(confTempFitVarMomentum.value),
         col.multNtr(),
         col.multV0M());
+      if constexpr (IsMc) {
+        fillKaonHfOriginTemplates<false>(part, col.multNtr());
+      }
 
       float chargeTrack = ((part.cut() & CutBitChargePositive) == CutBitChargePositive)
                             ? PositiveCharge
@@ -884,7 +1130,17 @@ struct HfTaskCharmHadronsTrackFemtoDream {
                      << trackSel.pdgCodeTrack1.value;
           break;
       }
-      rowFemtoResultTrk(
+      int originMcTrack = -1;
+      if constexpr (IsMc) {
+        if (part.has_fdMCParticle()) {
+          originMcTrack = static_cast<int>(part.fdMCParticle().partOriginMCTruth());
+          // kaons from beauty-hadron decays get their own value, so that the derived table keeps the charm/beauty split
+          if (fillKaonHfTemplates && originMcTrack == aod::femtodreamMCparticle::ParticleOriginMCTruth::kSecondaryFromHF && isHfKaonFromBeauty(part)) {
+            originMcTrack = OriginMcTrackKaonFromBeauty;
+          }
+        }
+      }
+      tables.rowFemtoResultTrk(
         col.globalIndex(),
         timeStamp,
         part.pt(),
@@ -896,12 +1152,14 @@ struct HfTaskCharmHadronsTrackFemtoDream {
         part.tpcNClsFindable(),
         part.tpcNClsCrossedRows(),
         tpcNSigma,
-        tofNSigma);
+        tofNSigma,
+        part.dcaXY(),
+        originMcTrack);
     }
 
     // ---- Fill Collision Table ----
     if (sliceCharmHad.size() > 0 || sliceTrk1.size() > 0) {
-      rowFemtoResultColl(
+      tables.rowFemtoResultColl(
         col.globalIndex(),
         timeStamp,
         col.posZ(),
@@ -909,12 +1167,13 @@ struct HfTaskCharmHadronsTrackFemtoDream {
     }
   }
 
-  void processDataLcTrk(FilteredCollisions const& cols,
-                        FilteredFDParticles const& parts,
-                        FilteredCharmCand3Prongs const& candidates)
+  template <DecayChannel Channel>
+  void runDataThreeProng(FilteredCollisions const& cols,
+                         FilteredFDParticles const& parts,
+                         FilteredCharmCand3Prongs const& candidates)
   {
-    rowFemtoResultCharm3Prong.reserve(2 * candidates.size() + 1);
-    rowFemtoResultTrk.reserve(parts.size() + 1);
+    tables.rowFemtoResultCharm3Prong.reserve(2 * candidates.size() + 1);
+    tables.rowFemtoResultTrk.reserve(parts.size() + 1);
     for (const auto& col : cols) {
       eventHisto.fillQA(col);
       auto* partitionTrk1Selected = &partitionTrk1;
@@ -926,9 +1185,9 @@ struct HfTaskCharmHadronsTrackFemtoDream {
       if (fillTableWithCharm.value && sliceCharmHad.size() == 0) {
         continue;
       }
-      fillTables<false, DecayChannel::LcToPKPi>(col, sliceTrk1, sliceCharmHad);
+      fillTables<false, Channel>(col, sliceTrk1, sliceCharmHad);
       if (sliceCharmHad.size() > 0 && sliceTrk1.size() > 0) {
-        doSameEvent<false, DecayChannel::LcToPKPi, FilteredCharmCand3Prongs>(sliceCharmHad, sliceTrk1, parts, col);
+        doSameEvent<false, Channel, FilteredCharmCand3Prongs>(sliceCharmHad, sliceTrk1, parts, col);
       }
     }
     if (mixSetting.doMixEvent) {
@@ -938,27 +1197,42 @@ struct HfTaskCharmHadronsTrackFemtoDream {
       }
       switch (mixSetting.mixingBinPolicy) {
         case femtodreamcollision::kMult:
-          doMixedEvent<false, DecayChannel::LcToPKPi, FilteredCollisions>(cols, partitionCharmHadron3Prong, *partitionTrk1Selected, parts, colBinningMult);
+          doMixedEvent<false, Channel, FilteredCollisions>(cols, partitionCharmHadron3Prong, *partitionTrk1Selected, parts, colBinningMult);
           break;
         case femtodreamcollision::kMultPercentile:
-          doMixedEvent<false, DecayChannel::LcToPKPi, FilteredCollisions>(cols, partitionCharmHadron3Prong, *partitionTrk1Selected, parts, colBinningMultPercentile);
+          doMixedEvent<false, Channel, FilteredCollisions>(cols, partitionCharmHadron3Prong, *partitionTrk1Selected, parts, colBinningMultPercentile);
           break;
         case femtodreamcollision::kMultMultPercentile:
-          doMixedEvent<false, DecayChannel::LcToPKPi, FilteredCollisions>(cols, partitionCharmHadron3Prong, *partitionTrk1Selected, parts, colBinningMultMultPercentile);
+          doMixedEvent<false, Channel, FilteredCollisions>(cols, partitionCharmHadron3Prong, *partitionTrk1Selected, parts, colBinningMultMultPercentile);
           break;
         default:
           LOG(fatal) << "Invalid binning policiy specifed. Breaking...";
       }
     }
   }
+
+  void processDataLcTrk(FilteredCollisions const& cols,
+                        FilteredFDParticles const& parts,
+                        FilteredCharmCand3Prongs const& candidates)
+  {
+    runDataThreeProng<DecayChannel::LcToPKPi>(cols, parts, candidates);
+  }
   PROCESS_SWITCH(HfTaskCharmHadronsTrackFemtoDream, processDataLcTrk, "Enable processing LcToPKPi and Tracks correlation", false);
+
+  void processDataDsTrk(FilteredCollisions const& cols,
+                        FilteredFDParticles const& parts,
+                        FilteredCharmCand3Prongs const& candidates)
+  {
+    runDataThreeProng<DecayChannel::DsToKKPi>(cols, parts, candidates);
+  }
+  PROCESS_SWITCH(HfTaskCharmHadronsTrackFemtoDream, processDataDsTrk, "Enable processing DsToKKPi and Tracks correlation", false);
 
   void processDataDplusTrk(FilteredCollisions const& cols,
                            FilteredFDParticles const& parts,
                            FilteredCharmCand3Prongs const& candidates)
   {
-    rowFemtoResultCharm3Prong.reserve(candidates.size() + 1);
-    rowFemtoResultTrk.reserve(parts.size() + 1);
+    tables.rowFemtoResultCharm3Prong.reserve(candidates.size() + 1);
+    tables.rowFemtoResultTrk.reserve(parts.size() + 1);
     for (const auto& col : cols) {
       eventHisto.fillQA(col);
       auto* partitionTrk1Selected = &partitionTrk1;
@@ -1002,8 +1276,8 @@ struct HfTaskCharmHadronsTrackFemtoDream {
                         FilteredFDParticles const& parts,
                         FilteredCharmCand2Prongs const& candidates)
   {
-    rowFemtoResultCharm2Prong.reserve(candidates.size() * 2 + 1);
-    rowFemtoResultTrk.reserve(parts.size() + 1);
+    tables.rowFemtoResultCharm2Prong.reserve(candidates.size() * 2 + 1);
+    tables.rowFemtoResultTrk.reserve(parts.size() + 1);
     for (const auto& col : cols) {
       eventHisto.fillQA(col);
       auto* partitionTrk1Selected = &partitionTrk1;
@@ -1042,12 +1316,56 @@ struct HfTaskCharmHadronsTrackFemtoDream {
   }
   PROCESS_SWITCH(HfTaskCharmHadronsTrackFemtoDream, processDataD0Trk, "Enable processing D0ToPiK and Tracks correlation", false);
 
+  void processDataScTrk(FilteredCollisions const& cols,
+                        FilteredFDParticles const& parts,
+                        FilteredCharmCandScs const& candidates)
+  {
+    tables.rowFemtoResultCharmSc.reserve(candidates.size() + 1);
+    tables.rowFemtoResultTrk.reserve(parts.size() + 1);
+    for (const auto& col : cols) {
+      eventHisto.fillQA(col);
+      auto* partitionTrk1Selected = &partitionTrk1;
+      if (trackSel.pdgCodeTrack1.value == kKPlus) {
+        partitionTrk1Selected = &partitionTrk1Ka;
+      }
+      auto sliceTrk1 = partitionTrk1Selected->sliceByCached(aod::femtodreamparticle::fdCollisionId, col.globalIndex(), cache);
+      auto sliceCharmHad = partitionCharmHadronSc->sliceByCached(aod::femtodreamparticle::fdCollisionId, col.globalIndex(), cache);
+      if (fillTableWithCharm.value && sliceCharmHad.size() == 0) {
+        continue;
+      }
+      fillTables<false, DecayChannel::ScToLcPi>(col, sliceTrk1, sliceCharmHad);
+      if (sliceCharmHad.size() > 0 && sliceTrk1.size() > 0) {
+        doSameEvent<false, DecayChannel::ScToLcPi, FilteredCharmCandScs>(sliceCharmHad, sliceTrk1, parts, col);
+      }
+    }
+    if (mixSetting.doMixEvent) {
+      auto* partitionTrk1Selected = &partitionTrk1;
+      if (trackSel.pdgCodeTrack1.value == kKPlus) {
+        partitionTrk1Selected = &partitionTrk1Ka;
+      }
+      switch (mixSetting.mixingBinPolicy) {
+        case femtodreamcollision::kMult:
+          doMixedEvent<false, DecayChannel::ScToLcPi, FilteredCollisions>(cols, partitionCharmHadronSc, *partitionTrk1Selected, parts, colBinningMult);
+          break;
+        case femtodreamcollision::kMultPercentile:
+          doMixedEvent<false, DecayChannel::ScToLcPi, FilteredCollisions>(cols, partitionCharmHadronSc, *partitionTrk1Selected, parts, colBinningMultPercentile);
+          break;
+        case femtodreamcollision::kMultMultPercentile:
+          doMixedEvent<false, DecayChannel::ScToLcPi, FilteredCollisions>(cols, partitionCharmHadronSc, *partitionTrk1Selected, parts, colBinningMultMultPercentile);
+          break;
+        default:
+          LOG(fatal) << "Invalid binning policiy specifed. Breaking...";
+      }
+    }
+  }
+  PROCESS_SWITCH(HfTaskCharmHadronsTrackFemtoDream, processDataScTrk, "Enable processing ScToLcPi and Tracks correlation", false);
+
   void processDataDstarTrk(FilteredCollisions const& cols,
                            FilteredFDParticles const& parts,
                            FilteredCharmCandDstars const& candidates)
   {
-    rowFemtoResultCharmDstar.reserve(candidates.size() + 1);
-    rowFemtoResultTrk.reserve(parts.size() + 1);
+    tables.rowFemtoResultCharmDstar.reserve(candidates.size() + 1);
+    tables.rowFemtoResultTrk.reserve(parts.size() + 1);
     for (const auto& col : cols) {
       eventHisto.fillQA(col);
       auto* partitionTrk1Selected = &partitionTrk1;
@@ -1128,11 +1446,8 @@ struct HfTaskCharmHadronsTrackFemtoDream {
   }
   PROCESS_SWITCH(HfTaskCharmHadronsTrackFemtoDream, processDataXicTrk, "Enable processing XicToXiPiPi and Tracks correlation", false);
 
-  void processMcLcTrk(FilteredMcColisions const& cols,
-                      FilteredFDMcParts const& parts,
-                      o2::aod::FDMCParticles const&,
-                      o2::aod::FDExtMCParticles const&,
-                      FilteredCharmMcCand3Prongs const&)
+  template <DecayChannel Channel>
+  void runMcThreeProng(FilteredMcColisions const& cols, FilteredFDMcParts const& parts)
   {
     for (const auto& col : cols) {
       eventHisto.fillQA(col);
@@ -1142,14 +1457,14 @@ struct HfTaskCharmHadronsTrackFemtoDream {
       }
       auto sliceMcTrk1 = partitionTrk1Selected->sliceByCached(aod::femtodreamparticle::fdCollisionId, col.globalIndex(), cache);
       auto sliceMcCharmHad = partitionMcCharmHadron3Prong->sliceByCached(aod::femtodreamparticle::fdCollisionId, col.globalIndex(), cache);
-      if ((col.bitmaskTrackOne() & bitMask) != bitMask || (col.bitmaskTrackTwo() & bitMask) != bitMask) {
+      if ((col.bitmaskTrackOne() & BitMask) != BitMask || (col.bitmaskTrackTwo() & BitMask) != BitMask) {
         continue;
       }
       if (fillTableWithCharm.value && sliceMcCharmHad.size() == 0) {
         continue;
       }
-      fillTables<true, DecayChannel::LcToPKPi>(col, sliceMcTrk1, sliceMcCharmHad);
-      doSameEvent<true, DecayChannel::LcToPKPi, FilteredCharmMcCand3Prongs>(sliceMcCharmHad, sliceMcTrk1, parts, col);
+      fillTables<true, Channel>(col, sliceMcTrk1, sliceMcCharmHad);
+      doSameEvent<true, Channel, FilteredCharmMcCand3Prongs>(sliceMcCharmHad, sliceMcTrk1, parts, col);
     }
     if (mixSetting.doMixEvent) {
       auto* partitionTrk1Selected = &partitionMcTrk1;
@@ -1158,20 +1473,39 @@ struct HfTaskCharmHadronsTrackFemtoDream {
       }
       switch (mixSetting.mixingBinPolicy) {
         case femtodreamcollision::kMult:
-          doMixedEvent<true, DecayChannel::LcToPKPi, FilteredMcColisions>(cols, partitionMcCharmHadron3Prong, *partitionTrk1Selected, parts, colBinningMult);
+          doMixedEvent<true, Channel, FilteredMcColisions>(cols, partitionMcCharmHadron3Prong, *partitionTrk1Selected, parts, colBinningMult);
           break;
         case femtodreamcollision::kMultPercentile:
-          doMixedEvent<true, DecayChannel::LcToPKPi, FilteredMcColisions>(cols, partitionMcCharmHadron3Prong, *partitionTrk1Selected, parts, colBinningMultPercentile);
+          doMixedEvent<true, Channel, FilteredMcColisions>(cols, partitionMcCharmHadron3Prong, *partitionTrk1Selected, parts, colBinningMultPercentile);
           break;
         case femtodreamcollision::kMultMultPercentile:
-          doMixedEvent<true, DecayChannel::LcToPKPi, FilteredMcColisions>(cols, partitionMcCharmHadron3Prong, *partitionTrk1Selected, parts, colBinningMultMultPercentile);
+          doMixedEvent<true, Channel, FilteredMcColisions>(cols, partitionMcCharmHadron3Prong, *partitionTrk1Selected, parts, colBinningMultMultPercentile);
           break;
         default:
           LOG(fatal) << "Invalid binning policiy specifed. Breaking...";
       }
     }
   }
+
+  void processMcLcTrk(FilteredMcColisions const& cols,
+                      FilteredFDMcParts const& parts,
+                      o2::aod::FDMCParticles const&,
+                      o2::aod::FDExtMCParticles const&,
+                      FilteredCharmMcCand3Prongs const&)
+  {
+    runMcThreeProng<DecayChannel::LcToPKPi>(cols, parts);
+  }
   PROCESS_SWITCH(HfTaskCharmHadronsTrackFemtoDream, processMcLcTrk, "Enable processing LcToPKPi and Tracks correlation for Monte Carlo", false);
+
+  void processMcDsTrk(FilteredMcColisions const& cols,
+                      FilteredFDMcParts const& parts,
+                      o2::aod::FDMCParticles const&,
+                      o2::aod::FDExtMCParticles const&,
+                      FilteredCharmMcCand3Prongs const&)
+  {
+    runMcThreeProng<DecayChannel::DsToKKPi>(cols, parts);
+  }
+  PROCESS_SWITCH(HfTaskCharmHadronsTrackFemtoDream, processMcDsTrk, "Enable processing DsToKKPi and Tracks correlation for Monte Carlo", false);
 
   void processMcDplusTrk(FilteredMcColisions const& cols,
                          FilteredFDMcParts const& parts,
@@ -1187,7 +1521,7 @@ struct HfTaskCharmHadronsTrackFemtoDream {
       }
       auto sliceMcTrk1 = partitionTrk1Selected->sliceByCached(aod::femtodreamparticle::fdCollisionId, col.globalIndex(), cache);
       auto sliceMcCharmHad = partitionMcCharmHadron3Prong->sliceByCached(aod::femtodreamparticle::fdCollisionId, col.globalIndex(), cache);
-      if ((col.bitmaskTrackOne() & bitMask) != bitMask || (col.bitmaskTrackTwo() & bitMask) != bitMask) {
+      if ((col.bitmaskTrackOne() & BitMask) != BitMask || (col.bitmaskTrackTwo() & BitMask) != BitMask) {
         continue;
       }
       if (fillTableWithCharm.value && sliceMcCharmHad.size() == 0) {
@@ -1232,7 +1566,7 @@ struct HfTaskCharmHadronsTrackFemtoDream {
       }
       auto sliceMcTrk1 = partitionTrk1Selected->sliceByCached(aod::femtodreamparticle::fdCollisionId, col.globalIndex(), cache);
       auto sliceMcCharmHad = partitionMcCharmHadron2Prong->sliceByCached(aod::femtodreamparticle::fdCollisionId, col.globalIndex(), cache);
-      if ((col.bitmaskTrackOne() & bitMask) != bitMask || (col.bitmaskTrackTwo() & bitMask) != bitMask) {
+      if ((col.bitmaskTrackOne() & BitMask) != BitMask || (col.bitmaskTrackTwo() & BitMask) != BitMask) {
         continue;
       }
       if (fillTableWithCharm.value && sliceMcCharmHad.size() == 0) {
@@ -1263,6 +1597,51 @@ struct HfTaskCharmHadronsTrackFemtoDream {
   }
   PROCESS_SWITCH(HfTaskCharmHadronsTrackFemtoDream, processMcD0Trk, "Enable processing D0ToPiK and Tracks correlation for Monte Carlo", false);
 
+  void processMcScTrk(FilteredMcColisions const& cols,
+                      FilteredFDMcParts const& parts,
+                      o2::aod::FDMCParticles const&,
+                      o2::aod::FDExtMCParticles const&,
+                      FilteredCharmMcCandScs const&)
+  {
+    for (const auto& col : cols) {
+      eventHisto.fillQA(col);
+      auto* partitionTrk1Selected = &partitionMcTrk1;
+      if (trackSel.pdgCodeTrack1.value == kKPlus) {
+        partitionTrk1Selected = &partitionMcTrk1Ka;
+      }
+      auto sliceMcTrk1 = partitionTrk1Selected->sliceByCached(aod::femtodreamparticle::fdCollisionId, col.globalIndex(), cache);
+      auto sliceMcCharmHad = partitionMcCharmHadronSc->sliceByCached(aod::femtodreamparticle::fdCollisionId, col.globalIndex(), cache);
+      if ((col.bitmaskTrackOne() & BitMask) != BitMask || (col.bitmaskTrackTwo() & BitMask) != BitMask) {
+        continue;
+      }
+      if (fillTableWithCharm.value && sliceMcCharmHad.size() == 0) {
+        continue;
+      }
+      fillTables<true, DecayChannel::ScToLcPi>(col, sliceMcTrk1, sliceMcCharmHad);
+      doSameEvent<true, DecayChannel::ScToLcPi, FilteredCharmMcCandScs>(sliceMcCharmHad, sliceMcTrk1, parts, col);
+    }
+    if (mixSetting.doMixEvent) {
+      auto* partitionTrk1Selected = &partitionMcTrk1;
+      if (trackSel.pdgCodeTrack1.value == kKPlus) {
+        partitionTrk1Selected = &partitionMcTrk1Ka;
+      }
+      switch (mixSetting.mixingBinPolicy) {
+        case femtodreamcollision::kMult:
+          doMixedEvent<true, DecayChannel::ScToLcPi, FilteredMcColisions>(cols, partitionMcCharmHadronSc, *partitionTrk1Selected, parts, colBinningMult);
+          break;
+        case femtodreamcollision::kMultPercentile:
+          doMixedEvent<true, DecayChannel::ScToLcPi, FilteredMcColisions>(cols, partitionMcCharmHadronSc, *partitionTrk1Selected, parts, colBinningMultPercentile);
+          break;
+        case femtodreamcollision::kMultMultPercentile:
+          doMixedEvent<true, DecayChannel::ScToLcPi, FilteredMcColisions>(cols, partitionMcCharmHadronSc, *partitionTrk1Selected, parts, colBinningMultMultPercentile);
+          break;
+        default:
+          LOG(fatal) << "Invalid binning policiy specifed. Breaking...";
+      }
+    }
+  }
+  PROCESS_SWITCH(HfTaskCharmHadronsTrackFemtoDream, processMcScTrk, "Enable processing ScToLcPi and Tracks correlation for Monte Carlo", false);
+
   void processMcDstarTrk(FilteredMcColisions const& cols,
                          FilteredFDMcParts const& parts,
                          o2::aod::FDMCParticles const&,
@@ -1277,7 +1656,7 @@ struct HfTaskCharmHadronsTrackFemtoDream {
       }
       auto sliceMcTrk1 = partitionTrk1Selected->sliceByCached(aod::femtodreamparticle::fdCollisionId, col.globalIndex(), cache);
       auto sliceMcCharmHad = partitionMcCharmHadronDstar->sliceByCached(aod::femtodreamparticle::fdCollisionId, col.globalIndex(), cache);
-      if ((col.bitmaskTrackOne() & bitMask) != bitMask || (col.bitmaskTrackTwo() & bitMask) != bitMask) {
+      if ((col.bitmaskTrackOne() & BitMask) != BitMask || (col.bitmaskTrackTwo() & BitMask) != BitMask) {
         continue;
       }
       if (fillTableWithCharm.value && sliceMcCharmHad.size() == 0) {
@@ -1308,6 +1687,114 @@ struct HfTaskCharmHadronsTrackFemtoDream {
   }
   PROCESS_SWITCH(HfTaskCharmHadronsTrackFemtoDream, processMcDstarTrk, "Enable processing DstarToD0Pi and Tracks correlation for Monte Carlo", false);
 
+  template <DecayChannel Channel>
+  void processMcGen(GenCollisions const& cols, CharmGenCandidates const& candidates)
+  {
+    constexpr int8_t FlagMcGenTrack = 0; // Matches generated tracks tagged in producerCharmHadronsTrackFemtoDream.
+    auto fillPairs = [&](auto const& sliceGenTrk1, auto const& sliceGenCharmHad, bool isSameEvent) {
+      for (auto const& p1 : sliceGenTrk1) {
+        if (p1.flagMc() != FlagMcGenTrack) {
+          continue;
+        }
+        const auto trk = p1.fdMCParticle();
+        if (trk.pt() <= trackSel.ptTrack1Min || trk.pt() >= trackSel.ptTrack1Max || trk.eta() <= trackSel.etaTrack1Min || trk.eta() >= trackSel.etaTrack1Max) {
+          continue;
+        }
+        for (auto const& p2 : sliceGenCharmHad) {
+          if (p2.flagMc() == FlagMcGenTrack) {
+            continue;
+          }
+          const auto particle = p2.fdMCParticle();
+          if (particle.pt() < charmSel.charmHadMinPt || particle.pt() > charmSel.charmHadMaxPt) {
+            continue;
+          }
+          float kstar = FemtoDreamMath::getkstar(trk, massOne, particle, massTwo);
+          if (kstar > highkstarCut) {
+            continue;
+          }
+          int pairSign = (trk.pdgMCTruth() > 0) == (particle.pdgMCTruth() > 0) ? LikeSignPair : UnLikeSignPair;
+          if (isSameEvent) {
+            registryCharmHadronQa.fill(HIST("Gen/hSE"), kstar, particle.pt(), trk.pt(), p2.originMcGen(), pairSign);
+            registryCharmHadronQa.fill(HIST("Gen/hSEPairs"), kstar);
+          } else {
+            registryCharmHadronQa.fill(HIST("Gen/hME"), kstar, particle.pt(), trk.pt(), p2.originMcGen(), pairSign);
+            registryCharmHadronQa.fill(HIST("Gen/hMEPairs"), kstar);
+          }
+        }
+      }
+    };
+
+    std::vector<int64_t> trackCollIds;
+    std::vector<int64_t> charmCollIds;
+    for (auto const& col : cols) {
+      if (col.multMCNParticlesEta08() < eventSel.multMin || col.multMCNParticlesEta08() > eventSel.multMax) {
+        continue;
+      }
+      auto sliceGen = candidates.sliceByCached(aod::femtodreamMCcollision::multMCgenPartEta08, static_cast<int>(col.globalIndex()), cache);
+      bool hasTrack = false;
+      bool hasCharm = false;
+      for (auto const& part : sliceGen) {
+        if (part.flagMc() == FlagMcGenTrack) {
+          hasTrack = true;
+          continue;
+        }
+        hasCharm = true;
+        const auto particle = part.fdMCParticle();
+        if (particle.pt() >= charmSel.charmHadMinPt && particle.pt() <= charmSel.charmHadMaxPt) {
+          registryCharmHadronQa.fill(HIST("Gen/hPtCharm"), particle.pt(), part.originMcGen());
+        }
+      }
+      if (hasTrack) {
+        trackCollIds.push_back(col.globalIndex());
+      }
+      if (hasCharm) {
+        charmCollIds.push_back(col.globalIndex());
+      }
+      if (hasTrack && hasCharm) {
+        fillPairs(sliceGen, sliceGen, true);
+      }
+    }
+
+    if (mixSetting.doMixEvent) {
+      // Generated collisions provide multiplicity, not a reconstructed percentile.
+      ColumnBinningPolicy<aod::mccollision::PosZ, aod::mult::MultMCNParticlesEta08> colBinningGen{{mixingBinVztx, mixingBinMult}, true};
+      soa::Filtered<GenCollisions> trackCollisions{{cols.asArrowTable()}, trackCollIds};
+      soa::Filtered<GenCollisions> charmCollisions{{cols.asArrowTable()}, charmCollIds};
+      constexpr int InvalidMixingBin = -1;
+      for (auto const& [collision1, collision2] : combinations(soa::CombinationsBlockFullIndexPolicy(colBinningGen, mixSetting.mixingDepth, InvalidMixingBin, trackCollisions, charmCollisions))) {
+        if (collision1.globalIndex() == collision2.globalIndex()) {
+          continue;
+        }
+        auto sliceGenTrk1 = candidates.sliceByCached(aod::femtodreamMCcollision::multMCgenPartEta08, static_cast<int>(collision1.globalIndex()), cache);
+        auto sliceGenCharmHad = candidates.sliceByCached(aod::femtodreamMCcollision::multMCgenPartEta08, static_cast<int>(collision2.globalIndex()), cache);
+        fillPairs(sliceGenTrk1, sliceGenCharmHad, false);
+      }
+    }
+
+    auto hSE = registryCharmHadronQa.get<TH1>(HIST("Gen/hSEPairs"));
+    auto hME = registryCharmHadronQa.get<TH1>(HIST("Gen/hMEPairs"));
+    auto hCF = registryCharmHadronQa.get<TH1>(HIST("Gen/hRawCF"));
+    hCF->Divide(hSE.get(), hME.get());
+  }
+
+  void processMcDstarTrkGen(GenCollisions const& cols, CharmGenCandidates const& candidates, aod::FDMCParticles const&)
+  {
+    processMcGen<DecayChannel::DstarToD0Pi>(cols, candidates);
+  }
+  PROCESS_SWITCH(HfTaskCharmHadronsTrackFemtoDream, processMcDstarTrkGen, "Add generated Dstar-proton SE/ME histograms to MC reconstruction processing", false);
+
+  void processMcDplusTrkGen(GenCollisions const& cols, CharmGenCandidates const& candidates, aod::FDMCParticles const&)
+  {
+    processMcGen<DecayChannel::DplusToPiKPi>(cols, candidates);
+  }
+  PROCESS_SWITCH(HfTaskCharmHadronsTrackFemtoDream, processMcDplusTrkGen, "Add generated Dplus-proton SE/ME histograms to MC reconstruction processing", false);
+
+  void processMcDsTrkGen(GenCollisions const& cols, CharmGenCandidates const& candidates, aod::FDMCParticles const&)
+  {
+    processMcGen<DecayChannel::DsToKKPi>(cols, candidates);
+  }
+  PROCESS_SWITCH(HfTaskCharmHadronsTrackFemtoDream, processMcDsTrkGen, "Add generated Ds-track SE/ME histograms to MC reconstruction processing", false);
+
   void processMcXicTrk(FilteredMcColisions const& cols,
                        FilteredFDMcParts const& parts,
                        o2::aod::FDMCParticles const&,
@@ -1322,7 +1809,7 @@ struct HfTaskCharmHadronsTrackFemtoDream {
       }
       auto sliceMcTrk1 = partitionTrk1Selected->sliceByCached(aod::femtodreamparticle::fdCollisionId, col.globalIndex(), cache);
       auto sliceMcCharmHad = partitionMcCharmHadron3ProngXic->sliceByCached(aod::femtodreamparticle::fdCollisionId, col.globalIndex(), cache);
-      if ((col.bitmaskTrackOne() & bitMask) != bitMask || (col.bitmaskTrackTwo() & bitMask) != bitMask) {
+      if ((col.bitmaskTrackOne() & BitMask) != BitMask || (col.bitmaskTrackTwo() & BitMask) != BitMask) {
         continue;
       }
       if (fillTableWithCharm.value && sliceMcCharmHad.size() == 0) {

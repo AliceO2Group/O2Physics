@@ -132,7 +132,7 @@ struct DQEventQvector {
   // Configurable<GFWBinningCuts> cfgGFWBinning{"cfgGFWBinning", {40, 16, 72, 300, 0, 3000, 0.2, 10.0, 0.2, 3.0, {0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2, 2.2, 2.4, 2.6, 2.8, 3, 3.5, 4, 5, 6, 8, 10}, {0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90}}, "Configuration for binning"};
 
   // Access to the efficiencies and acceptances from CCDB
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
   Configurable<std::string> fConfigEfficiency{"ccdb-path-efficiency", "Users/r/rcaron/efficiency", "CCDB path to efficiency object"};
   Configurable<std::string> fConfigAcceptance{"ccdb-path-acceptance", "", "CCDB path to acceptance or GFWWeights object"};
   Configurable<std::string> fConfigURL{"ccdb-url", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
@@ -142,7 +142,7 @@ struct DQEventQvector {
   ConfigurableAxis axisMultiplicity{"axisMultiplicity", {VARIABLE_WIDTH, 0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100.1}, "multiplicity / centrality axis for histograms"};
 
   // Define the filter for barrel tracks and forward tracks
-  Filter trackFilter = (requireGlobalTrackInFilter()) || (aod::track::isGlobalTrackSDD == (uint8_t)true);
+  Filter trackFilter = (requireGlobalTrackInFilter()) || (aod::track::isGlobalTrackSDD == static_cast<uint8_t>(true));
   Filter fwdFilter = (aod::fwdtrack::eta < -2.45f) && (aod::fwdtrack::eta > -3.6f);
 
   // Histograms used for optionnal efficiency and non-uniform acceptance corrections
@@ -154,7 +154,7 @@ struct DQEventQvector {
 
   // Define output
   HistogramManager* fHistMan = nullptr;
-  AnalysisCompositeCut* fEventCut;
+  AnalysisCompositeCut* fEventCut{};
   OutputObj<THashList> fOutputList{"outputQA"};
   OutputObj<FlowContainer> fFC{FlowContainer("FlowContainer")};
   OutputObj<GFWWeights> fWeights{GFWWeights("weights")};
@@ -163,7 +163,7 @@ struct DQEventQvector {
   GFW* fGFW = new GFW();
   std::vector<GFW::CorrConfig> corrconfigs;
   TRandom3* fRndm = new TRandom3(0);
-  TAxis* fPtAxis;
+  TAxis* fPtAxis{};
 
   // Initialize CCDB, efficiencies and acceptances from CCDB, histograms, GFW, FlowContainer
   void init(o2::framework::InitContext&)
@@ -173,7 +173,7 @@ struct DQEventQvector {
     if (!eventCutStr.IsNull()) {
       std::unique_ptr<TObjArray> objArray(eventCutStr.Tokenize(","));
       for (int icut = 0; icut < objArray->GetEntries(); ++icut) {
-        fEventCut->AddCut(dqcuts::GetAnalysisCut(objArray->At(icut)->GetName()));
+        fEventCut->addCut(dqcuts::getAnalysisCut(objArray->At(icut)->GetName()));
       }
     }
     VarManager::SetUseVars(AnalysisCut::fgUsedVars); // provide the list of required variables so that VarManager knows what to fill
@@ -296,7 +296,7 @@ struct DQEventQvector {
   void FillFC(const GFW::CorrConfig& corrconf, const double& cent, const double& rndm, bool /*fillflag*/)
   {
     // Calculate the correlations from the GFW
-    double dnx, dny, valx;
+    double dnx = NAN, dny = NAN, valx = NAN;
     dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
     dny = fGFW->Calculate(corrconf, 0, kTRUE).imag();
     if (dnx == 0) {
@@ -339,14 +339,14 @@ struct DQEventQvector {
 
     if (fConfigQA) {
       fHistMan->FillHistClass("Event_BeforeCuts_centralFW", VarManager::fgValues);
-      if (fEventCut->IsSelected(VarManager::fgValues)) {
+      if (fEventCut->isSelected(VarManager::fgValues)) {
         fHistMan->FillHistClass("Event_AfterCuts_centralFW", VarManager::fgValues);
       }
     }
 
     // Fill the tree for the reduced event table with Q vector quantities
     // temporarily removed --> this table is filled in the table-maker directly
-    // if (fEventCut->IsSelected(VarManager::fgValues)) {
+    // if (fEventCut->isSelected(VarManager::fgValues)) {
     //  eventQvectorCentr(collision.qvecFT0ARe(), collision.qvecFT0AIm(), collision.qvecFT0CRe(), collision.qvecFT0CIm(), collision.qvecFT0MRe(), collision.qvecFT0MIm(), collision.qvecFV0ARe(), collision.qvecFV0AIm(), collision.qvecTPCposRe(), collision.qvecTPCposIm(), collision.qvecTPCnegRe(), collision.qvecTPCnegIm(),
     //                    collision.sumAmplFT0A(), collision.sumAmplFT0C(), collision.sumAmplFT0M(), collision.sumAmplFV0A(), collision.nTrkTPCpos(), collision.nTrkTPCneg());
     //  eventQvectorCentrExtra(collision.qvecTPCallRe(), collision.qvecTPCallIm(), collision.nTrkTPCall());
@@ -385,12 +385,12 @@ struct DQEventQvector {
 
     if (fConfigQA) {
       fHistMan->FillHistClass("Event_BeforeCuts_centralFW", VarManager::fgValues);
-      if (fEventCut->IsSelected(VarManager::fgValues)) {
+      if (fEventCut->isSelected(VarManager::fgValues)) {
         fHistMan->FillHistClass("Event_AfterCuts_centralFW", VarManager::fgValues);
       }
     }
 
-    if (fEventCut->IsSelected(VarManager::fgValues)) {
+    if (fEventCut->isSelected(VarManager::fgValues)) {
       // temporarily removed --> this table is filled in the table-maker directly
       // eventQvectorCentr(collision.qvecFT0ARe(), collision.qvecFT0AIm(), collision.qvecFT0CRe(), collision.qvecFT0CIm(), collision.qvecFT0MRe(), collision.qvecFT0MIm(), collision.qvecFV0ARe(), collision.qvecFV0AIm(), collision.qvecTPCposRe(), collision.qvecTPCposIm(), collision.qvecTPCnegRe(), collision.qvecTPCnegIm(),
       //                  collision.sumAmplFT0A(), collision.sumAmplFT0C(), collision.sumAmplFT0M(), collision.sumAmplFV0A(), collision.nTrkTPCpos(), collision.nTrkTPCneg());
@@ -413,7 +413,7 @@ struct DQEventQvector {
     // if (fConfigAcceptance.value.empty() == false) { cfg.mAcceptance = ccdb->getForTimeStamp<GFWWeights>(fConfigAcceptance.value, bc.timestamp());}
 
     fGFW->Clear();
-    float centrality;
+    float centrality = NAN;
     // auto bc = collision.template bc_as<aod::BCsWithTimestamps>();
     auto bc = collision.template bc_as<MyBcs>();
     // Load weights from CCDB
@@ -556,14 +556,14 @@ struct DQEventQvector {
     if (fConfigQA) {
       if ((tracks1.size() > 0) && (S10N * S10P * S10Full != 0.0)) {
         fHistMan->FillHistClass("Event_BeforeCuts_GFW", VarManager::fgValues);
-        if (fEventCut->IsSelected(VarManager::fgValues)) {
+        if (fEventCut->isSelected(VarManager::fgValues)) {
           fHistMan->FillHistClass("Event_AfterCuts_GFW", VarManager::fgValues);
         }
       }
     }
 
     // Fill the tree for the reduced event table with Q vector quantities
-    if (fEventCut->IsSelected(VarManager::fgValues)) {
+    if (fEventCut->isSelected(VarManager::fgValues)) {
       eventQvector(VarManager::fgValues[VarManager::kQ1X0A], VarManager::fgValues[VarManager::kQ1Y0A], VarManager::fgValues[VarManager::kQ1X0B], VarManager::fgValues[VarManager::kQ1Y0B], VarManager::fgValues[VarManager::kQ1X0C], VarManager::fgValues[VarManager::kQ1Y0C], VarManager::fgValues[VarManager::kQ2X0A], VarManager::fgValues[VarManager::kQ2Y0A], VarManager::fgValues[VarManager::kQ2X0B], VarManager::fgValues[VarManager::kQ2Y0B], VarManager::fgValues[VarManager::kQ2X0C], VarManager::fgValues[VarManager::kQ2Y0C], VarManager::fgValues[VarManager::kMultA], VarManager::fgValues[VarManager::kMultB], VarManager::fgValues[VarManager::kMultC], VarManager::fgValues[VarManager::kQ3X0A], VarManager::fgValues[VarManager::kQ3Y0A], VarManager::fgValues[VarManager::kQ3X0B], VarManager::fgValues[VarManager::kQ3Y0B], VarManager::fgValues[VarManager::kQ3X0C], VarManager::fgValues[VarManager::kQ3Y0C], VarManager::fgValues[VarManager::kQ4X0A], VarManager::fgValues[VarManager::kQ4Y0A], VarManager::fgValues[VarManager::kQ4X0B], VarManager::fgValues[VarManager::kQ4Y0B], VarManager::fgValues[VarManager::kQ4X0C], VarManager::fgValues[VarManager::kQ4Y0C]);
       eventQvectorExtra(VarManager::fgValues[VarManager::kQ42XA], VarManager::fgValues[VarManager::kQ42YA], VarManager::fgValues[VarManager::kQ23XA], VarManager::fgValues[VarManager::kQ23YA], VarManager::fgValues[VarManager::kS11A], VarManager::fgValues[VarManager::kS12A], VarManager::fgValues[VarManager::kS13A], VarManager::fgValues[VarManager::kS31A]);
       eventRefFlow(VarManager::fgValues[VarManager::kM11REF], VarManager::fgValues[VarManager::kM11REFetagap], VarManager::fgValues[VarManager::kM1111REF], VarManager::fgValues[VarManager::kCORR2REF], VarManager::fgValues[VarManager::kCORR2REFetagap], VarManager::fgValues[VarManager::kCORR4REF], centrality);
@@ -580,12 +580,12 @@ struct DQEventQvector {
       if ((tracks1.size() > 0) && (VarManager::fgValues[VarManager::kMultA] * VarManager::fgValues[VarManager::kMultB] * VarManager::fgValues[VarManager::kMultC] != 0.0)) {
         if (fConfigQA) {
           fHistMan->FillHistClass("Event_BeforeCuts_centralFW", VarManager::fgValues);
-          if (fEventCut->IsSelected(VarManager::fgValues)) {
+          if (fEventCut->isSelected(VarManager::fgValues)) {
             fHistMan->FillHistClass("Event_AfterCuts_centralFW", VarManager::fgValues);
           }
         }
       }
-      if (fEventCut->IsSelected(VarManager::fgValues)) {
+      if (fEventCut->isSelected(VarManager::fgValues)) {
         // temporarily removed --> this table is filled in the table-maker directly
         // eventQvectorCentr(collision.qvecFT0ARe(), collision.qvecFT0AIm(), collision.qvecFT0CRe(), collision.qvecFT0CIm(), collision.qvecFT0MRe(), collision.qvecFT0MIm(), collision.qvecFV0ARe(), collision.qvecFV0AIm(), collision.qvecTPCposRe(), collision.qvecTPCposIm(), collision.qvecTPCnegRe(), collision.qvecTPCnegIm(),
         //                   collision.sumAmplFT0A(), collision.sumAmplFT0C(), collision.sumAmplFT0M(), collision.sumAmplFV0A(), collision.nTrkTPCpos(), collision.nTrkTPCneg());

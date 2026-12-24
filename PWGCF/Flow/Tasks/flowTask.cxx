@@ -61,6 +61,7 @@
 #include <RtypesCore.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -80,8 +81,21 @@ using namespace o2::analysis::genericframework::eventweight;
 using namespace o2::aod::rctsel;
 
 #define O2_DEFINE_CONFIGURABLE(NAME, TYPE, DEFAULT, HELP) Configurable<TYPE> NAME{#NAME, DEFAULT, HELP};
-static constexpr double LongArrayDouble[4][2] = {{-2.0, -2.0}, {-2.0, -2.0}, {-2.0, -2.0}, {-2.0, -2.0}};
-static constexpr float TrackCutArray[7][2] = {{2.5f, 2.5f}, {50.0f, 50.0f}, {70.0f, 70.0f}, {5.0f, 5.0f}, {2.0f, 2.0f}, {7.0f, 7.0f}, {0.f, 0.f}};
+static constexpr uint32_t MaxPtPtSubevents = 4;
+static constexpr uint32_t PtPtGapColumns = 2;
+static constexpr std::array<double, MaxPtPtSubevents * PtPtGapColumns> LongArrayDouble = {
+  -2.0, -2.0,
+  -2.0, -2.0,
+  -2.0, -2.0,
+  -2.0, -2.0};
+static constexpr std::array<float, 14> TrackCutArray = {
+  2.5f, 2.5f,
+  50.0f, 50.0f,
+  70.0f, 70.0f,
+  5.0f, 5.0f,
+  2.0f, 2.0f,
+  7.0f, 7.0f,
+  0.f, 0.f};
 
 struct FlowTask {
 
@@ -98,9 +112,10 @@ struct FlowTask {
   O2_DEFINE_CONFIGURABLE(cfgCutPtMax, float, 10.0f, "Maximal pT for all tracks")
   O2_DEFINE_CONFIGURABLE(cfgCutEta, float, 0.8f, "Eta range for tracks")
   O2_DEFINE_CONFIGURABLE(cfgEtaVnPt, float, 0.4, "eta range for pt in vn-pt correlations")
-  Configurable<LabeledArray<double>> cfgPtPtGaps{"cfgPtPtGaps", {LongArrayDouble[0], 4, 2, {"subevent 1", "subevent 2", "subevent 3", "subevent 4"}, {"etamin", "etamax"}}, "{etamin,etamax} for all ptpt-subevents"};
+  Configurable<LabeledArray<double>> cfgPtPtGaps{"cfgPtPtGaps", {LongArrayDouble.data(), MaxPtPtSubevents, PtPtGapColumns, {"subevent 1", "subevent 2", "subevent 3", "subevent 4"}, {"etamin", "etamax"}}, "{etamin,etamax} for all ptpt-subevents"};
   O2_DEFINE_CONFIGURABLE(cfgEtaGapPtPtEnabled, bool, false, "switch of subevent pt-pt correlations")
-  Configurable<LabeledArray<float>> cfgTrackCuts{"cfgTrackCuts", {TrackCutArray[0], 7, 2, {"chi2 per TPCcls", "TPC cluster", "TPC crossed rows", "ITS cluster", "DCAz", "DCAxy Nsigma", "DCAz Nsigma(override)"}, {"Nch", "Observable"}}, "separate Nch and observable track selections"};
+  Configurable<LabeledArray<float>> cfgTrackCuts{"cfgTrackCuts", {TrackCutArray.data(), 7, 2, {"chi2 per TPCcls", "TPC cluster", "TPC crossed rows", "ITS cluster", "DCAz", "DCAxy Nsigma", "DCAz Nsigma(override)"}, {"Nch", "Observable"}}, "separate Nch and observable track selections"};
+  std::array<std::array<float, 2>, 7> trackCuts{};
   enum TrackCut {
     // enum for labelledArray track selection
     kChi2prTPCcls = 0, // max chi2 per TPC clusters
@@ -244,6 +259,13 @@ struct FlowTask {
     std::vector<std::shared_ptr<TProfile2D>> listNptV2;
     std::vector<std::shared_ptr<TH2>> listPtX;
     O2_DEFINE_CONFIGURABLE(cfgManualCk, bool, false, "Produce pt-pt variance")
+    O2_DEFINE_CONFIGURABLE(cfgNewPtContainer, bool, false, "Switch to new version of flowPtContainer. This switch will be removed after validation of new container.")
+    Configurable<GFWRegions> cfgNpcRegions{"cfgNpcRegions", {{"refN", "refP", "refMid", "refFull"}, {-0.8, 0.4, -0.4, -0.8}, {-0.4, 0.8, 0.4, 0.8}, {0, 0, 0, 0}, {1, 1, 1, 1}}, "Configurations for GFW regions"};
+    Configurable<GFWCorrConfigs> cfgNpcPtVnCorrConfig{"cfgNpcPtVnCorrConfig", {{"refP {pt} refN {pt}", "refP {2} refMid {pt} refN {-2}", "refP {2} refMid {pt pt} refN {-2}", "refFull {pt}", "refFull {pt pt}", "refFull {pt pt pt}", "refFull {pt pt pt pt}", "refP {pt} refMid {pt} refN {pt}"}, {"ChGapPtPt", "ChGap22pt", "ChGap22ptpt", "ChFullPt", "ChFullPtPt", "ChFullPtPtPt", "ChFullPtPtPtPt", "ChGapPtPtPtABC"}, {0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0}}, "Configurations for vn-pt correlations based on new version flowPtContainer"};
+    Configurable<std::vector<std::string>> cfgNpcGFWCorr{"cfgNpcGFWCorr", std::vector<std::string>{"refN {2} refP {-2}", "refN {3} refP {-3}"}, "GFW corrconfig for new version flowPtContainer"};
+    GFWRegions npcRegions;
+    GFWCorrConfigs npcPtVnCorrConfig;
+    GFW npcGfw;
   } cfgAdditionObs;
 
   ConfigurableAxis axisPt{"axisPt", {VARIABLE_WIDTH, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2, 2.2, 2.4, 2.6, 2.8, 3, 3.5, 4, 5, 6, 8, 10}, "pt axis for histograms"};
@@ -253,7 +275,7 @@ struct FlowTask {
   ConfigurableAxis axisDCAxy{"axisDCAxy", {200, -1, 1}, "DCA_{xy} (cm)"};
 
   Filter collisionFilter = (nabs(aod::collision::posZ) < cfgCutVertex) && (aod::cent::centFT0C > cfgCentFT0CMin) && (aod::cent::centFT0C < cfgCentFT0CMax);
-  Filter trackFilter = ((requireGlobalTrackInFilter()) || (aod::track::isGlobalTrackSDD == (uint8_t)true)) && (nabs(aod::track::eta) < cfgCutEta) && (aod::track::pt > cfgCutPtMin) && (aod::track::pt < cfgCutPtMax);
+  Filter trackFilter = ((requireGlobalTrackInFilter()) || (aod::track::isGlobalTrackSDD == static_cast<uint8_t>(true))) && (nabs(aod::track::eta) < cfgCutEta) && (aod::track::pt > cfgCutPtMin) && (aod::track::pt < cfgCutPtMax);
   using FilteredCollisions = soa::Filtered<soa::Join<aod::Collisions, aod::EvSels, aod::CentFT0Cs, aod::CentFT0CVariant1s, aod::CentFT0Ms, aod::CentFV0As, aod::CentNTPVs, aod::CentNGlobals, aod::CentMFTs, aod::Mults>>;
   using FilteredTracks = soa::Filtered<soa::Join<aod::Tracks, aod::TrackSelection, aod::TracksExtra, aod::TracksDCA>>;
   // Filter for MCcollisions
@@ -272,7 +294,7 @@ struct FlowTask {
   bool correctionsLoaded = false;
 
   // Connect to ccdb
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
   Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
 
   // Define output
@@ -364,7 +386,7 @@ struct FlowTask {
     registry.get<TH1>(HIST("hEventCountSpecific"))->GetXaxis()->SetBinLabel(4, "kNoTimeFrameBorder");
     registry.get<TH1>(HIST("hEventCountSpecific"))->GetXaxis()->SetBinLabel(5, "kIsGoodZvtxFT0vsPV");
     registry.get<TH1>(HIST("hEventCountSpecific"))->GetXaxis()->SetBinLabel(6, "kNoCollInTimeRangeStandard");
-    std::string itsLayersFlag[kCount_ITSLayersFlag] = {"ITSLayersAll", "ITSLayers0123", "ITSLayer3"};
+    const std::array<std::string, kCount_ITSLayersFlag> itsLayersFlag = {"ITSLayersAll", "ITSLayers0123", "ITSLayer3"};
     registry.get<TH1>(HIST("hEventCountSpecific"))->GetXaxis()->SetBinLabel(7, Form("kIsGood%s", itsLayersFlag[cfgEvSelkIsGoodITSLayersFlag].c_str()));
     registry.get<TH1>(HIST("hEventCountSpecific"))->GetXaxis()->SetBinLabel(8, "kNoCollInRofStandard");
     registry.get<TH1>(HIST("hEventCountSpecific"))->GetXaxis()->SetBinLabel(9, "kNoHighMultCollInPrevRof");
@@ -386,18 +408,24 @@ struct FlowTask {
       registry.add("BeforeSel8_globalTracks_centT0C", "before sel8;Centrality T0C;mulplicity global tracks", {HistType::kTH2D, {axisCentForQA, axisNch}});
       registry.add("BeforeCut_globalTracks_centT0C", "before cut;Centrality T0C;mulplicity global tracks", {HistType::kTH2D, {axisCentForQA, axisNch}});
       registry.add("BeforeCut_PVTracks_centT0C", "before cut;Centrality T0C;mulplicity PV tracks", {HistType::kTH2D, {axisCentForQA, axisNch}});
+      registry.add("BeforeCut_globalTracks_centNGlobal", "before cut;Centrality NGlobal;mulplicity global tracks", {HistType::kTH2D, {axisCentForQA, axisNch}});
+      registry.add("BeforeCut_PVTracks_centNGlobal", "before cut;Centrality NGlobal;mulplicity PV tracks", {HistType::kTH2D, {axisCentForQA, axisNch}});
       registry.add("BeforeCut_globalTracks_PVTracks", "before cut;mulplicity PV tracks;mulplicity global tracks", {HistType::kTH2D, {axisNch, axisNch}});
       registry.add("BeforeCut_globalTracks_multT0A", "before cut;mulplicity T0A;mulplicity global tracks", {HistType::kTH2D, {axisT0A, axisNch}});
       registry.add("BeforeCut_globalTracks_multV0A", "before cut;mulplicity V0A;mulplicity global tracks", {HistType::kTH2D, {axisT0A, axisNch}});
       registry.add("BeforeCut_multV0A_multT0A", "before cut;mulplicity T0A;mulplicity V0A", {HistType::kTH2D, {axisT0A, axisT0A}});
       registry.add("BeforeCut_multT0C_centT0C", "before cut;Centrality T0C;mulplicity T0C", {HistType::kTH2D, {axisCentForQA, axisT0C}});
+      registry.add("BeforeCut_multT0C_centNGlobal", "before cut;Centrality NGlobal;mulplicity T0C", {HistType::kTH2D, {axisCentForQA, axisT0C}});
       registry.add("globalTracks_centT0C", "after cut;Centrality T0C;mulplicity global tracks", {HistType::kTH2D, {axisCentForQA, axisNch}});
       registry.add("PVTracks_centT0C", "after cut;Centrality T0C;mulplicity PV tracks", {HistType::kTH2D, {axisCentForQA, axisNch}});
+      registry.add("globalTracks_centNGlobal", "after cut;Centrality NGlobal;mulplicity global tracks", {HistType::kTH2D, {axisCentForQA, axisNch}});
+      registry.add("PVTracks_centNGlobal", "after cut;Centrality NGlobal;mulplicity PV tracks", {HistType::kTH2D, {axisCentForQA, axisNch}});
       registry.add("globalTracks_PVTracks", "after cut;mulplicity PV tracks;mulplicity global tracks", {HistType::kTH2D, {axisNch, axisNch}});
       registry.add("globalTracks_multT0A", "after cut;mulplicity T0A;mulplicity global tracks", {HistType::kTH2D, {axisT0A, axisNch}});
       registry.add("globalTracks_multV0A", "after cut;mulplicity V0A;mulplicity global tracks", {HistType::kTH2D, {axisT0A, axisNch}});
       registry.add("multV0A_multT0A", "after cut;mulplicity T0A;mulplicity V0A", {HistType::kTH2D, {axisT0A, axisT0A}});
       registry.add("multT0C_centT0C", "after cut;Centrality T0C;mulplicity T0C", {HistType::kTH2D, {axisCentForQA, axisT0C}});
+      registry.add("multT0C_centNGlobal", "after cut;Centrality NGlobal;mulplicity T0C", {HistType::kTH2D, {axisCentForQA, axisT0C}});
       registry.add("centFT0CVar_centFT0C", "after cut;Centrality T0C;Centrality T0C Var", {HistType::kTH2D, {axisCentForQA, axisCentForQA}});
       registry.add("centFT0M_centFT0C", "after cut;Centrality T0C;Centrality T0M", {HistType::kTH2D, {axisCentForQA, axisCentForQA}});
       registry.add("centFV0A_centFT0C", "after cut;Centrality T0C;Centrality V0A", {HistType::kTH2D, {axisCentForQA, axisCentForQA}});
@@ -440,7 +468,7 @@ struct FlowTask {
       registry.add("hPtA_afterDptCut", "p_{T} distribution", {HistType::kTH1D, {axisPt}});
       registry.add("hPtB_afterDptCut", "p_{T} distribution", {HistType::kTH1D, {axisPt}});
     }
-    if (cfgAdditionObs.cfgManualCk) {
+    if (!cfgAdditionObs.cfgNewPtContainer && cfgAdditionObs.cfgManualCk) {
       registry.add("ptpt_1sub1_1sub3_2pc", "", {HistType::kTProfile, {axisIndependent}});
       registry.add("pt_1sub1_1pc", "", {HistType::kTProfile, {axisIndependent}});
       registry.add("pt_1sub1_2pc", "", {HistType::kTProfile, {axisIndependent}});
@@ -459,7 +487,7 @@ struct FlowTask {
 
     o2::framework::AxisSpec axis = axisPt;
     int nPtBins = axis.binEdges.size() - 1;
-    double* ptBins = &(axis.binEdges)[0];
+    double* ptBins = axis.binEdges.data();
     fPtAxis = new TAxis(nPtBins, ptBins);
 
     if (cfgUserIO.cfgOutputNUAWeights) {
@@ -479,39 +507,45 @@ struct FlowTask {
     }
 
     // add in FlowContainer to Get boostrap sample automatically
-    TObjArray* oba = new TObjArray();
+    auto* oba = new TObjArray();
     oba->Add(new TNamed("ChGap22", "ChGap22"));
     oba->Add(new TNamed("ChFull22", "ChFull22"));
     oba->Add(new TNamed("ChFull32", "ChFull32"));
     oba->Add(new TNamed("ChFull42", "ChFull42"));
     oba->Add(new TNamed("ChFull24", "ChFull24"));
     oba->Add(new TNamed("ChFull26", "ChFull26"));
-    for (auto i = 0; i < fPtAxis->GetNbins(); i++)
+    for (auto i = 0; i < fPtAxis->GetNbins(); i++) {
       oba->Add(new TNamed(Form("ChFull22_pt_%i", i + 1), "ChFull22_pTDiff"));
-    for (auto i = 0; i < fPtAxis->GetNbins(); i++)
+    }
+    for (auto i = 0; i < fPtAxis->GetNbins(); i++) {
       oba->Add(new TNamed(Form("ChFull24_pt_%i", i + 1), "ChFull24_pTDiff"));
-    for (auto i = 0; i < fPtAxis->GetNbins(); i++)
+    }
+    for (auto i = 0; i < fPtAxis->GetNbins(); i++) {
       oba->Add(new TNamed(Form("ChFull26_pt_%i", i + 1), "ChFull26_pTDiff"));
+    }
     oba->Add(new TNamed("Ch04Gap22", "Ch04Gap22"));
     oba->Add(new TNamed("Ch06Gap22", "Ch06Gap22"));
     oba->Add(new TNamed("Ch08Gap22", "Ch08Gap22"));
     oba->Add(new TNamed("Ch10Gap22", "Ch10Gap22"));
-    for (auto i = 0; i < fPtAxis->GetNbins(); i++)
+    for (auto i = 0; i < fPtAxis->GetNbins(); i++) {
       oba->Add(new TNamed(Form("Ch10Gap22_pt_%i", i + 1), "Ch10Gap22_pTDiff"));
+    }
     oba->Add(new TNamed("Ch12Gap22", "Ch12Gap22"));
     oba->Add(new TNamed("Ch04Gap32", "Ch04Gap32"));
     oba->Add(new TNamed("Ch06Gap32", "Ch06Gap32"));
     oba->Add(new TNamed("Ch08Gap32", "Ch08Gap32"));
     oba->Add(new TNamed("Ch10Gap32", "Ch10Gap32"));
-    for (auto i = 0; i < fPtAxis->GetNbins(); i++)
+    for (auto i = 0; i < fPtAxis->GetNbins(); i++) {
       oba->Add(new TNamed(Form("Ch10Gap32_pt_%i", i + 1), "Ch10Gap32_pTDiff"));
+    }
     oba->Add(new TNamed("Ch12Gap32", "Ch12Gap32"));
     oba->Add(new TNamed("Ch04Gap42", "Ch04Gap42"));
     oba->Add(new TNamed("Ch06Gap42", "Ch06Gap42"));
     oba->Add(new TNamed("Ch08Gap42", "Ch08Gap42"));
     oba->Add(new TNamed("Ch10Gap42", "Ch10Gap42"));
-    for (auto i = 0; i < fPtAxis->GetNbins(); i++)
+    for (auto i = 0; i < fPtAxis->GetNbins(); i++) {
       oba->Add(new TNamed(Form("Ch10Gap42_pt_%i", i + 1), "Ch10Gap42_pTDiff"));
+    }
     oba->Add(new TNamed("Ch12Gap42", "Ch12Gap42"));
     oba->Add(new TNamed("ChFull422", "ChFull422"));
     oba->Add(new TNamed("Ch04GapA422", "Ch04GapA422"));
@@ -526,8 +560,9 @@ struct FlowTask {
     oba->Add(new TNamed("Ch10Gap3232", "Ch10Gap3232"));
     oba->Add(new TNamed("Ch10Gap4242", "Ch10Gap4242"));
     oba->Add(new TNamed("Ch10Gap24", "Ch10Gap24"));
-    for (auto i = 0; i < fPtAxis->GetNbins(); i++)
+    for (auto i = 0; i < fPtAxis->GetNbins(); i++) {
       oba->Add(new TNamed(Form("Ch10Gap24_pt_%i", i + 1), "Ch10Gap24_pTDiff"));
+    }
     std::vector<std::string> userDefineGFWCorr = cfgUserDefineGFWCorr;
     std::vector<std::string> userDefineGFWName = cfgUserDefineGFWName;
     if (userDefineGFWName.size() != userDefineGFWCorr.size()) {
@@ -538,8 +573,9 @@ struct FlowTask {
       for (uint i = 0; i < userDefineGFWName.size(); i++) {
         if (userDefineGFWCorr.at(i).find("poi") != std::string::npos) {
           LOGF(info, "%d: pT-diff array %s", i, userDefineGFWName.at(i).c_str());
-          for (auto iPt = 0; iPt < fPtAxis->GetNbins(); iPt++)
+          for (auto iPt = 0; iPt < fPtAxis->GetNbins(); iPt++) {
             oba->Add(new TNamed(Form("%s_pt_%i", userDefineGFWName.at(i).c_str(), iPt + 1), Form("%s_pTDiff", userDefineGFWName.at(i).c_str())));
+          }
         } else {
           LOGF(info, "%d: %s", i, userDefineGFWName.at(i).c_str());
           oba->Add(new TNamed(userDefineGFWName.at(i).c_str(), userDefineGFWName.at(i).c_str()));
@@ -652,10 +688,10 @@ struct FlowTask {
           break;
         }
         if (userDefineGFWCorr.at(i).find("poi") != std::string::npos) {
-          corrconfigs.push_back(fGFW->GetCorrelatorConfig(userDefineGFWCorr.at(i).c_str(), userDefineGFWName.at(i).c_str(), kTRUE));
+          corrconfigs.push_back(fGFW->GetCorrelatorConfig(userDefineGFWCorr.at(i), userDefineGFWName.at(i), kTRUE));
           LOGF(info, "corrconfigs.at(%d): enable pt-Diff for %s %s", corrconfigs.size() - 1, userDefineGFWCorr.at(i).c_str(), userDefineGFWName.at(i).c_str());
         } else {
-          corrconfigs.push_back(fGFW->GetCorrelatorConfig(userDefineGFWCorr.at(i).c_str(), userDefineGFWName.at(i).c_str(), kFALSE));
+          corrconfigs.push_back(fGFW->GetCorrelatorConfig(userDefineGFWCorr.at(i), userDefineGFWName.at(i), kFALSE));
           LOGF(info, "corrconfigs.at(%d): %s %s", corrconfigs.size() - 1, userDefineGFWCorr.at(i).c_str(), userDefineGFWName.at(i).c_str());
         }
       }
@@ -667,18 +703,56 @@ struct FlowTask {
     // Mask 1: vn-[pT], 3: vn-[pT^2], 7: vn-[pT^3], 15: vn-[pT^4]
     gfwConfigs.SetpTCorrMasks(cfgUserPtVnCorrConfig->GetpTCorrMasks());
     gfwConfigs.Print();
-    fFCpt->setUseCentralMoments(cfgUseCentralMoments);
-    fFCpt->setUseGapMethod(true);
-    if (!cfgUserIO.cfgUserPtVnEvWeightEnabled)
+    if (!cfgUserIO.cfgUserPtVnEvWeightEnabled) {
       fFCpt->setEventWeight(EventWeight::UnityWeight);
-    else
+    } else {
       fFCpt->setEventWeight(EventWeight::TupleWeight);
-    fFCpt->initialise(axisIndependent, cfgMpar, gfwConfigs, cfgNbootstrap);
-    if (cfgEtaGapPtPtEnabled) {
-      for (int i = 0; i < 4; ++i) { // o2-linter: disable=magic-number (maximum of 4 subevents)
-        if (cfgPtPtGaps->getData()[i][0] < -1. || cfgPtPtGaps->getData()[i][1] < -1.)
+    }
+    if (cfgAdditionObs.cfgNewPtContainer) {
+      cfgAdditionObs.npcRegions.SetNames(cfgAdditionObs.cfgNpcRegions->GetNames());
+      cfgAdditionObs.npcRegions.SetEtaMin(cfgAdditionObs.cfgNpcRegions->GetEtaMin());
+      cfgAdditionObs.npcRegions.SetEtaMax(cfgAdditionObs.cfgNpcRegions->GetEtaMax());
+      cfgAdditionObs.npcRegions.SetpTDifs(cfgAdditionObs.cfgNpcRegions->GetpTDifs());
+      cfgAdditionObs.npcRegions.SetBitmasks(cfgAdditionObs.cfgNpcRegions->GetBitmasks());
+      cfgAdditionObs.npcPtVnCorrConfig.SetCorrs(cfgAdditionObs.cfgNpcPtVnCorrConfig->GetCorrs());
+      cfgAdditionObs.npcPtVnCorrConfig.SetHeads(cfgAdditionObs.cfgNpcPtVnCorrConfig->GetHeads());
+      cfgAdditionObs.npcPtVnCorrConfig.SetpTDifs(cfgAdditionObs.cfgNpcPtVnCorrConfig->GetpTDifs());
+      cfgAdditionObs.npcPtVnCorrConfig.SetpTCorrMasks(cfgAdditionObs.cfgNpcPtVnCorrConfig->GetpTCorrMasks());
+      cfgAdditionObs.npcRegions.Print();
+      cfgAdditionObs.npcPtVnCorrConfig.Print();
+      fFCpt->initialise(axisIndependent, cfgAdditionObs.npcRegions, cfgAdditionObs.npcPtVnCorrConfig, cfgNbootstrap);
+
+      for (int region = 0; region < cfgAdditionObs.npcRegions.GetSize(); ++region) {
+        cfgAdditionObs.npcGfw.AddRegion(cfgAdditionObs.npcRegions.GetNames()[region], cfgAdditionObs.npcRegions.GetEtaMin()[region],
+                                        cfgAdditionObs.npcRegions.GetEtaMax()[region], 1,
+                                        cfgAdditionObs.npcRegions.GetBitmasks()[region]);
+      }
+      std::vector<std::string> npcGFWCorr = cfgAdditionObs.cfgNpcGFWCorr;
+      if (!npcGFWCorr.empty()) {
+        for (uint i = 0; i < npcGFWCorr.size(); i++) {
+          cfgAdditionObs.npcGfw.GetCorrelatorConfig(npcGFWCorr.at(i));
+        }
+      }
+      cfgAdditionObs.npcGfw.CreateRegions();
+    } else {
+      fFCpt->setUseCentralMoments(cfgUseCentralMoments);
+      fFCpt->setUseGapMethod(true);
+      fFCpt->initialise(axisIndependent, cfgMpar, gfwConfigs, cfgNbootstrap);
+    }
+    if (!cfgAdditionObs.cfgNewPtContainer && cfgEtaGapPtPtEnabled) {
+      const auto& gaps = cfgPtPtGaps.value;
+      const auto nSubevents = gaps.rows();
+      if (nSubevents > MaxPtPtSubevents || gaps.cols() != PtPtGapColumns) {
+        LOGF(fatal, "cfgPtPtGaps must have at most %u rows and exactly %u columns (got %u rows and %u columns)", MaxPtPtSubevents, PtPtGapColumns, nSubevents, gaps.cols());
+        return;
+      }
+      for (uint32_t i = 0; i < nSubevents; ++i) {
+        const auto etaMin = gaps.get(i, 0u);
+        const auto etaMax = gaps.get(i, 1u);
+        if (etaMin < -1. || etaMax < -1.) {
           continue;
-        etagapsPtPt.push_back(std::make_pair(cfgPtPtGaps->getData()[i][0], cfgPtPtGaps->getData()[i][1]));
+        }
+        etagapsPtPt.emplace_back(etaMin, etaMax);
       }
       for (const auto& [etamin, etamax] : etagapsPtPt) {
         LOGF(info, "pt-pt subevent: {%.1f,%.1f}", etamin, etamax);
@@ -686,18 +760,20 @@ struct FlowTask {
       fFCpt->initialiseSubevent(axisIndependent, cfgMpar, etagapsPtPt.size(), cfgNbootstrap);
     }
     for (auto i = 0; i < gfwConfigs.GetSize(); ++i) {
-      corrconfigsPtVn.push_back(fGFW->GetCorrelatorConfig(gfwConfigs.GetCorrs()[i], gfwConfigs.GetHeads()[i], gfwConfigs.GetpTDifs()[i]));
+      corrconfigsPtVn.push_back(fGFW->GetCorrelatorConfig(gfwConfigs.GetCorrs()[i], gfwConfigs.GetHeads()[i], gfwConfigs.GetpTDifs()[i] != 0));
     }
     if (doprocessMCGen) {
       fFCptgen->setUseCentralMoments(cfgUseCentralMoments);
       fFCptgen->setUseGapMethod(true);
-      if (!cfgUserIO.cfgUserPtVnEvWeightEnabled)
+      if (!cfgUserIO.cfgUserPtVnEvWeightEnabled) {
         fFCptgen->setEventWeight(EventWeight::UnityWeight);
-      else
+      } else {
         fFCptgen->setEventWeight(EventWeight::TupleWeight);
+      }
       fFCptgen->initialise(axisIndependent, cfgMpar, gfwConfigs, cfgNbootstrap);
-      if (cfgEtaGapPtPtEnabled)
+      if (cfgEtaGapPtPtEnabled) {
         fFCptgen->initialiseSubevent(axisIndependent, cfgMpar, etagapsPtPt.size(), cfgNbootstrap);
+      }
     }
     fGFW->CreateRegions();
 
@@ -707,24 +783,24 @@ struct FlowTask {
       cfgFuncParas.multGlobalPVCutPars = cfgFuncParas.cfgMultGlobalPVCutPars;
       cfgFuncParas.multMultV0ACutPars = cfgFuncParas.cfgMultMultV0ACutPars;
       cfgFuncParas.fMultPVT0CCutLow = new TF1("fMultPVT0CCutLow", cfgFuncParas.cfgMultCentLowCutFunction->c_str(), 0, 100);
-      cfgFuncParas.fMultPVT0CCutLow->SetParameters(&(cfgFuncParas.multPVT0CCutPars[0]));
+      cfgFuncParas.fMultPVT0CCutLow->SetParameters(cfgFuncParas.multPVT0CCutPars.data());
       cfgFuncParas.fMultPVT0CCutHigh = new TF1("fMultPVT0CCutHigh", cfgFuncParas.cfgMultCentHighCutFunction->c_str(), 0, 100);
-      cfgFuncParas.fMultPVT0CCutHigh->SetParameters(&(cfgFuncParas.multPVT0CCutPars[0]));
+      cfgFuncParas.fMultPVT0CCutHigh->SetParameters(cfgFuncParas.multPVT0CCutPars.data());
 
       cfgFuncParas.fMultT0CCutLow = new TF1("fMultT0CCutLow", cfgFuncParas.cfgMultCentLowCutFunction->c_str(), 0, 100);
-      cfgFuncParas.fMultT0CCutLow->SetParameters(&(cfgFuncParas.multT0CCutPars[0]));
+      cfgFuncParas.fMultT0CCutLow->SetParameters(cfgFuncParas.multT0CCutPars.data());
       cfgFuncParas.fMultT0CCutHigh = new TF1("fMultT0CCutHigh", cfgFuncParas.cfgMultCentHighCutFunction->c_str(), 0, 100);
-      cfgFuncParas.fMultT0CCutHigh->SetParameters(&(cfgFuncParas.multT0CCutPars[0]));
+      cfgFuncParas.fMultT0CCutHigh->SetParameters(cfgFuncParas.multT0CCutPars.data());
 
       cfgFuncParas.fMultGlobalPVCutLow = new TF1("fMultGlobalPVCutLow", cfgFuncParas.cfgMultMultPVLowCutFunction->c_str(), 0, 4000);
-      cfgFuncParas.fMultGlobalPVCutLow->SetParameters(&(cfgFuncParas.multGlobalPVCutPars[0]));
+      cfgFuncParas.fMultGlobalPVCutLow->SetParameters(cfgFuncParas.multGlobalPVCutPars.data());
       cfgFuncParas.fMultGlobalPVCutHigh = new TF1("fMultGlobalPVCutHigh", cfgFuncParas.cfgMultMultPVHighCutFunction->c_str(), 0, 4000);
-      cfgFuncParas.fMultGlobalPVCutHigh->SetParameters(&(cfgFuncParas.multGlobalPVCutPars[0]));
+      cfgFuncParas.fMultGlobalPVCutHigh->SetParameters(cfgFuncParas.multGlobalPVCutPars.data());
 
       cfgFuncParas.fMultMultV0ACutLow = new TF1("fMultMultV0ACutLow", cfgFuncParas.cfgMultMultV0ALowCutFunction->c_str(), 0, 4000);
-      cfgFuncParas.fMultMultV0ACutLow->SetParameters(&(cfgFuncParas.multMultV0ACutPars[0]));
+      cfgFuncParas.fMultMultV0ACutLow->SetParameters(cfgFuncParas.multMultV0ACutPars.data());
       cfgFuncParas.fMultMultV0ACutHigh = new TF1("fMultMultV0ACutHigh", cfgFuncParas.cfgMultMultV0AHighCutFunction->c_str(), 0, 4000);
-      cfgFuncParas.fMultMultV0ACutHigh->SetParameters(&(cfgFuncParas.multMultV0ACutPars[0]));
+      cfgFuncParas.fMultMultV0ACutHigh->SetParameters(cfgFuncParas.multMultV0ACutPars.data());
 
       cfgFuncParas.fT0AV0AMean = new TF1("fT0AV0AMean", "[0]+[1]*x", 0, 200000);
       cfgFuncParas.fT0AV0AMean->SetParameters(-1601.0581, 9.417652e-01);
@@ -739,7 +815,7 @@ struct FlowTask {
 
     if (cfgTrackDensityCorrUse) {
       std::vector<double> pTEffBins = {0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.4, 1.8, 2.2, 2.6, 3.0};
-      hFindPtBin = new TH1D("hFindPtBin", "hFindPtBin", pTEffBins.size() - 1, &pTEffBins[0]);
+      hFindPtBin = new TH1D("hFindPtBin", "hFindPtBin", pTEffBins.size() - 1, pTEffBins.data());
       funcEff.resize(pTEffBins.size() - 1);
       // LHC24g3 Eff
       std::vector<double> f1p0 = cfgFuncParas.cfgTrackDensityP0;
@@ -756,28 +832,39 @@ struct FlowTask {
       funcV4->SetParameters(0.008845, 0.000259668, -3.24435e-06, 4.54837e-08, -6.01825e-10);
     }
 
-    if (cfgTrackCuts->getData()[kDCAxyNSigma][kTrCutObs]) {
+    readMatrix(cfgTrackCuts->getData(), trackCuts);
+    if (trackCuts[kDCAxyNSigma][kTrCutObs] != 0.f) {
       cfgFuncParas.fPtDepDCAxy = new TF1("ptDepDCAxy", Form("[0]*%s", cfgFuncParas.cfgDCAxyFunc->c_str()), 0.001, 1000);
-      cfgFuncParas.fPtDepDCAxy->SetParameter(0, cfgTrackCuts->getData()[kDCAxyNSigma][kTrCutObs]);
-      LOGF(info, "DCAxy pt-dependence function: %s", Form("%0.1f * %s", cfgTrackCuts->getData()[kDCAxyNSigma][kTrCutObs], cfgFuncParas.cfgDCAxyFunc->c_str()));
+      cfgFuncParas.fPtDepDCAxy->SetParameter(0, trackCuts[kDCAxyNSigma][kTrCutObs]);
+      LOGF(info, "DCAxy pt-dependence function: %s", Form("%0.1f * %s", trackCuts[kDCAxyNSigma][kTrCutObs], cfgFuncParas.cfgDCAxyFunc->c_str()));
     }
-    if (cfgTrackCuts->getData()[kDCAxyNSigma][kTrCutNch]) {
+    if (trackCuts[kDCAxyNSigma][kTrCutNch] != 0.f) {
       cfgFuncParas.fPtDepDCAxyForNch = new TF1("ptDepDCAxyForNch", Form("[0]*%s", cfgFuncParas.cfgDCAxyFunc->c_str()), 0.001, 1000);
-      cfgFuncParas.fPtDepDCAxyForNch->SetParameter(0, cfgTrackCuts->getData()[kDCAxyNSigma][kTrCutNch]);
-      LOGF(info, "DCAxy pt-dependence function for Nch: %s", Form("%0.1f * %s", cfgTrackCuts->getData()[kDCAxyNSigma][kTrCutNch], cfgFuncParas.cfgDCAxyFunc->c_str()));
+      cfgFuncParas.fPtDepDCAxyForNch->SetParameter(0, trackCuts[kDCAxyNSigma][kTrCutNch]);
+      LOGF(info, "DCAxy pt-dependence function for Nch: %s", Form("%0.1f * %s", trackCuts[kDCAxyNSigma][kTrCutNch], cfgFuncParas.cfgDCAxyFunc->c_str()));
     }
-    if (cfgTrackCuts->getData()[kDCAzNSigma][kTrCutObs]) {
+    if (trackCuts[kDCAzNSigma][kTrCutObs] != 0.f) {
       cfgFuncParas.fPtDepDCAz = new TF1("ptDepDCAz", Form("[0]*%s", cfgFuncParas.cfgDCAzFunc->c_str()), 0.001, 1000);
-      cfgFuncParas.fPtDepDCAz->SetParameter(0, cfgTrackCuts->getData()[kDCAzNSigma][kTrCutObs]);
-      LOGF(info, "DCAz pt-dependence function: %s", Form("%0.1f * %s", cfgTrackCuts->getData()[kDCAzNSigma][kTrCutObs], cfgFuncParas.cfgDCAzFunc->c_str()));
+      cfgFuncParas.fPtDepDCAz->SetParameter(0, trackCuts[kDCAzNSigma][kTrCutObs]);
+      LOGF(info, "DCAz pt-dependence function: %s", Form("%0.1f * %s", trackCuts[kDCAzNSigma][kTrCutObs], cfgFuncParas.cfgDCAzFunc->c_str()));
     }
-    if (cfgTrackCuts->getData()[kDCAzNSigma][kTrCutNch]) {
+    if (trackCuts[kDCAzNSigma][kTrCutNch] != 0.f) {
       cfgFuncParas.fPtDepDCAzForNch = new TF1("ptDepDCAzForNch", Form("[0]*%s", cfgFuncParas.cfgDCAzFunc->c_str()), 0.001, 1000);
-      cfgFuncParas.fPtDepDCAzForNch->SetParameter(0, cfgTrackCuts->getData()[kDCAzNSigma][kTrCutNch]);
-      LOGF(info, "DCAz pt-dependence function for Nch: %s", Form("%0.1f * %s", cfgTrackCuts->getData()[kDCAzNSigma][kTrCutNch], cfgFuncParas.cfgDCAzFunc->c_str()));
+      cfgFuncParas.fPtDepDCAzForNch->SetParameter(0, trackCuts[kDCAzNSigma][kTrCutNch]);
+      LOGF(info, "DCAz pt-dependence function for Nch: %s", Form("%0.1f * %s", trackCuts[kDCAzNSigma][kTrCutNch], cfgFuncParas.cfgDCAzFunc->c_str()));
     }
     if (!cfgEvSelRCTflags.value.empty()) {
-      rctChecker.init(cfgEvSelRCTflags.value.c_str()); // override initialzation
+      rctChecker.init(cfgEvSelRCTflags.value); // override initialzation
+    }
+  }
+
+  template <typename T, typename P>
+  void readMatrix(Array2D<T> const& mat, P& array)
+  {
+    for (auto i = 0; i < static_cast<int>(mat.rows); ++i) {
+      for (auto j = 0; j < static_cast<int>(mat.cols); ++j) {
+        array[i][j] = mat(i, j);
+      }
     }
   }
 
@@ -788,30 +875,34 @@ struct FlowTask {
     th3sPerRun.insert(std::make_pair(runNumber, histPhiEtaVtxz));
   }
 
-  template <char... chars>
-  void fillProfile(const GFW::CorrConfig& corrconf, const ConstStr<chars...>& tarName, const double& cent)
+  template <typename TName>
+    requires is_const_str<TName>::value
+  void fillProfile(const GFW::CorrConfig& corrconf, const TName& tarName, const double& cent)
   {
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
-    if (dnx == 0)
-      return;
-    if (!corrconf.pTDif) {
-      val = fGFW->Calculate(corrconf, 0, kFALSE).real() / dnx;
-      if (std::fabs(val) < 1)
-        registry.fill(tarName, cent, val, dnx);
+    if (dnx == 0) {
       return;
     }
-    return;
+    if (!corrconf.pTDif) {
+      val = fGFW->Calculate(corrconf, 0, kFALSE).real() / dnx;
+      if (std::fabs(val) < 1) {
+        registry.fill(tarName, cent, val, dnx);
+      }
+      return;
+    }
   }
 
-  template <char... chars, char... chars2>
-  void fillpTvnProfile(const GFW::CorrConfig& corrconf, const double& sum_pt, const double& WeffEvent, const ConstStr<chars...>& vnWeff, const ConstStr<chars2...>& vnpT, const double& cent)
+  template <typename TName, typename TName2>
+    requires(is_const_str<TName>::value && is_const_str<TName2>::value)
+  void fillpTvnProfile(const GFW::CorrConfig& corrconf, const double& sum_pt, const double& WeffEvent, const TName& vnWeff, const TName2& vnpT, const double& cent)
   {
     double meanPt = sum_pt / WeffEvent;
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
-    if (dnx == 0)
+    if (dnx == 0) {
       return;
+    }
     if (!corrconf.pTDif) {
       val = fGFW->Calculate(corrconf, 0, kFALSE).real() / dnx;
       if (std::fabs(val) < 1) {
@@ -820,15 +911,15 @@ struct FlowTask {
       }
       return;
     }
-    return;
   }
 
   void fillNptV2Profile(const GFW::CorrConfig& corrconf, const std::vector<float>& npt, const double& cent, const int& isample)
   {
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
-    if (dnx == 0)
+    if (dnx == 0) {
       return;
+    }
     if (!corrconf.pTDif) {
       val = fGFW->Calculate(corrconf, 0, kFALSE).real() / dnx;
       if (std::fabs(val) < 1) {
@@ -839,17 +930,17 @@ struct FlowTask {
       }
       return;
     }
-    return;
   }
 
   template <DataType dt>
   void fillFC(const GFW::CorrConfig& corrconf, const double& cent, const double& rndm)
   {
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
     if (!corrconf.pTDif) {
-      if (dnx == 0)
+      if (dnx == 0) {
         return;
+      }
       val = fGFW->Calculate(corrconf, 0, kFALSE).real() / dnx;
       if (std::fabs(val) < 1) {
         (dt == kGen) ? fFCgen->FillProfile(corrconf.Head.c_str(), cent, val, dnx, rndm) : fFC->FillProfile(corrconf.Head.c_str(), cent, val, dnx, rndm);
@@ -858,14 +949,14 @@ struct FlowTask {
     }
     for (auto i = 1; i <= fPtAxis->GetNbins(); i++) {
       dnx = fGFW->Calculate(corrconf, i - 1, kTRUE).real();
-      if (dnx == 0)
+      if (dnx == 0) {
         continue;
+      }
       val = fGFW->Calculate(corrconf, i - 1, kFALSE).real() / dnx;
       if (std::fabs(val) < 1) {
         (dt == kGen) ? fFCgen->FillProfile(Form("%s_pt_%i", corrconf.Head.c_str(), i), cent, val, dnx, rndm) : fFC->FillProfile(Form("%s_pt_%i", corrconf.Head.c_str(), i), cent, val, dnx, rndm);
       }
     }
-    return;
   }
 
   template <DataType dt, typename TTrack>
@@ -899,8 +990,9 @@ struct FlowTask {
     for (uint l_ind = 0; l_ind < corrconfigsPtVn.size(); ++l_ind) {
       if (!corrconfigsPtVn.at(l_ind).pTDif) {
         auto dnx = fGFW->Calculate(corrconfigsPtVn.at(l_ind), 0, kTRUE).real();
-        if (dnx == 0)
+        if (dnx == 0) {
           continue;
+        }
         auto val = fGFW->Calculate(corrconfigsPtVn.at(l_ind), 0, kFALSE).real() / dnx;
         if (std::abs(val) < 1) {
           (dt == kGen) ? fFCptgen->fillVnPtProfiles(l_ind, centmult, val, dnx, rndm, gfwConfigs.GetpTCorrMasks()[l_ind]) : fFCpt->fillVnPtProfiles(l_ind, centmult, val, dnx, rndm, gfwConfigs.GetpTCorrMasks()[l_ind]);
@@ -908,14 +1000,14 @@ struct FlowTask {
         continue;
       }
     }
-    return;
   }
 
   void loadCorrections(uint64_t timestamp)
   {
-    if (correctionsLoaded)
+    if (correctionsLoaded) {
       return;
-    if (cfgUserIO.cfgAcceptance.value.empty() == false) {
+    }
+    if (!cfgUserIO.cfgAcceptance.value.empty()) {
       mAcceptance = ccdb->getForTimeStamp<GFWWeights>(cfgUserIO.cfgAcceptance, timestamp);
       if (mAcceptance)
         LOGF(info, "Loaded acceptance weights from %s (%p)", cfgUserIO.cfgAcceptance.value.c_str(), static_cast<void*>(mAcceptance));
@@ -1059,6 +1151,7 @@ struct FlowTask {
       registry.fill(HIST("hEventCountSpecific"), 9.5);
 
     if (cfgEvSelMultCorrelation) {
+      // mult-cent correlations cut requires specifically FT0C centrality
       if (cfgFuncParas.cfgMultPVT0CCutEnabled) {
         if (multNTracksPV < cfgFuncParas.fMultPVT0CCutLow->Eval(centrality))
           return 0;
@@ -1119,21 +1212,25 @@ struct FlowTask {
   template <typename TTrack>
   bool trackSelected(const TTrack& track)
   {
-    if (cfgTrackCuts->getData()[kDCAxyNSigma][kTrCutObs] && (std::fabs(track.dcaXY()) > cfgFuncParas.fPtDepDCAxy->Eval(track.pt())))
+    if (trackCuts[kDCAxyNSigma][kTrCutObs] != 0.f && cfgFuncParas.fPtDepDCAxy != nullptr && (std::fabs(track.dcaXY()) > cfgFuncParas.fPtDepDCAxy->Eval(track.pt()))) {
       return false;
-    if (cfgTrackCuts->getData()[kDCAzNSigma][kTrCutObs] && (std::fabs(track.dcaZ()) > cfgFuncParas.fPtDepDCAz->Eval(track.pt())))
+    }
+    if (trackCuts[kDCAzNSigma][kTrCutObs] != 0.f && cfgFuncParas.fPtDepDCAz != nullptr && (std::fabs(track.dcaZ()) > cfgFuncParas.fPtDepDCAz->Eval(track.pt()))) {
       return false;
-    return ((track.tpcNClsFound() >= cfgTrackCuts->getData()[kTPCclu][kTrCutObs]) && (track.tpcNClsCrossedRows() >= cfgTrackCuts->getData()[kTPCCrossedRows][kTrCutObs]) && (track.itsNCls() >= cfgTrackCuts->getData()[kITSclu][kTrCutObs]) && (track.tpcChi2NCl() < cfgTrackCuts->getData()[kChi2prTPCcls][kTrCutObs]) && (std::fabs(track.dcaZ()) < cfgTrackCuts->getData()[kDCAz][kTrCutObs]));
+    }
+    return ((track.tpcNClsFound() >= trackCuts[kTPCclu][kTrCutObs]) && (track.tpcNClsCrossedRows() >= trackCuts[kTPCCrossedRows][kTrCutObs]) && (track.itsNCls() >= trackCuts[kITSclu][kTrCutObs]) && (track.tpcChi2NCl() < trackCuts[kChi2prTPCcls][kTrCutObs]) && (std::fabs(track.dcaZ()) < trackCuts[kDCAz][kTrCutObs]));
   }
 
   template <typename TTrack>
   bool trackSelectedForNch(const TTrack& track)
   {
-    if (cfgTrackCuts->getData()[kDCAxyNSigma][kTrCutNch] && (std::fabs(track.dcaXY()) > cfgFuncParas.fPtDepDCAxyForNch->Eval(track.pt())))
+    if (trackCuts[kDCAxyNSigma][kTrCutNch] != 0.f && cfgFuncParas.fPtDepDCAxyForNch != nullptr && (std::fabs(track.dcaXY()) > cfgFuncParas.fPtDepDCAxyForNch->Eval(track.pt()))) {
       return false;
-    if (cfgTrackCuts->getData()[kDCAzNSigma][kTrCutNch] && (std::fabs(track.dcaZ()) > cfgFuncParas.fPtDepDCAzForNch->Eval(track.pt())))
+    }
+    if (trackCuts[kDCAzNSigma][kTrCutNch] != 0.f && cfgFuncParas.fPtDepDCAzForNch != nullptr && (std::fabs(track.dcaZ()) > cfgFuncParas.fPtDepDCAzForNch->Eval(track.pt()))) {
       return false;
-    return ((track.tpcNClsFound() >= cfgTrackCuts->getData()[kTPCclu][kTrCutNch]) && (track.tpcNClsCrossedRows() >= cfgTrackCuts->getData()[kTPCCrossedRows][kTrCutNch]) && (track.itsNCls() >= cfgTrackCuts->getData()[kITSclu][kTrCutNch]) && (track.tpcChi2NCl() < cfgTrackCuts->getData()[kChi2prTPCcls][kTrCutNch]) && (std::fabs(track.dcaZ()) < cfgTrackCuts->getData()[kDCAz][kTrCutNch]));
+    }
+    return ((track.tpcNClsFound() >= trackCuts[kTPCclu][kTrCutNch]) && (track.tpcNClsCrossedRows() >= trackCuts[kTPCCrossedRows][kTrCutNch]) && (track.itsNCls() >= trackCuts[kITSclu][kTrCutNch]) && (track.tpcChi2NCl() < trackCuts[kChi2prTPCcls][kTrCutNch]) && (std::fabs(track.dcaZ()) < trackCuts[kDCAz][kTrCutNch]));
   }
 
   template <typename TTrack>
@@ -1179,7 +1276,7 @@ struct FlowTask {
   template <typename TCollision>
   float getCentrality(TCollision const& collision)
   {
-    float cent;
+    float cent = NAN;
     switch (cfgCentEstimator) {
       case kCentFT0C:
         cent = collision.centFT0C();
@@ -1241,18 +1338,22 @@ struct FlowTask {
     }
 
     registry.fill(HIST("hEventCount"), 2.5);
+    float cent = getCentrality(collision);
     if (!cfgUserIO.cfgUseSmallMemory) {
       registry.fill(HIST("BeforeCut_globalTracks_centT0C"), collision.centFT0C(), tracks.size());
       registry.fill(HIST("BeforeCut_PVTracks_centT0C"), collision.centFT0C(), collision.multNTracksPV());
+      registry.fill(HIST("BeforeCut_globalTracks_centNGlobal"), collision.centNGlobal(), tracks.size());
+      registry.fill(HIST("BeforeCut_PVTracks_centNGlobal"), collision.centNGlobal(), collision.multNTracksPV());
       registry.fill(HIST("BeforeCut_globalTracks_PVTracks"), collision.multNTracksPV(), tracks.size());
       registry.fill(HIST("BeforeCut_globalTracks_multT0A"), collision.multFT0A(), tracks.size());
       registry.fill(HIST("BeforeCut_globalTracks_multV0A"), collision.multFV0A(), tracks.size());
       registry.fill(HIST("BeforeCut_multV0A_multT0A"), collision.multFT0A(), collision.multFV0A());
       registry.fill(HIST("BeforeCut_multT0C_centT0C"), collision.centFT0C(), collision.multFT0C());
+      registry.fill(HIST("BeforeCut_multT0C_centNGlobal"), collision.centNGlobal(), collision.multFT0C());
     }
-    float cent = getCentrality(collision);
 
-    if (cfgUseAdditionalEventCut && !eventSelected(collision, tracks.size(), cent))
+    // mult-cent correlation cut requires FT0C centrality specifically
+    if (cfgUseAdditionalEventCut && !eventSelected(collision, tracks.size(), collision.centFT0C()))
       return;
     registry.fill(HIST("hEventCount"), 3.5);
     float lRandom = fRndm->Rndm();
@@ -1264,6 +1365,9 @@ struct FlowTask {
     fGFW->Clear();
     fFCpt->clearVector();
     cfgAdditionObs.nPt.clear();
+    if (cfgAdditionObs.cfgNewPtContainer) {
+      cfgAdditionObs.npcGfw.Clear();
+    }
     if (cfgGetInteractionRate) {
       initHadronicRate(bc);
       double hadronicRate = mRateFetcher.fetch(ccdb.service, bc.timestamp(), mRunNumber, "ZNC hadronic") * 1.e-3; //
@@ -1279,11 +1383,14 @@ struct FlowTask {
     if (!cfgUserIO.cfgUseSmallMemory) {
       registry.fill(HIST("globalTracks_centT0C"), collision.centFT0C(), tracks.size());
       registry.fill(HIST("PVTracks_centT0C"), collision.centFT0C(), collision.multNTracksPV());
+      registry.fill(HIST("globalTracks_centNGlobal"), collision.centNGlobal(), tracks.size());
+      registry.fill(HIST("PVTracks_centNGlobal"), collision.centNGlobal(), collision.multNTracksPV());
       registry.fill(HIST("globalTracks_PVTracks"), collision.multNTracksPV(), tracks.size());
       registry.fill(HIST("globalTracks_multT0A"), collision.multFT0A(), tracks.size());
       registry.fill(HIST("globalTracks_multV0A"), collision.multFV0A(), tracks.size());
       registry.fill(HIST("multV0A_multT0A"), collision.multFT0A(), collision.multFV0A());
       registry.fill(HIST("multT0C_centT0C"), collision.centFT0C(), collision.multFT0C());
+      registry.fill(HIST("multT0C_centNGlobal"), collision.centNGlobal(), collision.multFT0C());
       registry.fill(HIST("centFT0CVar_centFT0C"), collision.centFT0C(), collision.centFT0CVariant1());
       registry.fill(HIST("centFT0M_centFT0C"), collision.centFT0C(), collision.centFT0M());
       registry.fill(HIST("centFV0A_centFT0C"), collision.centFT0C(), collision.centFV0A());
@@ -1310,7 +1417,7 @@ struct FlowTask {
       // magnet field dependence cut
       magnetfield = getMagneticField(bc.timestamp());
     }
-    AcceptedTracks acceptedTracks{0, 0, 0, 0};
+    AcceptedTracks acceptedTracks{.nNeg = 0, .nMid = 0, .nPos = 0, .nFull = 0};
     std::vector<float> consistentEventVector = cfgUserIO.cfgConsistentEventVector;
     if (cfgUserIO.cfgConsistentEventFlag)
       LOGF(info, "consistentEventVector.size = %u", consistentEventVector.size());
@@ -1417,7 +1524,7 @@ struct FlowTask {
           weffEventWithinGap08 += weff;
           weffEventSquareWithinGap08 += weff * weff;
         }
-        if (cfgAdditionObs.cfgManualCk) {
+        if (!cfgAdditionObs.cfgNewPtContainer && cfgAdditionObs.cfgManualCk) {
           if (track.eta() >= etagapsPtPt[0].first && track.eta() <= etagapsPtPt[0].second) {
             mpt_sub1 += weff * track.pt();
             mpt_sub1_weffEv += weff;
@@ -1443,28 +1550,46 @@ struct FlowTask {
         fGFW->Fill(track.eta(), fPtAxis->FindBin(track.pt()) - 1, track.phi(), wacc * weff, 2);
       if (withinPtPOI && withinPtRef)
         fGFW->Fill(track.eta(), fPtAxis->FindBin(track.pt()) - 1, track.phi(), wacc * weff, 4);
-      if (cfgUsePtRef && withinPtRef)
-        fillPtSums<kReco>(track, weff);
-      if (!cfgUsePtRef && withinPtPOI)
-        fillPtSums<kReco>(track, weff);
+      if (cfgAdditionObs.cfgNewPtContainer) {
+        if (cfgUsePtRef && withinPtRef)
+          fFCpt->fill(track.eta(), weff, track.pt(), 1);
+        if (!cfgUsePtRef && withinPtPOI)
+          fFCpt->fill(track.eta(), weff, track.pt(), 1);
+        if (withinPtRef)
+          cfgAdditionObs.npcGfw.Fill(track.eta(), fPtAxis->FindBin(track.pt()) - 1, track.phi(), wacc * weff, 1);
+        if (withinPtPOI)
+          cfgAdditionObs.npcGfw.Fill(track.eta(), fPtAxis->FindBin(track.pt()) - 1, track.phi(), wacc * weff, 2);
+        if (withinPtPOI && withinPtRef)
+          cfgAdditionObs.npcGfw.Fill(track.eta(), fPtAxis->FindBin(track.pt()) - 1, track.phi(), wacc * weff, 4);
+      } else {
+        if (cfgUsePtRef && withinPtRef)
+          fillPtSums<kReco>(track, weff);
+        if (!cfgUsePtRef && withinPtPOI)
+          fillPtSums<kReco>(track, weff);
+      }
     }
     registry.fill(HIST("hTrackCorrection2d"), nTracksUncorrected, nTracksCorrected);
     if (cfgUseNch && cfgUseNchCorrected) {
       independent = nTracksCorrected;
     }
 
-    if (cfgUserIO.cfgConsistentEventFlag) {
-      if (cfgUserIO.cfgConsistentEventFlag & 1) {
+    constexpr unsigned int kTwoParticleGap = 1u;
+    constexpr unsigned int kFourParticleFull = 2u;
+    constexpr unsigned int kFourParticleGap = 4u;
+    constexpr unsigned int kFourParticleThreeSubevents = 8u;
+    const auto consistentEventMask = static_cast<unsigned int>(cfgUserIO.cfgConsistentEventFlag.value);
+    if (consistentEventMask != 0u) {
+      if ((consistentEventMask & kTwoParticleGap) != 0u) {
         if (!acceptedTracks.nPos || !acceptedTracks.nNeg)
           return;
-      } else if (cfgUserIO.cfgConsistentEventFlag & 2) {
+      } else if ((consistentEventMask & kFourParticleFull) != 0u) {
         if (acceptedTracks.nFull < 4) // o2-linter: disable=magic-number (at least four tracks in full acceptance)
           return;
-      } else if (cfgUserIO.cfgConsistentEventFlag & 4) {
+      } else if ((consistentEventMask & kFourParticleGap) != 0u) {
         if (acceptedTracks.nPos < 2 || acceptedTracks.nNeg < 2) // o2-linter: disable=magic-number (at least two tracks in each subevent)
           return;
       }
-      if (cfgUserIO.cfgConsistentEventFlag & 8) {
+      if ((consistentEventMask & kFourParticleThreeSubevents) != 0u) {
         if (acceptedTracks.nPos < 2 || acceptedTracks.nMid < 2 || acceptedTracks.nNeg < 2) // o2-linter: disable=magic-number (at least two tracks in all three subevents)
           return;
       }
@@ -1475,11 +1600,10 @@ struct FlowTask {
       double deltaPt = meanPt - cfgAdditionObs.hEvAvgMeanPt->GetBinContent(cfgAdditionObs.hEvAvgMeanPt->FindBin(independent));
       double normDeltaPt = deltaPt / meanPt;
       registry.fill(HIST("hNormDeltaPt_X"), normDeltaPt, independent, weffEvent);
-      if (cfgAdditionObs.cfgDptDisSelectionSwitch == kLowDptCut && normDeltaPt > cfgAdditionObs.fDptDisCutLow->GetBinContent(cfgAdditionObs.fDptDisCutLow->FindBin(independent))) {
-        // only keep low 10% dpt event
-        return;
-      } else if (cfgAdditionObs.cfgDptDisSelectionSwitch == kHighDptCut && normDeltaPt < cfgAdditionObs.fDptDisCutHigh->GetBinContent(cfgAdditionObs.fDptDisCutHigh->FindBin(independent))) {
-        // only keep high 10% dpt event
+      if ((cfgAdditionObs.cfgDptDisSelectionSwitch == kLowDptCut &&
+           normDeltaPt > cfgAdditionObs.fDptDisCutLow->GetBinContent(cfgAdditionObs.fDptDisCutLow->FindBin(independent))) ||
+          (cfgAdditionObs.cfgDptDisSelectionSwitch == kHighDptCut &&
+           normDeltaPt < cfgAdditionObs.fDptDisCutHigh->GetBinContent(cfgAdditionObs.fDptDisCutHigh->FindBin(independent)))) {
         return;
       }
       registry.fill(HIST("hNormDeltaPt_X_afterCut"), normDeltaPt, independent, weffEvent);
@@ -1496,17 +1620,17 @@ struct FlowTask {
 
     double weffEventDiffWithGap08 = weffEventWithinGap08 * weffEventWithinGap08 - weffEventSquareWithinGap08;
     // MeanPt
-    if (weffEvent) {
+    if (weffEvent != 0.0) {
       registry.fill(HIST("hMeanPt"), independent, ptSum / weffEvent, weffEvent);
     }
-    if (weffEventWithinGap08) {
+    if (weffEventWithinGap08 != 0.0) {
       registry.fill(HIST("hMeanPtWithinGap08"), independent, ptSum_Gap08 / weffEventWithinGap08, cfgUserIO.cfgUserPtVnEvWeightEnabled ? weffEventWithinGap08 : 1.);
       bootstrapArray[sampleIndex][kMeanPtWithinGap08]->Fill(independent, ptSum_Gap08 / weffEventWithinGap08, 1.0);
       // c22_gap8 * pt_withGap8
       fillpTvnProfile(corrconfigs.at(7), ptSum_Gap08, weffEventWithinGap08, HIST("c22_gap08_Weff"), HIST("c22_gap08_trackMeanPt"), independent);
     }
     // PtVariance
-    if (weffEventDiffWithGap08) {
+    if (weffEventDiffWithGap08 != 0.0) {
       registry.fill(HIST("PtVariance_partA_WithinGap08"), independent,
                     (ptSum_Gap08 * ptSum_Gap08 - sumPtsquareWsquareWithinGap08) / weffEventDiffWithGap08,
                     weffEventDiffWithGap08);
@@ -1515,22 +1639,22 @@ struct FlowTask {
                     weffEventDiffWithGap08);
     }
 
-    if (cfgAdditionObs.cfgManualCk) {
+    if (!cfgAdditionObs.cfgNewPtContainer && cfgAdditionObs.cfgManualCk) {
       // 2pc event weight:
       double ev2pc = mpt_sub1_weffEv * mpt_sub3_weffEv;
       // manual pt-pt variance
-      if (mpt_sub1_weffEv) {
+      if (mpt_sub1_weffEv != 0.0) {
         mpt_sub1 = mpt_sub1 / mpt_sub1_weffEv;
-        registry.fill(HIST("pt_1sub1_1pc"), independent, mpt_sub1, mpt_sub1_weffEv);
+        registry.fill(HIST("pt_1sub1_1pc"), independent, mpt_sub1, cfgUserIO.cfgUserPtVnEvWeightEnabled ? mpt_sub1_weffEv : 1.);
       }
-      if (mpt_sub3_weffEv) {
+      if (mpt_sub3_weffEv != 0.0) {
         mpt_sub3 = mpt_sub3 / mpt_sub3_weffEv;
-        registry.fill(HIST("pt_1sub3_1pc"), independent, mpt_sub3, mpt_sub3_weffEv);
+        registry.fill(HIST("pt_1sub3_1pc"), independent, mpt_sub3, cfgUserIO.cfgUserPtVnEvWeightEnabled ? mpt_sub3_weffEv : 1.);
       }
-      if (mpt_sub1_weffEv && mpt_sub3_weffEv) {
-        registry.fill(HIST("ptpt_1sub1_1sub3_2pc"), independent, mpt_sub1 * mpt_sub3, ev2pc);
-        registry.fill(HIST("pt_1sub1_2pc"), independent, mpt_sub1, ev2pc);
-        registry.fill(HIST("pt_1sub3_2pc"), independent, mpt_sub3, ev2pc);
+      if (mpt_sub1_weffEv != 0.0 && mpt_sub3_weffEv != 0.0) {
+        registry.fill(HIST("ptpt_1sub1_1sub3_2pc"), independent, mpt_sub1 * mpt_sub3, cfgUserIO.cfgUserPtVnEvWeightEnabled ? ev2pc : 1.);
+        registry.fill(HIST("pt_1sub1_2pc"), independent, mpt_sub1, cfgUserIO.cfgUserPtVnEvWeightEnabled ? ev2pc : 1.);
+        registry.fill(HIST("pt_1sub3_2pc"), independent, mpt_sub3, cfgUserIO.cfgUserPtVnEvWeightEnabled ? ev2pc : 1.);
       }
     }
 
@@ -1548,7 +1672,11 @@ struct FlowTask {
       fillFC<kReco>(corrconfigs.at(l_ind), independent, lRandom);
     }
     // Filling pt Container
-    fillPtContainers<kReco>(independent, lRandom);
+    if (cfgAdditionObs.cfgNewPtContainer) {
+      fFCpt->fillPtProfiles(cfgAdditionObs.npcGfw, independent, lRandom);
+    } else {
+      fillPtContainers<kReco>(independent, lRandom);
+    }
   }
   PROCESS_SWITCH(FlowTask, processData, "Process analysis for non-derived data", true);
 
@@ -1568,7 +1696,7 @@ struct FlowTask {
       for (auto const& collision : collisions) {
         if (!collision.sel8())
           return;
-        if (!eventSelected(collision, mcParticles.size(), cent))
+        if (!eventSelected(collision, mcParticles.size(), collision.centFT0C()))
           return;
       }
     }

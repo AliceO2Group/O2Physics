@@ -84,8 +84,8 @@ bool isTrackGoodMatchForTOFPID(const Run3Trks::iterator& tr)
 /// Task to produce the TOF signal from the trackTime information
 struct tofSignal {
   // Detector response and input parameters
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  Service<o2::pid::tof::TOFResponse> tofResponse;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  Service<o2::pid::tof::TOFResponse> tofResponse{};
   // Tables to produce
   o2::framework::Produces<o2::aod::TOFSignal> table;
   o2::framework::Produces<o2::aod::pidTOFFlags> tableFlags;
@@ -240,8 +240,8 @@ o2::tof::eventTimeContainer evTimeMakerForTracks(const trackTypeContainer& track
 /// Task to produce the TOF event time table
 struct tofEventTime {
   // Detector response and input parameters
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  Service<o2::pid::tof::TOFResponse> tofResponse;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  Service<o2::pid::tof::TOFResponse> tofResponse{};
   // Tables to produce
   Produces<o2::aod::TOFEvTime> tableEvTime;
   Produces<o2::aod::EvTimeTOFOnly> tableEvTimeTOFOnly;
@@ -405,7 +405,7 @@ struct tofEventTime {
           tableFlags(0);
           tableEvTime(0.f, 999.f);
           if (enableTableEvTimeTOFOnly) {
-            tableEvTimeTOFOnly((uint8_t)0, 0.f, 0.f, -1);
+            tableEvTimeTOFOnly(static_cast<uint8_t>(0), 0.f, 0.f, -1);
           }
           continue;
         }
@@ -435,7 +435,7 @@ struct tofEventTime {
           // Reset the event time
           eventTime = 0.f;
           sumOfWeights = 0.f;
-          weight = 0.f;
+          // weight = 0.f; // FIXME: unused
           // Remove the bias on TOF ev. time
           if constexpr (kRemoveTOFEvTimeBias) {
             evTimeMakerTOF.removeBias<Run3TrksWtof::iterator, filterForTOFEventTime>(trk, nGoodTracksForTOF, t0TOF[0], t0TOF[1], 2);
@@ -470,7 +470,7 @@ struct tofEventTime {
           }
           tableEvTime(eventTime / sumOfWeights, std::sqrt(1. / sumOfWeights));
           if (enableTableEvTimeTOFOnly) {
-            tableEvTimeTOFOnly((uint8_t)filterForTOFEventTime(trk), t0TOF[0], t0TOF[1], evTimeMakerTOF.mEventTimeMultiplicity);
+            tableEvTimeTOFOnly(static_cast<uint8_t>(filterForTOFEventTime(trk)), t0TOF[0], t0TOF[1], evTimeMakerTOF.mEventTimeMultiplicity);
           }
         }
       }
@@ -481,7 +481,7 @@ struct tofEventTime {
           tableFlags(0);
           tableEvTime(0.f, 999.f);
           if (enableTableEvTimeTOFOnly) {
-            tableEvTimeTOFOnly((uint8_t)0, 0.f, 0.f, -1);
+            tableEvTimeTOFOnly(static_cast<uint8_t>(0), 0.f, 0.f, -1);
           }
           continue;
         }
@@ -513,14 +513,14 @@ struct tofEventTime {
           tableFlags(flags);
           tableEvTime(et, erret);
           if (enableTableEvTimeTOFOnly) {
-            tableEvTimeTOFOnly((uint8_t)filterForTOFEventTime(trk), et, erret, evTimeMakerTOF.mEventTimeMultiplicity);
+            tableEvTimeTOFOnly(static_cast<uint8_t>(filterForTOFEventTime(trk)), et, erret, evTimeMakerTOF.mEventTimeMultiplicity);
           }
         }
       }
     } else if (mComputeEvTimeWithTOF == 0 && mComputeEvTimeWithFT0 == 1) {
       for (auto const& t : tracks) { // Loop on collisions
         if (enableTableEvTimeTOFOnly) {
-          tableEvTimeTOFOnly((uint8_t)0, 0.f, 0.f, -1);
+          tableEvTimeTOFOnly(static_cast<uint8_t>(0), 0.f, 0.f, -1);
         }
         if (!t.has_collision() || collisions.size() == 0) { // Track was not assigned, cannot compute event time
           tableFlags(0);
@@ -574,8 +574,8 @@ static constexpr int kDefaultParEnabled[nSpecies][kParEnabledN]{{-1, -1},
 /// Task to produce the response table
 struct tofPidMerge {
   // Detector response and input parameters
-  Service<o2::pid::tof::TOFResponse> tofResponse;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::pid::tof::TOFResponse> tofResponse{};
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // Tables to produce
   Produces<o2::aod::pidTOFEl> tablePIDEl;

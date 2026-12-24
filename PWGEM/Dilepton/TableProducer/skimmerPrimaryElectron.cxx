@@ -33,6 +33,8 @@
 #include <DataFormatsParameters/GRPObject.h>
 #include <DetectorsBase/MatLayerCylSet.h>
 #include <DetectorsBase/Propagator.h>
+#include <DetectorsVertexing/PVertexer.h>
+#include <DetectorsVertexing/PVertexerParams.h>
 #include <Framework/ASoAHelpers.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisHelpers.h>
@@ -48,16 +50,20 @@
 #include <MathUtils/Utils.h>
 #include <ReconstructionDataFormats/DCA.h>
 #include <ReconstructionDataFormats/PID.h>
+#include <ReconstructionDataFormats/Track.h>
 
 #include <Math/Vector4D.h> // IWYU pragma: keep (do not replace with Math/Vector4Dfwd.h)
 #include <Math/Vector4Dfwd.h>
+#include <TH1.h>
 #include <TMath.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <iterator>
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -76,7 +82,7 @@ using MyCollisions = soa::Join<aod::Collisions, aod::EvSels, aod::EMEvSels>;
 using MyCollisionsWithSWT = soa::Join<MyCollisions, aod::EMSWTriggerBitsTMP>;
 
 using MyTracks = soa::Join<aod::TracksIU, aod::TracksExtra, aod::TracksCovIU,
-                           aod::pidTPCFullEl, /*aod::pidTPCFullMu,*/ aod::pidTPCFullPi, aod::pidTPCFullKa, aod::pidTPCFullPr,
+                           aod::pidTPCFullEl, aod::pidTPCFullMu, aod::pidTPCFullPi, aod::pidTPCFullKa, aod::pidTPCFullPr,
                            aod::pidTOFFullEl, /*aod::pidTOFFullMu,*/ aod::pidTOFFullPi, aod::pidTOFFullKa, aod::pidTOFFullPr, aod::pidTOFbeta, aod::TOFSignal, aod::TOFEvTime>;
 using MyTrack = MyTracks::iterator;
 using MyTracksMC = soa::Join<MyTracks, aod::McTrackLabels, aod::mcTPCTuneOnData>;
@@ -117,6 +123,7 @@ struct skimmerPrimaryElectron {
   Produces<aod::EMMLPIDs> emmlpids;
 
   // Configurables
+  Configurable<bool> doPVrefit{"doPVrefit", false, "Store electron DCA to the primary vertex refitted without that electron when possible"};
   Configurable<std::string> ccdburl{"ccdb-url", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
   Configurable<std::string> grpPath{"grpPath", "GLO/GRP/GRP", "Path of the grp file"};
   Configurable<std::string> grpmagPath{"grpmagPath", "GLO/Config/GRPMagField", "CCDB path of the GRPMagField object"};
@@ -144,6 +151,8 @@ struct skimmerPrimaryElectron {
   Configurable<float> minTPCNsigmaEl{"minTPCNsigmaEl", -2.5, "min. TPC n sigma for electron inclusion"};
   Configurable<float> maxTPCNsigmaEl{"maxTPCNsigmaEl", 3.5, "max. TPC n sigma for electron inclusion"};
   Configurable<float> maxTOFNsigmaEl{"maxTOFNsigmaEl", 3.5, "max. TOF n sigma for electron inclusion"};
+  Configurable<float> minTPCNsigmaMu{"minTPCNsigmaMu", 0.0, "min. TPC n sigma for muon exclusion"};
+  Configurable<float> maxTPCNsigmaMu{"maxTPCNsigmaMu", 0.0, "max. TPC n sigma for muon exclusion"};
   Configurable<float> maxTPCNsigmaPi{"maxTPCNsigmaPi", 2.5, "max. TPC n sigma for pion exclusion"};
   Configurable<float> minTPCNsigmaPi{"minTPCNsigmaPi", -1e+10, "min. TPC n sigma for pion exclusion"}; // set to -2 for lowB, -1e+10 for nominalB
   Configurable<float> maxTPCNsigmaKa{"maxTPCNsigmaKa", 2.5, "max. TPC n sigma for kaon exclusion"};
@@ -175,16 +184,64 @@ struct skimmerPrimaryElectron {
   HistogramRegistry fRegistry{"output", {}, OutputObjHandlingPolicy::AnalysisObject, false, false};
   o2::analysis::MlResponseO2Track<float> mlResponseSingleTrack;
 
-  int mRunNumber;
-  float d_bz;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  int mRunNumber{};
+  float d_bz{};
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   // o2::base::Propagator::MatCorrType matCorr = o2::base::Propagator::MatCorrType::USEMatCorrNONE;
   o2::base::Propagator::MatCorrType matCorr = o2::base::Propagator::MatCorrType::USEMatCorrLUT;
   o2::dataformats::VertexBase mVtx;
   const o2::dataformats::MeanVertexObject* mMeanVtx = nullptr;
   o2::base::MatLayerCylSet* lut = nullptr;
   o2::ccdb::CcdbApi ccdbApi;
-  Service<o2::pid::tof::TOFResponse> mTOFResponse;
+  Service<o2::pid::tof::TOFResponse> mTOFResponse{};
+
+  enum class PVRefitStatus {
+    Success,
+    ContributorCountMismatch,
+    PreparationFailure,
+    FitFailure,
+    PropagationFailure,
+    NonContributor,
+    Reassociated,
+    Count
+  };
+
+  o2::vertexing::PVertexer pvRefitter;
+  o2::dataformats::VertexBase pvRefitSeed;
+  std::vector<int64_t> pvContributorIds;
+  std::vector<bool> pvUseTrack;
+  PVRefitStatus pvPreparationStatus = PVRefitStatus::PreparationFailure;
+
+  void bookPVRefitQA()
+  {
+    // Use integer-width bins for low multiplicities and coarser bins in the tail.
+    std::vector<double> multEdges;
+    for (int n = 0; n <= 100; ++n) {
+      multEdges.push_back(n - 0.5);
+    }
+    multEdges.insert(multEdges.end(), {149.5, 199.5, 299.5, 499.5, 999.5, 1999.5, 4999.5, 9999.5});
+    const AxisSpec originalCount{multEdges, "Original N_{PV}"};
+    const AxisSpec shift{400, -0.1, 0.1, "Refitted minus original PV (cm)"};
+    const AxisSpec dca{500, -0.5, 0.5, "DCA (cm)"};
+    const AxisSpec deltaDca{400, -100., 100., "Refitted minus original DCA (#mum)"};
+    constexpr int nStatuses = static_cast<int>(PVRefitStatus::Count);
+    fRegistry.add("PVRefit/hOriginalNContributors", "Original PV contributors per collision", kTH1F, {originalCount});
+    fRegistry.add("PVRefit/hStatus", "PV refit outcome per selected electron", kTH1F, {{nStatuses, -0.5, nStatuses - 0.5, "Outcome"}});
+    const std::array<const char*, nStatuses> labels{"Success", "Contributor count mismatch", "Preparation failed", "Fit failed", "Propagation failed", "Same-collision noncontributor", "TTCA reassociated"};
+    for (int i = 0; i < nStatuses; ++i) {
+      fRegistry.get<TH1>(HIST("PVRefit/hStatus"))->GetXaxis()->SetBinLabel(i + 1, labels[i]);
+    }
+    fRegistry.add("PVRefit/hAcceptedContributors", "Contributors accepted by the refit", kTH2F, {originalCount, {multEdges, "Accepted by refit"}});
+    fRegistry.add("PVRefit/hDeltaX", "Signed PV x shift", kTH2F, {originalCount, shift});
+    fRegistry.add("PVRefit/hDeltaY", "Signed PV y shift", kTH2F, {originalCount, shift});
+    fRegistry.add("PVRefit/hDeltaZ", "Signed PV z shift", kTH2F, {originalCount, shift});
+    fRegistry.add("PVRefit/hOriginalDCAxy", "Original PV DCA_{xy}", kTH2F, {originalCount, dca});
+    fRegistry.add("PVRefit/hRefittedDCAxy", "Refitted PV DCA_{xy}", kTH2F, {originalCount, dca});
+    fRegistry.add("PVRefit/hDeltaDCAxy", "Signed DCA_{xy} shift", kTH2F, {originalCount, deltaDca});
+    fRegistry.add("PVRefit/hOriginalDCAz", "Original PV DCA_{z}", kTH2F, {originalCount, dca});
+    fRegistry.add("PVRefit/hRefittedDCAz", "Refitted PV DCA_{z}", kTH2F, {originalCount, dca});
+    fRegistry.add("PVRefit/hDeltaDCAz", "Signed DCA_{z} shift", kTH2F, {originalCount, deltaDca});
+  }
 
   void init(InitContext& initContext)
   {
@@ -199,6 +256,12 @@ struct skimmerPrimaryElectron {
 
     LOGF(info, "intializing TOFResponse");
     mTOFResponse->initSetup(ccdb, initContext);
+
+    if (doPVrefit) {
+      bookPVRefitQA();
+      LOG(info) << "Electron PV refit uses pvertexer.useMeanVertexConstraint="
+                << o2::vertexing::PVertexerParams::Instance().useMeanVertexConstraint;
+    }
 
     if (fillQAHistogram) {
       fRegistry.add("Track/hPt", "pT;p_{T} (GeV/c)", kTH1F, {{1000, 0.0f, 10}}, false);
@@ -221,7 +284,7 @@ struct skimmerPrimaryElectron {
       fRegistry.add("Track/hTPCdEdx", "TPC dE/dx;p_{in} (GeV/c);TPC dE/dx (a.u.)", kTH2F, {{1000, 0, 10}, {200, 0, 200}}, false);
       fRegistry.add("Track/hTPCdEdxMC", "TPC dE/dx;p_{in} (GeV/c);TPC dE/dx (a.u.)", kTH2F, {{1000, 0, 10}, {200, 0, 200}}, false);
       fRegistry.add("Track/hTPCNsigmaEl", "TPC n sigma el;p_{in} (GeV/c);n #sigma_{e}^{TPC}", kTH2F, {{1000, 0, 10}, {100, -5, +5}}, false);
-      // fRegistry.add("Track/hTPCNsigmaMu", "TPC n sigma mu;p_{in} (GeV/c);n #sigma_{#mu}^{TPC}", kTH2F, {{1000, 0, 10}, {100, -5, +5}}, false);
+      fRegistry.add("Track/hTPCNsigmaMu", "TPC n sigma mu;p_{in} (GeV/c);n #sigma_{#mu}^{TPC}", kTH2F, {{1000, 0, 10}, {100, -5, +5}}, false);
       fRegistry.add("Track/hTPCNsigmaPi", "TPC n sigma pi;p_{in} (GeV/c);n #sigma_{#pi}^{TPC}", kTH2F, {{1000, 0, 10}, {100, -5, +5}}, false);
       fRegistry.add("Track/hTPCNsigmaKa", "TPC n sigma ka;p_{in} (GeV/c);n #sigma_{K}^{TPC}", kTH2F, {{1000, 0, 10}, {100, -5, +5}}, false);
       fRegistry.add("Track/hTPCNsigmaPr", "TPC n sigma pr;p_{in} (GeV/c);n #sigma_{p}^{TPC}", kTH2F, {{1000, 0, 10}, {100, -5, +5}}, false);
@@ -295,19 +358,19 @@ struct skimmerPrimaryElectron {
     }
 
     if (usePIDML) {
-      static constexpr int nClassesMl = 2;
+      static constexpr int NClassesMl = 2;
       const std::vector<int> cutDirMl = {o2::cuts_ml::CutNot, o2::cuts_ml::CutSmaller};
       const std::vector<std::string> labelsClasses = {"Background", "Signal"};
       const uint32_t nBinsMl = binsMl.value.size() - 1;
       const std::vector<std::string> labelsBins(nBinsMl, "bin");
-      double cutsMlArr[nBinsMl][nClassesMl];
+      std::vector<std::array<double, NClassesMl>> cutsMlArr(nBinsMl);
       for (uint32_t i = 0; i < nBinsMl; i++) {
         cutsMlArr[i][0] = 0.0;
         cutsMlArr[i][1] = cutsMl.value[i];
       }
-      o2::framework::LabeledArray<double> cutsMl = {cutsMlArr[0], nBinsMl, nClassesMl, labelsBins, labelsClasses};
+      o2::framework::LabeledArray<double> cutsMl = {cutsMlArr.front().data(), nBinsMl, NClassesMl, labelsBins, labelsClasses};
 
-      mlResponseSingleTrack.configure(binsMl.value, cutsMl, cutDirMl, nClassesMl);
+      mlResponseSingleTrack.configure(binsMl.value, cutsMl, cutDirMl, NClassesMl);
       if (loadModelsFromCCDB) {
         ccdbApi.init(ccdburl);
         mlResponseSingleTrack.setModelPathsCCDB(onnxFileNames.value, ccdbApi, onnxPathsCCDB.value, bc.timestamp());
@@ -357,7 +420,7 @@ struct skimmerPrimaryElectron {
       return false;
     }
 
-    if (!includeITSsa && (!track.hasITS() || !track.hasTPC())) {
+    if (!includeITSsa && !track.hasTPC()) {
       return false;
     }
 
@@ -523,6 +586,9 @@ struct skimmerPrimaryElectron {
     if (track.tpcNSigmaEl() < minTPCNsigmaEl || maxTPCNsigmaEl < track.tpcNSigmaEl()) {
       return false;
     }
+    if (minTPCNsigmaMu < track.tpcNSigmaMu() && track.tpcNSigmaMu() < maxTPCNsigmaMu) {
+      return false;
+    }
     if (minTPCNsigmaPi < track.tpcNSigmaPi() && track.tpcNSigmaPi() < maxTPCNsigmaPi && track.tpcInnerParam() < max_pin_for_pion_rejection) {
       return false;
     }
@@ -549,6 +615,124 @@ struct skimmerPrimaryElectron {
     return minTPCNsigmaEl < track.tpcNSigmaEl() && track.tpcNSigmaEl() < maxTPCNsigmaEl && std::fabs(tofNSigmaEl) < maxTOFNsigmaEl;
   }
 
+  template <typename TCollision, typename TTracks>
+  void preparePVRefit(TCollision const& collision, TTracks const& unfilteredTracks, bool hasElectronsToWrite)
+  {
+    pvPreparationStatus = PVRefitStatus::PreparationFailure;
+    fRegistry.fill(HIST("PVRefit/hOriginalNContributors"), collision.numContrib());
+    if (!hasElectronsToWrite) {
+      return;
+    }
+
+    // Output is written in a second collision loop. Reestablish this
+    // collision's field for both the original propagation and the refitter.
+    initCCDB(collision.template foundBC_as<aod::BCsWithTimestamps>());
+    pvContributorIds.clear();
+    auto tracksPerCollision = unfilteredTracks.sliceBy(perCol, collision.globalIndex());
+    std::vector<o2::track::TrackParCov> contributors;
+    for (const auto& track : tracksPerCollision) {
+      // The PV flag belongs to the track's original collision. The full slice
+      // includes contributors that fail the electron filter or have no TTCA entry.
+      if (track.collisionId() == collision.globalIndex() && track.isPVContributor()) {
+        pvContributorIds.push_back(track.globalIndex());
+        contributors.push_back(getTrackParCov(track));
+      }
+    }
+    if (pvContributorIds.size() != collision.numContrib()) {
+      pvPreparationStatus = PVRefitStatus::ContributorCountMismatch;
+      return;
+    }
+
+    pvRefitSeed = getPrimaryVertex(collision);
+    // Honor the configured constraint and use the existing CCDB calibration
+    // whenever it is enabled. The original constraint settings are not in the AO2D.
+    const bool useMeanVertexConstraint = o2::vertexing::PVertexerParams::Instance().useMeanVertexConstraint;
+    if (useMeanVertexConstraint && !mMeanVtx) {
+      return;
+    }
+    try {
+      pvRefitter.init();
+      if (useMeanVertexConstraint) {
+        pvRefitter.setMeanVertex(mMeanVtx);
+      }
+    } catch (const std::runtime_error& error) {
+      LOG(warning) << "Cannot initialize electron PV refit: " << error.what();
+      return;
+    }
+
+    // PVertexer transports copies of the IU states to the seed PV with their
+    // covariance. No prepropagated Tracks/TracksCov or DCA tables are needed.
+    if (!pvRefitter.prepareVertexRefit(contributors, pvRefitSeed)) {
+      return;
+    }
+    // The O2 refit implementation can index the prepared pool using the full
+    // input count. Treat a partial pool as failed preparation before using it.
+    if (pvRefitter.getTracksPool().size() != contributors.size()) {
+      return;
+    }
+    pvUseTrack.assign(pvContributorIds.size(), true);
+    pvPreparationStatus = PVRefitStatus::Success;
+  }
+
+  template <typename TCollision, typename TTrack>
+  PVRefitStatus refitElectronPV(TCollision const& collision, TTrack const& track, o2::track::TrackParCov& trackAtPV, o2::dataformats::DCA& dcaAtPV)
+  {
+    if (track.collisionId() != collision.globalIndex()) {
+      return PVRefitStatus::Reassociated;
+    }
+    if (!track.isPVContributor()) {
+      return PVRefitStatus::NonContributor;
+    }
+    if (pvPreparationStatus != PVRefitStatus::Success) {
+      return pvPreparationStatus;
+    }
+    auto contributor = std::find(pvContributorIds.begin(), pvContributorIds.end(), track.globalIndex());
+    if (contributor == pvContributorIds.end()) {
+      return PVRefitStatus::PreparationFailure;
+    }
+
+    // Each candidate starts with the full original contributor list. Restore
+    // the mask immediately so even a failed fit or propagation cannot affect
+    // the next candidate in this collision.
+    const auto index = std::distance(pvContributorIds.begin(), contributor);
+    pvUseTrack[index] = false;
+    const auto refittedPV = pvRefitter.refitVertex(pvUseTrack, pvRefitSeed);
+    pvUseTrack[index] = true;
+    if (!(refittedPV.getChi2() >= 0.f)) {
+      return PVRefitStatus::FitFailure;
+    }
+
+    const auto nPV = collision.numContrib();
+    fRegistry.fill(HIST("PVRefit/hAcceptedContributors"), nPV, refittedPV.getNContributors());
+    fRegistry.fill(HIST("PVRefit/hDeltaX"), nPV, refittedPV.getX() - pvRefitSeed.getX());
+    fRegistry.fill(HIST("PVRefit/hDeltaY"), nPV, refittedPV.getY() - pvRefitSeed.getY());
+    fRegistry.fill(HIST("PVRefit/hDeltaZ"), nPV, refittedPV.getZ() - pvRefitSeed.getZ());
+
+    // Start both propagations from the IU state with the electron hypothesis.
+    // Keep the already propagated original-PV state and DCA until both the
+    // fit and propagation succeed. The output uses the propagated track
+    // covariance, following the original skimmer convention.
+    auto refittedTrack = getTrackParCov(track);
+    refittedTrack.setPID(o2::track::PID::Electron);
+    o2::dataformats::DCA refittedDCA;
+    if (!o2::base::Propagator::Instance()->propagateToDCABxByBz(refittedPV, refittedTrack, 2.f, matCorr, &refittedDCA)) {
+      return PVRefitStatus::PropagationFailure;
+    }
+
+    // Both vertices are now usable for the same candidate. Reuse the original
+    // propagation from row filling for the paired QA, then replace the full state.
+    // Convert the signed differences from cm to micrometers for the delta histograms.
+    fRegistry.fill(HIST("PVRefit/hOriginalDCAxy"), nPV, dcaAtPV.getY());
+    fRegistry.fill(HIST("PVRefit/hRefittedDCAxy"), nPV, refittedDCA.getY());
+    fRegistry.fill(HIST("PVRefit/hDeltaDCAxy"), nPV, (refittedDCA.getY() - dcaAtPV.getY()) * 1.e4f);
+    fRegistry.fill(HIST("PVRefit/hOriginalDCAz"), nPV, dcaAtPV.getZ());
+    fRegistry.fill(HIST("PVRefit/hRefittedDCAz"), nPV, refittedDCA.getZ());
+    fRegistry.fill(HIST("PVRefit/hDeltaDCAz"), nPV, (refittedDCA.getZ() - dcaAtPV.getZ()) * 1.e4f);
+    trackAtPV = refittedTrack;
+    dcaAtPV = refittedDCA;
+    return PVRefitStatus::Success;
+  }
+
   template <bool isMC, typename TCollision, typename TTrack>
   void fillTrackTable(TCollision const& collision, TTrack const& track)
   {
@@ -562,6 +746,12 @@ struct skimmerPrimaryElectron {
       bool isPropOK = o2::base::Propagator::Instance()->propagateToDCABxByBz(mVtx, trackParCov, 2.f, matCorr, &mDcaInfoCov);
       if (!isPropOK) {
         return;
+      }
+      // All electron selection and the minimum-electron requirement were
+      // evaluated with the original PV. Only the stored track state changes here.
+      if (doPVrefit) {
+        const auto status = refitElectronPV(collision, track, trackParCov, mDcaInfoCov);
+        fRegistry.fill(HIST("PVRefit/hStatus"), static_cast<int>(status));
       }
       float dcaXY = mDcaInfoCov.getY();
       float dcaZ = mDcaInfoCov.getZ();
@@ -586,7 +776,7 @@ struct skimmerPrimaryElectron {
                          dcaXY, dcaZ, trackParCov.getSigmaY2(), trackParCov.getSigmaZY(), trackParCov.getSigmaZ2(),
                          track.tpcNClsFindable(), track.tpcNClsFindableMinusFound(), track.tpcNClsFindableMinusPID(), track.tpcNClsFindableMinusCrossedRows(), track.tpcNClsShared(),
                          track.tpcChi2NCl(), track.tpcInnerParam(),
-                         track.tpcSignal(), track.tpcNSigmaEl(), track.tpcNSigmaPi(), track.tpcNSigmaKa(), track.tpcNSigmaPr(),
+                         track.tpcSignal(), track.tpcNSigmaEl(), track.tpcNSigmaMu(), track.tpcNSigmaPi(), track.tpcNSigmaKa(), track.tpcNSigmaPr(),
                          beta, tofNSigmaEl,
                          track.itsClusterSizes(),
                          track.itsChi2NCl(), track.tofChi2(), track.detectorMap(),
@@ -666,7 +856,7 @@ struct skimmerPrimaryElectron {
         fRegistry.fill(HIST("Track/hTPCdEdx"), track.tpcInnerParam(), track.tpcSignal());
         fRegistry.fill(HIST("Track/hTPCdEdxMC"), track.tpcInnerParam(), mcTunedTPCSignal);
         fRegistry.fill(HIST("Track/hTPCNsigmaEl"), track.tpcInnerParam(), track.tpcNSigmaEl());
-        // fRegistry.fill(HIST("Track/hTPCNsigmaMu"), track.tpcInnerParam(), track.tpcNSigmaMu());
+        fRegistry.fill(HIST("Track/hTPCNsigmaMu"), track.tpcInnerParam(), track.tpcNSigmaMu());
         fRegistry.fill(HIST("Track/hTPCNsigmaPi"), track.tpcInnerParam(), track.tpcNSigmaPi());
         fRegistry.fill(HIST("Track/hTPCNsigmaKa"), track.tpcInnerParam(), track.tpcNSigmaKa());
         fRegistry.fill(HIST("Track/hTPCNsigmaPr"), track.tpcInnerParam(), track.tpcNSigmaPr());
@@ -812,6 +1002,10 @@ struct skimmerPrimaryElectron {
       if (fillQAHistogram) {
         fRegistry.fill(HIST("Track/hNe"), count_electrons);
       }
+      if (doPVrefit) {
+        // The filtered view inherits the full join; recover all rows for PV accounting.
+        preparePVRefit(collision, static_cast<MyTracks const&>(tracks), count_electrons > 0 && count_electrons >= minNelectron);
+      }
       if (count_electrons >= minNelectron) {
         auto range_electrons = multiMapTracksPerCollision.equal_range(collision.globalIndex());
         for (auto it = range_electrons.first; it != range_electrons.second; it++) {
@@ -877,6 +1071,9 @@ struct skimmerPrimaryElectron {
       if (fillQAHistogram) {
         fRegistry.fill(HIST("Track/hNe"), count_electrons);
       }
+      if (doPVrefit) {
+        preparePVRefit(collision, tracks, count_electrons > 0 && count_electrons >= minNelectron);
+      }
       if (count_electrons >= minNelectron) {
         auto range_electrons = multiMapTracksPerCollision.equal_range(collision.globalIndex());
         for (auto it = range_electrons.first; it != range_electrons.second; it++) {
@@ -934,6 +1131,10 @@ struct skimmerPrimaryElectron {
       int count_electrons = multiMapTracksPerCollision.count(collision.globalIndex());
       if (fillQAHistogram) {
         fRegistry.fill(HIST("Track/hNe"), count_electrons);
+      }
+      if (doPVrefit) {
+        // The filtered view inherits the full join; recover all rows for PV accounting.
+        preparePVRefit(collision, static_cast<MyTracks const&>(tracks), count_electrons > 0 && count_electrons >= minNelectron);
       }
       if (count_electrons >= minNelectron) {
         auto range_electrons = multiMapTracksPerCollision.equal_range(collision.globalIndex());
@@ -1000,6 +1201,9 @@ struct skimmerPrimaryElectron {
       if (fillQAHistogram) {
         fRegistry.fill(HIST("Track/hNe"), count_electrons);
       }
+      if (doPVrefit) {
+        preparePVRefit(collision, tracks, count_electrons > 0 && count_electrons >= minNelectron);
+      }
       if (count_electrons >= minNelectron) {
         auto range_electrons = multiMapTracksPerCollision.equal_range(collision.globalIndex());
         for (auto it = range_electrons.first; it != range_electrons.second; it++) {
@@ -1060,6 +1264,10 @@ struct skimmerPrimaryElectron {
       int count_electrons = multiMapTracksPerCollision.count(collision.globalIndex());
       if (fillQAHistogram) {
         fRegistry.fill(HIST("Track/hNe"), count_electrons);
+      }
+      if (doPVrefit) {
+        // The filtered view inherits the full join; recover all rows for PV accounting.
+        preparePVRefit(collision, static_cast<MyTracksMC const&>(tracks), count_electrons > 0 && count_electrons >= minNelectron);
       }
       if (count_electrons >= minNelectron) {
         auto range_electrons = multiMapTracksPerCollision.equal_range(collision.globalIndex());
@@ -1126,6 +1334,9 @@ struct skimmerPrimaryElectron {
       if (fillQAHistogram) {
         fRegistry.fill(HIST("Track/hNe"), count_electrons);
       }
+      if (doPVrefit) {
+        preparePVRefit(collision, tracks, count_electrons > 0 && count_electrons >= minNelectron);
+      }
       if (count_electrons >= minNelectron) {
         auto range_electrons = multiMapTracksPerCollision.equal_range(collision.globalIndex());
         for (auto it = range_electrons.first; it != range_electrons.second; it++) {
@@ -1181,6 +1392,8 @@ struct prefilterPrimaryElectron {
   Configurable<float> minTPCNsigmaEl{"minTPCNsigmaEl", -2.0, "min. TPC n sigma for electron inclusion"};
   Configurable<float> maxTPCNsigmaEl{"maxTPCNsigmaEl", 3.0, "max. TPC n sigma for electron inclusion"};
   Configurable<float> maxTOFNsigmaEl{"maxTOFNsigmaEl", 3.0, "max. TOF n sigma for electron inclusion"}; // TOFif
+  Configurable<float> minTPCNsigmaMu{"minTPCNsigmaMu", 0.0, "min. TPC n sigma for muon exclusion"};
+  Configurable<float> maxTPCNsigmaMu{"maxTPCNsigmaMu", 0.0, "max. TPC n sigma for muon exclusion"};
   Configurable<float> maxTPCNsigmaPi{"maxTPCNsigmaPi", 0, "max. TPC n sigma for pion exclusion"};
   Configurable<float> minTPCNsigmaPi{"minTPCNsigmaPi", 0, "min. TPC n sigma for pion exclusion"};
   Configurable<float> maxTPCNsigmaKa{"maxTPCNsigmaKa", 0, "max. TPC n sigma for kaon exclusion"};
@@ -1203,9 +1416,9 @@ struct prefilterPrimaryElectron {
   HistogramRegistry fRegistry{"output", {}, OutputObjHandlingPolicy::AnalysisObject, false, false};
   const std::vector<float> max_mee_vec{0.02, 0.04, 0.06, 0.08, 0.10, 0.12, 0.14};
 
-  int mRunNumber;
-  float d_bz;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  int mRunNumber{};
+  float d_bz{};
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   // o2::base::Propagator::MatCorrType matCorr = o2::base::Propagator::MatCorrType::USEMatCorrNONE;
   o2::base::Propagator::MatCorrType matCorr = o2::base::Propagator::MatCorrType::USEMatCorrLUT;
   o2::dataformats::VertexBase mVtx;
@@ -1237,19 +1450,19 @@ struct prefilterPrimaryElectron {
     }
 
     if (usePIDML) {
-      static constexpr int nClassesMl = 2;
+      static constexpr int NClassesMl = 2;
       const std::vector<int> cutDirMl = {o2::cuts_ml::CutNot, o2::cuts_ml::CutSmaller};
       const std::vector<std::string> labelsClasses = {"Background", "Signal"};
       const uint32_t nBinsMl = binsMl.value.size() - 1;
       const std::vector<std::string> labelsBins(nBinsMl, "bin");
-      double cutsMlArr[nBinsMl][nClassesMl];
+      std::vector<std::array<double, NClassesMl>> cutsMlArr(nBinsMl);
       for (uint32_t i = 0; i < nBinsMl; i++) {
         cutsMlArr[i][0] = 0.0;
         cutsMlArr[i][1] = cutsMl.value[i];
       }
-      o2::framework::LabeledArray<double> cutsMl = {cutsMlArr[0], nBinsMl, nClassesMl, labelsBins, labelsClasses};
+      o2::framework::LabeledArray<double> cutsMl = {cutsMlArr.front().data(), nBinsMl, NClassesMl, labelsBins, labelsClasses};
 
-      mlResponseSingleTrack.configure(binsMl.value, cutsMl, cutDirMl, nClassesMl);
+      mlResponseSingleTrack.configure(binsMl.value, cutsMl, cutDirMl, NClassesMl);
 
       // if (loadModelsFromCCDB) {
       //   ccdbApi.init(ccdburl);
@@ -1463,6 +1676,9 @@ struct prefilterPrimaryElectron {
     if (track.tpcNSigmaEl() < minTPCNsigmaEl || maxTPCNsigmaEl < track.tpcNSigmaEl()) {
       return false;
     }
+    if (minTPCNsigmaMu < track.tpcNSigmaMu() && track.tpcNSigmaMu() < maxTPCNsigmaMu) {
+      return false;
+    }
     if (minTPCNsigmaPi < track.tpcNSigmaPi() && track.tpcNSigmaPi() < maxTPCNsigmaPi && track.tpcInnerParam() < max_pin_for_pion_rejection) {
       return false;
     }
@@ -1547,8 +1763,8 @@ struct prefilterPrimaryElectron {
   Partition<MyFilteredTracks> posTracks = o2::aod::track::signed1Pt > 0.f;
   Partition<MyFilteredTracks> negTracks = o2::aod::track::signed1Pt < 0.f;
 
-  Partition<aod::EMPrimaryElectrons> positrons = o2::aod::emprimaryelectron::sign > int8_t(0);
-  Partition<aod::EMPrimaryElectrons> electrons = o2::aod::emprimaryelectron::sign < int8_t(0);
+  Partition<aod::EMPrimaryElectrons> positrons = o2::aod::emprimaryelectron::sign > static_cast<int8_t>(0);
+  Partition<aod::EMPrimaryElectrons> electrons = o2::aod::emprimaryelectron::sign < static_cast<int8_t>(0);
 
   void processPrefilter_TTCA(MyCollisions const& collisions, aod::BCsWithTimestamps const&, MyTracks const&, aod::EMPrimaryElectrons const& primaryelectrons, aod::TrackAssoc const& trackIndices, aod::EMTOFNSigmas const& emtofs, aod::EMMLPIDs const& emmlpids)
   {
@@ -1632,12 +1848,12 @@ struct prefilterPrimaryElectron {
           }
           for (int i = 0; i < static_cast<int>(max_mee_vec.size()); i++) {
             if (v12.M() < max_mee_vec.at(i)) {
-              pfb_map[empos.globalIndex()] |= (uint8_t(1) << (static_cast<int>(o2::aod::pwgem::dilepton::utils::pairutil::DileptonPrefilterBit::kElFromPi0_20MeV) + i));
+              pfb_map[empos.globalIndex()] |= (static_cast<uint8_t>(1) << (static_cast<int>(o2::aod::pwgem::dilepton::utils::pairutil::DileptonPrefilterBit::kElFromPi0_20MeV) + i));
             }
           }
 
           if (v12.M() < slope * phiv + intercept) {
-            pfb_map[empos.globalIndex()] |= (uint8_t(1) << static_cast<int>(o2::aod::pwgem::dilepton::utils::pairutil::DileptonPrefilterBit::kElFromPC));
+            pfb_map[empos.globalIndex()] |= (static_cast<uint8_t>(1) << static_cast<int>(o2::aod::pwgem::dilepton::utils::pairutil::DileptonPrefilterBit::kElFromPC));
           }
 
         } // end of signal positon loop
@@ -1674,12 +1890,12 @@ struct prefilterPrimaryElectron {
           }
           for (int i = 0; i < static_cast<int>(max_mee_vec.size()); i++) {
             if (v12.M() < max_mee_vec.at(i)) {
-              pfb_map[emele.globalIndex()] |= (uint8_t(1) << (static_cast<int>(o2::aod::pwgem::dilepton::utils::pairutil::DileptonPrefilterBit::kElFromPi0_20MeV) + i));
+              pfb_map[emele.globalIndex()] |= (static_cast<uint8_t>(1) << (static_cast<int>(o2::aod::pwgem::dilepton::utils::pairutil::DileptonPrefilterBit::kElFromPi0_20MeV) + i));
             }
           }
 
           if (v12.M() < slope * phiv + intercept) {
-            pfb_map[emele.globalIndex()] |= (uint8_t(1) << static_cast<int>(o2::aod::pwgem::dilepton::utils::pairutil::DileptonPrefilterBit::kElFromPC));
+            pfb_map[emele.globalIndex()] |= (static_cast<uint8_t>(1) << static_cast<int>(o2::aod::pwgem::dilepton::utils::pairutil::DileptonPrefilterBit::kElFromPC));
           }
         } // end of signal electron loop
       } // end of loose positon loop
@@ -1866,12 +2082,12 @@ struct prefilterPrimaryElectron {
         }
         for (int i = 0; i < static_cast<int>(max_mee_vec.size()); i++) {
           if (v12.M() < max_mee_vec.at(i)) {
-            pfb_map[empos.globalIndex()] |= (uint8_t(1) << (static_cast<int>(o2::aod::pwgem::dilepton::utils::pairutil::DileptonPrefilterBit::kElFromPi0_20MeV) + i));
+            pfb_map[empos.globalIndex()] |= (static_cast<uint8_t>(1) << (static_cast<int>(o2::aod::pwgem::dilepton::utils::pairutil::DileptonPrefilterBit::kElFromPi0_20MeV) + i));
           }
         }
 
         if (v12.M() < slope * phiv + intercept) {
-          pfb_map[empos.globalIndex()] |= (uint8_t(1) << static_cast<int>(o2::aod::pwgem::dilepton::utils::pairutil::DileptonPrefilterBit::kElFromPC));
+          pfb_map[empos.globalIndex()] |= (static_cast<uint8_t>(1) << static_cast<int>(o2::aod::pwgem::dilepton::utils::pairutil::DileptonPrefilterBit::kElFromPC));
         }
 
       } // end of ULS pairing
@@ -1898,12 +2114,12 @@ struct prefilterPrimaryElectron {
         }
         for (int i = 0; i < static_cast<int>(max_mee_vec.size()); i++) {
           if (v12.M() < max_mee_vec.at(i)) {
-            pfb_map[emele.globalIndex()] |= (uint8_t(1) << (static_cast<int>(o2::aod::pwgem::dilepton::utils::pairutil::DileptonPrefilterBit::kElFromPi0_20MeV) + i));
+            pfb_map[emele.globalIndex()] |= (static_cast<uint8_t>(1) << (static_cast<int>(o2::aod::pwgem::dilepton::utils::pairutil::DileptonPrefilterBit::kElFromPi0_20MeV) + i));
           }
         }
 
         if (v12.M() < slope * phiv + intercept) {
-          pfb_map[emele.globalIndex()] |= (uint8_t(1) << static_cast<int>(o2::aod::pwgem::dilepton::utils::pairutil::DileptonPrefilterBit::kElFromPC));
+          pfb_map[emele.globalIndex()] |= (static_cast<uint8_t>(1) << static_cast<int>(o2::aod::pwgem::dilepton::utils::pairutil::DileptonPrefilterBit::kElFromPC));
         }
 
       } // end of ULS pairing

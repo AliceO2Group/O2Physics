@@ -125,7 +125,7 @@ struct TimeDependentQaTask {
     enNumRctFlagsTotal, // counter
   };
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   HistogramRegistry histos{"Histos", {}, OutputObjHandlingPolicy::AnalysisObject};
   o2::tpc::TPCMShapeCorrection mshape; // object for simple access
   int lastRunNumber = -1;
@@ -144,7 +144,7 @@ struct TimeDependentQaTask {
   RCTFlagsChecker rctCheckerCBT_muon{"CBT_muon"};               // o2-linter: disable=name/function-variable (temporary fix)
   RCTFlagsChecker rctCheckerCBT_muon_glo{"CBT_muon_glo"};       // o2-linter: disable=name/function-variable (temporary fix)
 
-  TAxis* axRctFlags;
+  TAxis* axRctFlags{};
 
   void init(InitContext&)
   {
@@ -294,7 +294,7 @@ struct TimeDependentQaTask {
       // ### QA event selection bits
       int nEvSelBits = enNumEvSelBits;
       histos.add("hSecondsEventSelBits", "", kTH2F, {axisSecondsWideBins, {nEvSelBits, -0.5, nEvSelBits - 0.5, "Monitoring of event selection bits"}});
-      TAxis* axSelBits = reinterpret_cast<TAxis*>(histos.get<TH2>(HIST("hSecondsEventSelBits"))->GetYaxis());
+      TAxis* axSelBits = histos.get<TH2>(HIST("hSecondsEventSelBits"))->GetYaxis();
       axSelBits->SetBinLabel(1 + enCollisionsAll, "collisionsAll");
       axSelBits->SetBinLabel(1 + enIsTriggerTVX, "IsTriggerTVX");
       axSelBits->SetBinLabel(1 + enNoTimeFrameBorder, "NoTimeFrameBorder");
@@ -330,7 +330,7 @@ struct TimeDependentQaTask {
       // ### QA RCT flags
       int nRctFlagsTotal = enNumRctFlagsTotal;
       histos.add("hSecondsRCTflags", "", kTH2F, {axisSecondsWideBins, {nRctFlagsTotal + 2, -0.5, nRctFlagsTotal + 2 - 0.5, "Monitoring of RCT flags"}});
-      axRctFlags = reinterpret_cast<TAxis*>(histos.get<TH2>(HIST("hSecondsRCTflags"))->GetYaxis());
+      axRctFlags = histos.get<TH2>(HIST("hSecondsRCTflags"))->GetYaxis();
       axRctFlags->SetBinLabel(1, "NcollisionsSel8");
       axRctFlags->SetBinLabel(2, "CcdbNotFound");
       axRctFlags->SetBinLabel(3 + kCPVBad, "CPVBad");

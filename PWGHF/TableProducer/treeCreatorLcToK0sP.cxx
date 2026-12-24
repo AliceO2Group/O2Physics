@@ -24,6 +24,7 @@
 #include "PWGLF/DataModel/LFStrangenessTables.h"
 
 #include "Common/Core/RecoDecay.h"
+#include "Common/DataModel/PIDResponseITS.h"
 
 #include <CommonConstants/PhysicsConstants.h>
 #include <Framework/ASoA.h>
@@ -32,9 +33,12 @@
 #include <Framework/AnalysisTask.h>
 #include <Framework/Configurable.h>
 #include <Framework/InitContext.h>
+#include <Framework/Logger.h>
 #include <Framework/runDataProcessing.h>
+#include <ReconstructionDataFormats/PID.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <iterator>
@@ -210,6 +214,14 @@ DECLARE_SOA_TABLE(HfCandCascFulls, "AOD", "HFCANDCASCFULL",
                   full::MlScoreSecondClass,
                   full::MlScoreThirdClass);
 
+namespace hf_cand_casc_its_pid
+{
+DECLARE_SOA_COLUMN(NSigmaITSPr0, nSigmaITSPr0, float);
+} // namespace hf_cand_casc_its_pid
+
+DECLARE_SOA_TABLE(HfCandCascItsPid, "AOD", "HFCANDCASCITSPR",
+                  hf_cand_casc_its_pid::NSigmaITSPr0);
+
 DECLARE_SOA_TABLE(HfCandCascFullEs, "AOD", "HFCANDCASCFULLE",
                   collision::BCId,
                   collision::NumContrib,
@@ -233,6 +245,7 @@ struct HfTreeCreatorLcToK0sP {
   Produces<o2::aod::HfCandCascFulls> rowCandidateFull;
   Produces<o2::aod::HfCandCascFullEs> rowCandidateFullEvents;
   Produces<o2::aod::HfCandCascFullPs> rowCandidateFullParticles;
+  Produces<o2::aod::HfCandCascItsPid> rowCandidateItsPid;
 
   Configurable<bool> fillCandidateLiteTable{"fillCandidateLiteTable", false, "Switch to fill lite table with candidate properties"};
   Configurable<double> downSampleBkgFactor{"downSampleBkgFactor", 1., "Fraction of candidates to store in the tree"};
@@ -247,8 +260,90 @@ struct HfTreeCreatorLcToK0sP {
   using SelectedCandidatesMc = soa::Filtered<soa::Join<aod::HfCandCascade, aod::HfCandCascadeMcRec, aod::HfSelLcToK0sP>>;
   Filter filterSelectCandidates = aod::hf_sel_candidate_lc_to_k0s_p::isSelLcToK0sP >= 1;
 
-  void init(InitContext const&)
+  void init(InitContext& initContext)
   {
+    if (!doprocessDataItsPid && !doprocessMcItsPid) {
+      return;
+    }
+
+    int const nOriginal =
+      (doprocessData ? 1 : 0) +
+      (doprocessMc ? 1 : 0);
+
+    int const nCompanion =
+      (doprocessDataItsPid ? 1 : 0) +
+      (doprocessMcItsPid ? 1 : 0);
+
+    if (nOriginal != 1 || nCompanion != 1) {
+      LOGP(fatal,
+           "ITS output requires one original writer "
+           "and its matching ITS companion.");
+    }
+
+    if ((doprocessDataItsPid && !doprocessData) ||
+        (doprocessMcItsPid && !doprocessMc)) {
+
+      LOGP(fatal,
+           "Match processDataItsPid with processData "
+           "or processMcItsPid with processMc.");
+    }
+
+    aod::ITSResponse::setParameters(initContext, doprocessMcItsPid);
+  }
+
+  template <typename TTrack>
+  static float getProtonItsNSigma(TTrack const& track)
+  {
+    constexpr float MissingItsNSigma = -999.f;
+
+    float const momentum = track.p();
+    float const eta = track.eta();
+
+    if (track.itsNCls() < 2 ||
+        !std::isfinite(momentum) ||
+        momentum <= 0.f ||
+        !std::isfinite(eta)) {
+
+      return MissingItsNSigma;
+    }
+
+    float const expected =
+      o2::aod::ITSResponse::expSignal<
+        o2::track::PID::Proton>(momentum);
+
+    float const relativeResolution =
+      o2::aod::ITSResponse::expResolution<
+        o2::track::PID::Proton>(momentum);
+
+    if (!std::isfinite(expected) ||
+        expected <= 0.f ||
+        !std::isfinite(relativeResolution) ||
+        relativeResolution <= 0.f) {
+
+      return MissingItsNSigma;
+    }
+
+    float const absoluteResolution =
+      expected * relativeResolution;
+
+    if (!std::isfinite(absoluteResolution) ||
+        absoluteResolution <= 0.f) {
+
+      return MissingItsNSigma;
+    }
+
+    float const nSigma =
+      o2::aod::ITSResponse::nSigmaITS<
+        o2::track::PID::Proton>(track);
+
+    return std::isfinite(nSigma) ? nSigma : MissingItsNSigma;
+  }
+
+  void checkMlScoresSize(int64_t candidateCount, aod::HfMlLcToK0sP const& candidateMlScores)
+  {
+    if (applyMl && candidateCount != candidateMlScores.size()) {
+      LOGP(fatal, "Candidate and ML score tables have different row counts ({} vs {}) while applyMl is enabled. Check applyMl in the Lc to K0s p candidate selector.", candidateCount, candidateMlScores.size());
+    }
   }
 
   /// \brief function to get ML score values for the current candidate and assign them to input parameters
@@ -276,7 +371,7 @@ struct HfTreeCreatorLcToK0sP {
   }
 
   template <typename T, typename U>
-  void fillCandidate(const T& candidate, const U& bach, int8_t flagMc, int8_t originMcRec, aod::HfMlLcToK0sP::iterator const& candidateMlScore)
+  void fillCandidate(const T& candidate, const U& bach, int8_t flagMc, int8_t originMcRec, aod::HfMlLcToK0sP const& candidateMlScores)
   {
 
     float mlScoreFirstClass{UndefValueFloat};
@@ -284,6 +379,8 @@ struct HfTreeCreatorLcToK0sP {
     float mlScoreThirdClass{UndefValueFloat};
 
     if (applyMl) {
+      // The selector writes scores in unfiltered candidate order.
+      const auto candidateMlScore = candidateMlScores.rawIteratorAt(candidate.mRowIndex);
       assignMlScores(candidateMlScore, mlScoreFirstClass, mlScoreSecondClass, mlScoreThirdClass);
     }
 
@@ -422,11 +519,7 @@ struct HfTreeCreatorLcToK0sP {
                  soa::Join<aod::McParticles, aod::HfCandCascadeMcGen> const& particles,
                  TracksWPid const&)
   {
-
-    if (applyMl && candidateMlScores.size() == 0) {
-      LOG(fatal) << "ML enabled but table with the ML scores is empty! Please check your configurables.";
-      return;
-    }
+    checkMlScoresSize(candidates.tableSize(), candidateMlScores);
 
     // Filling event properties
     rowCandidateFullEvents.reserve(collisions.size());
@@ -440,15 +533,12 @@ struct HfTreeCreatorLcToK0sP {
       rowCandidateFull.reserve(candidates.size());
     }
 
-    int iCand{0};
     for (const auto& candidate : candidates) {
-      auto candidateMlScore = candidateMlScores.rawIteratorAt(iCand);
-      ++iCand;
       auto bach = candidate.prong0_as<TracksWPid>(); // bachelor
       const int flag = candidate.flagMcMatchRec();
 
       if ((fillOnlySignal && flag != 0) || (fillOnlyBackground && flag == 0) || (!fillOnlySignal && !fillOnlyBackground)) {
-        fillCandidate(candidate, bach, candidate.flagMcMatchRec(), candidate.originMcRec(), candidateMlScore);
+        fillCandidate(candidate, bach, candidate.flagMcMatchRec(), candidate.originMcRec(), candidateMlScores);
       }
     }
 
@@ -474,11 +564,7 @@ struct HfTreeCreatorLcToK0sP {
                    aod::HfMlLcToK0sP const& candidateMlScores,
                    TracksWPid const&)
   {
-
-    if (applyMl && candidateMlScores.size() == 0) {
-      LOG(fatal) << "ML enabled but table with the ML scores is empty! Please check your configurables.";
-      return;
-    }
+    checkMlScoresSize(candidates.size(), candidateMlScores);
 
     // Filling event properties
     rowCandidateFullEvents.reserve(collisions.size());
@@ -493,18 +579,54 @@ struct HfTreeCreatorLcToK0sP {
       rowCandidateFull.reserve(candidates.size());
     }
 
-    int iCand{0};
     for (const auto& candidate : candidates) {
-      auto candidateMlScore = candidateMlScores.rawIteratorAt(iCand);
-      ++iCand;
       auto bach = candidate.prong0_as<TracksWPid>(); // bachelor
       double const pseudoRndm = bach.pt() * 1000. - static_cast<int16_t>(bach.pt() * 1000);
       if (candidate.isSelLcToK0sP() >= 1 && pseudoRndm < downSampleBkgFactor) {
-        fillCandidate(candidate, bach, 0, 0, candidateMlScore);
+        fillCandidate(candidate, bach, 0, 0, candidateMlScores);
       }
     }
   }
   PROCESS_SWITCH(HfTreeCreatorLcToK0sP, processData, "Process data tree writer", false);
+
+  void processDataItsPid(soa::Join<aod::HfCandCascade, aod::HfSelLcToK0sP> const& candidates, aod::TracksWExtra const&)
+  {
+    rowCandidateItsPid.reserve(candidates.size());
+
+    for (const auto& candidate : candidates) {
+
+      auto bach = candidate.prong0_as<aod::TracksWExtra>();
+
+      double const pseudoRndm = bach.pt() * 1000. - static_cast<int16_t>(bach.pt() * 1000);
+
+      if (candidate.isSelLcToK0sP() >= 1 && pseudoRndm < downSampleBkgFactor) {
+        rowCandidateItsPid(getProtonItsNSigma(bach));
+      }
+    }
+  }
+
+  PROCESS_SWITCH(HfTreeCreatorLcToK0sP, processDataItsPid, "Write proton ITS PID alongside original data tree", false);
+
+  void processMcItsPid(SelectedCandidatesMc const& candidates, aod::TracksWExtra const&)
+  {
+    rowCandidateItsPid.reserve(candidates.size());
+
+    for (const auto& candidate : candidates) {
+
+      auto bach = candidate.prong0_as<aod::TracksWExtra>();
+
+      const int flag = candidate.flagMcMatchRec();
+
+      if ((fillOnlySignal && flag != 0) ||
+          (fillOnlyBackground && flag == 0) ||
+          (!fillOnlySignal && !fillOnlyBackground)) {
+
+        rowCandidateItsPid(getProtonItsNSigma(bach));
+      }
+    }
+  }
+
+  PROCESS_SWITCH(HfTreeCreatorLcToK0sP, processMcItsPid, "Write proton ITS PID alongside original MC tree", false);
 };
 
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)

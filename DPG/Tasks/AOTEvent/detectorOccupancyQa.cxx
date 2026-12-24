@@ -123,13 +123,13 @@ struct DetectorOccupancyQaTask {
   ConfigurableAxis confTHnAxis_eta{"THn_eta", {8, -0.8f, 0.8f}, "eta"};                                                            // o2-linter: disable=name/configurable (temporary fix)
 
   uint64_t minGlobalBC = 0;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   HistogramRegistry histos{"Histos", {}, OutputObjHandlingPolicy::AnalysisObject};
   bool* applySelection = NULL;
   int nBCsPerOrbit = 3564;
   int lastRunNumber = -1;
-  int nOrbits;
-  double minOrbit;
+  int nOrbits{};
+  double minOrbit{};
   int64_t bcSOR = 0;                     // global bc of the start of the first orbit, setting 0 by default for unanchored MC
   int64_t nBCsPerTF = 32 * nBCsPerOrbit; // duration of TF in bcs, should be 128*3564 or 32*3564, setting 128 orbits by default sfor unanchored MC
   ctpRateFetcher mRateFetcher;
@@ -162,7 +162,7 @@ struct DetectorOccupancyQaTask {
     }
     // track QA counters
     histos.add("nTrackCounter_after_cuts_QA", "", kTH1D, {{12, -0.5, 11.5, "track QA"}});
-    TAxis* axTrackCounters = reinterpret_cast<TAxis*>(histos.get<TH1>(HIST("nTrackCounter_after_cuts_QA"))->GetXaxis());
+    TAxis* axTrackCounters = histos.get<TH1>(HIST("nTrackCounter_after_cuts_QA"))->GetXaxis();
     axTrackCounters->SetBinLabel(1, "all");
     axTrackCounters->SetBinLabel(2, "PVcontrib");
     axTrackCounters->SetBinLabel(3, "ptCut");

@@ -115,16 +115,16 @@ struct FlowLongRangeCorrUpc {
   // make the filters and cuts.
   Filter trackFilter = (aod::udtrack::isPVContributor == true);
   Filter collisionFilter = (cfgGapSideMerge == true)
-                             ? ((aod::udcollision::gapSide == (uint8_t)0 || aod::udcollision::gapSide == (uint8_t)1) &&
+                             ? ((aod::udcollision::gapSide == static_cast<uint8_t>(0) || aod::udcollision::gapSide == static_cast<uint8_t>(1)) &&
                                 (aod::upcservice::truegapside == 0 || aod::upcservice::truegapside == 1))
-                             : ((aod::udcollision::gapSide == (uint8_t)cfgGapSide) &&
+                             : ((aod::udcollision::gapSide == static_cast<uint8_t>(cfgGapSide)) &&
                                 (aod::upcservice::truegapside == cfgGapSide));
 
   using UDTracksFull = soa::Filtered<soa::Join<aod::UDTracks, aod::UDTracksExtra, aod::UDTracksFlags, aod::UDTracksDCA>>;
   using UDCollisionsFull = soa::Filtered<soa::Join<aod::UDCollisions, aod::SGCollisions, aod::UDCollisionsSels, aod::UDZdcsReduced, aod::Truegapside, aod::UDCollisionSelExtras>>;
 
   // FT0 geometry
-  o2::ft0::Geometry ft0Det{};
+  o2::ft0::Geometry ft0Det;
   // Minimal offset container compatible with UDHelpers.h expectations: getX/getY/getZ
   struct OffsetXYZ {
     double x{0}, y{0}, z{0};
@@ -150,7 +150,7 @@ struct FlowLongRangeCorrUpc {
   HistogramRegistry registry{"registry"};
 
   // define global variables
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
   TRandom3* gRandom = new TRandom3();
   enum EventType {
     SameEvent = 1,

@@ -43,7 +43,7 @@ struct FemtoMcParticleQa {
   using FilteredFemtoMcCollisions = o2::soa::Filtered<FemtoMcCollisions>;
   using FilteredFemtoMcCollision = FilteredFemtoMcCollisions::iterator;
 
-  using FemtoMcParticles = o2::soa::Join<o2::aod::FMcParticles, o2::aod::FMcMotherLabels>;
+  using FemtoMcParticles = o2::aod::FMcParticles;
 
   o2::framework::SliceCache cache;
 
@@ -51,7 +51,7 @@ struct FemtoMcParticleQa {
   mcbuilder::ConfMcCollisionFilters collisionSelection;
   o2::framework::expressions::Filter collisionFilter = MAKE_MC_COLLISION_FILTER(collisionSelection);
   colhistmanager::ConfCollisionBinning confCollisionBinning;
-  colhistmanager::CollisionHistManager colHistManager;
+  colhistmanager::CollisionHistManager<colhistmanager::PrefixQa> colHistManager;
 
   // setup mc particles
   mcbuilder::ConfMcParticleSelection1 confMcParticleSelection1;
@@ -81,18 +81,27 @@ struct FemtoMcParticleQa {
     hRegistry.print();
   };
 
-  void process(FilteredFemtoMcCollision const& col, FemtoMcParticles const& /*mcParticles*/, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+  // deliberately takes the full (ungrouped) FilteredFemtoMcCollisions table rather than its ::iterator:
+  // pairing an ::iterator first argument with FemtoMcParticles as a second table argument would make
+  // DPL auto-register a sorted per-collision slicing cache for fMcColId, which then collides with the
+  // manual sliceByCachedUnsorted() below (see the same workaround in femtoDndetaPair.cxx/femtoDndetaTriplet.cxx);
+  // FemtoMcParticles must appear as an argument so DPL actually subscribes to it -- dropping it entirely leaves
+  // mcParticlesPartition1 unbound and segfaults on the first sliceByCachedUnsorted() call; it is also needed to follow
+  // the ancestry of the particles
+  void process(FilteredFemtoMcCollisions const& cols, FemtoMcParticles const& mcParticles)
   {
-    auto mcParticleSlice = mcParticlesPartition1->sliceByCachedUnsorted(o2::aod::femtomcparticle::fMcColId, col.globalIndex(), cache);
-    if (mcParticleSlice.size() == 0) {
-      return;
-    }
-    colHistManager.fill<modes::Mode::kMc>(col);
-    for (auto const& mcParticle : mcParticleSlice) {
-      if (!mcParticleCleaner.isClean(mcParticle, mcMothers, mcPartonicMothers)) {
+    for (auto const& col : cols) {
+      auto mcParticleSlice = mcParticlesPartition1->sliceByCachedUnsorted(o2::aod::femtomcparticle::fMcColId, col.globalIndex(), cache);
+      if (mcParticleSlice.size() == 0) {
         continue;
       }
-      mcParticleHistManager1.fill(mcParticle, mcMothers, mcPartonicMothers);
+      colHistManager.fill<modes::Mode::kMc>(col);
+      for (auto const& mcParticle : mcParticleSlice) {
+        if (!mcParticleCleaner.isClean(mcParticle, mcParticles)) {
+          continue;
+        }
+        mcParticleHistManager1.fill(mcParticle, mcParticles);
+      }
     }
   }
 };

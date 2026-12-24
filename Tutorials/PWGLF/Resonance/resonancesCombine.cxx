@@ -66,8 +66,8 @@ struct ResonanceCombine {
   double massKa = o2::constants::physics::MassKPlus;
 
   EventPlaneHelper helperEP;
-  int evtPlRefAId = static_cast<int>(cfgEvtPl / 10000);
-  int evtPlRefBId = static_cast<int>((cfgEvtPl - evtPlRefAId * 10000) / 100);
+  int evtPlRefAId = (cfgEvtPl / 10000);
+  int evtPlRefBId = ((cfgEvtPl - evtPlRefAId * 10000) / 100);
   int evtPlDetId = cfgEvtPl - evtPlRefAId * 10000 - evtPlRefBId * 100;
 
   void init(o2::framework::InitContext&)
@@ -121,7 +121,7 @@ struct ResonanceCombine {
     return false;
   }
 
-  double rapidity, mass, pT, paircharge;
+  double rapidity{}, mass{}, pT{}, paircharge{};
   TLorentzVector daughter1, daughter2, mother;
   template <bool IsMC, bool IsMix, typename CollisionType, typename TracksType>
   void fillHistograms(const CollisionType& collision, const TracksType& dTracks1, const TracksType& dTracks2)

@@ -41,7 +41,7 @@ using namespace o2::framework::expressions;
 
 struct SGExclOmega {
   SGSelector sgSelector;
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
   Configurable<float> FV0_cut{"FV0", 100., "FV0A threshold"};
   Configurable<float> FT0A_cut{"FT0A", 100., "FT0A threshold"};
   Configurable<float> FT0C_cut{"FT0C", 50., "FT0C threshold"};
@@ -120,7 +120,7 @@ struct SGExclOmega {
     int truegapSide = sgSelector.trueGap(collision, FIT_cut[0], FIT_cut[1], FIT_cut[2], ZDC_cut);
     registry.fill(HIST("GapSide"), gapSide);
     registry.fill(HIST("TrueGapSide"), truegapSide);
-    gapSide = truegapSide;
+    // gapSide = truegapSide;
     // if (gapSide!=2) return;
     int pvtracks = 0;
     int esign = 0;

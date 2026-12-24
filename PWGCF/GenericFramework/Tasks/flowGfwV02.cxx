@@ -17,9 +17,11 @@
 #include "PWGCF/GenericFramework/Core/GFW.h"
 #include "PWGCF/GenericFramework/Core/GFWConfig.h"
 #include "PWGCF/GenericFramework/Core/GFWWeights.h"
+#include "PWGCF/GenericFramework/DataModel/GfwDerived.h"
 #include "PWGCF/JCorran/DataModel/JCatalyst.h"
 
 #include "Common/CCDB/EventSelectionParams.h"
+#include "Common/CCDB/TriggerAliases.h"
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/Multiplicity.h"
@@ -56,6 +58,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cinttypes>
 #include <cmath>
 #include <complex>
 #include <cstdint>
@@ -87,6 +90,50 @@ auto projectMatrix(Array2D<T> const& mat, std::array<float, 6>& array1, std::arr
   }
 }
 
+namespace
+{
+enum DerivedSelectionRow : int {
+  DerivedDCAxy = 0,
+  DerivedDCAz,
+  DerivedTPCXrows,
+  DerivedTPCCls,
+  DerivedChi2TPC,
+  DerivedChi2ITS,
+  DerivedITSCls,
+  DerivedPID,
+  DerivedVtxZ,
+  DerivedSelectionRows
+};
+constexpr int DerivedSelectionCols = 3;
+constexpr int DerivedTrackRows = DerivedPID;
+constexpr uint64_t NoDerivedBit = 0;
+constexpr std::array<const char*, DerivedSelectionRows> DerivedRowName = {"DCAxy", "DCAz", "TPCXrows", "TPCCls", "Chi2TPC", "Chi2ITS", "ITSCls", "PID", "VtxZ"};
+constexpr std::array<const char*, DerivedSelectionCols> DerivedColName = {"loose", "medium", "tight"};
+// Zero means that level is not stored. Medium is the producer nominal bit, except DCAxy:
+// loose is the producer nominal 7 nSigma bit, medium is 6 nSigma, and tight is 5 nSigma.
+// DCAz loose is the pT-dependent bit; medium and tight are the constant 0.5 cm and 0.1 cm bits.
+constexpr std::array<std::array<uint64_t, DerivedSelectionCols>, DerivedTrackRows> DerivedTrackBits = {{{{o2::aod::gfwtrack::kDCAxy, o2::aod::gfwtrack::kDCAxyTight, o2::aod::gfwtrack::kDCAxyTighter}},
+                                                                                                        {{o2::aod::gfwtrack::kDCAzPtDep, o2::aod::gfwtrack::kDCAz, o2::aod::gfwtrack::kDCAzTight}},
+                                                                                                        {{o2::aod::gfwtrack::kTPCXrowsLoose, o2::aod::gfwtrack::kTPCXrows, o2::aod::gfwtrack::kTPCXrowsTight}},
+                                                                                                        {{o2::aod::gfwtrack::kTPCClsLoose, o2::aod::gfwtrack::kTPCCls, o2::aod::gfwtrack::kTPCClsTight}},
+                                                                                                        {{o2::aod::gfwtrack::kChi2TPCLoose, o2::aod::gfwtrack::kChi2TPC, NoDerivedBit}},
+                                                                                                        {{NoDerivedBit, o2::aod::gfwtrack::kChi2ITS, o2::aod::gfwtrack::kChi2ITSTight}},
+                                                                                                        {{o2::aod::gfwtrack::kITSClsLoose, o2::aod::gfwtrack::kITSCls, NoDerivedBit}}}};
+constexpr std::array<const char*, DerivedTrackRows> DerivedTrackAvailable = {"loose, medium, tight", "loose, medium, tight", "loose, medium, tight", "loose, medium, tight", "loose, medium", "medium, tight", "loose, medium"};
+constexpr std::array<int, DerivedSelectionCols> DerivedPidWindow = {o2::aod::gfwtrack::PidWindowLoose, o2::aod::gfwtrack::PidWindowNominal, o2::aod::gfwtrack::PidWindowTight};
+constexpr std::array<uint16_t, DerivedSelectionCols> DerivedVertexBit = {o2::aod::gfwcollision::kVtxZ, o2::aod::gfwcollision::kVtxZTight, o2::aod::gfwcollision::kVtxZTighter};
+// Rows follow DerivedSelectionRow. Columns are loose, medium, tight. DCAxy defaults to loose, the 7 nSigma window. VtxZ defaults to loose, the 10 cm window.
+constexpr std::array<std::array<int, DerivedSelectionCols>, DerivedSelectionRows> DerivedSelDefault = {{{{1, 0, 0}},
+                                                                                                        {{0, 1, 0}},
+                                                                                                        {{0, 1, 0}},
+                                                                                                        {{0, 1, 0}},
+                                                                                                        {{0, 1, 0}},
+                                                                                                        {{0, 1, 0}},
+                                                                                                        {{0, 1, 0}},
+                                                                                                        {{0, 1, 0}},
+                                                                                                        {{1, 0, 0}}}};
+} // namespace
+
 struct FlowGfwV02 {
 
   struct GFWMemberCache {
@@ -113,23 +160,24 @@ struct FlowGfwV02 {
     std::vector<double> multGlobalPVCorrCutPars;
   } gfwMemberCache;
 
-  O2_DEFINE_CONFIGURABLE(cfgNbootstrap, int, 10, "Number of subsamples")
-  O2_DEFINE_CONFIGURABLE(cfgMpar, int, 4, "Highest order of pt-pt correlations")
-  O2_DEFINE_CONFIGURABLE(cfgCentEstimator, int, 0, "0:FT0C; 1:FT0CVariant1; 2:FT0M; 3:FT0A")
+  O2_DEFINE_CONFIGURABLE(cfgNbootstrap, int, 10, "Number of subsamples");
+  O2_DEFINE_CONFIGURABLE(cfgMpar, int, 4, "Highest order of pt-pt correlations");
+  O2_DEFINE_CONFIGURABLE(cfgCentEstimator, int, 0, "0:FT0C; 1:FT0CVariant1; 2:FT0M; 3:FT0A");
   O2_DEFINE_CONFIGURABLE(cfgCentralityFactor, double, 1., "Correction factor for testing centrality robustness");
-  O2_DEFINE_CONFIGURABLE(cfgFillQA, bool, false, "Fill QA histograms")
-  O2_DEFINE_CONFIGURABLE(cfgUseAdditionalEventCut, bool, false, "Use additional event cut on mult correlations")
-  O2_DEFINE_CONFIGURABLE(cfgEfficiency, std::string, "", "CCDB path to efficiency object")
-  O2_DEFINE_CONFIGURABLE(cfgAcceptance, std::string, "", "CCDB path to acceptance object")
-  O2_DEFINE_CONFIGURABLE(cfgPIDEfficiency, bool, false, "Use PID efficiency for efficiency calculation")
+  O2_DEFINE_CONFIGURABLE(cfgFillQA, bool, false, "Fill QA histograms");
+  O2_DEFINE_CONFIGURABLE(cfgUseAdditionalEventCut, bool, false, "Use additional event cut on mult correlations");
+  O2_DEFINE_CONFIGURABLE(cfgEfficiency, std::string, "", "CCDB path to efficiency object");
+  O2_DEFINE_CONFIGURABLE(cfgAcceptance, std::string, "", "CCDB path to acceptance object");
+  O2_DEFINE_CONFIGURABLE(cfgPIDEfficiency, bool, false, "Use PID efficiency for efficiency calculation");
   O2_DEFINE_CONFIGURABLE(cfgFixedMultMin, int, 1, "Minimum for fixed nch range");
   O2_DEFINE_CONFIGURABLE(cfgFixedMultMax, int, 3000, "Maximum for fixed nch range");
-  O2_DEFINE_CONFIGURABLE(cfgTofPtCut, float, 0.5f, "Minimum pt to use TOF N-sigma")
-  O2_DEFINE_CONFIGURABLE(cfgUseItsPID, bool, true, "Use ITS PID for particle identification")
-  O2_DEFINE_CONFIGURABLE(cfgUseHighPurityPID, bool, false, "Use high purity PID for particle identification")
-  O2_DEFINE_CONFIGURABLE(cfgHighPurityPtMin, float, 3.f, "Minimum pt (GeV/c) for high purity PID")
-  O2_DEFINE_CONFIGURABLE(cfgGetNsigmaQA, bool, true, "Get QA histograms for selection of pions, kaons, and protons")
-  O2_DEFINE_CONFIGURABLE(cfgGetdEdx, bool, true, "Get dEdx histograms for pions, kaons, and protons")
+  O2_DEFINE_CONFIGURABLE(cfgTofPtCut, float, 0.5f, "Minimum pt to use TOF N-sigma");
+  O2_DEFINE_CONFIGURABLE(cfgUsePVContributor, bool, false, "Use PV contributor for particle identification");
+  O2_DEFINE_CONFIGURABLE(cfgUseItsPID, bool, true, "Use ITS PID for particle identification");
+  O2_DEFINE_CONFIGURABLE(cfgUseHighPurityPID, bool, false, "Use high purity PID for particle identification");
+  O2_DEFINE_CONFIGURABLE(cfgHighPurityPtMin, float, 3.f, "Minimum pt (GeV/c) for high purity PID");
+  O2_DEFINE_CONFIGURABLE(cfgGetNsigmaQA, bool, true, "Get QA histograms for selection of pions, kaons, and protons");
+  O2_DEFINE_CONFIGURABLE(cfgGetdEdx, bool, true, "Get dEdx histograms for pions, kaons, and protons");
   O2_DEFINE_CONFIGURABLE(cfgUseMultiplicityFlowWeights, bool, true, "Enable or disable the use of multiplicity-based event weighting");
   O2_DEFINE_CONFIGURABLE(cfgUseMultiplicityFracWeights, bool, false, "Enable or disable the use of multiplicity-based event weighting for pT fraction");
   O2_DEFINE_CONFIGURABLE(cfgNormalizeByCharged, bool, true, "Enable or disable the normalization by charged particles");
@@ -210,11 +258,12 @@ struct FlowGfwV02 {
     Configurable<int> cfgMultMin{"cfgMultMin", 10, "Minimum number of particles required for the event to have."};
   } cfgEventCuts;
 
-  // // Filters to be applied to the received data.
-  // // The analysis assumes the data has been subjected to a QA of its selection,
-  // // and thus only the final distributions of the data for analysis are saved.
+  // Derived-data selections. One 1 per row chooses loose, medium, or tight. All zeros skips a track or vertex cut.
+  Configurable<LabeledArray<int>> cfgDerivedSelections{"cfgDerivedSelections", {DerivedSelDefault.front().data(), DerivedSelectionRows, DerivedSelectionCols, {"DCAxy", "DCAz", "TPCXrows", "TPCCls", "Chi2TPC", "Chi2ITS", "ITSCls", "PID", "VtxZ"}, {"loose", "medium", "tight"}}, "Derived-data selection level. Set exactly one 1 per row. All zeros skips that track or vertex cut. The PID row must select one level."};
+
   o2::framework::expressions::Filter collFilter = (nabs(aod::collision::posZ) < cfgEventCuts.cfgZvtxMax);
-  o2::framework::expressions::Filter trackFilter = (aod::track::pt > cfgTrackCuts.cfgPtMin) && (aod::track::pt < cfgTrackCuts.cfgPtMax) && nabs(aod::track::eta) < cfgTrackCuts.cfgEtaMax && ((requireGlobalTrackInFilter()) || (aod::track::isGlobalTrackSDD == (uint8_t)true)) && (aod::track::itsChi2NCl < cfgTrackCuts.cfgChi2PrITSCls) && (aod::track::tpcChi2NCl < cfgTrackCuts.cfgChi2PrTPCCls) && nabs(aod::track::dcaZ) < cfgTrackCuts.cfgDCAz;
+  o2::framework::expressions::Filter trackFilter = (aod::track::pt > cfgTrackCuts.cfgPtMin) && (aod::track::pt < cfgTrackCuts.cfgPtMax) && nabs(aod::track::eta) < cfgTrackCuts.cfgEtaMax && ((requireGlobalTrackInFilter()) || (aod::track::isGlobalTrackSDD == static_cast<uint8_t>(true))) && (aod::track::itsChi2NCl < cfgTrackCuts.cfgChi2PrITSCls) && (aod::track::tpcChi2NCl < cfgTrackCuts.cfgChi2PrTPCCls) && nabs(aod::track::dcaZ) < cfgTrackCuts.cfgDCAz;
+  o2::framework::expressions::Filter gfwTrackFilter = (aod::gfwtrack::pt > cfgTrackCuts.cfgPtMin) && (aod::gfwtrack::pt < cfgTrackCuts.cfgPtMax) && (nabs(aod::gfwtrack::eta) < cfgTrackCuts.cfgEtaMax);
 
   //  Connect to ccdb
   Service<ccdb::BasicCCDBManager> ccdb{};
@@ -292,6 +341,10 @@ struct FlowGfwV02 {
   std::unique_ptr<TF1> fMultPVGlobalCutHigh;
 
   std::unique_ptr<TF1> fPtDepDCAxy;
+  uint64_t trackBitMask = o2::aod::gfwtrack::NominalMask;
+  uint16_t eventBitMask = o2::aod::gfwcollision::DefaultEventMask;
+  uint16_t derivedVertexBit = 0;
+  int derivedPidWindow = o2::aod::gfwtrack::PidWindowNominal;
 
   using GFWTracks = soa::Filtered<soa::Join<aod::Tracks, aod::TracksExtra, aod::TrackSelection, aod::TracksDCA, aod::pidTPCFullPi, aod::pidTPCFullKa, aod::pidTPCFullPr, aod::pidTOFbeta, aod::pidTOFFullPi, aod::pidTOFFullKa, aod::pidTOFFullPr>>;
 
@@ -311,8 +364,123 @@ struct FlowGfwV02 {
     IndProtonLow
   };
 
+  // Required gfwcollision::EventSel bits for derived data, taken from the event-cut configurables.
+  uint16_t eventSelectionMask()
+  {
+    uint16_t mask = 0;
+    if (cfgEventCutFlags.cfgNoSameBunchPileupCut) {
+      mask |= o2::aod::gfwcollision::kNoSameBunchPileup;
+    }
+    if (cfgEventCutFlags.cfgIsGoodZvtxFT0vsPV) {
+      mask |= o2::aod::gfwcollision::kIsGoodZvtxFT0vsPV;
+    }
+    if (cfgEventCutFlags.cfgNoCollInTimeRangeStandard) {
+      mask |= o2::aod::gfwcollision::kNoCollInTimeRangeStandard;
+    }
+    if (cfgEventCutFlags.cfgNoCollInRofStandard) {
+      mask |= o2::aod::gfwcollision::kNoCollInRofStandard;
+    }
+    if (cfgEventCutFlags.cfgNoHighMultCollInPrevRof) {
+      mask |= o2::aod::gfwcollision::kNoHighMultCollInPrevRof;
+    }
+    if (cfgEventCutFlags.cfgIsVertexITSTPC) {
+      mask |= o2::aod::gfwcollision::kIsVertexITSTPC;
+    }
+    if (cfgEventCutFlags.cfgIsGoodITSLayersAll) {
+      mask |= o2::aod::gfwcollision::kIsGoodITSLayersAll;
+    }
+    if (cfgEventCutFlags.cfgNoTimeFrameBorder) {
+      mask |= o2::aod::gfwcollision::kNoTimeFrameBorder;
+    }
+    if (cfgEventCutFlags.cfgNoITSROFrameBorder) {
+      mask |= o2::aod::gfwcollision::kNoITSROFrameBorder;
+    }
+    if (cfgEventCutFlags.cfgTVXinTRD) {
+      mask |= o2::aod::gfwcollision::kNotTVXinTRD;
+    }
+    if (cfgTrackCuts.cfgOccupancySelection >= 0) {
+      mask |= o2::aod::gfwcollision::kOccupancy;
+    }
+    if (cfgUseAdditionalEventCut) {
+      mask |= o2::aod::gfwcollision::kGoodVertex;
+      if (cfgMultCut) {
+        mask |= o2::aod::gfwcollision::kMultCorr;
+      }
+    }
+    return mask;
+  }
+
+  // cfgZvtxMax still applies the exact |z| cut. The VtxZ row adds the producer bit on top of it.
+  void applyDerivedSelections()
+  {
+    const auto matrix = cfgDerivedSelections->getData();
+    if (static_cast<int>(matrix.rows) != DerivedSelectionRows || static_cast<int>(matrix.cols) != DerivedSelectionCols) {
+      LOGF(fatal, "cfgDerivedSelections must have %d rows and %d columns", static_cast<int>(DerivedSelectionRows), DerivedSelectionCols);
+    }
+    trackBitMask = 0;
+    derivedVertexBit = 0;
+    derivedPidWindow = aod::gfwtrack::PidWindowNominal;
+    for (int row = 0; row < DerivedSelectionRows; ++row) {
+      int chosen = -1;
+      int nChosen = 0;
+      for (int col = 0; col < DerivedSelectionCols; ++col) {
+        const int value = matrix(row, col);
+        if (value != 0 && value != 1) {
+          LOGF(fatal, "cfgDerivedSelections %s/%s must be 0 or 1", DerivedRowName[row], DerivedColName[col]);
+        }
+        if (value == 1) {
+          chosen = col;
+          ++nChosen;
+        }
+      }
+      if (nChosen > 1) {
+        LOGF(fatal, "cfgDerivedSelections row %s has more than one selection", DerivedRowName[row]);
+      }
+      if (row == DerivedPID) {
+        if (nChosen != 1) {
+          LOGF(fatal, "cfgDerivedSelections row PID must select exactly one of loose, medium, tight");
+        }
+        derivedPidWindow = DerivedPidWindow[chosen];
+        continue;
+      }
+      if (nChosen == 0) {
+        continue;
+      }
+      if (row == DerivedVtxZ) {
+        derivedVertexBit = DerivedVertexBit[chosen];
+        continue;
+      }
+      const uint64_t bit = DerivedTrackBits[row][chosen];
+      if (bit == NoDerivedBit) {
+        LOGF(fatal, "cfgDerivedSelections row %s has no %s selection; available columns: %s", DerivedRowName[row], DerivedColName[chosen], DerivedTrackAvailable[row]);
+      }
+      trackBitMask |= bit;
+    }
+  }
+
   void init(InitContext const&)
   {
+    applyDerivedSelections();
+    if (doprocessDerived || doprocessDerivedCorrected || doprocessNUADerived) {
+      eventBitMask = static_cast<uint16_t>(eventSelectionMask() | derivedVertexBit);
+      LOGF(info, "GFW derived track-selection mask: %" PRIu64, trackBitMask);
+      LOGF(info, "GFW derived event-selection mask: %u", static_cast<unsigned>(eventBitMask));
+      LOGF(info, "GFW derived PID window: %d", derivedPidWindow);
+      if (trackBitMask == 0ULL) {
+        LOGF(warning, "GFW derived track mask is empty; every derived track is accepted");
+      }
+    }
+    if (doprocessDerived || doprocessDerivedCorrected) {
+      if (cfgUseItsPID) {
+        LOGF(warning, "cfgUseItsPID has no effect on GFW derived data; PID bits are TPC and TOF only");
+      }
+      if (cfgUseHighPurityPID) {
+        LOGF(warning, "cfgUseHighPurityPID has no effect on GFW derived data; only the nominal, tight, and loose windows are stored");
+      }
+      if (cfgUsePVContributor) {
+        LOGF(warning, "cfgUsePVContributor has no effect on GFW derived data; the producer does not store a PV-contributor bit");
+      }
+    }
 
     projectMatrix(nSigmas->getData(), pidStates.tpcNsigmaCut, pidStates.tofNsigmaCut, pidStates.itsNsigmaCut);
     projectMatrix(nSigmasHighPurity->getData(), pidStates.highPurityTpcNsigmaCut, pidStates.highPurityTofNsigmaCut, pidStates.highPurityItsNsigmaCut);
@@ -476,9 +644,8 @@ struct FlowGfwV02 {
     registry.add("trackQA/after/pt_poi", "", {HistType::kTH1D, {{100, gfwMemberCache.ptpoilow, gfwMemberCache.ptpoiup}}});
     registry.add("trackQA/before/chi2prTPCcls", "#chi^{2}/cluster for the TPC track segment; #chi^{2}/TPC cluster", {HistType::kTH1D, {{100, 0., 5.}}});
     registry.add("trackQA/before/chi2prITScls", "#chi^{2}/cluster for the ITS track; #chi^{2}/ITS cluster", {HistType::kTH1D, {{100, 0., 50.}}});
-    registry.add("trackQA/before/nTPCClusters", "Number of found TPC clusters; TPC N_{cls}; Counts", {HistType::kTH1D, {{100, 40, 180}}});
+    registry.add("trackQA/before/nTPCClusters_nTPCCrossedRows_pt", "Number of found TPC clusters and crossed rows; TPC N_{cls}; TPC X-rows; #it{p}_{T} (GeV/#it{c})", {HistType::kTH3D, {{120, 40, 160}, {120, 40, 160}, ptAxis}});
     registry.add("trackQA/before/nITSClusters", "Number of found ITS clusters; ITS N_{cls}; Counts", {HistType::kTH1D, {{100, 0, 20}}});
-    registry.add("trackQA/before/nTPCCrossedRows", "Number of crossed TPC Rows; TPC X-rows; Counts", {HistType::kTH1D, {{100, 40, 180}}});
     registry.addClone("trackQA/before/", "trackQA/after/");
 
     registry.add("eventQA/before/globalTracks_centT0C", "", {HistType::kTH2D, {centAxis, nchAxis}});
@@ -605,50 +772,78 @@ struct FlowGfwV02 {
   template <typename TTrack>
   int getNsigmaPID(TTrack const& track)
   {
-    // Computing Nsigma arrays for pion, kaon, and protons
-    std::array<float, 3> nSigmaTPC = {track.tpcNSigmaPi(), track.tpcNSigmaKa(), track.tpcNSigmaPr()};
-    std::array<float, 3> nSigmaTOF = {track.tofNSigmaPi(), track.tofNSigmaKa(), track.tofNSigmaPr()};
-    std::array<float, 3> nSigmaITS = {pidStates.itsResponse.nSigmaITS<o2::track::PID::Pion>(track), pidStates.itsResponse.nSigmaITS<o2::track::PID::Kaon>(track), pidStates.itsResponse.nSigmaITS<o2::track::PID::Proton>(track)};
     int pid = -1; // -1 = not identified, 1 = pion, 2 = kaon, 3 = proton
-    if (cfgUseHighPurityPID && track.pt() > cfgHighPurityPtMin) {
-      bool isHighPurityPion = nSigmaTPC[IndPionUp] < pidStates.highPurityTpcNsigmaCut[IndPionUp] && nSigmaTPC[IndPionUp] > pidStates.highPurityTpcNsigmaCut[IndPionLow] && nSigmaTOF[IndPionUp] < pidStates.highPurityTofNsigmaCut[IndPionUp] && nSigmaTOF[IndPionUp] > pidStates.highPurityTofNsigmaCut[IndPionLow];
-      bool isHighPurityKaon = nSigmaTPC[IndKaonUp] < pidStates.highPurityTpcNsigmaCut[IndKaonUp] && nSigmaTPC[IndKaonUp] > pidStates.highPurityTpcNsigmaCut[IndKaonLow] && nSigmaTOF[IndKaonUp] < pidStates.highPurityTofNsigmaCut[IndKaonUp] && nSigmaTOF[IndKaonUp] > pidStates.highPurityTofNsigmaCut[IndKaonLow];
-      bool isHighPurityProton = nSigmaTPC[IndProtonUp] < pidStates.highPurityTpcNsigmaCut[IndProtonUp] && nSigmaTPC[IndProtonUp] > pidStates.highPurityTpcNsigmaCut[IndProtonLow] && nSigmaTOF[IndProtonUp] < pidStates.highPurityTofNsigmaCut[IndProtonUp] && nSigmaTOF[IndProtonUp] > pidStates.highPurityTofNsigmaCut[IndProtonLow];
-      if (isHighPurityPion) {
-        pid = PidPions;
-      } else if (isHighPurityKaon) {
-        pid = PidKaons;
-      } else if (isHighPurityProton) {
-        pid = PidProtons;
-      } else {
+    bool isPion = false, isKaon = false, isProton = false;
+    bool isDetectedPion = false;
+    bool isDetectedKaon = false;
+    bool isDetectedProton = false;
+    bool isTofPion = false;
+    bool isTofKaon = false;
+    bool isTofProton = false;
+    if constexpr (requires { track.trackSel(); }) {
+      // Nominal TPC bits start at kTpcPi and nominal TOF bits at kTofPi. One window is PidWindowBits wide.
+      const auto shift = static_cast<unsigned int>(derivedPidWindow * aod::gfwtrack::PidWindowBits);
+      const uint64_t trackSel = track.trackSel();
+      isDetectedPion = (trackSel & (static_cast<uint64_t>(aod::gfwtrack::kTpcPi) << shift)) != 0;
+      isDetectedKaon = (trackSel & (static_cast<uint64_t>(aod::gfwtrack::kTpcKa) << shift)) != 0;
+      isDetectedProton = (trackSel & (static_cast<uint64_t>(aod::gfwtrack::kTpcPr) << shift)) != 0;
+      isTofPion = (trackSel & (static_cast<uint64_t>(aod::gfwtrack::kTofPi) << shift)) != 0;
+      isTofKaon = (trackSel & (static_cast<uint64_t>(aod::gfwtrack::kTofKa) << shift)) != 0;
+      isTofProton = (trackSel & (static_cast<uint64_t>(aod::gfwtrack::kTofPr) << shift)) != 0;
+    } else if constexpr (requires { track.tpcNSigmaPi(); track.tofNSigmaPi(); }) {
+      const std::array<float, 3> nSigmaTPC = {track.tpcNSigmaPi(), track.tpcNSigmaKa(), track.tpcNSigmaPr()};
+      const std::array<float, 3> nSigmaTOF = {track.tofNSigmaPi(), track.tofNSigmaKa(), track.tofNSigmaPr()};
+      constexpr bool HasItsResponse = requires {
+        track.itsClusterSizes();
+        track.p();
+      };
+      if (cfgUseHighPurityPID && track.pt() > cfgHighPurityPtMin) {
+        const bool isHighPurityPion = nSigmaTPC[IndPionUp] < pidStates.highPurityTpcNsigmaCut[IndPionUp] && nSigmaTPC[IndPionUp] > pidStates.highPurityTpcNsigmaCut[IndPionLow] && nSigmaTOF[IndPionUp] < pidStates.highPurityTofNsigmaCut[IndPionUp] && nSigmaTOF[IndPionUp] > pidStates.highPurityTofNsigmaCut[IndPionLow];
+        const bool isHighPurityKaon = nSigmaTPC[IndKaonUp] < pidStates.highPurityTpcNsigmaCut[IndKaonUp] && nSigmaTPC[IndKaonUp] > pidStates.highPurityTpcNsigmaCut[IndKaonLow] && nSigmaTOF[IndKaonUp] < pidStates.highPurityTofNsigmaCut[IndKaonUp] && nSigmaTOF[IndKaonUp] > pidStates.highPurityTofNsigmaCut[IndKaonLow];
+        const bool isHighPurityProton = nSigmaTPC[IndProtonUp] < pidStates.highPurityTpcNsigmaCut[IndProtonUp] && nSigmaTPC[IndProtonUp] > pidStates.highPurityTpcNsigmaCut[IndProtonLow] && nSigmaTOF[IndProtonUp] < pidStates.highPurityTofNsigmaCut[IndProtonUp] && nSigmaTOF[IndProtonUp] > pidStates.highPurityTofNsigmaCut[IndProtonLow];
+        if (isHighPurityPion) {
+          return PidPions;
+        }
+        if (isHighPurityKaon) {
+          return PidKaons;
+        }
+        if (isHighPurityProton) {
+          return PidProtons;
+        }
         return -1;
       }
-      return pid;
-    }
-
-    std::array<float, 3> nSigmaToUse = cfgUseItsPID ? nSigmaITS : nSigmaTPC;                                 // Choose which nSigma to use: TPC or ITS
-    std::array<float, 6> detectorNsigmaCut = cfgUseItsPID ? pidStates.itsNsigmaCut : pidStates.tpcNsigmaCut; // Choose which nSigma to use: TPC or ITS
-
-    bool isPion = false, isKaon = false, isProton = false;
-    bool isDetectedPion = nSigmaToUse[IndPionUp] < detectorNsigmaCut[IndPionUp] && nSigmaToUse[IndPionUp] > detectorNsigmaCut[IndPionLow];
-    bool isDetectedKaon = nSigmaToUse[IndKaonUp] < detectorNsigmaCut[IndKaonUp] && nSigmaToUse[IndKaonUp] > detectorNsigmaCut[IndKaonLow];
-    bool isDetectedProton = nSigmaToUse[IndProtonUp] < detectorNsigmaCut[IndProtonUp] && nSigmaToUse[IndProtonUp] > detectorNsigmaCut[IndProtonLow];
-
-    bool isTofPion = nSigmaTOF[IndPionUp] < pidStates.tofNsigmaCut[IndPionUp] && nSigmaTOF[IndPionUp] > pidStates.tofNsigmaCut[IndPionLow];
-    bool isTofKaon = nSigmaTOF[IndKaonUp] < pidStates.tofNsigmaCut[IndKaonUp] && nSigmaTOF[IndKaonUp] > pidStates.tofNsigmaCut[IndKaonLow];
-    bool isTofProton = nSigmaTOF[IndProtonUp] < pidStates.tofNsigmaCut[IndProtonUp] && nSigmaTOF[IndProtonUp] > pidStates.tofNsigmaCut[IndProtonLow];
-
-    if (track.pt() > cfgTofPtCut && !track.hasTOF()) {
+      std::array<float, 3> nSigmaITS{};
+      if constexpr (HasItsResponse) {
+        nSigmaITS = {pidStates.itsResponse.nSigmaITS<o2::track::PID::Pion>(track), pidStates.itsResponse.nSigmaITS<o2::track::PID::Kaon>(track), pidStates.itsResponse.nSigmaITS<o2::track::PID::Proton>(track)};
+      }
+      const bool useItsPid = cfgUseItsPID && HasItsResponse;
+      const std::array<float, 3> nSigmaToUse = useItsPid ? nSigmaITS : nSigmaTPC;
+      const std::array<float, 6> detectorNsigmaCut = useItsPid ? pidStates.itsNsigmaCut : pidStates.tpcNsigmaCut;
+      isDetectedPion = nSigmaToUse[IndPionUp] < detectorNsigmaCut[IndPionUp] && nSigmaToUse[IndPionUp] > detectorNsigmaCut[IndPionLow];
+      isDetectedKaon = nSigmaToUse[IndKaonUp] < detectorNsigmaCut[IndKaonUp] && nSigmaToUse[IndKaonUp] > detectorNsigmaCut[IndKaonLow];
+      isDetectedProton = nSigmaToUse[IndProtonUp] < detectorNsigmaCut[IndProtonUp] && nSigmaToUse[IndProtonUp] > detectorNsigmaCut[IndProtonLow];
+      isTofPion = nSigmaTOF[IndPionUp] < pidStates.tofNsigmaCut[IndPionUp] && nSigmaTOF[IndPionUp] > pidStates.tofNsigmaCut[IndPionLow];
+      isTofKaon = nSigmaTOF[IndKaonUp] < pidStates.tofNsigmaCut[IndKaonUp] && nSigmaTOF[IndKaonUp] > pidStates.tofNsigmaCut[IndKaonLow];
+      isTofProton = nSigmaTOF[IndProtonUp] < pidStates.tofNsigmaCut[IndProtonUp] && nSigmaTOF[IndProtonUp] > pidStates.tofNsigmaCut[IndProtonLow];
+    } else {
       return -1;
     }
-    if (track.pt() > cfgTofPtCut && track.hasTOF()) {
-      isPion = isTofPion && isDetectedPion;
-      isKaon = isTofKaon && isDetectedKaon;
-      isProton = isTofProton && isDetectedProton;
+
+    if constexpr (requires { track.hasTOF(); }) {
+      if (track.pt() > cfgTofPtCut && !track.hasTOF()) {
+        return -1;
+      }
+      if (track.pt() > cfgTofPtCut && track.hasTOF()) {
+        isPion = isTofPion && isDetectedPion;
+        isKaon = isTofKaon && isDetectedKaon;
+        isProton = isTofProton && isDetectedProton;
+      } else {
+        isPion = isDetectedPion;
+        isKaon = isDetectedKaon;
+        isProton = isDetectedProton;
+      }
     } else {
-      isPion = isDetectedPion;
-      isKaon = isDetectedKaon;
-      isProton = isDetectedProton;
+      return -1;
     }
 
     if ((isPion && isKaon) || (isPion && isProton) || (isKaon && isProton)) {
@@ -678,21 +873,22 @@ struct FlowGfwV02 {
       cfg.mAcceptance = ccdb->getForTimeStamp<GFWWeights>(cfgAcceptance.value, timestamp);
     }
     if (!cfgEfficiency.value.empty()) {
-      cfg.mEfficiency[PidCharged] = ccdb->getForTimeStamp<TH1D>(cfgEfficiency, timestamp);
-      if (cfg.mEfficiency[PidCharged] == nullptr) {
-        LOGF(fatal, "Could not load efficiency histogram from %s", cfgEfficiency.value.c_str());
-      }
-      LOGF(info, "Loaded efficiency histogram from %s (%p)", cfgEfficiency.value.c_str(), static_cast<void*>(cfg.mEfficiency[PidCharged]));
-    }
-    if (cfgPIDEfficiency) {
-      const std::array<std::string, 4> pidStrings = {"ch", "pi", "ka", "pr"};
-      for (int i = 1; i < PidTotal; i++) {
+      if (cfgPIDEfficiency) {
+        const std::array<std::string, 4> pidStrings = {"ch", "pi", "ka", "pr"};
+        for (int i = 0; i < PidTotal; i++) {
 
-        cfg.mEfficiency[i] = ccdb->getForTimeStamp<TH1D>(cfgEfficiency.value + pidStrings[i], timestamp);
-        if (cfg.mEfficiency[i] == nullptr) {
-          LOGF(fatal, "Could not load PID efficiency histogram from %s", (cfgEfficiency.value + pidStrings[i]).c_str());
+          cfg.mEfficiency[i] = ccdb->getForTimeStamp<TH1D>(cfgEfficiency.value + pidStrings[i], timestamp);
+          if (cfg.mEfficiency[i] == nullptr) {
+            LOGF(fatal, "Could not load PID efficiency histogram from %s", (cfgEfficiency.value + pidStrings[i]).c_str());
+          }
+          LOGF(info, "Loaded PID efficiency histogram from %s (%p)", (cfgEfficiency.value + pidStrings[i]).c_str(), static_cast<void*>(cfg.mEfficiency[i]));
         }
-        LOGF(info, "Loaded PID efficiency histogram from %s (%p)", (cfgEfficiency.value + pidStrings[i]).c_str(), static_cast<void*>(cfg.mEfficiency[i]));
+      } else {
+        cfg.mEfficiency[PidCharged] = ccdb->getForTimeStamp<TH1D>(cfgEfficiency.value, timestamp);
+        if (cfg.mEfficiency[PidCharged] == nullptr) {
+          LOGF(fatal, "Could not load efficiency histogram from %s", cfgEfficiency.value.c_str());
+        }
+        LOGF(info, "Loaded efficiency histogram from %s (%p)", cfgEfficiency.value.c_str(), static_cast<void*>(cfg.mEfficiency[PidCharged]));
       }
     }
     cfg.correctionsLoaded = true;
@@ -707,17 +903,35 @@ struct FlowGfwV02 {
       cfg.mAcceptance = ccdb->getForRun<GFWWeights>(cfgAcceptance.value, runnumber);
     }
     if (!cfgEfficiency.value.empty()) {
-      cfg.mEfficiency[PidCharged] = ccdb->getForRun<TH1D>(cfgEfficiency.value, runnumber);
+      if (cfgPIDEfficiency) {
+        const std::array<std::string, 4> pidStrings = {"ch", "pi", "ka", "pr"};
+        for (int i = 0; i < PidTotal; i++) {
+          cfg.mEfficiency[i] = ccdb->getForRun<TH1D>(cfgEfficiency.value + pidStrings[i], runnumber);
+          if (cfg.mEfficiency[i] == nullptr) {
+            LOGF(fatal, "Could not load PID efficiency histogram from %s", (cfgEfficiency.value + pidStrings[i]).c_str());
+          }
+          LOGF(info, "Loaded PID efficiency histogram from %s (%p)", (cfgEfficiency.value + pidStrings[i]).c_str(), static_cast<void*>(cfg.mEfficiency[i]));
+        }
+      } else {
+        cfg.mEfficiency[PidCharged] = ccdb->getForRun<TH1D>(cfgEfficiency.value, runnumber);
+        if (cfg.mEfficiency[PidCharged] == nullptr) {
+          LOGF(fatal, "Could not load efficiency histogram from %s", cfgEfficiency.value.c_str());
+        }
+        LOGF(info, "Loaded efficiency histogram from %s (%p)", cfgEfficiency.value.c_str(), static_cast<void*>(cfg.mEfficiency[PidCharged]));
+      }
     }
     cfg.correctionsLoaded = true;
   }
 
+  // JWeights, filled by jflucWeightsLoader from a local file or CCDB, stores the same
+  // correction used by flowJSPCAnalysis: acceptance is 1/weightNUA and efficiency is weightEff.
   template <typename TTrack>
   double getJTrackAcceptance(TTrack const& track)
   {
     double wacc = 1;
     if constexpr (requires { track.weightNUA(); }) {
-      wacc = 1. / track.weightNUA();
+      const double nua = track.weightNUA();
+      wacc = (nua == 0.) ? 1. : 1. / nua;
     }
     return wacc;
   }
@@ -735,31 +949,43 @@ struct FlowGfwV02 {
   template <typename TTrack>
   double getAcceptance(TTrack const& track, const double& vtxz)
   {
-    double wacc = 1;
-    if (cfg.mAcceptance) {
-      wacc = cfg.mAcceptance->getNUA(track.phi(), track.eta(), vtxz);
+    if constexpr (requires { track.weightNUA(); }) {
+      return getJTrackAcceptance(track);
+    } else {
+      double wacc = 1;
+      if (cfg.mAcceptance) {
+        wacc = cfg.mAcceptance->getNUA(track.phi(), track.eta(), vtxz);
+      }
+      return wacc;
     }
-    return wacc;
   }
 
   template <typename TTrack>
   double getEfficiency(TTrack const& track, const int& pid = PidCharged)
   {
-    double eff = 1.;
-    if (cfg.mEfficiency[pid]) {
-      eff = cfg.mEfficiency[pid]->GetBinContent(cfg.mEfficiency[pid]->FindBin(track.pt()));
+    if constexpr (requires { track.weightEff(); }) {
+      const double eff = getJTrackEfficiency(track);
+      if (eff == 0.) {
+        return -1.;
+      }
+      return eff;
+    } else {
+      double eff = 1.;
+      if (cfg.mEfficiency[pid]) {
+        eff = cfg.mEfficiency[pid]->GetBinContent(cfg.mEfficiency[pid]->FindBin(track.pt()));
+      }
+      if (eff == 0) {
+        return -1.;
+      }
+      return 1. / eff;
     }
-    if (eff == 0) {
-      return -1.;
-    }
-    return 1. / eff;
   }
 
   template <typename TCollision>
   bool eventSelected(TCollision const& collision, const int& multTrk, const float& centrality)
   {
     if (cfgEventCutFlags.cfgTVXinTRD) {
-      if (collision.alias_bit(kTVXinTRD)) {
+      if (collision.alias_bit(::kTVXinTRD)) {
         // TRD triggered
         // "CMTVX-B-NOPF-TRD,minbias_TVX"
         return 0;
@@ -904,78 +1130,83 @@ struct FlowGfwV02 {
       double v22npt = 0;
       double ptMeanMid = pidStates.hPtMid[PidCharged]->GetMean();
       double ptFractionMid = 0.;
-      double dnxAB = fGFW->Calculate(corrconfigs.at(0), 0, kTRUE).real(); // V22 weight for AB
-      auto valAB = fGFW->Calculate(corrconfigs.at(0), 0, kFALSE).real() / dnxAB;
+      double dnxAB = fGFW->Calculate(corrconfigs.at(0), 0, kTRUE).real();   // V22 weight for AB
       double dnxABAB = fGFW->Calculate(corrconfigs.at(1), 0, kTRUE).real(); // V22 weight for ABAB
-      auto valABAB = fGFW->Calculate(corrconfigs.at(1), 0, kFALSE).real() / dnxABAB;
-      if (std::abs(valAB) > Threshold || std::isnan(valAB) || std::isinf(valAB) || dnxAB < MinDnxAB || std::abs(valABAB) > Threshold || std::isnan(valABAB) || std::isinf(valABAB) || dnxABAB < MinDnxAB) {
-        return;
-      }
-      double v22pt = valAB * ptMeanMid;
-      double weightAB = (cfgUseMultiplicityFlowWeights) ? dnxAB : 1.0;
-      double weightABAB = (cfgUseMultiplicityFlowWeights) ? dnxABAB : 1.0;
-      double weightC = 1.0;
-      // Calculate V02 for each particle type
-      for (int pid = 0; pid < PidTotal; pid++) {
-        int normIndex = (cfgNormalizeByCharged) ? PidCharged : pid;
-        if (!(pidStates.hPtMid[normIndex]->Integral() > 0)) {
-          continue; // Mid pT distribution is not defined
-        }
-        if (cfgUseMultiplicityFracWeights) {
-          weightC = pidStates.hPtMid[PidCharged]->Integral(); // Mean pt/npt C weight
-        }
-        for (int i = 1; i <= fSecondAxis->GetNbins(); i++) {
-          ptFractionMid = pidStates.hPtMid[pid]->GetBinContent(i) / pidStates.hPtMid[normIndex]->Integral();
-          v22npt = valAB * ptFractionMid;
 
-          switch (pid) {
-            case PidCharged:
-              registry.fill(HIST("analysis/charged/v22npt"), bootstrap, fSecondAxis->GetBinCenter(i), centmult, v22npt, weightC * weightAB);
-              registry.fill(HIST("analysis/charged/nchC"), bootstrap, fSecondAxis->GetBinCenter(i), centmult, ptFractionMid, weightC);
-              if (cfgUseMultiplicityFracWeights) {
-                registry.fill(HIST("analysis/charged/nchC3pc"), bootstrap, fSecondAxis->GetBinCenter(i), centmult, ptFractionMid, weightC * weightAB);
-              }
-              break;
-            case PidPions:
-              registry.fill(HIST("analysis/pion/v22npt"), bootstrap, fSecondAxis->GetBinCenter(i), centmult, v22npt, weightC * weightAB);
-              registry.fill(HIST("analysis/pion/nchC"), bootstrap, fSecondAxis->GetBinCenter(i), centmult, ptFractionMid, weightC);
-              if (cfgUseMultiplicityFracWeights) {
-                registry.fill(HIST("analysis/pion/nchC3pc"), bootstrap, fSecondAxis->GetBinCenter(i), centmult, ptFractionMid, weightC * weightAB);
-              }
-              break;
-            case PidKaons:
-              registry.fill(HIST("analysis/kaon/v22npt"), bootstrap, fSecondAxis->GetBinCenter(i), centmult, v22npt, weightC * weightAB);
-              registry.fill(HIST("analysis/kaon/nchC"), bootstrap, fSecondAxis->GetBinCenter(i), centmult, ptFractionMid, weightC);
-              if (cfgUseMultiplicityFracWeights) {
-                registry.fill(HIST("analysis/kaon/nchC3pc"), bootstrap, fSecondAxis->GetBinCenter(i), centmult, ptFractionMid, weightC * weightAB);
-              }
-              break;
-            case PidProtons:
-              registry.fill(HIST("analysis/proton/v22npt"), bootstrap, fSecondAxis->GetBinCenter(i), centmult, v22npt, weightC * weightAB);
-              registry.fill(HIST("analysis/proton/nchC"), bootstrap, fSecondAxis->GetBinCenter(i), centmult, ptFractionMid, weightC);
-              if (cfgUseMultiplicityFracWeights) {
-                registry.fill(HIST("analysis/proton/nchC3pc"), bootstrap, fSecondAxis->GetBinCenter(i), centmult, ptFractionMid, weightC * weightAB);
-              }
-              break;
-            default:
-              break;
+      // Check if the V22 weight is valid
+      const bool validAB = dnxAB >= MinDnxAB;
+      const bool validABAB = dnxABAB >= MinDnxAB;
+      const double valAB = validAB ? fGFW->Calculate(corrconfigs.at(0), 0, kFALSE).real() / dnxAB : 0.;
+      const double valABAB = validABAB ? fGFW->Calculate(corrconfigs.at(1), 0, kFALSE).real() / dnxABAB : 0.;
+      const bool acceptAB = validAB && std::isfinite(valAB) && std::abs(valAB) <= Threshold;
+      const bool acceptABAB = validABAB && std::isfinite(valABAB) && std::abs(valABAB) <= Threshold;
+      if (acceptAB && acceptABAB) {
+        double v22pt = valAB * ptMeanMid;
+        double weightAB = (cfgUseMultiplicityFlowWeights) ? dnxAB : 1.0;
+        double weightABAB = (cfgUseMultiplicityFlowWeights) ? dnxABAB : 1.0;
+        double weightC = 1.0;
+        // Calculate V02 for each particle type
+        for (int pid = 0; pid < PidTotal; pid++) {
+          int normIndex = (cfgNormalizeByCharged) ? PidCharged : pid;
+          if (!(pidStates.hPtMid[normIndex]->Integral() > 0)) {
+            continue; // Mid pT distribution is not defined
+          }
+          if (cfgUseMultiplicityFracWeights) {
+            weightC = pidStates.hPtMid[PidCharged]->Integral(); // Mean pt/npt C weight
+          }
+          for (int i = 1; i <= fSecondAxis->GetNbins(); i++) {
+            ptFractionMid = pidStates.hPtMid[pid]->GetBinContent(i) / pidStates.hPtMid[normIndex]->Integral();
+            v22npt = valAB * ptFractionMid;
+
+            switch (pid) {
+              case PidCharged:
+                registry.fill(HIST("analysis/charged/v22npt"), bootstrap, fSecondAxis->GetBinCenter(i), centmult, v22npt, weightC * weightAB);
+                registry.fill(HIST("analysis/charged/nchC"), bootstrap, fSecondAxis->GetBinCenter(i), centmult, ptFractionMid, weightC);
+                if (cfgUseMultiplicityFracWeights) {
+                  registry.fill(HIST("analysis/charged/nchC3pc"), bootstrap, fSecondAxis->GetBinCenter(i), centmult, ptFractionMid, weightC * weightAB);
+                }
+                break;
+              case PidPions:
+                registry.fill(HIST("analysis/pion/v22npt"), bootstrap, fSecondAxis->GetBinCenter(i), centmult, v22npt, weightC * weightAB);
+                registry.fill(HIST("analysis/pion/nchC"), bootstrap, fSecondAxis->GetBinCenter(i), centmult, ptFractionMid, weightC);
+                if (cfgUseMultiplicityFracWeights) {
+                  registry.fill(HIST("analysis/pion/nchC3pc"), bootstrap, fSecondAxis->GetBinCenter(i), centmult, ptFractionMid, weightC * weightAB);
+                }
+                break;
+              case PidKaons:
+                registry.fill(HIST("analysis/kaon/v22npt"), bootstrap, fSecondAxis->GetBinCenter(i), centmult, v22npt, weightC * weightAB);
+                registry.fill(HIST("analysis/kaon/nchC"), bootstrap, fSecondAxis->GetBinCenter(i), centmult, ptFractionMid, weightC);
+                if (cfgUseMultiplicityFracWeights) {
+                  registry.fill(HIST("analysis/kaon/nchC3pc"), bootstrap, fSecondAxis->GetBinCenter(i), centmult, ptFractionMid, weightC * weightAB);
+                }
+                break;
+              case PidProtons:
+                registry.fill(HIST("analysis/proton/v22npt"), bootstrap, fSecondAxis->GetBinCenter(i), centmult, v22npt, weightC * weightAB);
+                registry.fill(HIST("analysis/proton/nchC"), bootstrap, fSecondAxis->GetBinCenter(i), centmult, ptFractionMid, weightC);
+                if (cfgUseMultiplicityFracWeights) {
+                  registry.fill(HIST("analysis/proton/nchC3pc"), bootstrap, fSecondAxis->GetBinCenter(i), centmult, ptFractionMid, weightC * weightAB);
+                }
+                break;
+              default:
+                break;
+            }
           }
         }
-      }
 
-      // Calculate NCv22pt
-      if (cfgUseMultiplicityFracWeights) {
-        weightC = pidStates.hPtMid[PidCharged]->Integral();
-      }
+        // Calculate NCv22pt
+        if (cfgUseMultiplicityFracWeights) {
+          weightC = pidStates.hPtMid[PidCharged]->Integral();
+        }
 
-      registry.fill(HIST("analysis/charged/v22pt"), bootstrap, centmult, v22pt, weightC * weightAB);
-      registry.fill(HIST("analysis/charged/v22"), bootstrap, centmult, valAB, weightAB);
-      registry.fill(HIST("analysis/charged/v24"), bootstrap, centmult, valABAB, weightABAB);
-      registry.fill(HIST("analysis/charged/ptC"), bootstrap, centmult, ptMeanMid, weightC);
-      if (cfgUseMultiplicityFracWeights) {
-        registry.fill(HIST("analysis/charged/v223pc"), bootstrap, centmult, valAB, weightC * weightAB);
-        registry.fill(HIST("analysis/charged/v224pc"), bootstrap, centmult, valAB, weightABAB);
-        registry.fill(HIST("analysis/charged/ptC3pc"), bootstrap, centmult, ptMeanMid, weightC * weightAB);
+        registry.fill(HIST("analysis/charged/v22pt"), bootstrap, centmult, v22pt, weightC * weightAB);
+        registry.fill(HIST("analysis/charged/v22"), bootstrap, centmult, valAB, weightAB);
+        registry.fill(HIST("analysis/charged/v24"), bootstrap, centmult, valABAB, weightABAB);
+        registry.fill(HIST("analysis/charged/ptC"), bootstrap, centmult, ptMeanMid, weightC);
+        if (cfgUseMultiplicityFracWeights) {
+          registry.fill(HIST("analysis/charged/v223pc"), bootstrap, centmult, valAB, weightC * weightAB);
+          registry.fill(HIST("analysis/charged/v224pc"), bootstrap, centmult, valAB, weightABAB);
+          registry.fill(HIST("analysis/charged/ptC3pc"), bootstrap, centmult, ptMeanMid, weightC * weightAB);
+        }
       }
     } // End of V02
 
@@ -1109,55 +1340,24 @@ struct FlowGfwV02 {
     AcceptedTracks acceptedTracks{.nPos = 0, .nNeg = 0, .nFull = 0, .nMid = 0};
     for (const auto& track : tracks) {
       processTrack(track, vtxz, xaxis.multiplicity, acceptedTracks);
-      if (track.eta() > cfgSubeventCuts.cfgEtaSubCMin && track.eta() < cfgSubeventCuts.cfgEtaSubCMax) {
-        pidStates.hPtMid[PidCharged]->Fill(track.pt(), getEfficiency(track, PidCharged));
-      }
-      if (track.eta() > cfgSubeventCuts.cfgEtaSubAMin && track.eta() < cfgSubeventCuts.cfgEtaSubAMax) { // add mean pT
-        pidStates.hPtBackward[PidCharged]->Fill(track.pt(), getEfficiency(track, PidCharged));
-      }
-      if (track.eta() > cfgSubeventCuts.cfgEtaSubBMin && track.eta() < cfgSubeventCuts.cfgEtaSubBMax) { // add mean pT
-        pidStates.hPtForward[PidCharged]->Fill(track.pt(), getEfficiency(track, PidCharged));
-      }
-      // If PID is identified, fill pt spectrum for the corresponding particle
-      int pidInd = getNsigmaPID(track);
-      if (pidInd != -1 && track.eta() > cfgSubeventCuts.cfgEtaSubCMin && track.eta() < cfgSubeventCuts.cfgEtaSubCMax) {
-        if (cfgPIDEfficiency) {
-          pidStates.hPtMid[pidInd]->Fill(track.pt(), getEfficiency(track, pidInd));
-        } else {
-          pidStates.hPtMid[pidInd]->Fill(track.pt(), getEfficiency(track, PidCharged)); // Default to charged particles if PID efficiency is not used
-        }
-      }
-      if (pidInd != -1 && track.eta() > cfgSubeventCuts.cfgEtaSubAMin && track.eta() < cfgSubeventCuts.cfgEtaSubAMax) {
-        if (cfgPIDEfficiency) {
-          pidStates.hPtBackward[pidInd]->Fill(track.pt(), getEfficiency(track, pidInd));
-        } else {
-          pidStates.hPtBackward[pidInd]->Fill(track.pt(), getEfficiency(track, PidCharged)); // Default to charged particles if PID efficiency is not used
-        }
-      }
-      if (pidInd != -1 && track.eta() > cfgSubeventCuts.cfgEtaSubBMin && track.eta() < cfgSubeventCuts.cfgEtaSubBMax) {
-        if (cfgPIDEfficiency) {
-          pidStates.hPtForward[pidInd]->Fill(track.pt(), getEfficiency(track, pidInd));
-        } else {
-          pidStates.hPtForward[pidInd]->Fill(track.pt(), getEfficiency(track, PidCharged)); // Default to charged particles if PID efficiency is not used
-        }
-      }
     }
-    if (cfgConsistentEventFlag & 1) {
+    const auto consistentEventFlag = static_cast<unsigned int>(cfgConsistentEventFlag);
+    if ((consistentEventFlag & 1u) != 0u) {
       if (!acceptedTracks.nPos || !acceptedTracks.nNeg) {
         return;
       }
     }
-    if (cfgConsistentEventFlag & 2) {
+    if ((consistentEventFlag & 2u) != 0u) {
       if (acceptedTracks.nFull < 4) { // o2-linter: disable=magic-number (at least four tracks in full acceptance)
         return;
       }
     }
-    if (cfgConsistentEventFlag & 4) {
+    if ((consistentEventFlag & 4u) != 0u) {
       if (acceptedTracks.nPos < 2 || acceptedTracks.nNeg < 2) { // o2-linter: disable=magic-number (at least two tracks in each subevent)
         return;
       }
     }
-    if (cfgConsistentEventFlag & 8) {
+    if ((consistentEventFlag & 8u) != 0u) {
       if (acceptedTracks.nPos < 2 || acceptedTracks.nMid < 2 || acceptedTracks.nNeg < 2) { // o2-linter: disable=magic-number (at least two tracks in all three subevents)
         return;
       }
@@ -1186,10 +1386,20 @@ struct FlowGfwV02 {
   template <typename TTrack>
   bool trackSelected(TTrack const& track)
   {
-    if (cfgTrackCuts.cfgDCAxyNSigma && (std::fabs(track.dcaXY()) > fPtDepDCAxy->Eval(track.pt()))) {
-      return false;
+    if constexpr (requires { track.trackSel(); }) {
+      const uint64_t mask = trackBitMask;
+      return (track.trackSel() & mask) == mask;
+    } else if constexpr (requires { track.dcaXY(); track.tpcNClsCrossedRows(); track.tpcNClsFound(); track.itsNCls(); }) {
+      if (cfgUsePVContributor && !track.isPVContributor()) {
+        return false;
+      }
+      if (cfgTrackCuts.cfgDCAxyNSigma && (std::fabs(track.dcaXY()) > fPtDepDCAxy->Eval(track.pt()))) {
+        return false;
+      }
+      return ((track.tpcNClsCrossedRows() >= cfgTrackCuts.cfgNTPCXrows) && (track.tpcNClsFound() >= cfgTrackCuts.cfgNTPCCls) && (track.itsNCls() >= cfgTrackCuts.cfgMinNITSCls));
+    } else {
+      return true;
     }
-    return ((track.tpcNClsCrossedRows() >= cfgTrackCuts.cfgNTPCXrows) && (track.tpcNClsFound() >= cfgTrackCuts.cfgNTPCCls) && (track.itsNCls() >= cfgTrackCuts.cfgMinNITSCls));
   }
 
   template <typename TCollision>
@@ -1242,6 +1452,37 @@ struct FlowGfwV02 {
     if (cfgGetNsigmaQA) {
       fillPidQA<kAfter>(track, getNsigmaPID(track));
     }
+
+    const double weffCh = getEfficiency(track, PidCharged);
+    if (weffCh > 0) {
+      if (track.eta() > cfgSubeventCuts.cfgEtaSubCMin && track.eta() < cfgSubeventCuts.cfgEtaSubCMax) {
+        pidStates.hPtMid[PidCharged]->Fill(track.pt(), weffCh);
+      }
+      if (track.eta() > cfgSubeventCuts.cfgEtaSubAMin && track.eta() < cfgSubeventCuts.cfgEtaSubAMax) { // add mean pT
+        pidStates.hPtBackward[PidCharged]->Fill(track.pt(), weffCh);
+      }
+      if (track.eta() > cfgSubeventCuts.cfgEtaSubBMin && track.eta() < cfgSubeventCuts.cfgEtaSubBMax) { // add mean pT
+        pidStates.hPtForward[PidCharged]->Fill(track.pt(), weffCh);
+      }
+    }
+    // If PID is identified, fill pt spectrum for the corresponding particle
+    const int pidInd = getNsigmaPID(track);
+    if (pidInd == -1) {
+      return;
+    }
+    const double weffPid = cfgPIDEfficiency ? getEfficiency(track, pidInd) : weffCh;
+    if (weffPid <= 0) {
+      return;
+    }
+    if (track.eta() > cfgSubeventCuts.cfgEtaSubCMin && track.eta() < cfgSubeventCuts.cfgEtaSubCMax) {
+      pidStates.hPtMid[pidInd]->Fill(track.pt(), weffPid);
+    }
+    if (track.eta() > cfgSubeventCuts.cfgEtaSubAMin && track.eta() < cfgSubeventCuts.cfgEtaSubAMax) {
+      pidStates.hPtBackward[pidInd]->Fill(track.pt(), weffPid);
+    }
+    if (track.eta() > cfgSubeventCuts.cfgEtaSubBMin && track.eta() < cfgSubeventCuts.cfgEtaSubBMax) {
+      pidStates.hPtForward[pidInd]->Fill(track.pt(), weffPid);
+    }
   }
 
   template <DataType dt, typename TTrack>
@@ -1262,82 +1503,81 @@ struct FlowGfwV02 {
 
     double wacc = getAcceptance(track, vtxz);
 
-    // Fill cumulants for different particles
-    // ***Need to add proper weights for each particle!***
     if (withinPtRef) {
       fGFW->Fill(track.eta(), fSecondAxis->FindBin(track.pt()) - 1, track.phi(), weff * wacc, 1);
     }
-    if (withinPtPOI && pidInd == PidPions) {
-      fGFW->Fill(track.eta(), fSecondAxis->FindBin(track.pt()) - 1, track.phi(), weff * wacc, PidPions + 1);
+    if (!withinPtPOI || pidInd == -1) {
+      return;
     }
-    if (withinPtPOI && pidInd == PidKaons) {
-      fGFW->Fill(track.eta(), fSecondAxis->FindBin(track.pt()) - 1, track.phi(), weff * wacc, PidKaons + 1);
+
+    double weffPid = weff;
+    if (cfgPIDEfficiency) {
+      weffPid = getEfficiency(track, pidInd);
+      if (weffPid < 0) {
+        return;
+      }
     }
-    if (withinPtPOI && pidInd == PidProtons) {
-      fGFW->Fill(track.eta(), fSecondAxis->FindBin(track.pt()) - 1, track.phi(), weff * wacc, PidProtons + 1);
+    if (pidInd == PidPions) {
+      fGFW->Fill(track.eta(), fSecondAxis->FindBin(track.pt()) - 1, track.phi(), weffPid * wacc, PidPions + 1);
+    }
+    if (pidInd == PidKaons) {
+      fGFW->Fill(track.eta(), fSecondAxis->FindBin(track.pt()) - 1, track.phi(), weffPid * wacc, PidKaons + 1);
+    }
+    if (pidInd == PidProtons) {
+      fGFW->Fill(track.eta(), fSecondAxis->FindBin(track.pt()) - 1, track.phi(), weffPid * wacc, PidProtons + 1);
+    }
+  }
+
+  template <QAFillTime ft, typename TTrack>
+  void fillPidDedxQA(TTrack const& track, const int& pid)
+  {
+    if constexpr (requires { track.tpcSignal(); track.tpcExpSigmaPi(); track.tpcExpSigmaKa(); track.tpcExpSigmaPr(); }) {
+      if (!cfgGetdEdx) {
+        return;
+      }
+      if (ft == kBefore || pid == PidPions) {
+        const double tpcExpSignalPi = track.tpcSignal() - (track.tpcNSigmaPi() * track.tpcExpSigmaPi());
+        registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("TpcdEdx_ptwise_pions"), track.pt(), track.tpcSignal(), track.tofNSigmaPi());
+        registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("ExpTpcdEdx_ptwise_pions"), track.pt(), tpcExpSignalPi, track.tofNSigmaPi());
+        registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("ExpSigma_ptwise_pions"), track.pt(), track.tpcExpSigmaPi(), track.tofNSigmaPi());
+      }
+      if (ft == kBefore || pid == PidKaons) {
+        const double tpcExpSignalKa = track.tpcSignal() - (track.tpcNSigmaKa() * track.tpcExpSigmaKa());
+        registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("TpcdEdx_ptwise_kaons"), track.pt(), track.tpcSignal(), track.tofNSigmaKa());
+        registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("ExpTpcdEdx_ptwise_kaons"), track.pt(), tpcExpSignalKa, track.tofNSigmaKa());
+        registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("ExpSigma_ptwise_kaons"), track.pt(), track.tpcExpSigmaKa(), track.tofNSigmaKa());
+      }
+      if (ft == kBefore || pid == PidProtons) {
+        const double tpcExpSignalPr = track.tpcSignal() - (track.tpcNSigmaPr() * track.tpcExpSigmaPr());
+        registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("TpcdEdx_ptwise_protons"), track.pt(), track.tpcSignal(), track.tofNSigmaPr());
+        registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("ExpTpcdEdx_ptwise_protons"), track.pt(), tpcExpSignalPr, track.tofNSigmaPr());
+        registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("ExpSigma_ptwise_protons"), track.pt(), track.tpcExpSigmaPr(), track.tofNSigmaPr());
+      }
     }
   }
 
   template <QAFillTime ft, typename TTrack>
   inline void fillPidQA(TTrack const& track, const int& pid)
   {
-    // Fill Nsigma QA
-    if (!cfgUseItsPID) {
-      if (ft == kBefore) {
-        registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("TofTpcNsigma_pions"), track.tpcNSigmaPi(), track.tofNSigmaPi(), track.pt());
-        if (cfgGetdEdx) {
-          double tpcExpSignalPi = track.tpcSignal() - (track.tpcNSigmaPi() * track.tpcExpSigmaPi());
-
-          registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("TpcdEdx_ptwise_pions"), track.pt(), track.tpcSignal(), track.tofNSigmaPi());
-          registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("ExpTpcdEdx_ptwise_pions"), track.pt(), tpcExpSignalPi, track.tofNSigmaPi());
-          registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("ExpSigma_ptwise_pions"), track.pt(), track.tpcExpSigmaPi(), track.tofNSigmaPi());
-        }
-        registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("TofTpcNsigma_kaons"), track.tpcNSigmaKa(), track.tofNSigmaKa(), track.pt());
-        if (cfgGetdEdx) {
-          double tpcExpSignalKa = track.tpcSignal() - (track.tpcNSigmaKa() * track.tpcExpSigmaKa());
-
-          registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("TpcdEdx_ptwise_kaons"), track.pt(), track.tpcSignal(), track.tofNSigmaKa());
-          registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("ExpTpcdEdx_ptwise_kaons"), track.pt(), tpcExpSignalKa, track.tofNSigmaKa());
-          registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("ExpSigma_ptwise_kaons"), track.pt(), track.tpcExpSigmaKa(), track.tofNSigmaKa());
-        }
-        registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("TofTpcNsigma_protons"), track.tpcNSigmaPr(), track.tofNSigmaPr(), track.pt());
-        if (cfgGetdEdx) {
-          double tpcExpSignalPr = track.tpcSignal() - (track.tpcNSigmaPr() * track.tpcExpSigmaPr());
-
-          registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("TpcdEdx_ptwise_protons"), track.pt(), track.tpcSignal(), track.tofNSigmaPr());
-          registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("ExpTpcdEdx_ptwise_protons"), track.pt(), tpcExpSignalPr, track.tofNSigmaPr());
-          registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("ExpSigma_ptwise_protons"), track.pt(), track.tpcExpSigmaPr(), track.tofNSigmaPr());
-        }
-      } else if (ft == kAfter) {
-        if (pid == PidPions) {
+    // Fill Nsigma QA. The derived tables store PID bits and have no nSigma columns.
+    if constexpr (requires { track.tpcNSigmaPi(); track.tofNSigmaPi(); }) {
+      if (!cfgUseItsPID) {
+        if (ft == kBefore) {
           registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("TofTpcNsigma_pions"), track.tpcNSigmaPi(), track.tofNSigmaPi(), track.pt());
-          if (cfgGetdEdx) {
-            double tpcExpSignalPi = track.tpcSignal() - (track.tpcNSigmaPi() * track.tpcExpSigmaPi());
-
-            registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("TpcdEdx_ptwise_pions"), track.pt(), track.tpcSignal(), track.tofNSigmaPi());
-            registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("ExpTpcdEdx_ptwise_pions"), track.pt(), tpcExpSignalPi, track.tofNSigmaPi());
-            registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("ExpSigma_ptwise_pions"), track.pt(), track.tpcExpSigmaPi(), track.tofNSigmaPi());
-          }
-        }
-        if (pid == PidKaons) {
           registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("TofTpcNsigma_kaons"), track.tpcNSigmaKa(), track.tofNSigmaKa(), track.pt());
-          if (cfgGetdEdx) {
-            double tpcExpSignalKa = track.tpcSignal() - (track.tpcNSigmaKa() * track.tpcExpSigmaKa());
-
-            registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("TpcdEdx_ptwise_kaons"), track.pt(), track.tpcSignal(), track.tofNSigmaKa());
-            registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("ExpTpcdEdx_ptwise_kaons"), track.pt(), tpcExpSignalKa, track.tofNSigmaKa());
-            registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("ExpSigma_ptwise_kaons"), track.pt(), track.tpcExpSigmaKa(), track.tofNSigmaKa());
-          }
-        }
-        if (pid == PidProtons) {
           registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("TofTpcNsigma_protons"), track.tpcNSigmaPr(), track.tofNSigmaPr(), track.pt());
-          if (cfgGetdEdx) {
-            double tpcExpSignalPr = track.tpcSignal() - (track.tpcNSigmaPr() * track.tpcExpSigmaPr());
-            registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("TpcdEdx_ptwise_protons"), track.pt(), track.tpcSignal(), track.tofNSigmaPr());
-            registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("ExpTpcdEdx_ptwise_protons"), track.pt(), tpcExpSignalPr, track.tofNSigmaPr());
-            registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("ExpSigma_ptwise_protons"), track.pt(), track.tpcExpSigmaPr(), track.tofNSigmaPr());
+        } else if (ft == kAfter) {
+          if (pid == PidPions) {
+            registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("TofTpcNsigma_pions"), track.tpcNSigmaPi(), track.tofNSigmaPi(), track.pt());
+          }
+          if (pid == PidKaons) {
+            registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("TofTpcNsigma_kaons"), track.tpcNSigmaKa(), track.tofNSigmaKa(), track.pt());
+          }
+          if (pid == PidProtons) {
+            registry.fill(HIST("QA_PID/") + HIST(FillTimeName[ft]) + HIST("TofTpcNsigma_protons"), track.tpcNSigmaPr(), track.tofNSigmaPr(), track.pt());
           }
         }
+        fillPidDedxQA<ft>(track, pid);
       }
     }
   }
@@ -1348,13 +1588,16 @@ struct FlowGfwV02 {
     double wacc = getAcceptance(track, vtxz);
     registry.fill(HIST("trackQA/") + HIST(FillTimeName[ft]) + HIST("phi_eta_vtxZ"), track.phi(), track.eta(), vtxz, (ft == kAfter) ? wacc : 1.0);
 
-    registry.fill(HIST("trackQA/") + HIST(FillTimeName[ft]) + HIST("pt_dcaXY_dcaZ"), track.pt(), track.dcaXY(), track.dcaZ());
+    if constexpr (requires { track.dcaXY(); track.dcaZ(); }) {
+      registry.fill(HIST("trackQA/") + HIST(FillTimeName[ft]) + HIST("pt_dcaXY_dcaZ"), track.pt(), track.dcaXY(), track.dcaZ());
+    }
 
-    registry.fill(HIST("trackQA/") + HIST(FillTimeName[ft]) + HIST("chi2prTPCcls"), track.tpcChi2NCl());
-    registry.fill(HIST("trackQA/") + HIST(FillTimeName[ft]) + HIST("chi2prITScls"), track.itsChi2NCl());
-    registry.fill(HIST("trackQA/") + HIST(FillTimeName[ft]) + HIST("nTPCClusters"), track.tpcNClsFound());
-    registry.fill(HIST("trackQA/") + HIST(FillTimeName[ft]) + HIST("nITSClusters"), track.itsNCls());
-    registry.fill(HIST("trackQA/") + HIST(FillTimeName[ft]) + HIST("nTPCCrossedRows"), track.tpcNClsCrossedRows());
+    if constexpr (requires { track.tpcChi2NCl(); track.itsChi2NCl(); track.tpcNClsFound(); track.itsNCls(); track.tpcNClsCrossedRows(); }) {
+      registry.fill(HIST("trackQA/") + HIST(FillTimeName[ft]) + HIST("chi2prTPCcls"), track.tpcChi2NCl());
+      registry.fill(HIST("trackQA/") + HIST(FillTimeName[ft]) + HIST("chi2prITScls"), track.itsChi2NCl());
+      registry.fill(HIST("trackQA/") + HIST(FillTimeName[ft]) + HIST("nTPCClusters_nTPCCrossedRows_pt"), track.tpcNClsFound(), track.tpcNClsCrossedRows(), track.pt());
+      registry.fill(HIST("trackQA/") + HIST(FillTimeName[ft]) + HIST("nITSClusters"), track.itsNCls());
+    }
 
     if (ft == kAfter) {
       registry.fill(HIST("trackQA/") + HIST(FillTimeName[ft]) + HIST("pt_ref"), track.pt());
@@ -1444,9 +1687,88 @@ struct FlowGfwV02 {
     const XAxis xaxis{.centrality = collision.multiplicity(), .multiplicity = tracks.size()};
     registry.fill(HIST("eventQA/after/centrality"), xaxis.centrality);
     registry.fill(HIST("eventQA/after/multiplicity"), xaxis.multiplicity);
-    // processCollision<kReco>(collision, tracks, xaxis);
+    processCollision<kReco>(collision, tracks, xaxis);
   }
-  PROCESS_SWITCH(FlowGfwV02, processCFDerivedCorrected, "Process analysis for CF derived data with corrections", false);
+  PROCESS_SWITCH(FlowGfwV02, processCFDerivedCorrected, "Process CF derived data with JWeights acceptance and efficiency corrections", false);
+
+  void processDerived(aod::GfwCollision const& collision, soa::Filtered<aod::GfwTracks> const& tracks)
+  {
+    int run = collision.runNumber();
+    if (run != lastRun) {
+      lastRun = run;
+      LOGF(info, "run = %d", run);
+    }
+    loadCorrections(run);
+
+    if ((collision.eventSel() & eventBitMask) != eventBitMask) {
+      return;
+    }
+    if (std::abs(collision.posZ()) > cfgEventCuts.cfgZvtxMax) {
+      return;
+    }
+
+    // The producer stores the number of kept tracks in multiplicity, not multNTracksGlobal.
+    const XAxis xaxis{.centrality = static_cast<float>(cfgCentralityFactor * collision.centrality()), .multiplicity = static_cast<int64_t>(collision.multiplicity())};
+    registry.fill(HIST("eventQA/after/centrality"), xaxis.centrality);
+    registry.fill(HIST("eventQA/after/multiplicity"), xaxis.multiplicity);
+    processCollision<kReco>(collision, tracks, xaxis);
+  }
+  PROCESS_SWITCH(FlowGfwV02, processDerived, "Process analysis for GFW derived data", false);
+
+  void processNUADerived(aod::GfwCollision const& collision, soa::Filtered<aod::GfwTracks> const& tracks)
+  {
+    if ((collision.eventSel() & eventBitMask) != eventBitMask) {
+      return;
+    }
+    if (std::abs(collision.posZ()) > cfgEventCuts.cfgZvtxMax) {
+      return;
+    }
+    if (tracks.size() < 1) {
+      return;
+    }
+    const float centrality = static_cast<float>(cfgCentralityFactor * collision.centrality());
+    const auto multiplicity = static_cast<int64_t>(collision.multiplicity());
+    if (centrality >= 0.f && (centrality < gfwMemberCache.centbinning.front() || centrality > gfwMemberCache.centbinning.back())) {
+      return;
+    }
+    if (multiplicity < cfgFixedMultMin || multiplicity > cfgFixedMultMax) {
+      return;
+    }
+
+    registry.fill(HIST("eventQA/after/centrality"), centrality);
+
+    const float vtxz = collision.posZ();
+    for (const auto& track : tracks) {
+      if (!trackSelected(track)) {
+        continue;
+      }
+      registry.fill(HIST("trackQA/after/phi_eta_vtxZ"), track.phi(), track.eta(), vtxz);
+    }
+  }
+  PROCESS_SWITCH(FlowGfwV02, processNUADerived, "Fill phi-eta-vtxZ for selected GFW derived tracks", false);
+
+  void processDerivedCorrected(aod::GfwCollision const& collision, soa::Filtered<soa::Join<aod::GfwTracks, aod::JWeights>> const& tracks)
+  {
+    int run = collision.runNumber();
+    if (run != lastRun) {
+      lastRun = run;
+      LOGF(info, "run = %d", run);
+    }
+
+    if ((collision.eventSel() & eventBitMask) != eventBitMask) {
+      return;
+    }
+    if (std::abs(collision.posZ()) > cfgEventCuts.cfgZvtxMax) {
+      return;
+    }
+
+    // The producer stores the number of kept tracks in multiplicity, not multNTracksGlobal.
+    const XAxis xaxis{.centrality = static_cast<float>(cfgCentralityFactor * collision.centrality()), .multiplicity = static_cast<int64_t>(collision.multiplicity())};
+    registry.fill(HIST("eventQA/after/centrality"), xaxis.centrality);
+    registry.fill(HIST("eventQA/after/multiplicity"), xaxis.multiplicity);
+    processCollision<kReco>(collision, tracks, xaxis);
+  }
+  PROCESS_SWITCH(FlowGfwV02, processDerivedCorrected, "Process GFW derived data with JWeights acceptance and efficiency corrections", false);
 };
 
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)

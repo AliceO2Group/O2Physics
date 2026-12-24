@@ -91,6 +91,7 @@ struct TreeCreatorPidTpcDiagnostics {
   Configurable<bool> requireGoodRct{"requireGoodRct", false, "require good detector flag in run condtion table"};
 
   struct ParticleWiseCfgs : ConfigurableGroup {
+    std::string prefix = "particleWiseCfgs"; // JSON group name
 
 #define DECLARE_PARTICLE_WISE_CONFIGURABLES(Unused1, ParticleNameLong, Unused2)                                                                                                                                                                            \
   Configurable<float> cutTpcInnerParameterMin##ParticleNameLong{"cutTpcInnerParameterMin" #ParticleNameLong, 0.f, "Lower-value cut on tpcInnerParam for " #ParticleNameLong};    /* o2-linter: disable=name/configurable (Configurable defined in macro)*/ \
@@ -204,7 +205,6 @@ struct TreeCreatorPidTpcDiagnostics {
     }
 
     std::string irSource{};
-    float sqrtSNN{}; // placeholder to satisfy evaluateIrSourceAndSqrtSnn's signature
     bool isFirstCollision{true};
     for (const auto& collision : collisions) {
       if (!isEventSelected(collision, applyEvSel) || (std::abs(collision.posZ()) > cutVtxZ)) {
@@ -218,12 +218,13 @@ struct TreeCreatorPidTpcDiagnostics {
 
       const auto bc = collision.bc_as<aod::BCsWithTimestamps>();
       if (isFirstCollision) {
-        evaluateIrSourceAndSqrtSnn(ccdb, ccdbPathGrpLhcIf, bc.timestamp(), irSource, sqrtSNN);
+        irSource = evaluateIrSource(ccdb, ccdbPathGrpLhcIf, bc.timestamp());
       }
       isFirstCollision = false;
       const float ft0Occ = collision.ft0cOccupancyInTimeRange();
       const float multTPC = collision.multTPC() / MultiplicityNorm;
-      const auto hadronicRate = !irSource.empty() ? mRateFetcher.fetch(ccdb.service, bc.timestamp(), bc.runNumber(), irSource) * OneToKilo : 0.;
+      const int runnumber = bc.runNumber();
+      const auto hadronicRate = !irSource.empty() ? mRateFetcher.fetch(ccdb.service, bc.timestamp(), runnumber, irSource) * OneToKilo : 0.;
 
       const auto tracksFromCollision = tracks.sliceBy(perCollisionTracks, static_cast<int>(collision.globalIndex()));
 
@@ -279,7 +280,7 @@ struct TreeCreatorPidTpcDiagnostics {
           nSigmaTof = o2::aod::pidutils::tofNSigma<ParticleId>(track);
         }
 
-        rowPidTpcDiagnostics(isGoodRctEvent, ParticleId, ft0Occ, hadronicRate, multTPC, nClNormalized, nclPID, phi, tgl, tpcInnerParam, rapidity, momentum, signed1Pt, nSigmaTpc, dedxExpected, dedxDiff, expSigma, nSigmaTof);
+        rowPidTpcDiagnostics(isGoodRctEvent, ParticleId, ft0Occ, hadronicRate, multTPC, nClNormalized, nclPID, runnumber, phi, tgl, tpcInnerParam, rapidity, momentum, signed1Pt, nSigmaTpc, dedxExpected, dedxDiff, expSigma, nSigmaTof);
       } // tracksFromCollision
     } // collisions
     ++mProcessedParticles;
@@ -288,6 +289,16 @@ struct TreeCreatorPidTpcDiagnostics {
       if (saveReserveQaHisto) {
         registry.fill(HIST("hOutputRatio"), static_cast<double>((rowPidTpcDiagnostics.lastIndex() + 1)) / tracks.size());
       }
+    }
+  }
+
+  void process(const aod::Collisions& collisions,
+               const aod::BCsWithTimestamps&)
+  {
+    if (collisions.size() != 0) {
+      const auto timestamp = collisions.begin().bc_as<aod::BCsWithTimestamps>().timestamp();
+      LOG(info) << "mRnd is seeded with timestamp of the 0-th bunch crossing (" << timestamp << ")";
+      mRnd.SetSeed(timestamp);
     }
   }
 

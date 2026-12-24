@@ -48,6 +48,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <experimental/type_traits>
@@ -179,14 +180,13 @@ struct Filter2Prong {
   ConfigurableAxis axisVertexMix{"axisVertexMix", {7, -7, 7}, "vertex axis for phi event mixing"};
   ConfigurableAxis axisMultiplicityMix{"axisMultiplicityMix", {VARIABLE_WIDTH, 0, 5, 10, 20, 30, 40, 50, 100.1}, "multiplicity axis for phi event mixing"};
 
-  HfHelper hfHelper;
   Produces<aod::CF2ProngTracks> output2ProngTracks;
   Produces<aod::CF2ProngTrackmls> output2ProngTrackmls;
 
   Produces<aod::CF2ProngMcParts> output2ProngMcParts;
 
-  std::vector<float> mlvecd{};
-  std::vector<float> mlvecdbar{};
+  std::vector<float> mlvecd;
+  std::vector<float> mlvecdbar;
 
   using HFCandidates = soa::Join<aod::HfCand2Prong, aod::HfSelD0>;
   using HFCandidatesML = soa::Join<aod::HfCand2Prong, aod::HfSelD0, aod::HfMlD0>;
@@ -201,7 +201,7 @@ struct Filter2Prong {
   using ResoV0s = aod::V0Datas;
 
   std::unique_ptr<TFormula> sigmaFormula;
-  std::array<uint, 4> sigmaFormulaParamIndex;
+  std::array<uint, 4> sigmaFormulaParamIndex{};
 
   void init(InitContext&)
   {
@@ -246,7 +246,7 @@ struct Filter2Prong {
       // look-up the collision id
       if ((c.hfflag() & (1 << aod::hf_cand_2prong::DecayType::D0ToPiK)) == 0)
         continue;
-      if (cfgYMax >= 0.0f && std::abs(hfHelper.yD0(c)) > cfgYMax)
+      if (cfgYMax >= 0.0f && std::abs(HfHelper::yD0(c)) > cfgYMax)
         continue;
       if constexpr (std::experimental::is_detected<HasFlagMcMatchRec, typename HFCandidatesType::iterator>::value) {
         if (std::abs(c.flagMcMatchRec()) != o2::hf_decay::hf_cand_2prong::DecayChannelMain::D0ToPiK)
@@ -255,7 +255,7 @@ struct Filter2Prong {
 
       if (c.isSelD0() > 0) {
         output2ProngTracks(cfcollisions.begin().globalIndex(),
-                           prongCFId[0], prongCFId[1], c.pt(), c.eta(), c.phi(), hfHelper.invMassD0ToPiK(c), aod::cf2prongtrack::D0ToPiK);
+                           prongCFId[0], prongCFId[1], c.pt(), c.eta(), c.phi(), HfHelper::invMassD0ToPiK(c), aod::cf2prongtrack::D0ToPiK);
         if constexpr (std::experimental::is_detected<HasMLProb, typename HFCandidatesType::iterator>::value) {
           mlvecd.clear();
           for (const float val : c.mlProbD0())
@@ -269,7 +269,7 @@ struct Filter2Prong {
 
       if (c.isSelD0bar() > 0) {
         output2ProngTracks(cfcollisions.begin().globalIndex(),
-                           prongCFId[0], prongCFId[1], c.pt(), c.eta(), c.phi(), hfHelper.invMassD0barToKPi(c),
+                           prongCFId[0], prongCFId[1], c.pt(), c.eta(), c.phi(), HfHelper::invMassD0barToKPi(c),
                            c.isSelD0() > 0 ? aod::cf2prongtrack::D0barToKPi : aod::cf2prongtrack::D0barToKPiExclusive);
         if constexpr (std::experimental::is_detected<HasMLProb, typename HFCandidatesType::iterator>::value) {
           mlvecd.clear();
@@ -375,7 +375,7 @@ struct Filter2Prong {
   template <typename T1, typename T2>
   bool selectionPair(const T1& candidate1, const T2& candidate2)
   {
-    double pt1, pt2, pz1, pz2, p1, p2, angle;
+    double pt1 = NAN, pt2 = NAN, pz1 = NAN, pz2 = NAN, p1 = NAN, p2 = NAN, angle = NAN;
     pt1 = candidate1.pt();
     pt2 = candidate2.pt();
     pz1 = candidate1.pz();

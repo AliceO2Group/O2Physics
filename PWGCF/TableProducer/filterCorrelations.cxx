@@ -55,6 +55,8 @@
 #include <experimental/type_traits> // required for is_detected
 #include <limits>
 #include <memory>
+#include <optional>
+#include <random>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -99,6 +101,7 @@ struct FilterCF {
   O2_DEFINE_CONFIGURABLE(cfgCollisionFlags, uint16_t, aod::collision::CollisionFlagsRun2::Run2VertexerTracks, "Request collision flags if non-zero (0 = off, 1 = Run2VertexerTracks)");
   O2_DEFINE_CONFIGURABLE(cfgTransientTables, bool, false, "Output transient tables for collision and track IDs to enable successive filtering tasks");
   O2_DEFINE_CONFIGURABLE(cfgTrackSelection, int, 0, "Type of track selection (0 = Run 2/3 without systematics | 1 = Run 3 with systematics |  2 = Run 3 with proton pid selection)");
+  O2_DEFINE_CONFIGURABLE(cfgRequirePVContributor, bool, false, "Require tracks to be PV contributors");
   O2_DEFINE_CONFIGURABLE(cfgMinMultiplicity, float, -1, "Minimum multiplicity considered for filtering (if value positive)");
   O2_DEFINE_CONFIGURABLE(cfgMcSpecialPDGs, std::vector<int>, std::vector<int>{}, "Special MC PDG codes to include in the MC primary particle output (additional to charged particles). Empty = charged particles only."); // needed for some neutral particles
   O2_DEFINE_CONFIGURABLE(nsigmaCutTPCProton, float, 3, "proton nsigma TPC");
@@ -117,9 +120,11 @@ struct FilterCF {
   O2_DEFINE_CONFIGURABLE(chi2peritscluster, float, 36, "maximum Chi2 / cluster for the ITS track segment");
   O2_DEFINE_CONFIGURABLE(cfgEstimatorBitMask, uint16_t, 0, "BitMask for multiplicity estimators to be included in the CFMultSet tables.");
 
-  O2_DEFINE_CONFIGURABLE(cfgEfficiencyMultiplicity, std::string, "", "Multiplicity efficiency (RecoAll / MC): CCDB path or local ROOT file with a 4D ccdb_object (eta, pT, multiplicity, z-vtx); empty disables CFCollisionsExtra output");
+  O2_DEFINE_CONFIGURABLE(cfgEfficiencyMultiplicity, std::string, "", "Multiplicity efficiency (RecoAll / MC): CCDB path or local ROOT file with a 4D ccdb_object (eta, pT, multiplicity, z-vtx); empty disables corrected-multiplicity output");
   O2_DEFINE_CONFIGURABLE(cfgLocalEfficiency, int, 0, "0 = CCDB efficiency, 1 = local ROOT efficiency");
   O2_DEFINE_CONFIGURABLE(cfgMultiplicityTrackBitMask, uint16_t, 0, "Required track-type bits for corrected multiplicity; match cfgTrackBitMask used to produce the efficiency (0 = all stored tracks)");
+  O2_DEFINE_CONFIGURABLE(cfgMultiplicityPoisson, bool, false, "Also store reproducibly seeded Nvalid + Poisson(sum(1/eff - 1)) corrected multiplicity; skips eff > 1 tracks");
+  O2_DEFINE_CONFIGURABLE(cfgMultiplicityPoissonSeed, uint32_t, 1, "Base seed for reproducible per-dataframe Poisson multiplicity sampling");
 
   // Filters and input definitions
   Filter collisionZVtxFilter = nabs(aod::collision::posZ) < cfgCutVertex;
@@ -127,7 +132,7 @@ struct FilterCF {
 
   // TODO how to have this in the second task? For now they are copied
   Filter trackFilter = (nabs(aod::track::eta) < cfgCutEta) && (aod::track::pt > cfgCutPt);
-  Filter trackSelection = (requireGlobalTrackInFilter()) || (aod::track::isGlobalTrackSDD == (uint8_t)true);
+  Filter trackSelection = (requireGlobalTrackInFilter()) || (aod::track::isGlobalTrackSDD == static_cast<uint8_t>(true));
 
   Filter mcCollisionFilter = nabs(aod::mccollision::posZ) < cfgCutVertex;
 
@@ -141,6 +146,7 @@ struct FilterCF {
 
   Produces<aod::CFCollisions> outputCollisions;
   Produces<aod::CFCollisionsExtra> outputCollisionsExtra;
+  Produces<aod::CFCollisionsPoisson> outputCollisionsPoisson;
   Produces<aod::CFTracks> outputTracks;
 
   Produces<aod::CFCollLabels> outputMcCollisionLabels;
@@ -160,7 +166,13 @@ struct FilterCF {
   // Own local histograms independently of their input file. CCDB owns its objects.
   std::unique_ptr<THn> localMultiplicityEfficiency;
   THn* mEfficiency = nullptr;
+  std::mt19937_64 mMultiplicityGenerator;
   static constexpr int MultiplicityEfficiencyDimensions = 4;
+
+  struct CorrectedMultiplicities {
+    float sumOfWeights = 0.f;
+    std::optional<float> poisson;
+  };
 
   // persistent caches
   std::vector<bool> mcReconstructedCache;
@@ -168,6 +180,9 @@ struct FilterCF {
 
   void init(InitContext& initContext)
   {
+    if (cfgMultiplicityPoisson && !doprocessDataframeSeed) {
+      LOGF(fatal, "Poisson multiplicity sampling requires processDataframeSeed");
+    }
     if (!cfgEfficiencyMultiplicity.value.empty()) {
       bool processTracksEnabled = false;
       if (!o2::common::core::getTaskOptionValue(initContext, "multiplicity-selector", "processTracks", processTracksEnabled, false)) {
@@ -389,11 +404,14 @@ struct FilterCF {
   }
 
   template <typename TCollision, typename TTracks>
-  float getCorrectedMultiplicity(const TCollision& collision, const TTracks& tracks, uint64_t timestamp)
+  CorrectedMultiplicities getCorrectedMultiplicities(const TCollision& collision, const TTracks& tracks, uint64_t timestamp)
   {
     auto* efficiency = loadMultiplicityEfficiency(timestamp);
-    double correctedMultiplicity = 0.;
+    double sumOfWeightsMultiplicity = 0.;
+    double poissonMultiplicity = 0.;
+    double totalMeanMissing = 0.;
     size_t skippedTracks = 0;
+    size_t skippedPoissonTracks = 0;
     for (const auto& track : tracks) {
       // Match the tracks written by the corresponding data/MC producer path.
       if (!isTrackSelected(track, true)) {
@@ -407,20 +425,59 @@ struct FilterCF {
         ++skippedTracks;
         continue;
       }
-      correctedMultiplicity += 1. / eff;
+
+      sumOfWeightsMultiplicity += 1. / eff;
+      if (!cfgMultiplicityPoisson) {
+        continue;
+      }
+      if (eff > 1.) {
+        ++skippedPoissonTracks;
+        continue;
+      }
+      poissonMultiplicity += 1.;
+      totalMeanMissing += 1. / eff - 1.;
     }
     if (cfgVerbosity > 0 && skippedTracks > 0) {
       LOGF(warning, "Skipped %zu tracks with invalid efficiency while correcting collision %lld", skippedTracks, static_cast<int64_t>(collision.globalIndex()));
     }
-    if (!std::isfinite(correctedMultiplicity) || correctedMultiplicity > std::numeric_limits<float>::max()) {
-      LOGF(fatal, "Corrected multiplicity cannot be represented as a float: %g", correctedMultiplicity);
+    if (cfgVerbosity > 0 && skippedPoissonTracks > 0) {
+      LOGF(warning, "Skipped %zu tracks with efficiency above one for Poisson multiplicity in collision %lld", skippedPoissonTracks, static_cast<int64_t>(collision.globalIndex()));
     }
-    return static_cast<float>(correctedMultiplicity);
+    if (!std::isfinite(sumOfWeightsMultiplicity) || sumOfWeightsMultiplicity > std::numeric_limits<float>::max()) {
+      LOGF(fatal, "Sum-of-weights corrected multiplicity cannot be represented as a float: %g", sumOfWeightsMultiplicity);
+    }
+
+    CorrectedMultiplicities correctedMultiplicities{static_cast<float>(sumOfWeightsMultiplicity), std::nullopt};
+    if (!cfgMultiplicityPoisson) {
+      return correctedMultiplicities;
+    }
+    if (!std::isfinite(totalMeanMissing) || totalMeanMissing >= static_cast<double>(std::numeric_limits<uint64_t>::max())) {
+      LOGF(fatal, "Poisson multiplicity mean exceeds the sampling range: %g", totalMeanMissing);
+      return correctedMultiplicities;
+    }
+    // Sample from sum of missing count (Poisson sum rule).
+    if (totalMeanMissing > 0.) {
+      poissonMultiplicity += std::poisson_distribution<uint64_t>(totalMeanMissing)(mMultiplicityGenerator);
+    }
+    if (!std::isfinite(poissonMultiplicity) || poissonMultiplicity > std::numeric_limits<float>::max()) {
+      LOGF(fatal, "Poisson corrected multiplicity cannot be represented as a float: %g", poissonMultiplicity);
+    }
+    correctedMultiplicities.poisson = static_cast<float>(poissonMultiplicity);
+    return correctedMultiplicities;
+  }
+
+  template <typename TTrack>
+  bool isPVContributorSelected(const TTrack& track)
+  {
+    return !cfgRequirePVContributor || track.isPVContributor();
   }
 
   template <typename TTrack>
   bool isTrackSelected(const TTrack& track, bool checkTrackBitMask = false)
   {
+    if (!isPVContributorSelected(track)) {
+      return false;
+    }
     const float maxDCAxy = getMaxDCAxy(track.pt());
     if (std::abs(track.dcaXY()) > maxDCAxy || std::abs(track.dcaZ()) > dcazmax) {
       return false;
@@ -434,8 +491,32 @@ struct FilterCF {
     return true;
   }
 
+  // This process must run before the collision processes below.
+  void processDataframeSeed(aod::Origins const& origins)
+  {
+    if (!cfgMultiplicityPoisson) {
+      return;
+    }
+    if (origins.size() == 0) {
+      LOGF(fatal, "Cannot seed Poisson multiplicity sampling without a dataframe ID");
+      return;
+    }
+    const uint64_t dataframeId = origins.iteratorAt(0).dataframeID();
+    std::seed_seq seed{cfgMultiplicityPoissonSeed.value, static_cast<uint32_t>(dataframeId),
+                       static_cast<uint32_t>(dataframeId >> std::numeric_limits<uint32_t>::digits)};
+    std::array<uint32_t, 2> seedWords{};
+    seed.generate(seedWords.begin(), seedWords.end());
+    // Speed up seeding by creating one 64-bit seed from the dataframe information.
+    const uint64_t dataframeSeed = (static_cast<uint64_t>(seedWords[0]) << std::numeric_limits<uint32_t>::digits) | seedWords[1];
+    mMultiplicityGenerator.seed(dataframeSeed);
+  }
+  PROCESS_SWITCH(FilterCF, processDataframeSeed, "Seed Poisson multiplicity sampling for each dataframe", false);
+
   template <class T>
   using HasMultTables = decltype(std::declval<T&>().multNTracksPV());
+
+  template <class T>
+  using HasNMPI = decltype(std::declval<T&>().nMPI());
 
   /// \brief Templetized process data for a given collision and its associated tracks
   /// \param collision The collision object containing information about the collision
@@ -454,7 +535,11 @@ struct FilterCF {
     auto bc = collision.template bc_as<aod::BCsWithTimestamps>();
     outputCollisions(bc.runNumber(), collision.posZ(), collision.multiplicity(), bc.timestamp());
     if (!cfgEfficiencyMultiplicity.value.empty()) {
-      outputCollisionsExtra(getCorrectedMultiplicity(collision, tracks, bc.timestamp()));
+      const auto correctedMultiplicities = getCorrectedMultiplicities(collision, tracks, bc.timestamp());
+      outputCollisionsExtra(correctedMultiplicities.sumOfWeights);
+      if (correctedMultiplicities.poisson.has_value()) {
+        outputCollisionsPoisson(correctedMultiplicities.poisson.value());
+      }
     }
 
     if constexpr (std::experimental::is_detected<HasMultTables, C1>::value) {
@@ -586,6 +671,9 @@ struct FilterCF {
       }
 
       for (const auto& track : groupedTracks) {
+        if (!isPVContributorSelected(track)) {
+          continue;
+        }
         if (track.has_mcParticle()) {
           mcReconstructedCache[track.mcParticleId()] = true;
         }
@@ -634,7 +722,9 @@ struct FilterCF {
         }
       }
       outputMcCollisions(mcCollision.posZ(), multiplicity);
-      outputMcCollisionExtras(mcCollision.nMPI());
+      if constexpr (std::experimental::is_detected<HasNMPI, typename MCs::iterator>::value) {
+        outputMcCollisionExtras(mcCollision.nMPI());
+      }
     }
 
     // PASS 2 on collisions: store collisions and tracks
@@ -652,7 +742,11 @@ struct FilterCF {
       // NOTE works only when we store all MC collisions (as we do here)
       outputCollisions(bc.runNumber(), collision.posZ(), collision.multiplicity(), bc.timestamp());
       if (!cfgEfficiencyMultiplicity.value.empty()) {
-        outputCollisionsExtra(getCorrectedMultiplicity(collision, groupedTracks, bc.timestamp()));
+        const auto correctedMultiplicities = getCorrectedMultiplicities(collision, groupedTracks, bc.timestamp());
+        outputCollisionsExtra(correctedMultiplicities.sumOfWeights);
+        if (correctedMultiplicities.poisson.has_value()) {
+          outputCollisionsPoisson(correctedMultiplicities.poisson.value());
+        }
       }
 
       const auto mcCollisionId = collision.mcCollisionId();
@@ -684,6 +778,9 @@ struct FilterCF {
       }
 
       for (const auto& track : groupedTracks) {
+        if (!isPVContributorSelected(track)) {
+          continue;
+        }
         int mcParticleId = track.mcParticleId();
         if (mcParticleId >= 0) {
           mcParticleId = mcParticleLabelsCache[track.mcParticleId()];
@@ -707,7 +804,7 @@ struct FilterCF {
   Preslice<aod::McParticles> perMcCollision = aod::mcparticle::mcCollisionId;
   Preslice<aod::Tracks> perCollision = aod::track::collisionId;
   using McCollisionsWithHepMC = soa::Join<aod::McCollisions, aod::HepMCXSections>;
-  void processMC(McCollisionsWithHepMC const& mcCollisions, aod::McParticles const& allParticles,
+  void processMC(aod::McCollisions const& mcCollisions, aod::McParticles const& allParticles,
                  soa::Join<aod::McCollisionLabels, aod::Collisions, aod::EvSels, aod::CFMultiplicities> const& allCollisions,
                  soa::Filtered<soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::McTrackLabels, aod::TrackSelection>> const& tracks,
                  aod::BCsWithTimestamps const& bcs)
@@ -716,8 +813,17 @@ struct FilterCF {
   }
   PROCESS_SWITCH(FilterCF, processMC, "Process MC", false);
 
+  void processMCWithHepMC(McCollisionsWithHepMC const& mcCollisions, aod::McParticles const& allParticles,
+                          soa::Join<aod::McCollisionLabels, aod::Collisions, aod::EvSels, aod::CFMultiplicities> const& allCollisions,
+                          soa::Filtered<soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::McTrackLabels, aod::TrackSelection>> const& tracks,
+                          aod::BCsWithTimestamps const& bcs)
+  {
+    processMCT(mcCollisions, allParticles, allCollisions, tracks, bcs);
+  }
+  PROCESS_SWITCH(FilterCF, processMCWithHepMC, "Process MC with HepMC cross-section (nMPI)", false);
+
   // NOTE not filtering collisions here because in that case there can be tracks referring to MC particles which are not part of the selected MC collisions
-  void processMCPid(McCollisionsWithHepMC const& mcCollisions, aod::McParticles const& allParticles,
+  void processMCPid(aod::McCollisions const& mcCollisions, aod::McParticles const& allParticles,
                     soa::Join<aod::McCollisionLabels, aod::Collisions, aod::EvSels, aod::CFMultiplicities> const& allCollisions,
                     soa::Filtered<soa::Join<aod::Tracks, aod::TracksExtra, aod::McTrackLabels, aod::TrackSelection, aod::pidTPCPr, aod::pidTOFPr, aod::TracksDCA>> const& tracks,
                     aod::BCsWithTimestamps const& bcs)
@@ -726,7 +832,16 @@ struct FilterCF {
   }
   PROCESS_SWITCH(FilterCF, processMCPid, "Process MC with PID", false);
 
-  void processMCMults(McCollisionsWithHepMC const& mcCollisions, aod::McParticles const& allParticles,
+  void processMCPidWithHepMC(McCollisionsWithHepMC const& mcCollisions, aod::McParticles const& allParticles,
+                             soa::Join<aod::McCollisionLabels, aod::Collisions, aod::EvSels, aod::CFMultiplicities> const& allCollisions,
+                             soa::Filtered<soa::Join<aod::Tracks, aod::TracksExtra, aod::McTrackLabels, aod::TrackSelection, aod::pidTPCPr, aod::pidTOFPr, aod::TracksDCA>> const& tracks,
+                             aod::BCsWithTimestamps const& bcs)
+  {
+    processMCT(mcCollisions, allParticles, allCollisions, tracks, bcs);
+  }
+  PROCESS_SWITCH(FilterCF, processMCPidWithHepMC, "Process MC with PID and HepMC cross-section (nMPI)", false);
+
+  void processMCMults(aod::McCollisions const& mcCollisions, aod::McParticles const& allParticles,
                       soa::Join<aod::McCollisionLabels, aod::Collisions, aod::EvSels, aod::CFMultiplicities, aod::CentFT0Cs, aod::PVMults, aod::FV0Mults, aod::MultsGlobal> const& allCollisions,
                       soa::Filtered<soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::McTrackLabels, aod::TrackSelection>> const& tracks,
                       aod::BCsWithTimestamps const& bcs)
@@ -736,7 +851,18 @@ struct FilterCF {
 
   PROCESS_SWITCH(FilterCF, processMCMults, "Process MC with multiplicity sets", false);
 
-  void processMCGen(McCollisionsWithHepMC::iterator const& mcCollision, aod::McParticles const& particles)
+  void processMCMultsWithHepMC(McCollisionsWithHepMC const& mcCollisions, aod::McParticles const& allParticles,
+                               soa::Join<aod::McCollisionLabels, aod::Collisions, aod::EvSels, aod::CFMultiplicities, aod::CentFT0Cs, aod::PVMults, aod::FV0Mults, aod::MultsGlobal> const& allCollisions,
+                               soa::Filtered<soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::McTrackLabels, aod::TrackSelection>> const& tracks,
+                               aod::BCsWithTimestamps const& bcs)
+  {
+    processMCT(mcCollisions, allParticles, allCollisions, tracks, bcs);
+  }
+  PROCESS_SWITCH(FilterCF, processMCMultsWithHepMC, "Process MC with multiplicity sets and HepMC cross-section (nMPI)", false);
+
+  /// \brief Templated MCGen processing; stores nMPI only when the MC collision carries the HepMC cross-section table
+  template <typename TMC>
+  void processMCGenT(const TMC& mcCollision, aod::McParticles const& particles)
   {
     float multiplicity = 0.0f;
     for (const auto& particle : particles) {
@@ -756,9 +882,22 @@ struct FilterCF {
                         sign, particle.pdgCode(), particle.flags());
     }
     outputMcCollisions(mcCollision.posZ(), multiplicity);
-    outputMcCollisionExtras(mcCollision.nMPI());
+    if constexpr (std::experimental::is_detected<HasNMPI, TMC>::value) {
+      outputMcCollisionExtras(mcCollision.nMPI());
+    }
+  }
+
+  void processMCGen(aod::McCollisions::iterator const& mcCollision, aod::McParticles const& particles)
+  {
+    processMCGenT(mcCollision, particles);
   }
   PROCESS_SWITCH(FilterCF, processMCGen, "Process MCGen", false);
+
+  void processMCGenWithHepMC(McCollisionsWithHepMC::iterator const& mcCollision, aod::McParticles const& particles)
+  {
+    processMCGenT(mcCollision, particles);
+  }
+  PROCESS_SWITCH(FilterCF, processMCGenWithHepMC, "Process MCGen with HepMC cross-section (nMPI)", false);
 };
 
 struct MultiplicitySelector {
@@ -768,7 +907,7 @@ struct MultiplicitySelector {
   O2_DEFINE_CONFIGURABLE(cfgCutEta, float, 0.8f, "Eta range for tracks");
 
   Filter trackFilter = (nabs(aod::track::eta) < cfgCutEta) && (aod::track::pt > cfgCutPt);
-  Filter trackSelection = (requireGlobalTrackInFilter()) || (aod::track::isGlobalTrackSDD == (uint8_t)true);
+  Filter trackSelection = (requireGlobalTrackInFilter()) || (aod::track::isGlobalTrackSDD == static_cast<uint8_t>(true));
 
   void init(InitContext&)
   {

@@ -32,6 +32,7 @@
 #include <Framework/SliceCache.h>
 #include <Framework/runDataProcessing.h>
 
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <string>
@@ -61,7 +62,7 @@ struct PidMultiplicity {
   }
 
   using TrksIU = soa::Join<aod::TracksIU, aod::TracksExtra>;
-  Partition<TrksIU> tracksWithTPCIU = (aod::track::tpcNClsFindable > (uint8_t)0);
+  Partition<TrksIU> tracksWithTPCIU = (aod::track::tpcNClsFindable > static_cast<uint8_t>(0));
   void processIU(aod::Collision const& collision, TrksIU const&)
   {
     if (!enableTable) {
@@ -73,7 +74,7 @@ struct PidMultiplicity {
   PROCESS_SWITCH(PidMultiplicity, processIU, "Process with IU tracks, faster but works on Run3 only", false);
 
   using Trks = soa::Join<aod::Tracks, aod::TracksExtra>;
-  Partition<Trks> tracksWithTPC = (aod::track::tpcNClsFindable > (uint8_t)0);
+  Partition<Trks> tracksWithTPC = (aod::track::tpcNClsFindable > static_cast<uint8_t>(0));
   void processStandard(aod::Collision const& collision, Trks const&)
   {
     if (!enableTable) {
@@ -92,7 +93,7 @@ struct DeDxCorrection {
   using FullTracksIU = soa::Join<aod::TracksIU, aod::TracksExtra>;
 
   uint64_t minGlobalBC = 0;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   ctpRateFetcher mRateFetcher;
 
   Str_dEdx_correction str_dedx_correction;
@@ -115,9 +116,9 @@ struct DeDxCorrection {
     dEdxCorrected.reserve(outTable_size);
 
     for (auto const& trk : tracks) {
-      double hadronicRate;
-      int multTPC;
-      int occupancy;
+      double hadronicRate = NAN;
+      int multTPC = 0;
+      int occupancy = 0;
       if (trk.has_collision()) {
         auto collision = cols.iteratorAt(trk.collisionId());
         auto bc = collision.bc_as<aod::BCsWithTimestamps>();

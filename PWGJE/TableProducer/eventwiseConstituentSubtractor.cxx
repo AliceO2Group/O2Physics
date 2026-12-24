@@ -13,6 +13,7 @@
 //
 /// \author Nima Zardoshti <nima.zardoshti@cern.ch>
 
+#include "PWGJE/Core/FastJetUtilities.h"
 #include "PWGJE/Core/JetBkgSubUtils.h"
 #include "PWGJE/Core/JetDerivedDataUtilities.h"
 #include "PWGJE/Core/JetFindingUtilities.h"
@@ -33,6 +34,7 @@
 #include <fastjet/PseudoJet.hh>
 
 #include <cstdint>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -93,19 +95,20 @@ struct eventWiseConstituentSubtractorTask {
   JetBkgSubUtils eventWiseConstituentSubtractor;
   std::vector<fastjet::PseudoJet> inputParticles;
   std::vector<fastjet::PseudoJet> tracksSubtracted;
+  std::vector<bool> inputMask;
   int trackSelection = -1;
 
   std::string particleSelection;
 
-  Service<o2::framework::O2DatabasePDG> pdgDatabase;
+  Service<o2::framework::O2DatabasePDG> pdgDatabase{};
 
   std::vector<int> eventSelectionBits;
 
   void init(o2::framework::InitContext&)
   {
-    eventSelectionBits = jetderiveddatautilities::initialiseEventSelectionBits(static_cast<std::string>(eventSelections));
-    trackSelection = jetderiveddatautilities::initialiseTrackSelection(static_cast<std::string>(trackSelections));
-    particleSelection = static_cast<std::string>(particleSelections);
+    eventSelectionBits = jetderiveddatautilities::initialiseEventSelectionBits(eventSelections);
+    trackSelection = jetderiveddatautilities::initialiseTrackSelection(trackSelections);
+    particleSelection = particleSelections;
 
     eventWiseConstituentSubtractor.setDoRhoMassSub(doRhoMassSub);
     eventWiseConstituentSubtractor.setConstSubAlphaRMax(alpha, rMax);
@@ -160,6 +163,40 @@ struct eventWiseConstituentSubtractorTask {
     }
   }
 
+  // FastJet copies user_info to surviving constituents, which may be reordered.
+  // Accept only IDs supplied for this collision and consume each ID once.
+  void markInputs(auto const& slice)
+  {
+    inputMask.assign(slice.tableSize(), false);
+    for (auto const& input : inputParticles) {
+      const auto id = input.user_info<fastjetutilities::fastjet_user_info>().getIndex();
+      const int64_t local = static_cast<int64_t>(id) - static_cast<int64_t>(slice.offset());
+      if (local < 0 || static_cast<uint64_t>(local) >= inputMask.size()) {
+        throw std::runtime_error("Constituent input outside the collision slice");
+      }
+      inputMask[local] = true;
+    }
+  }
+
+  int sourceIndex(fastjet::PseudoJet const& constituent, int64_t offset)
+  {
+    // Ghosts have no input track or particle. Check the type before reading user_info.
+    if (!constituent.has_user_info<fastjetutilities::fastjet_user_info>()) {
+      return -1;
+    }
+    const auto& info = constituent.user_info<fastjetutilities::fastjet_user_info>();
+    const auto id = info.getIndex();
+    if (info.getStatus() != JetConstituentStatus::track || id < 0) {
+      return -1;
+    }
+    const auto local = id - offset;
+    if (local < 0 || static_cast<uint64_t>(local) >= inputMask.size() || !inputMask[local]) {
+      throw std::runtime_error("Unknown or duplicate constituent source after subtraction");
+    }
+    inputMask[local] = false;
+    return id;
+  }
+
   void processCollisions(soa::Join<aod::JetCollisions, aod::BkgChargedRhos>::iterator const& collision, soa::Filtered<aod::JetTracks> const& tracks)
   {
     if (!jetderiveddatautilities::selectCollision(collision, eventSelectionBits, skipMBGapEvents, applyRCTSelections) || collision.centFT0M() < centralityMin || collision.centFT0M() >= centralityMax || collision.trackOccupancyInTimeRange() > trackOccupancyInTimeRangeMax || std::abs(collision.posZ()) > vertexZCut) {
@@ -168,11 +205,16 @@ struct eventWiseConstituentSubtractorTask {
     inputParticles.clear();
     tracksSubtracted.clear();
     jetfindingutilities::analyseTracks<soa::Filtered<aod::JetTracks>, soa::Filtered<aod::JetTracks>::iterator>(inputParticles, tracks, trackSelection);
+    markInputs(tracks);
 
     tracksSubtracted = eventWiseConstituentSubtractor.JetBkgSubUtils::doEventConstSub(inputParticles, collision.rho(), collision.rhoM());
 
     for (auto const& trackSubtracted : tracksSubtracted) {
-      trackSubtractedTable(collision.globalIndex(), trackSubtracted.pt(), trackSubtracted.eta(), trackSubtracted.phi(), jetderiveddatautilities::setSingleTrackSelectionBit(trackSelection));
+      const auto id = sourceIndex(trackSubtracted, tracks.offset());
+      if (id < 0) {
+        continue;
+      }
+      trackSubtractedTable(collision.globalIndex(), id, trackSubtracted.pt(), trackSubtracted.eta(), trackSubtracted.phi(), jetderiveddatautilities::setSingleTrackSelectionBit(trackSelection));
     }
   }
   PROCESS_SWITCH(eventWiseConstituentSubtractorTask, processCollisions, "Fill table of subtracted tracks for collisions", true);
@@ -185,11 +227,18 @@ struct eventWiseConstituentSubtractorTask {
     inputParticles.clear();
     tracksSubtracted.clear();
     jetfindingutilities::analyseParticles<false, soa::Filtered<aod::JetParticles>, soa::Filtered<aod::JetParticles>::iterator>(inputParticles, particleSelection, 1, particles, pdgDatabase);
+    markInputs(particles);
 
     tracksSubtracted = eventWiseConstituentSubtractor.JetBkgSubUtils::doEventConstSub(inputParticles, mcCollision.rho(), mcCollision.rhoM());
 
     for (auto const& trackSubtracted : tracksSubtracted) {
-      particleSubtractedTable(mcCollision.globalIndex(), trackSubtracted.pt(), trackSubtracted.eta(), trackSubtracted.phi(), trackSubtracted.rap(), trackSubtracted.e(), 211, 0, static_cast<uint8_t>(o2::aod::mcparticle::enums::PhysicalPrimary)); // everything after phi is artificial and should not be used for analyses
+      const auto id = sourceIndex(trackSubtracted, particles.offset());
+      if (id < 0) {
+        continue;
+      }
+      // FastJet stores the global ID. rawIteratorAt addresses the unfiltered collision slice.
+      const auto source = particles.rawIteratorAt(id - particles.offset());
+      particleSubtractedTable(mcCollision.globalIndex(), id, trackSubtracted.pt(), trackSubtracted.eta(), trackSubtracted.phi(), trackSubtracted.rap(), trackSubtracted.e(), source.pdgCode(), source.statusCode(), source.flags());
     }
   }
   PROCESS_SWITCH(eventWiseConstituentSubtractorTask, processMcCollisions, "Fill table of subtracted tracks for Mc collisions", false);

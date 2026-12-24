@@ -69,69 +69,80 @@ namespace o2::aod
 namespace full
 {
 // Candidate kinematics
-DECLARE_SOA_COLUMN(MassCd, massCd, float);                          //! Invariant mass of cd candidate (GeV/c^2)
-DECLARE_SOA_COLUMN(MassLc, massLc, float);                          //! Invariant mass under the p K pi hypothesis (GeV/c^2)
-DECLARE_SOA_COLUMN(Pt, pt, float);                                  //! Transverse momentum of candidate (GeV/c)
-DECLARE_SOA_COLUMN(Eta, eta, float);                                //! eta of candidate (GeV/c)
-DECLARE_SOA_COLUMN(Phi, phi, float);                                //! phi of candidate (GeV/c)
-DECLARE_SOA_COLUMN(Y, y, float);                                    //! rapidity of generated particle
-DECLARE_SOA_COLUMN(PtProng0, ptProng0, float);                      //! Transverse momentum of prong 0 (GeV/c)
-DECLARE_SOA_COLUMN(PxProng0, pxProng0, float);                      //! Px of prong 0 (GeV/c)
-DECLARE_SOA_COLUMN(PyProng0, pyProng0, float);                      //! Py of prong 0 (GeV/c)
-DECLARE_SOA_COLUMN(PzProng0, pzProng0, float);                      //! Pz of prong 0 (GeV/c)
-DECLARE_SOA_COLUMN(PtProng1, ptProng1, float);                      //! Transverse momentum of prong 1 (GeV/c)
-DECLARE_SOA_COLUMN(PxProng1, pxProng1, float);                      //! Px of prong 1 (GeV/c)
-DECLARE_SOA_COLUMN(PyProng1, pyProng1, float);                      //! Py of prong 1 (GeV/c)
-DECLARE_SOA_COLUMN(PzProng1, pzProng1, float);                      //! Pz of prong 1 (GeV/c)
-DECLARE_SOA_COLUMN(PtProng2, ptProng2, float);                      //! Transverse momentum of prong 2 (GeV/c)
-DECLARE_SOA_COLUMN(PxProng2, pxProng2, float);                      //! Px of prong 2 (GeV/c)
-DECLARE_SOA_COLUMN(PyProng2, pyProng2, float);                      //! Py of prong 2 (GeV/c)
-DECLARE_SOA_COLUMN(PzProng2, pzProng2, float);                      //! Pz of prong 2 (GeV/c)
-DECLARE_SOA_COLUMN(ImpactParameter0, impactParameter0, float);      //! Impact parameter (DCA to PV) of prong 0 (cm)
-DECLARE_SOA_COLUMN(ImpactParameter1, impactParameter1, float);      //! Impact parameter (DCA to PV) of prong 1 (cm)
-DECLARE_SOA_COLUMN(ImpactParameter2, impactParameter2, float);      //! Impact parameter (DCA to PV) of prong 2 (cm)
-DECLARE_SOA_COLUMN(DecayLength, decayLength, float);                //! Decay length (3D) of candidate (cm)
-DECLARE_SOA_COLUMN(DecayLengthXY, decayLengthXY, float);            //! Decay length in transverse plane (cm)
-DECLARE_SOA_COLUMN(Cpa, cpa, float);                                //! Cosine of pointing angle (3D)
-DECLARE_SOA_COLUMN(CpaXY, cpaXY, float);                            //! Cosine of pointing angle in XY plane
-DECLARE_SOA_COLUMN(Chi2PCA, chi2PCA, float);                        //! chi2PCA
-DECLARE_SOA_COLUMN(NSigmaTpcDe, nSigmaTpcDe, float);                //! TPC nσ for deuteron hypothesis
-DECLARE_SOA_COLUMN(NSigmaTpcPr, nSigmaTpcPr, float);                //! TPC nσ for proton hypothesis
-DECLARE_SOA_COLUMN(NSigmaTpcKa, nSigmaTpcKa, float);                //! TPC nσ for kaon hypothesis
-DECLARE_SOA_COLUMN(NSigmaTpcPi, nSigmaTpcPi, float);                //! TPC nσ for pion hypothesis
-DECLARE_SOA_COLUMN(NSigmaItsDe, nSigmaItsDe, float);                //! ITS nσ for deuteron hypothesis
-DECLARE_SOA_COLUMN(NSigmaTofDe, nSigmaTofDe, float);                //! TOF nσ for deuteron hypothesis
-DECLARE_SOA_COLUMN(TofBetaDe, tofBetaDe, float);                    //! TOF beta for deuteron candidate
-DECLARE_SOA_COLUMN(TpcInnerParamDe, tpcInnerParamDe, float);        //! TPC inner-wall momentum for deuteron candidate (GeV/c)
-DECLARE_SOA_COLUMN(TofExpMomDe, tofExpMomDe, float);                //! TOF expected momentum for deuteron candidate (GeV/c)
-DECLARE_SOA_COLUMN(NSigmaTofKa, nSigmaTofKa, float);                //! TOF nσ for kaon hypothesis
-DECLARE_SOA_COLUMN(NSigmaTofPi, nSigmaTofPi, float);                //! TOF nσ for pion hypothesis
-DECLARE_SOA_COLUMN(NItsClusters, nItsClusters, float);              //! Number of ITS clusters used in the track fit
-DECLARE_SOA_COLUMN(NItsNClusterSize, nItsNClusterSize, float);      //! Number of ITS clusters size used in the track fit
-DECLARE_SOA_COLUMN(NTpcClusters, nTpcClusters, float);              //! Number of TPC clusters used in the track fit
-DECLARE_SOA_COLUMN(TpcNClsFoundDe, tpcNClsFoundDe, uint16_t);       //! Number of found TPC clusters for the selected deuteron prong
-DECLARE_SOA_COLUMN(NTpcSignalsDe, nTpcSignalsDe, float);            //! Number of TPC signas for deuteron
-DECLARE_SOA_COLUMN(NTpcSignalsPi, nTpcSignalsPi, float);            //! Number of TPC signas for pion
-DECLARE_SOA_COLUMN(NTpcSignalsKa, nTpcSignalsKa, float);            //! Number of TPC signas for kaon
-DECLARE_SOA_COLUMN(NItsSignalsDe, nItsSignalsDe, float);            //! Number of ITS signas
-DECLARE_SOA_COLUMN(CandidateSelFlag, candidateSelFlag, int8_t);     //! Candidates falg
-DECLARE_SOA_COLUMN(CandidateSign, candidateSign, int8_t);           //! Candidates sign
-DECLARE_SOA_COLUMN(FlagMc, flagMc, int8_t);                         //! Main MC decay-channel flag; 0 for unmatched candidates
-DECLARE_SOA_COLUMN(IsCandidateSwapped, isCandidateSwapped, int8_t); //! MC-matched prong permutation; -1 for data
-DECLARE_SOA_COLUMN(HypothesisMask, hypothesisMask, uint8_t);        //! Bit 0: DeKPi selected; bit 1: PiKDe selected
+DECLARE_SOA_COLUMN(MassCd, massCd, float);                               //! Invariant mass of cd candidate (GeV/c^2)
+DECLARE_SOA_COLUMN(MassLc, massLc, float);                               //! Invariant mass under the p K pi hypothesis (GeV/c^2)
+DECLARE_SOA_COLUMN(Pt, pt, float);                                       //! Transverse momentum of candidate (GeV/c)
+DECLARE_SOA_COLUMN(Eta, eta, float);                                     //! Candidate pseudorapidity
+DECLARE_SOA_COLUMN(Phi, phi, float);                                     //! Candidate azimuthal angle (rad)
+DECLARE_SOA_COLUMN(Y, y, float);                                         //! rapidity of generated particle
+DECLARE_SOA_COLUMN(PtProng0, ptProng0, float);                           //! Transverse momentum of prong 0 (GeV/c)
+DECLARE_SOA_COLUMN(PxProng0, pxProng0, float);                           //! Px of prong 0 (GeV/c)
+DECLARE_SOA_COLUMN(PyProng0, pyProng0, float);                           //! Py of prong 0 (GeV/c)
+DECLARE_SOA_COLUMN(PzProng0, pzProng0, float);                           //! Pz of prong 0 (GeV/c)
+DECLARE_SOA_COLUMN(PtProng1, ptProng1, float);                           //! Transverse momentum of prong 1 (GeV/c)
+DECLARE_SOA_COLUMN(PxProng1, pxProng1, float);                           //! Px of prong 1 (GeV/c)
+DECLARE_SOA_COLUMN(PyProng1, pyProng1, float);                           //! Py of prong 1 (GeV/c)
+DECLARE_SOA_COLUMN(PzProng1, pzProng1, float);                           //! Pz of prong 1 (GeV/c)
+DECLARE_SOA_COLUMN(PtProng2, ptProng2, float);                           //! Transverse momentum of prong 2 (GeV/c)
+DECLARE_SOA_COLUMN(PxProng2, pxProng2, float);                           //! Px of prong 2 (GeV/c)
+DECLARE_SOA_COLUMN(PyProng2, pyProng2, float);                           //! Py of prong 2 (GeV/c)
+DECLARE_SOA_COLUMN(PzProng2, pzProng2, float);                           //! Pz of prong 2 (GeV/c)
+DECLARE_SOA_COLUMN(ImpactParameter0, impactParameter0, float);           //! Impact parameter (DCA to PV) of prong 0 (cm)
+DECLARE_SOA_COLUMN(ImpactParameter1, impactParameter1, float);           //! Impact parameter (DCA to PV) of prong 1 (cm)
+DECLARE_SOA_COLUMN(ImpactParameter2, impactParameter2, float);           //! Impact parameter (DCA to PV) of prong 2 (cm)
+DECLARE_SOA_COLUMN(ErrorImpactParameter0, errorImpactParameter0, float); //! Impact parameter uncertainty of prong 0 (cm)
+DECLARE_SOA_COLUMN(ErrorImpactParameter1, errorImpactParameter1, float); //! Impact parameter uncertainty of prong 1 (cm)
+DECLARE_SOA_COLUMN(ErrorImpactParameter2, errorImpactParameter2, float); //! Impact parameter uncertainty of prong 2 (cm)
+DECLARE_SOA_COLUMN(DecayLength, decayLength, float);                     //! Decay length (3D) of candidate (cm)
+DECLARE_SOA_COLUMN(DecayLengthXY, decayLengthXY, float);                 //! Decay length in transverse plane (cm)
+DECLARE_SOA_COLUMN(ErrorDecayLengthXY, errorDecayLengthXY, float);       //! Transverse decay length uncertainty (cm)
+DECLARE_SOA_COLUMN(Cpa, cpa, float);                                     //! Cosine of pointing angle (3D)
+DECLARE_SOA_COLUMN(CpaXY, cpaXY, float);                                 //! Cosine of pointing angle in XY plane
+DECLARE_SOA_COLUMN(Chi2PCA, chi2PCA, float);                             //! chi2PCA
+DECLARE_SOA_COLUMN(NSigmaTpcDe, nSigmaTpcDe, float);                     //! TPC nσ for deuteron hypothesis
+DECLARE_SOA_COLUMN(NSigmaTpcPr, nSigmaTpcPr, float);                     //! TPC nσ for proton hypothesis
+DECLARE_SOA_COLUMN(NSigmaTpcKa, nSigmaTpcKa, float);                     //! TPC nσ for kaon hypothesis
+DECLARE_SOA_COLUMN(NSigmaTpcPi, nSigmaTpcPi, float);                     //! TPC nσ for pion hypothesis
+DECLARE_SOA_COLUMN(NSigmaItsDe, nSigmaItsDe, float);                     //! ITS nσ for deuteron hypothesis
+DECLARE_SOA_COLUMN(NSigmaTofDe, nSigmaTofDe, float);                     //! TOF nσ for deuteron hypothesis
+DECLARE_SOA_COLUMN(TofBetaDe, tofBetaDe, float);                         //! TOF beta for deuteron candidate
+DECLARE_SOA_COLUMN(TpcInnerParamDe, tpcInnerParamDe, float);             //! TPC inner-wall momentum for deuteron candidate (GeV/c)
+DECLARE_SOA_COLUMN(TofExpMomDe, tofExpMomDe, float);                     //! TOF expected momentum for deuteron candidate (GeV/c)
+DECLARE_SOA_COLUMN(NSigmaTofKa, nSigmaTofKa, float);                     //! TOF nσ for kaon hypothesis
+DECLARE_SOA_COLUMN(NSigmaTofPi, nSigmaTofPi, float);                     //! TOF nσ for pion hypothesis
+DECLARE_SOA_COLUMN(NItsClusters, nItsClusters, float);                   //! Number of ITS clusters used in the track fit
+DECLARE_SOA_COLUMN(NItsNClusterSize, nItsNClusterSize, float);           //! Number of ITS clusters size used in the track fit
+DECLARE_SOA_COLUMN(NTpcClusters, nTpcClusters, float);                   //! Number of TPC clusters used in the track fit
+DECLARE_SOA_COLUMN(TpcNClsFoundDe, tpcNClsFoundDe, uint16_t);            //! Number of found TPC clusters for the selected deuteron prong
+DECLARE_SOA_COLUMN(DetectorMapDe, detectorMapDe, uint8_t);               //! Selected deuteron detector map (o2::aod::track::DetectorMapEnum)
+DECLARE_SOA_COLUMN(TrackIdDe, trackIdDe, int64_t);                       //! Selected deuteron input track global index; unique only within the input DF
+DECLARE_SOA_COLUMN(TpcSignalDe, tpcSignalDe, float);                     //! Selected deuteron TPC dE/dx signal, as stored in the input track
+DECLARE_SOA_COLUMN(ItsClusterSizesDe, itsClusterSizesDe, uint32_t);      //! Packed ITS cluster sizes of the selected deuteron prong
+DECLARE_SOA_COLUMN(ItsChi2NClDe, itsChi2NClDe, float);                   //! Signed ITS chi2 per cluster of the selected deuteron prong
+DECLARE_SOA_COLUMN(NTpcSignalsDe, nTpcSignalsDe, float);                 //! Number of TPC signas for deuteron
+DECLARE_SOA_COLUMN(NTpcSignalsPi, nTpcSignalsPi, float);                 //! Number of TPC signas for pion
+DECLARE_SOA_COLUMN(NTpcSignalsKa, nTpcSignalsKa, float);                 //! Number of TPC signas for kaon
+DECLARE_SOA_COLUMN(NItsSignalsDe, nItsSignalsDe, float);                 //! Number of ITS signas
+DECLARE_SOA_COLUMN(CandidateSelFlag, candidateSelFlag, int8_t);          //! Candidates falg
+DECLARE_SOA_COLUMN(CandidateSign, candidateSign, int8_t);                //! Candidates sign
+DECLARE_SOA_COLUMN(FlagMc, flagMc, int8_t);                              //! Main MC decay-channel flag; 0 for unmatched candidates
+DECLARE_SOA_COLUMN(IsCandidateSwapped, isCandidateSwapped, int8_t);      //! MC-matched prong permutation; -1 for data
+DECLARE_SOA_COLUMN(HypothesisMask, hypothesisMask, uint8_t);             //! Bit 0: DeKPi selected; bit 1: PiKDe selected
 DECLARE_SOA_COLUMN(CandidateGlobalIndex, candidateGlobalIndex, int64_t); //! Input candidate index, shared by rows from the same candidate
-DECLARE_SOA_COLUMN(OriginMcRec, originMcRec, int8_t);               //! MC origin for reconstructed candidates
-DECLARE_SOA_COLUMN(FlagMcDecayChanRec, flagMcDecayChanRec, int8_t); //! Resonant MC decay channel for reconstructed candidates
-DECLARE_SOA_COLUMN(OriginMcGen, originMcGen, int8_t);               //! MC origin for generated particles
-DECLARE_SOA_COLUMN(FlagMcDecayChanGen, flagMcDecayChanGen, int8_t); //! Resonant MC decay channel for generated candidates
-DECLARE_SOA_COLUMN(CtGen, ctGen, float);                            //! Generated ct computed wrt to c-deuteron production vertex, which can be either PV (prompt) or B-hadron decay vertex (non-prompt)
-DECLARE_SOA_COLUMN(CtRec, ctRec, float);                            //! Reconstructed ct computed wrt to PV
-DECLARE_SOA_COLUMN(NumPvContributors, numPvContributors, uint16_t); //! Number of contributors to the primary vertex
-DECLARE_SOA_COLUMN(Cent, cent, float);                              //! Centrality
-DECLARE_SOA_COLUMN(VtxZ, vtxZ, float);                              //! Vertex Z
-DECLARE_SOA_COLUMN(GIndexCol, gIndexCol, int);                      //! Global index for the collision
-DECLARE_SOA_COLUMN(McCollisionId, mcCollisionId, int);              //! Global index for the MC collision
-DECLARE_SOA_COLUMN(TimeStamp, timeStamp, int64_t);                  //! Timestamp for the collision
+DECLARE_SOA_COLUMN(OriginMcRec, originMcRec, int8_t);                    //! MC origin for reconstructed candidates
+DECLARE_SOA_COLUMN(FlagMcDecayChanRec, flagMcDecayChanRec, int8_t);      //! Resonant MC decay channel for reconstructed candidates
+DECLARE_SOA_COLUMN(OriginMcGen, originMcGen, int8_t);                    //! MC origin for generated particles
+DECLARE_SOA_COLUMN(FlagMcDecayChanGen, flagMcDecayChanGen, int8_t);      //! Resonant MC decay channel for generated candidates
+DECLARE_SOA_COLUMN(CtGen, ctGen, float);                                 //! Generated ct from the c-deuteron production vertex (um)
+DECLARE_SOA_COLUMN(CtRec, ctRec, float);                                 //! Reconstructed ct from the PV (um)
+DECLARE_SOA_COLUMN(NumPvContributors, numPvContributors, uint16_t);      //! Number of contributors to the primary vertex
+DECLARE_SOA_COLUMN(Cent, cent, float);                                   //! Centrality
+DECLARE_SOA_COLUMN(XPrimaryVertex, xPrimaryVertex, float);               //! Collision primary vertex X (cm)
+DECLARE_SOA_COLUMN(YPrimaryVertex, yPrimaryVertex, float);               //! Collision primary vertex Y (cm)
+DECLARE_SOA_COLUMN(VtxZ, vtxZ, float);                                   //! Vertex Z
+DECLARE_SOA_COLUMN(GIndexCol, gIndexCol, int);                           //! Global index for the collision
+DECLARE_SOA_COLUMN(McCollisionId, mcCollisionId, int);                   //! Global index for the MC collision
+DECLARE_SOA_COLUMN(TimeStamp, timeStamp, int64_t);                       //! Timestamp for the collision
 } // namespace full
 
 // Lite table
@@ -212,7 +223,24 @@ DECLARE_SOA_TABLE(HfCandCdFull, "AOD", "HFCANDCDFULL",
                   full::VtxZ,
                   full::GIndexCol,
                   full::TimeStamp,
-                  full::TpcNClsFoundDe);
+                  full::TpcNClsFoundDe,
+                  full::DetectorMapDe,
+                  full::TrackIdDe,
+                  full::TpcSignalDe,
+                  full::ErrorImpactParameter0,
+                  full::ErrorImpactParameter1,
+                  full::ErrorImpactParameter2,
+                  full::ItsClusterSizesDe,
+                  full::DecayLengthXY,
+                  full::ErrorDecayLengthXY,
+                  full::ItsChi2NClDe,
+                  full::XPrimaryVertex,
+                  full::YPrimaryVertex,
+                  hf_cand::XSecondaryVertex,
+                  hf_cand::YSecondaryVertex,
+                  hf_cand::ZSecondaryVertex,
+                  hf_cand::BitmapProngsContributorsPV,
+                  bc::RunNumber);
 
 DECLARE_SOA_TABLE(HfCandCdGen, "AOD", "HFCANDCDGEN",
                   full::Pt,
@@ -626,7 +654,14 @@ struct HfTaskCd {
               candidate.ct(o2::constants::physics::MassCDeuteron) * CmToMum,
               candFlag, candSign, candidate.flagMcMatchRec(), isCandidateSwapped, hypothesisMask, candidateGlobalIndex, candidate.originMcRec(),
               candidate.flagMcDecayChanRec(), ctGen, collision.numContrib(), o2::hf_centrality::getCentralityColl(collision),
-              collision.posZ(), collision.globalIndex(), timeStamp, deuteronProng.tpcNClsFound());
+              collision.posZ(), collision.globalIndex(), timeStamp, deuteronProng.tpcNClsFound(),
+              deuteronProng.detectorMap(), deuteronProng.globalIndex(), deuteronProng.tpcSignal(),
+              candidate.errorImpactParameter0(), candidate.errorImpactParameter1(), candidate.errorImpactParameter2(),
+              deuteronProng.itsClusterSizes(), candidate.decayLengthXY(), candidate.errorDecayLengthXY(),
+              deuteronProng.itsChi2NCl(),
+              collision.posX(), collision.posY(),
+              candidate.xSecondaryVertex(), candidate.ySecondaryVertex(), candidate.zSecondaryVertex(),
+              candidate.bitmapProngsContributorsPV(), bc.runNumber());
           }
         };
 
@@ -892,7 +927,7 @@ struct HfTaskCd {
               candidate.impactParameter0(), candidate.impactParameter1(), candidate.impactParameter2(),
               decayLength, cpa, chi2PCA, nSigmaTpcDe, nSigmaTpcPr, nSigmaItsDe, nSigmaTofDe,
               tofBetaDe, tpcInnerParamDe, tofExpMomDe,
-              candidate.ct(o2::constants::physics::MassCDeuteron),
+              candidate.ct(o2::constants::physics::MassCDeuteron) * CmToMum,
               candFlag, candSign, 0, -1, hypothesisMask, candidateGlobalIndex, 0, -1, -1.f, cent);
           }
 
@@ -905,9 +940,16 @@ struct HfTaskCd {
               decayLength, cpa, chi2PCA, nSigmaTpcDe, nSigmaTpcPr, nSigmaItsDe, nSigmaTofDe,
               tofBetaDe, tpcInnerParamDe, tofExpMomDe,
               nSigmaTpcPi, nSigmaTofPi, nSigmaTpcKa, nSigmaTofKa,
-              candidate.ct(o2::constants::physics::MassCDeuteron),
+              candidate.ct(o2::constants::physics::MassCDeuteron) * CmToMum,
               candFlag, candSign, 0, -1, hypothesisMask, candidateGlobalIndex, 0, 0, -1.f, collision.numContrib(), cent,
-              collision.posZ(), collision.globalIndex(), timeStamp, deuteronProng.tpcNClsFound());
+              collision.posZ(), collision.globalIndex(), timeStamp, deuteronProng.tpcNClsFound(),
+              deuteronProng.detectorMap(), deuteronProng.globalIndex(), deuteronProng.tpcSignal(),
+              candidate.errorImpactParameter0(), candidate.errorImpactParameter1(), candidate.errorImpactParameter2(),
+              deuteronProng.itsClusterSizes(), candidate.decayLengthXY(), candidate.errorDecayLengthXY(),
+              deuteronProng.itsChi2NCl(),
+              collision.posX(), collision.posY(),
+              candidate.xSecondaryVertex(), candidate.ySecondaryVertex(), candidate.zSecondaryVertex(),
+              candidate.bitmapProngsContributorsPV(), bc.runNumber());
           }
         };
 

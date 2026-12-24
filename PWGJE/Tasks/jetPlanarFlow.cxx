@@ -124,7 +124,7 @@ struct JetPlanarFlowTask {
   std::vector<int> eventSelectionBits;
   std::string particleSelection;
 
-  uint32_t precisionMask;
+  uint32_t precisionMask{};
 
   std::vector<float> trackPtVector;
   std::vector<float> trackThetaRotVector;
@@ -134,9 +134,9 @@ struct JetPlanarFlowTask {
 
   void init(o2::framework::InitContext&)
   {
-    trackSelection = jetderiveddatautilities::initialiseTrackSelection(static_cast<std::string>(trackSelections));
-    eventSelectionBits = jetderiveddatautilities::initialiseEventSelectionBits(static_cast<std::string>(eventSelections));
-    particleSelection = static_cast<std::string>(particleSelections);
+    trackSelection = jetderiveddatautilities::initialiseTrackSelection(trackSelections);
+    eventSelectionBits = jetderiveddatautilities::initialiseEventSelectionBits(eventSelections);
+    particleSelection = particleSelections;
     precisionMask = 0xFFFFFC00;
 
     AxisSpec centralityAxis = {1200, -10., 110., "Centrality"};

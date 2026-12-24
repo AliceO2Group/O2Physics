@@ -72,7 +72,7 @@ using v0trackcandidates = soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDC
 
 enum {
   kTrackTypebegin = 0,
-  kGlobalplusITS = 1,
+  kGlobalplusITS,
   kGlobalonly,
   kITSonly,
   kTrackTypeend
@@ -80,7 +80,7 @@ enum {
 
 enum {
   kGenpTbegin = 0,
-  kNoGenpTVar = 1,
+  kNoGenpTVar,
   kGenpTup,
   kGenpTdown,
   kGenpTend
@@ -88,7 +88,7 @@ enum {
 
 enum {
   kSpeciesbegin = 0,
-  kSpPion = 1,
+  kSpPion,
   kSpKaon,
   kSpProton,
   kSpOther,
@@ -127,7 +127,7 @@ AxisSpec axisTracks{9, 0.5, 9.5, "#tracks", "TrackAxis"};
 struct HeavyIonMultiplicity {
 
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
   Preslice<TrackMCRecTable> perCollision = aod::track::collisionId;
 
   Configurable<float> etaRange{"eta-range", 1.0f, "Eta range to consider"};
@@ -571,7 +571,7 @@ struct HeavyIonMultiplicity {
         if (!IsTrackSelected(Rectrack)) {
           continue;
         }
-        histos.fill(HIST("FillMCrecSpecies"), SelectColCentrality(RecCollision), OccupancyValue, Rectrack.eta(), Double_t(kSpAll));
+        histos.fill(HIST("FillMCrecSpecies"), SelectColCentrality(RecCollision), OccupancyValue, Rectrack.eta(), static_cast<Double_t>(kSpAll));
         if (Rectrack.has_mcParticle()) {
           Int_t pid = kBkg;
           auto mcpart = Rectrack.template mcParticle_as<aod::McParticles>();
@@ -603,9 +603,9 @@ struct HeavyIonMultiplicity {
             pid = kBkg;
           }
           mclabels.push_back(Rectrack.mcParticleId());
-          histos.fill(HIST("FillMCrecSpecies"), SelectColCentrality(RecCollision), OccupancyValue, Rectrack.eta(), Double_t(pid));
+          histos.fill(HIST("FillMCrecSpecies"), SelectColCentrality(RecCollision), OccupancyValue, Rectrack.eta(), static_cast<Double_t>(pid));
         } else {
-          histos.fill(HIST("FillMCrecSpecies"), SelectColCentrality(RecCollision), OccupancyValue, Rectrack.eta(), Double_t(kBkg));
+          histos.fill(HIST("FillMCrecSpecies"), SelectColCentrality(RecCollision), OccupancyValue, Rectrack.eta(), static_cast<Double_t>(kBkg));
         }
       } // rec track loop
 
@@ -613,7 +613,7 @@ struct HeavyIonMultiplicity {
         if (!IsGenTrackSelected(particle)) {
           continue;
         }
-        histos.fill(HIST("FillMCgenSpecies"), SelectColCentrality(RecCollision), particle.eta(), Double_t(kSpAll));
+        histos.fill(HIST("FillMCgenSpecies"), SelectColCentrality(RecCollision), particle.eta(), static_cast<Double_t>(kSpAll));
         Int_t pid = 0;
         switch (std::abs(particle.pdgCode())) {
           case 211:
@@ -629,7 +629,7 @@ struct HeavyIonMultiplicity {
             pid = kSpOther;
             break;
         }
-        histos.fill(HIST("FillMCgenSpecies"), SelectColCentrality(RecCollision), particle.eta(), Double_t(pid));
+        histos.fill(HIST("FillMCgenSpecies"), SelectColCentrality(RecCollision), particle.eta(), static_cast<Double_t>(pid));
       } // gen track loop
     } // collision loop
   }

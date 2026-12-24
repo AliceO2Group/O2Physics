@@ -32,6 +32,7 @@
 #include "PWGHF/Utils/utilsEvSelHf.h"
 #include "PWGLF/DataModel/LFStrangenessTables.h"
 
+#include "Common/Core/RecoDecay.h"
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/Multiplicity.h"
@@ -59,7 +60,9 @@
 
 #include <TH1.h>
 #include <TMCProcess.h>
+#include <TPDGCode.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
@@ -449,9 +452,9 @@ struct HfProducerCharmHadronsV0FemtoDream {
   {
     if constexpr (isTrackOrV0) {
       outputDebugParts(particle.sign(),
-                       (uint8_t)particle.tpcNClsFound(),
+                       static_cast<uint8_t>(particle.tpcNClsFound()),
                        particle.tpcNClsFindable(),
-                       (uint8_t)particle.tpcNClsCrossedRows(),
+                       static_cast<uint8_t>(particle.tpcNClsCrossedRows()),
                        particle.tpcNClsShared(),
                        particle.tpcInnerParam(),
                        particle.itsNCls(),
@@ -494,8 +497,97 @@ struct HfProducerCharmHadronsV0FemtoDream {
     }
   }
 
+  /// Check whether the particle originates from a Ds1(2536) or Ds2*(2573) decay.
+  /// The mother chain is followed over several generations, since the K0S from these
+  /// resonances comes from a K0 (K0S <- K0 <- Ds).
+  /// \param particles table of the MC particles
+  /// \param particle MC particle to check
+  /// \return true if a Ds1(2536) or Ds2*(2573) is found in the mother chain
+  template <typename T>
+  static bool hasDsResonanceAncestor(T const& particles, typename T::iterator const& particle)
+  {
+    constexpr int MaxElementaryPdg{100};
+    std::vector<int64_t> pending;
+    std::vector<int64_t> visited{particle.globalIndex()};
+    if (particle.has_mothers()) {
+      for (const auto& id : particle.mothersIds()) {
+        pending.push_back(id);
+      }
+    }
+    while (!pending.empty()) {
+      const auto id = pending.back();
+      pending.pop_back();
+      if (id < static_cast<int64_t>(particles.offset()) ||
+          id - static_cast<int64_t>(particles.offset()) >= static_cast<int64_t>(particles.size()) ||
+          std::find(visited.begin(), visited.end(), id) != visited.end()) {
+        continue;
+      }
+      visited.push_back(id);
+      const auto mother = particles.rawIteratorAt(id - particles.offset());
+      const int absPdg = std::abs(mother.pdgCode());
+      if (absPdg == o2::constants::physics::Pdg::kDS1 || absPdg == o2::constants::physics::Pdg::kDS2Star) {
+        return true;
+      }
+      // Stop at the partonic boundary of the hadron decay chain.
+      if (absPdg <= MaxElementaryPdg || RecoDecay::isDiquark(absPdg)) {
+        continue;
+      }
+      if (mother.has_mothers()) {
+        for (const auto& parentId : mother.mothersIds()) {
+          pending.push_back(parentId);
+        }
+      }
+    }
+    return false;
+  }
+
+  /// Classify the MC origin of a V0 candidate.
+  /// The feed-down from Ds1(2536) and Ds2*(2573) is identified first with hasDsResonanceAncestor.
+  /// The heavy-flavour feed-down is identified with RecoDecay::getParticleOrigin, which also
+  /// covers charm- and beauty-hadron decays flagged as physical primaries. The feed-down from
+  /// a phi decay is light-flavour and kept as a separate class, since the relatively long phi
+  /// lifetime makes it a distinct source.
+  /// \param mcParticles table of the MC particles
+  /// \param particleMc MC particle matched to the V0 candidate
+  /// \param isFromPhi true if the K0S comes from a phi decay chain
+  /// \return the origin according to ParticleOriginMCTruth (kPrimary, kMaterial,
+  /// kSecondaryFromDsResonance, kSecondaryFromHF, kSecondaryFromLF or kSecondaryFromPhi)
+  template <typename T>
+  static aod::femtodreamMCparticle::ParticleOriginMCTruth getK0sOrigin(T const& mcParticles, typename T::iterator const& particleMc, const bool isFromPhi)
+  {
+    using namespace o2::aod::femtodreamMCparticle;
+    constexpr int GenFromTransport = -1;
+    const auto process = particleMc.getProcess();
+    // hadronic interaction in the detector material
+    if (process == TMCProcess::kPHInhelastic && particleMc.getGenStatusCode() == GenFromTransport) {
+      return kMaterial;
+    }
+    // Ds1(2536) and Ds2*(2573) feed-down (the K0S comes from a K0); checked before the
+    // heavy-flavour feed-down, since these resonances are charm hadrons as well
+    if (hasDsResonanceAncestor(mcParticles, particleMc)) {
+      return kSecondaryFromDsResonance;
+    }
+    // charm- or beauty-hadron anywhere in the mother chain (feed-down can be a physical primary)
+    if (RecoDecay::getParticleOrigin(mcParticles, particleMc, false) != RecoDecay::OriginType::None) {
+      return kSecondaryFromHF;
+    }
+    // phi -> K0/K0bar -> K0S is light-flavour feed-down, but kept as a separate class because
+    // the relatively long phi lifetime makes it a distinct source (also flagged as a physical primary)
+    if (isFromPhi) {
+      return kSecondaryFromPhi;
+    }
+    if (particleMc.isPhysicalPrimary()) {
+      return kPrimary;
+    }
+    // weak decay of a light-flavour hadron during the transport
+    if (process == TMCProcess::kPDecay && particleMc.getGenStatusCode() == GenFromTransport && particleMc.has_mothers()) {
+      return kSecondaryFromLF;
+    }
+    return kElse;
+  }
+
   template <typename CollisionType, typename ParticleType>
-  void fillMcParticle(CollisionType const& col, ParticleType const& particle, o2::aod::femtodreamparticle::ParticleType fdparttype)
+  void fillMcParticle(CollisionType const& col, ParticleType const& particle, o2::aod::femtodreamparticle::ParticleType fdparttype, aod::McParticles const& mcParticles)
   {
     if (particle.has_mcParticle()) {
       // get corresponding MC particle and its info
@@ -510,6 +602,19 @@ struct HfProducerCharmHadronsV0FemtoDream {
       float etaPos{-1.f}, etaNeg{-1.f};
       float phiPos{-1.f}, phiNeg{-1.f};
       int pdgCodePos{0}, pdgCodeNeg{0};
+      // phi -> K0/K0bar -> K0s (or phi -> K0s directly); the heavy-flavour feed-down is
+      // handled in getK0sOrigin through RecoDecay::getParticleOrigin
+      bool isFromPhi = false;
+      if (fdparttype == o2::aod::femtodreamparticle::ParticleType::kV0 && !motherparticlesMc.empty()) {
+        const auto absPdgMother = std::abs(motherparticlesMc.front().pdgCode());
+        if (absPdgMother == o2::constants::physics::Pdg::kPhi) {
+          isFromPhi = true;
+        } else if (absPdgMother == kK0) {
+          const auto& grandMothersMc = motherparticlesMc.front().template mothers_as<aod::McParticles>();
+          isFromPhi = !grandMothersMc.empty() && std::abs(grandMothersMc.front().pdgCode()) == o2::constants::physics::Pdg::kPhi;
+        }
+      }
+
       // check pdg code
       // if this fails, the particle is a fake
       if (std::abs(pdgCode) == std::abs(v0PDGCode.value)) {
@@ -518,6 +623,11 @@ struct HfProducerCharmHadronsV0FemtoDream {
         if ((col.has_mcCollision() && (particleMc.mcCollisionId() != col.mcCollisionId())) || !col.has_mcCollision()) {
           particleOrigin = aod::femtodreamMCparticle::ParticleOriginMCTruth::kWrongCollision;
           // check if particle is primary
+        } else if (fdparttype == o2::aod::femtodreamparticle::ParticleType::kV0) {
+          particleOrigin = getK0sOrigin(mcParticles, particleMc, isFromPhi);
+          if (!motherparticlesMc.empty()) {
+            pdgCodeMother = motherparticlesMc.front().pdgCode();
+          }
         } else if (particleMc.isPhysicalPrimary()) {
           particleOrigin = aod::femtodreamMCparticle::ParticleOriginMCTruth::kPrimary;
           // check if particle is secondary
@@ -612,7 +722,7 @@ struct HfProducerCharmHadronsV0FemtoDream {
   }
 
   template <bool IsMc = false, typename V0Type, typename CollisionType, typename TrackType>
-  bool fillV0sForCharmHadron(CollisionType const& col, V0Type const& fullV0s, TrackType const& /*tracks*/)
+  bool fillV0sForCharmHadron(CollisionType const& col, V0Type const& fullV0s, TrackType const& /*tracks*/, aod::McParticles const* mcParticles = nullptr)
   {
     const bool isK0S = (selectionFlagV0 == V0Channel::K0S);
     const bool isLambda = (selectionFlagV0 == V0Channel::Lambda);
@@ -724,7 +834,7 @@ struct HfProducerCharmHadronsV0FemtoDream {
       }
 
       if constexpr (IsMc) {
-        fillMcParticle(col, v0, o2::aod::femtodreamparticle::ParticleType::kV0);
+        fillMcParticle(col, v0, o2::aod::femtodreamparticle::ParticleType::kV0, *mcParticles);
       }
       fIsV0Filled = true;
     }
@@ -732,7 +842,7 @@ struct HfProducerCharmHadronsV0FemtoDream {
   }
 
   template <DecayChannel Channel, bool IsMc, bool UseCharmMl, typename V0Type, typename CollisionType, typename TrackType, typename CandType>
-  void fillCharmHadronTable(CollisionType const& col, TrackType const& tracks, V0Type const& fullV0s, CandType const& candidates)
+  void fillCharmHadronTable(CollisionType const& col, TrackType const& tracks, V0Type const& fullV0s, CandType const& candidates, aod::McParticles const* mcParticles = nullptr)
   {
     const auto vtxZ = col.posZ();
     const auto sizeCand = candidates.size();
@@ -808,6 +918,7 @@ struct HfProducerCharmHadronsV0FemtoDream {
                            float bdtScorePrompt,
                            float bdtScoreFd) {
         if (functionSelection >= 1) {
+          const auto candMask = 1u << static_cast<uint32_t>(candFlag);
           if constexpr (Channel == DecayChannel::DplusToPiKPi || Channel == DecayChannel::LcToPKPi) {
             auto trackPos2 = candidate.template prong2_as<TrackType>();
             rowCandCharm3Prong(
@@ -826,7 +937,7 @@ struct HfProducerCharmHadronsV0FemtoDream {
               trackPos1.phi(),
               trackNeg.phi(),
               trackPos2.phi(),
-              1 << candFlag,
+              candMask,
               bdtScoreBkg,
               bdtScorePrompt,
               bdtScoreFd);
@@ -854,7 +965,7 @@ struct HfProducerCharmHadronsV0FemtoDream {
               trackNeg.eta(),
               trackPos1.phi(),
               trackNeg.phi(),
-              1 << candFlag,
+              candMask,
               bdtScoreBkg,
               bdtScorePrompt,
               bdtScoreFd);
@@ -876,16 +987,19 @@ struct HfProducerCharmHadronsV0FemtoDream {
               trackPos1.phi(),
               trackNeg.phi(),
               trackPos2.phi(),
-              1 << candFlag,
+              candMask,
               bdtScoreBkg,
               bdtScorePrompt,
               bdtScoreFd);
           }
 
           if constexpr (IsMc) {
+            const bool fromDsResonance = (trackPos1.has_mcParticle() && hasDsResonanceAncestor(*mcParticles, trackPos1.mcParticle())) ||
+                                         (trackNeg.has_mcParticle() && hasDsResonanceAncestor(*mcParticles, trackNeg.mcParticle()));
             rowCandMcCharmHad(
               candidate.flagMcMatchRec(),
-              candidate.originMcRec());
+              candidate.originMcRec(),
+              fromDsResonance);
           }
         }
       };
@@ -1019,16 +1133,16 @@ struct HfProducerCharmHadronsV0FemtoDream {
         fillTable(2, candidate.isSelDstarToD0Pi(), outputMlDstar.at(0), outputMlDstar.at(1), outputMlDstar.at(2));
       }
     }
-    isV0Filled = fillV0sForCharmHadron<IsMc>(col, fullV0s, tracks);
+    isV0Filled = fillV0sForCharmHadron<IsMc>(col, fullV0s, tracks, mcParticles);
     aod::femtodreamcollision::BitMaskType bitV0 = 0;
     if (isV0Filled) {
-      bitV0 |= 1 << 0;
+      bitV0 |= 1u;
       qaRegistry.fill(HIST("hEventQA"), 1 + Event::V0Selected);
     }
 
     aod::femtodreamcollision::BitMaskType bitCand = 0;
     if (sizeCand > 0) {
-      bitCand |= 1 << 0;
+      bitCand |= 1u;
       qaRegistry.fill(HIST("hEventQA"), 1 + Event::CharmSelected);
     }
 
@@ -1248,12 +1362,12 @@ struct HfProducerCharmHadronsV0FemtoDream {
                         aod::BCsWithTimestamps const&,
                         FemtoHFMcTracks const& tracks,
                         soa::Join<o2::aod::V0Datas, aod::McV0Labels> const& fullV0s,
-                        aod::McParticles const&,
+                        aod::McParticles const& mcParticles,
                         CandidateD0Mc const& candidates)
   {
     // get magnetic field for run
     getMagneticFieldTesla(col.bc_as<aod::BCsWithTimestamps>());
-    fillCharmHadronTable<DecayChannel::D0ToPiK, true, false>(col, tracks, fullV0s, candidates);
+    fillCharmHadronTable<DecayChannel::D0ToPiK, true, false>(col, tracks, fullV0s, candidates, &mcParticles);
   }
   PROCESS_SWITCH(HfProducerCharmHadronsV0FemtoDream, processMcD0ToPiK, "Provide Mc for D0ToPiK", false);
 
@@ -1261,13 +1375,13 @@ struct HfProducerCharmHadronsV0FemtoDream {
                               aod::BCsWithTimestamps const&,
                               FemtoHFMcTracks const& tracks,
                               soa::Join<o2::aod::V0Datas, aod::McV0Labels> const& fullV0s,
-                              aod::McParticles const&,
+                              aod::McParticles const& mcParticles,
                               soa::Join<CandidateD0Mc,
                                         aod::HfMlD0> const& candidates)
   {
     // get magnetic field for run
     getMagneticFieldTesla(col.bc_as<aod::BCsWithTimestamps>());
-    fillCharmHadronTable<DecayChannel::D0ToPiK, true, true>(col, tracks, fullV0s, candidates);
+    fillCharmHadronTable<DecayChannel::D0ToPiK, true, true>(col, tracks, fullV0s, candidates, &mcParticles);
   }
   PROCESS_SWITCH(HfProducerCharmHadronsV0FemtoDream, processMcD0ToPiKWithML, "Provide Mc for D0ToPiK with ml", false);
 
@@ -1307,12 +1421,12 @@ struct HfProducerCharmHadronsV0FemtoDream {
                             aod::BCsWithTimestamps const&,
                             FemtoHFMcTracks const& tracks,
                             soa::Join<o2::aod::V0Datas, aod::McV0Labels> const& fullV0s,
-                            aod::McParticles const&,
+                            aod::McParticles const& mcParticles,
                             CandidateDstarMc const& candidates)
   {
     // get magnetic field for run
     getMagneticFieldTesla(col.bc_as<aod::BCsWithTimestamps>());
-    fillCharmHadronTable<DecayChannel::DstarToD0Pi, true, false>(col, tracks, fullV0s, candidates);
+    fillCharmHadronTable<DecayChannel::DstarToD0Pi, true, false>(col, tracks, fullV0s, candidates, &mcParticles);
   }
   PROCESS_SWITCH(HfProducerCharmHadronsV0FemtoDream, processMcDstarToD0Pi, "Provide Mc for DstarToD0Pi", false);
 
@@ -1320,13 +1434,13 @@ struct HfProducerCharmHadronsV0FemtoDream {
                                   aod::BCsWithTimestamps const&,
                                   FemtoHFMcTracks const& tracks,
                                   soa::Join<o2::aod::V0Datas, aod::McV0Labels> const& fullV0s,
-                                  aod::McParticles const&,
+                                  aod::McParticles const& mcParticles,
                                   soa::Join<CandidateDstarMc,
                                             aod::HfMlDstarToD0Pi> const& candidates)
   {
     // get magnetic field for run
     getMagneticFieldTesla(col.bc_as<aod::BCsWithTimestamps>());
-    fillCharmHadronTable<DecayChannel::DstarToD0Pi, true, true>(col, tracks, fullV0s, candidates);
+    fillCharmHadronTable<DecayChannel::DstarToD0Pi, true, true>(col, tracks, fullV0s, candidates, &mcParticles);
   }
   PROCESS_SWITCH(HfProducerCharmHadronsV0FemtoDream, processMcDstarToD0PiWithML, "Provide Mc for DstarToD0Pi with ml", false);
 
@@ -1368,12 +1482,12 @@ struct HfProducerCharmHadronsV0FemtoDream {
                              aod::BCsWithTimestamps const&,
                              FemtoHFMcTracks const& tracks,
                              soa::Join<o2::aod::V0Datas, aod::McV0Labels> const& fullV0s,
-                             aod::McParticles const&,
+                             aod::McParticles const& mcParticles,
                              CandidateDplusMc const& candidates)
   {
     // get magnetic field for run
     getMagneticFieldTesla(col.bc_as<aod::BCsWithTimestamps>());
-    fillCharmHadronTable<DecayChannel::DplusToPiKPi, true, false>(col, tracks, fullV0s, candidates);
+    fillCharmHadronTable<DecayChannel::DplusToPiKPi, true, false>(col, tracks, fullV0s, candidates, &mcParticles);
   }
   PROCESS_SWITCH(HfProducerCharmHadronsV0FemtoDream, processMcDplusToPiKPi, "Provide Mc for DplusToPiKPi", false);
 
@@ -1381,13 +1495,13 @@ struct HfProducerCharmHadronsV0FemtoDream {
                                    aod::BCsWithTimestamps const&,
                                    FemtoHFMcTracks const& tracks,
                                    soa::Join<o2::aod::V0Datas, aod::McV0Labels> const& fullV0s,
-                                   aod::McParticles const&,
+                                   aod::McParticles const& mcParticles,
                                    soa::Join<CandidateDplusMc,
                                              aod::HfMlDplusToPiKPi> const& candidates)
   {
     // get magnetic field for run
     getMagneticFieldTesla(col.bc_as<aod::BCsWithTimestamps>());
-    fillCharmHadronTable<DecayChannel::DplusToPiKPi, true, true>(col, tracks, fullV0s, candidates);
+    fillCharmHadronTable<DecayChannel::DplusToPiKPi, true, true>(col, tracks, fullV0s, candidates, &mcParticles);
   }
   PROCESS_SWITCH(HfProducerCharmHadronsV0FemtoDream, processMcDplusToPiKPiWithML, "Provide Mc for DplusToPiKPi with ml", false);
 
@@ -1429,12 +1543,12 @@ struct HfProducerCharmHadronsV0FemtoDream {
                          aod::BCsWithTimestamps const&,
                          FemtoHFMcTracks const& tracks,
                          soa::Join<o2::aod::V0Datas, aod::McV0Labels> const& fullV0s,
-                         aod::McParticles const&,
+                         aod::McParticles const& mcParticles,
                          CandidateLcMc const& candidates)
   {
     // get magnetic field for run
     getMagneticFieldTesla(col.bc_as<aod::BCsWithTimestamps>());
-    fillCharmHadronTable<DecayChannel::LcToPKPi, true, false>(col, tracks, fullV0s, candidates);
+    fillCharmHadronTable<DecayChannel::LcToPKPi, true, false>(col, tracks, fullV0s, candidates, &mcParticles);
   }
   PROCESS_SWITCH(HfProducerCharmHadronsV0FemtoDream, processMcLcToPKPi, "Provide Mc for lctopkpi", false);
 
@@ -1442,13 +1556,13 @@ struct HfProducerCharmHadronsV0FemtoDream {
                                aod::BCsWithTimestamps const&,
                                FemtoHFMcTracks const& tracks,
                                soa::Join<o2::aod::V0Datas, aod::McV0Labels> const& fullV0s,
-                               aod::McParticles const&,
+                               aod::McParticles const& mcParticles,
                                soa::Join<CandidateLcMc,
                                          aod::HfMlLcToPKPi> const& candidates)
   {
     // get magnetic field for run
     getMagneticFieldTesla(col.bc_as<aod::BCsWithTimestamps>());
-    fillCharmHadronTable<DecayChannel::LcToPKPi, true, true>(col, tracks, fullV0s, candidates);
+    fillCharmHadronTable<DecayChannel::LcToPKPi, true, true>(col, tracks, fullV0s, candidates, &mcParticles);
   }
   PROCESS_SWITCH(HfProducerCharmHadronsV0FemtoDream, processMcLcToPKPiWithML, "Provide Mc for lctopkpi with ml", false);
 

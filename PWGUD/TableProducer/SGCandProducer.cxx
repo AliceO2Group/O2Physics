@@ -67,7 +67,7 @@ using namespace o2::aod::rctsel;
 #define getHist(type, name) std::get<std::shared_ptr<type>>(histPointers[name])
 
 struct SGCandProducer {
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   // data inputs
   using CCs = soa::Join<aod::Collisions, aod::EvSels>;
   using CC = CCs::iterator;
@@ -85,9 +85,9 @@ struct SGCandProducer {
   using MCCC = MCCCs::iterator;
 
   // get an SGCutparHolder
-  SGCutParHolder sameCuts = SGCutParHolder(); // SGCutparHolder
+  SGCutParHolder sameCuts; // SGCutparHolder
   Configurable<SGCutParHolder> SGCuts{"SGCuts", {}, "SG event cuts"};
-  FITCutParHolder fitCuts = FITCutParHolder();
+  FITCutParHolder fitCuts;
   Configurable<FITCutParHolder> FITCuts{"FITCuts", {}, "FIT bitset cuts"};
   Configurable<bool> verboseInfo{"verboseInfo", false, "Print general info to terminal; default it false."};
   Configurable<bool> saveAllTracks{"saveAllTracks", true, "save only PV contributors or all tracks associated to a collision"};
@@ -281,6 +281,13 @@ struct SGCandProducer {
     const int sbp = collision.selection_bit(o2::aod::evsel::kNoSameBunchPileup) ? 1 : 0;
     const int zVtxFT0vPv = collision.selection_bit(o2::aod::evsel::kIsGoodZvtxFT0vsPV) ? 1 : 0;
     const int vtxITSTPC = collision.selection_bit(o2::aod::evsel::kIsVertexITSTPC) ? 1 : 0;
+
+    // const int noCollRofStrict = collision.selection_bit(o2::aod::evsel::kNoCollInRofStrict) ? 1 : 0;
+    // const int goodITSLayersAll = collision.selection_bit(o2::aod::evsel::kIsGoodITSLayersAll) ? 1 : 0;
+    // const int isVertexTOFmatched = collision.selection_bit(o2::aod::evsel::kIsVertexTOFmatched) ? 1 : 0;
+    //
+    // uint8_t flags = 0; // variable to store additional reconstruction flags
+
     auto bc = collision.template foundBC_as<BCs>();
     double ir = 0.;
     const uint64_t ts = bc.timestamp();
@@ -305,7 +312,7 @@ struct SGCandProducer {
     if ((storeDG && issgevent == o2::aod::sgselector::DoubleGap) || (storeSG && (issgevent == o2::aod::sgselector::SingleGapA || issgevent == o2::aod::sgselector::SingleGapC))) {
       if (verboseInfo)
         LOGF(info, "Current BC: %i, %i, %i", bc.globalBC(), newbc.globalBC(), issgevent);
-      if (sameCuts.minRgtrwTOF()) {
+      if (sameCuts.minRgtrwTOF() > 0) {
         if (udhelpers::rPVtrwTOF<true>(tracks, collision.numContrib()) < sameCuts.minRgtrwTOF())
           return;
       }
@@ -318,6 +325,13 @@ struct SGCandProducer {
       const int occ = collision.trackOccupancyInTimeRange();
       udhelpers::getFITinfo(fitInfo, newbc, bcs, ft0s, fv0as, fdds);
       const int upc_flag = (collision.flags() & dataformats::Vertex<o2::dataformats::TimeStamp<int>>::Flags::UPCMode) ? 1 : 0;
+
+      // flags = 0;
+      // flags |= static_cast<bool>(upc_flag) << 0;
+      // flags |= static_cast<bool>(noCollRofStrict) << 1;
+      // flags |= static_cast<bool>(goodITSLayersAll) << 2;
+      // flags |= static_cast<bool>(isVertexTOFmatched) << 3;
+
       // update SG candidates tables
       outputCollisions(bc.globalBC(), bc.runNumber(),
                        collision.posX(), collision.posY(), collision.posZ(), upc_flag,
@@ -333,7 +347,7 @@ struct SGCandProducer {
                            fitInfo.BBFT0Apf, fitInfo.BBFT0Cpf, fitInfo.BGFT0Apf, fitInfo.BGFT0Cpf,
                            fitInfo.BBFV0Apf, fitInfo.BGFV0Apf,
                            fitInfo.BBFDDApf, fitInfo.BBFDDCpf, fitInfo.BGFDDApf, fitInfo.BGFDDCpf);
-      outputCollisionSelExtras(chFT0A, chFT0C, chFDDA, chFDDC, chFV0A, occ, ir, trs, trofs, hmpr, tfb, itsROFb, sbp, zVtxFT0vPv, vtxITSTPC, collision.rct_raw());
+      outputCollisionSelExtras(chFT0A, chFT0C, chFDDA, chFDDC, chFV0A, occ, ir, trs, trofs, hmpr, tfb, itsROFb, sbp, zVtxFT0vPv, vtxITSTPC, collision.rct_raw(), collision.selection_raw());
       if (verboseInfo)
         LOGF(info, "%s Coll GID %d", histdir, collision.globalIndex());
       outputCollsLabels(collision.globalIndex());
@@ -392,8 +406,8 @@ struct SGCandProducer {
     ccdb->setURL("http://alice-ccdb.cern.ch");
     ccdb->setCaching(true);
     ccdb->setFatalWhenNull(false);
-    sameCuts = (SGCutParHolder)SGCuts;
-    fitCuts = (FITCutParHolder)FITCuts;
+    sameCuts = SGCutParHolder(SGCuts);
+    fitCuts = FITCutParHolder(FITCuts);
 
     // add histograms for the different process functions
     histPointers.clear();

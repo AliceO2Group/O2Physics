@@ -32,8 +32,8 @@
 
 #include <TCollection.h>
 #include <TComplex.h>
+#include <TF1.h>
 #include <TFile.h>
-#include <TGrid.h>
 #include <TH1.h>
 #include <TH2.h>
 #include <TIterator.h>
@@ -41,20 +41,23 @@
 #include <TObject.h>
 #include <TParticlePDG.h>
 #include <TProfile.h>
+#include <TRandom3.h>
 #include <TString.h>
 #include <TSystem.h>
 
 #include <Rtypes.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
+#include <sstream>
 #include <string>
 #include <vector>
 
 using namespace o2;
 using namespace o2::framework;
 using namespace o2::constants;
-using namespace std;
 
 // Definitions of join tables for Run 3 analysis:
 using EventSelection = soa::Join<aod::EvSels, aod::Mults, aod::CentFT0Cs, aod::CentFT0Ms, aod::CentFV0As, aod::CentNTPVs>;
@@ -96,6 +99,12 @@ enum ECentralityEstimator {
   eCentralityEstimator_N
 };
 
+enum EOccupancyEstimator {
+  eOccuTrack = 0,
+  eOccuFT0C,
+  eOccupancyEstimator_N
+};
+
 enum EMultiplicityTables {
   eMultTPC = 0,
   eMultFV0M,
@@ -107,24 +116,36 @@ enum EMultiplicityTables {
 
 enum EEventCuts {
   eSel8Cut = 0,
+  eIsGoodITSLayersAll,
   eNoCollInTimeRangeStandard,
   eNoCollInRofStandard,
-  eNoSameBunchPileUp,
-  eIsVertexITSTPC,
-  eIsGoodITSLayersAll,
   eIsGoodZvtxFT0vsPV,
   eNoHighMultCollInPrevRof,
+  eNoSameBunchPileUp,
+  eIsVertexITSTPC,
   eCentCut,
   eVertexZCut,
   eNContribCut,
-  EEventCuts_N
+  eOccupancyCut,
+  eCorrCentCut,
+  eMultNContribCut,
+  eCorrRefMultCut,
+  eCentRefMultCut,
+  eEventCuts_N
 };
 
 enum EParticleCuts {
   ePtCut = 0,
   eEtaCut,
   eChargeCut,
-  EParticleCuts_N
+  eTpcNClsFoundCut,
+  eDcaXyCut,
+  eDcaZCut,
+  eItsNClsCut,
+  eTpcNClsCrossedRowsCut,
+  eTpcChi2NClCut,
+  eItsChi2NClCut,
+  eParticleCuts_N
 };
 
 enum EBeforeAfterCuts {
@@ -133,29 +154,44 @@ enum EBeforeAfterCuts {
   eBeforeAfterCuts_N
 };
 
+enum EUpperLowerBounds {
+  eUpper = 0,
+  eLower,
+  eUpperLowerBounds_N
+};
+
+enum EEventHistograms {
+  eHistCentrality = 0,
+  eHistMult,
+  eHistRefMult,
+  eHistVertexX,
+  eHistVertexY,
+  eHistVertexZ,
+  eHistImpactParameter,
+  eHistNumContrib,
+  eHistOccupancy,
+  eEventHistograms_N
+};
+
 enum EParticleHistograms {
   eHistPt = 0,
   eHistPhi,
   eHistEta,
   eHistCharge,
+  eHistTpcNClsFound,
+  eHistDcaXy,
+  eHistDcaZ,
+  eHistItsNCls,
+  eHistTpcChi2NCl,
+  eHistItsChi2NCl,
+  eHistTpcNClsCrossedRows,
   eParticleHistograms_N
 };
 
-enum EEventHistograms {
-  eHistCentrality = 0,
-  eHistMultiplicity,
-  eHistVertexX,
-  eHistVertexY,
-  eHistVertexZ,
-  eHistImpactParameter,
-  eHistReferenceMultiplicity,
-  eEventHistograms_N
-};
-
 enum EWeightsHistograms {
-  ePhiRec = 0,
-  ePhiSim,
-  ePt,
+  eWPhiRec = 0,
+  eWPhiSim,
+  eWPt,
   eWeightsHistograms_N
 };
 
@@ -164,23 +200,31 @@ enum EMiscHistograms {
   eMiscHistograms_N
 };
 
-enum EObservables {
-  eProfTwo = 0,
-  eObservablesHist_N
+enum EIntValHarmonics {
+  eIntVal2 = 0,
+  eIntVal3,
+  eIntVal4,
+  eIntValHarmonics_N
 };
 
 // *) Lists of names:
 static constexpr std::array<const char*, eCentralityEstimator_N> CentralityEstimatorNames = {"FT0C", "FT0M", "FV0A", "NTPV"};
-
 static constexpr std::array<const char*, eMultiplicityTables_N> MultiplicityTablesNames = {"multTPC", "multFV0M", "multFT0C", "multFT0M", "multNTracksPV"};
+static constexpr std::array<const char*, eOccupancyEstimator_N> OccupancyEstimatorNames = {"collision.trackOccupancyInTimeRange()", "collision.ft0cOccupancyInTimeRange()"};
 
-static constexpr std::array<const char*, eWeightsHistograms_N> WeightsNames = {"ePhiRec", "ePhiSim", "ePt"};
+static constexpr std::array<const char*, eParticleHistograms_N> ParticleHistTitles = {"p_{T}", "#varphi", "#eta", "Particle charge", "track.tpcNClsFound()", "DCA XY (cm)", "DCA Z (cm)", "track.itsNCls()", "TPC #chi^{2}", "ITS #chi^{2}", "track.tpcNClsCrossedRows()"};
+static constexpr std::array<const char*, eParticleHistograms_N> ParticleHistNames = {"eHistPt", "eHistPhi", "eHistEta", "eHistCharge", "eHistTpcNClsFound", "eHistDcaXy", "eHistDcaZ", "eHistItsNCls", "eHistTpcChi2NCl", "eHistItsChi2NCl", "eHistTpcNClsCrossedRows"};
+
+static constexpr std::array<const char*, eEventHistograms_N> EventHistTitles = {"Centrality", "Multiplicity (trak.size())", "Reference Multiplicity", "Vertex X", "Vertex Y", "Vertex Z", "Impact Parameter", "Number of Contributor", "Occupancy"};
+static constexpr std::array<const char*, eEventHistograms_N> EventHistNames = {"eHistCentrality", "eHistMult", "eHistRefMult", "eHistVertexX", "eHistVertexY", "eHistVertexZ", "eHistImpactParameter", "eHistNumContrib", "eHistOccupancy"};
+
+static constexpr std::array<const char*, eWeightsHistograms_N> WeightsNames = {"eWPhiRec", "eWPhiSim", "eWPt"};
 
 static constexpr std::array<const char*, eBeforeAfterCuts_N> CutsNames = {"eBefore", "eAfter"};
+static constexpr std::array<const char*, eBeforeAfterCuts_N> CutsTitles = {"before", "after"};
 
-static constexpr std::array<const char*, EEventCuts_N> EventCutsNames = {"Sel8", "NoCollInTimeRangeStandard", "eNoCollInRofStandard", "eNoSameBunchPileUp", "eIsVertexITSTPC", "eIsGoodITSLayersAll", "eIsGoodZvtxFT0vsPV", "eNoHighMultCollInPrevRof", "Cent", "VertexZ", "NContrib"};
-
-static constexpr std::array<const char*, EParticleCuts_N> ParticleCutsNames = {"Pt", "Eta", "Charge"};
+static constexpr std::array<const char*, eIntValHarmonics_N> IntValNames = {"eIntVal2", "eIntVal3", "eIntVal4"};
+static constexpr std::array<const char*, eIntValHarmonics_N> IntValTitles = {"v_{2}^{2}", "v_{3}^{2}", "v_{4}^{2}"};
 
 // *) Main task:
 struct MultiparticleCorrelationsMei // this name is used in lower-case format to name the TDirectoryFile in AnalysisResults.root
@@ -196,7 +240,8 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
   // *) Define configurables:
   Configurable<bool> cfDryRun{"cfDryRun", false, "book all histos and run without filling and calculating anything"};
   Configurable<int> cfCentralityEstimator{"cfCentralityEstimator", 0, "centrality estimator: 0=FT0C, 1=FT0M, 2=FV0A, 3=NTPV"};
-  Configurable<int> cfMultiplicityTables{"cfMultiplicityTables", 0, "multiplicity tables: 0=multTPC, 1=multFV0M, 2=multFT0C, 3=multFT0M, 4=multNTracksPV"};
+  Configurable<int> cfMultiplicityTables{"cfMultiplicityTables", 2, "multiplicity tables: 0=multTPC (broken for pass5), 1=multFV0A, 2=multFT0C, 3=multFT0M, 4=multNTracksPV"};
+  Configurable<int> cfOccupancyEstimator{"cfOccupancyEstimator", 0, "occupancy estimator: 0=trackOccupancyInTimeRange, 1=ft0cOccupancyInTimeRange"};
 
   // *) External root files
   Configurable<bool> cfExternalFileSwitch{"cfExternalFileSwitch", false, "choose to include external root files or not"};
@@ -204,62 +249,135 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
 
   // *) Binnings
   Configurable<std::vector<float>> cfCentBins{"cfCentBins", {100, 0., 100.}, "Centrality bins: nCentBins, centMin, centMax"};
-  Configurable<std::vector<float>> cfMultBins{"cfMultBins", {400, 0., 25000.}, "Multiplicity bins: nMultBins, multMin, multMax"};
-  Configurable<std::vector<float>> cfRefMultBins{"cfRefMultBins", {400, 0., 25000.}, "Reference mult bins: nMultBins, multMin, multMax"};
-  Configurable<std::vector<float>> cfContribBins{"cfContribBins", {400, 0., 7000.}, "Number of contributors bins: nBinsContrib, contribMin, contribMax"};
+  Configurable<std::vector<float>> cfMultBins{"cfMultBins", {300, 0., 60000.}, "Multiplicity bins: nMultBins, multMin, multMax"};
+  Configurable<std::vector<std::string>> cfRefMultBins{"cfRefMultBins", {"300,0.,60000.", "400,0.,180000.", "400,0.,60000.", "400,0.,60000.", "400,0.,60000."}, "Reference mult bins: nMultBins, multMin, multMax for [multTPC, multFV0A, multFT0C, multFT0M, multNTracksPV]"};
+  Configurable<std::vector<float>> cfNumContribBins{"cfNumContribBins", {400, 0., 8000.}, "Number of contributors bins: nBinsContrib, contribMin, contribMax"};
   Configurable<std::vector<float>> cfVxBins{"cfVxBins", {500, -0.04, 0.04}, "Vertex X hist: nVxBins, vxMin, vxMax"};
   Configurable<std::vector<float>> cfVyBins{"cfVyBins", {500, -0.015, 0.015}, "Vertex Y hist: nVyBins, vyMin, vyMax"};
   Configurable<std::vector<float>> cfVzBins{"cfVzBins", {500, -20., 20.}, "Vertex Z hist: nVzBins, vzMin, vzMax"};
   Configurable<std::vector<float>> cfIpBins{"cfIpBins", {100, 0., 20.}, "Impact parameters hist (MC only): nIPBins, ipMin, ipMax"};
+  Configurable<std::vector<float>> cfOccuBins{"cfOccuBins", {300, 0., 10000.}, "Occupancy hist (Rec only): nOccuBins, occuMin, occuMax"};
 
-  Configurable<std::vector<float>> cfPtBins{"cfPtBins", {2000, 0., 6.}, "nPtBins, ptMin, ptMax"};
-  Configurable<std::vector<float>> cfPhiBins{"cfPhiBins", {180, 0., math::TwoPI}, "nPhiBins, phiMin, phiMax"};
+  Configurable<std::vector<float>> cfPtBins{"cfPtBins", {4000, 0., 10.}, "nPtBins, ptMin, ptMax"};
+  Configurable<std::vector<float>> cfPhiBins{"cfPhiBins", {360, 0., math::TwoPI}, "nPhiBins, phiMin, phiMax"};
   Configurable<std::vector<float>> cfEtaBins{"cfEtaBins", {800, -3., 3.}, "nEtaBins, etaMin, etaMax"};
+  Configurable<std::vector<float>> cfTpcNClsFoundBins{"cfTpcNClsFoundBins", {160, 0., 160.}, "nNumClusterBins, numClusterMin, numClusterMax"};
+  Configurable<std::vector<float>> cfItsNClsBins{"cfItsNClsBins", {10, 0., 10.}, "nItsNClsBins, ItsNClsMin, ItsNClsMax"};
+  Configurable<std::vector<float>> cfDcaXyBins{"cfDcaXyBins", {500, -5., 5.}, "nDcaXyBins, DcaXyMin, DcaXyMax"};
+  Configurable<std::vector<float>> cfDcaZBins{"cfDcaZBins", {500, -5., 5.}, "nDcaZBins, DcaZMin, DcaZMax"};
+  Configurable<std::vector<float>> cfItsChi2NClBins{"cfItsChi2NClBins", {300, 0., 80.}, "nItsChi2NClBins, ItsChi2NClMin, ItsChi2NClMax"};
+  Configurable<std::vector<float>> cfTpcChi2NClBins{"cfTpcChi2NClBins", {300, 0., 80.}, "nTpcChi2NClBins, TpcChi2NClMin, TpcChi2NClMax"};
+  Configurable<std::vector<float>> cfTpcNClsCrossedRowsBins{"cfTpcNClsCrossedRowsBins", {160, 0., 160.}, "nTpcNClsCrossedRowsBins, TpcNClsCrossedRowsMin, TpcNClsCrossedRowsMax"};
+
+  Configurable<std::vector<std::string>> cfQaSelTrackBins{"cfQaSelTrackBins", {"500,0.,20000.", "500,0.,1000."}, "bins for hist of selected tracks of QA: {nQASelTrackBinsBefore, minBefore, MaxBefore, nQASelTrackBinsAfter, minAfter, MaxAfter}"};
+  Configurable<std::vector<std::string>> cfObsSelTrackBins{"cfObsSelTrackBins", {"500,0.,20000.", "20,0.,3000."}, "Seleted track bins for obs prof: nObsSelTrackBinsBefore, ObsSelTrackMinBefore, ObsSelTrackMaxBefore, nObsSelTrackBinsAfter, ObsSelTrackMinAfter, ObsSelTrackMaxAfter, before is only used for QA, and after is used for obs and QA"};
 
   // *) Cuts
   Configurable<bool> cfMasterCutSwitch{"cfMasterCutSwitch", true, "switch on or off all cuts"};
 
   // event level cuts
-  Configurable<std::vector<std::string>> cfEventCutSwitch{"cfEventCutSwitch", {"1Sel8", "1NoCollInTimeRangeStandard", "1NoCollInRofStandard", "1NoSameBunchPileUp", "1IsVertexITSTPC", "1IsGoodITSLayersAll", "1IsGoodZvtxFT0vsPV", "1NoHighMultCollInPrevRof", "1Cent", "1VertexZ", "1NContrib"}, "event cuts switch, on and off by the first number before name"};
+  Configurable<std::vector<std::string>> cfEventCutSwitch{"cfEventCutSwitch", {"1Sel8", "1IsGoodITSLayersAll", "1NoCollInTimeRangeStandard", "1NoCollInRofStandard", "1NoHighMultCollInPrevRof", "1Centrality", "1VertexZ", "1Occupancy", "1CorrCent", "1MultNContrib", "1IsGoodZvtxFT0vsPV", "1NoSameBunchPileUp", "1IsVertexITSTPC", "1NumContrib", "1CorrRefMult", "1CentRefMult"}, "event cuts switch, on and off by the first number before name. The ordering of the config also controls the ordering of the cuts"};
   Configurable<std::vector<float>> cfVertexZCutRange{"cfVertexZCutRange", {-10., 10.}, "vertex z position range: {min, max}[cm], with convention: min <= Vz <= max"};
   Configurable<std::vector<float>> cfCentCutRange{"cfCentCutRange", {0., 80.}, "centrality range: {min, max}, with convention: min <= cent <= max"};
-  Configurable<int> cfNContribCutInf{"cfNContribCutInf", 2, "Cuts on number of tracks used for the vertex, only numContrib > cfNContribCutInf survives"};
+  Configurable<int> cfNContribCutInf{"cfNContribCutInf", 2, "cuts on number of tracks used for the vertex, only numContrib > cfNContribCutInf survives"};
+  Configurable<int> cfOccupancyCutSup{"cfOccupancyCutSup", 6000, "cuts on occupancy, only occupancy < cfOccupancyCutSup survives"};
+  Configurable<std::vector<int>> cfCorrCent{"cfCorrCent", {0, 2}, "choose the pair of centrality estimators for cut: 0=FT0C, 1=FT0M, 2=FV0A, 3=NTPV"};
+  Configurable<std::vector<int>> cfCorrRefMult{"cfCorrRefMult", {1, 2}, "choose the pair of multiplicity tables for cut: 0=multTPC (broken for pass5), 1=multFV0A, 2=multFT0C, 3=multFT0M, 4=multNTracksPV"};
+  Configurable<float> cfCorrCentCutPercentage{"cfCorrCentCutPercentage", 25., "correlation cut on centrality, only |cent1 - cent2| <= cfCorrCentCutPercentage survives"};
+  Configurable<std::vector<std::string>> cfMultNContribBound{"cfMultNContribBound", {"0.18*x + 253", "0.07*x - 258"}, "geometric cuts on correlation of mult vs. nContrib switch, convention {upper bound, lower bound}. Default is 8 sigma"};
+  Configurable<std::vector<std::string>> cfCorrRefMultBound{"cfCorrRefMultBound", {"0.19*x + 320", "0.056*x - 324"}, "geometric cuts on correlation of ref mult vs. ref mult switch, convention {upper bound, lower bound}"};
+  Configurable<std::vector<std::string>> cfCentRefMultBound{"cfCentRefMultBound", {"0.19*x + 320", "0.056*x - 324"}, "geometric cuts on correlation of ref mult vs. centrality switch, convention {upper bound, lower bound}"};
+  Configurable<float> cfPeripheralInf{"cfPeripheralInf", 60., "the limit where cent > cfPeripheralInf is considered peripheral"};
 
   // particle level cuts
-  Configurable<std::vector<std::string>> cfParticleCutSwitch{"cfParticleCutSwitch", {"1Pt", "1Eta", "1Charge"}, "particle cuts switch, on and off by the first number before name"};
+  Configurable<std::vector<std::string>> cfParticleCutSwitch{"cfParticleCutSwitch", {"1Pt", "1Eta", "1TpcNClsFound", "1DcaXy", "1DcaZ", "1TpcChi2NCl", "1TpcNClsCrossedRows", "1ItsChi2NCl", "1ItsNCls", "1Charge"}, "particle cuts switch, on and off by the first number before name. The ordering of the config also controls the ordering of the cuts"};
   Configurable<std::vector<float>> cfPtCutRange{"cfPtCutRange", {0.2, 5.}, "pt cut range: {min, max}[GeV/c], with convention: min <= pt <= max"};
-  Configurable<std::vector<float>> cfEtaCutRange{"cfEtaCutRange", {-0.8, 0.8}, "eta cut range: {min, max}, with convention: min <= eta <= max"};
+  Configurable<std::vector<float>> cfEtaCutRange{"cfEtaCutRange", {-0.8, 0.8}, "eta cut range: {min, max}, with convention: min < eta < max"};
+  Configurable<int> cfTpcNClsFoundInf{"cfTpcNClsFoundInf", 60, "inf of cut on the number of found TPC clusters associated with a reconstructed track, with convention: cfTpcNClsFoundInf <= TpcNClsFound"};
+  Configurable<int> cfItsNClsInf{"cfItsNClsInf", 4, "inf of cut on the number of found ITS clusters associated with a reconstructed track, with convention: cfItsNClsInf <= itsNCls"};
+  Configurable<int> cfTpcNClsCrossedRowsInf{"cfTpcNClsCrossedRowsInf", 70, "inf of cut on the number of crossed TPC Rows associated with a reconstructed track, with convention: cfTpcNClsCrossedRowsInf <= tpcNClsCrossedRows"};
+  Configurable<std::vector<float>> cfDcaXyCutRange{"cfDcaXyCutRange", {-2.4, 2.4}, "range of cut on signed transverse distance of closest approach between the reconstructed track and the primary interaction vertex in x-y plane: {min, max}, with convention: min < dcaXY < max"};
+  Configurable<std::vector<float>> cfDcaZCutRange{"cfDcaZCutRange", {-3.2, 3.2}, "range of cut on signed transverse distance of closest approach between the reconstructed track and the primary interaction vertex in z direction: {min, max}, with convention: min < dcaZ < max"};
+  Configurable<float> cfTpcChi2NClSup{"cfTpcChi2NClSup", 4., "sup of cut on the Chi2 / cluster for the TPC track segment associated with a reconstructed track, with convention: cfTpcChi2NClSup < TpcChi2NCl"};
+  Configurable<float> cfItsChi2NClSup{"cfItsChi2NClSup", 36., "sup of cut on the Chi2 / cluster for the ITS track segment associated with a reconstructed track, with convention: cfItsChi2NClSup < ItsChi2NCl"};
 
   // *) Misc
   Configurable<float> cfEtaGap{"cfEtaGap", 1.0, "eta gap for two particle correlation"};
   Configurable<float> cfSigmaInel{"cfSigmaInel", 7.71, "inelastic cross section in mb"};
   Configurable<bool> cfQualityAssuranceSwitch{"cfQualityAssuranceSwitch", false, "quality assurance switch"};
   Configurable<bool> cfRunMessageSwitch{"cfRunMessageSwitch", false, "run message switch"};
+  Configurable<bool> cfInternalValidationSwitch{"cfInternalValidationSwitch", false, "internal validation switch"};
+  Configurable<std::vector<float>> cfIvHarmonics{"cfIvHarmonics", {0.06, 0.07, 0.08}, "harmonics for internal validation: {v_2, v_3, v_4, ...}"};
+  Configurable<int> cfRngSeed{"cfRngSeed", 0, "seed for random number generator"};
+  Configurable<int> cfChooseCharge{"cfChooseCharge", 0, "choose what charge to keep. 0 = +1 and -1, 1 = +1, -1 = -1"};
+  Configurable<std::vector<std::string>> cfObsHarmCent{"cfObsHarmCent", {"-2,2", "-2,-2,2,2", "-3,3", "-4,4", "-4,-2,-2,2,2,4", "-4,-2,2,4"}, "harmonics used to compute observables against centrality"};
+  Configurable<std::vector<std::string>> cfObsHarmGapCent{"cfObsHarmGapCent", {"-2,2", "-3,3", "-4,4"}, "harmonics used to compute observables against centrality with eta gap"};
+  Configurable<std::vector<std::string>> cfObsHarmMult{"cfObsHarmMult", {"-2,2", "-2,-2,2,2", "-3,3", "-3,-3,3,3", "-4,4", "-4,-4,4,4"}, "harmonics used to compute observables against selected tracks (used for non-flow effect)"};
 
   // *) Define and initialize all data members to be called in the main process* functions:
   // **) Task configuration:
   struct TaskConfiguration {
     float fSigmaInel = 7.71;
     float fEtaGap = 1.0;
+    float fCorrCentCutPercentage = 20.;
+    float fTpcChi2NClSup = 4.;
+    float fItsChi2NClSup = 36.;
+    float fPeripheralInf = 60.;
 
-    std::vector<std::string> fEventCutSwitch = {"1Sel8", "1NoCollInTimeRangeStandard", "1NoCollInRofStandard", "1NoSameBunchPileUp", "1IsVertexITSTPC", "1IsGoodITSLayersAll", "1IsGoodZvtxFT0vsPV", "1NoHighMultCollInPrevRof", "1Cent", "1VertexZ", "1NContrib"};
+    std::vector<std::vector<float>> fRefMultBins;
+    std::vector<std::vector<float>> fObsSelTrackBins;
+    std::vector<std::vector<float>> fQASelTrackBins;
+
+    std::vector<std::string> fEventCutSwitch;
+    std::vector<int> fEventCutOrdering;
     std::vector<float> fVertexZCutRange = {-10., 10.};
     std::vector<float> fCentCutRange = {0., 80.};
-    std::vector<std::string> fParticleCutSwitch = {"1Pt", "1Eta", "1Charge"};
+    std::vector<int> fCorrCent = {0, 2};
+    std::vector<int> fCorrRefMult = {1, 2};
+    std::vector<std::string> fMultNContribBounds;
+    std::vector<std::string> fCorrRefMultBounds;
+    std::vector<std::string> fCentRefMultBounds;
+
+    std::vector<std::string> fParticleCutSwitch;
+    std::vector<int> fParticleCutOrdering;
     std::vector<float> fPtCutRange = {0.2, 5.};
     std::vector<float> fEtaCutRange = {-0.8, 0.8};
+
+    std::vector<float> fDcaXyCutRange = {-3.2, 3.2};
+    std::vector<float> fDcaZCutRange = {-2.4, 2.4};
+
+    std::vector<std::string> fObsHarmCentStr;
+    std::vector<std::string> fObsHarmGapCentStr;
+    std::vector<std::string> fObsHarmMultStr;
+    std::vector<std::vector<int>> fObsHarmCentVec;
+    std::vector<std::vector<int>> fObsHarmMultVec;
+    std::vector<std::vector<int>> fObsHarmGapCentVec;
+    std::vector<float> fIvHarmonics;
 
     std::string fFileWithWeights = "/alice-ccdb.cern.ch/Users/m/mei/thesis-";
 
     int fCentralityEstimator = 0;
     int fMultiplicityTables = 0;
+    int fOccupancyEstimator = 0;
     int fNContribCutInf = 2;
+    int fOccupancyCutSup = 6000;
+    int fTpcNClsFoundInf = 70;
+    int fTpcNClsCrossedRowsInf = 70;
+    int fItsNClsInf = 4;
+    int fRngSeed = 0;
+    int fChooseCharge = 0;
+    int nObsHarmCent = 0;
+    int nObsHarmGapCent = 0;
+    int nObsHarmMult = 0;
+    int maxCorrelator = 0;
+    int maxHarmSum = 0;
 
     bool fDryRun = false; // book all histos and run without filling and calculating anything
     bool fExternalFileSwitch = false;
     bool fMasterCutSwitch = true;
     bool fQualityAssuranceSwitch = false;
     bool fRunMessageSwitch = false;
+    bool fInternalValidationSwitch = false;
 
     std::array<bool, eProcess_N> fProcess{false}; // Set what to process. See enum EProcess for full description. Set via implicit variables within a PROCESS_SWITCH clause.
   } tc;
@@ -280,47 +398,90 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
   } ex;
 
   struct Observables {
-    TList* fObservablesList = nullptr;
-    std::array<TProfile*, 2> fProfTwo{}; //! [reco,sim]
-    std::array<TProfile*, 2> fProfTwoGap{};
+    TList* fObservablesCentList = nullptr;
+    TList* fObservablesMultList = nullptr;
+    std::vector<std::array<TProfile*, 2>> fCent;    //! [type][reco,sim]
+    std::vector<std::array<TProfile*, 2>> fCentGap; //! [type][reco,sim]
+    std::vector<std::array<TProfile*, 2>> fMult;    //! [type][reco,sim]
   } obs;
 
   struct QualityAssurance {
     TList* fQualityAssuranceList = nullptr;
     std::array<TH2F*, eBeforeAfterCuts_N> fHistCentralityRecSim{};
     std::array<TH2F*, eBeforeAfterCuts_N> fHistMultNContrib{};
+    std::array<TH2F*, eBeforeAfterCuts_N> fHistCorrCent{};
+    std::array<TH2F*, eBeforeAfterCuts_N> fHistCorrRefMult{};
+    std::array<TH2F*, eBeforeAfterCuts_N> fHistSelTrackHighCent{};
+    std::array<TH2F*, eBeforeAfterCuts_N> fHistSelTrackLowCent{};
+    std::array<TH2F*, eBeforeAfterCuts_N> fHistCentRefMult{};
+    std::array<TH2F*, eBeforeAfterCuts_N> fHistCentPhi{};
+    static constexpr float SelTrackCentInf = 50.f;
+    static constexpr float SelTrackCentSup = 80.f;
   } qa;
 
   struct MiscHistograms {
     TList* fMiscHistList = nullptr;
     TProfile* fMiscHistRunNumber = nullptr;
-    TProfile* fMiscEventCuts = nullptr;
-    TProfile* fMiscParticleCuts = nullptr;
     std::array<TH1D*, 2> fMiscEventCutsCounter{};    //! [reco,sim]
     std::array<TH1D*, 2> fMiscParticleCutsCounter{}; //! [reco,sim]
   } misc;
 
-  // *) functions and templates
-  std::vector<std::vector<TComplex>> initQVectorsTable(int maxCorrelator, const std::vector<int>& harmonic)
-  {
-    int sum = 0;
-    for (const int& x : harmonic) {
-      sum += std::abs(x);
-    }
-    const int maxHarmonic = sum + 1;        // rows
-    const int maxPower = maxCorrelator + 1; // cols
+  struct GeometricCuts { // eUpperLowerBounds_N
+    std::array<TF1*, eUpperLowerBounds_N> fMultNContribBounds{};
+    std::array<TF1*, eUpperLowerBounds_N> fCorrRefMultBounds{};
+    std::array<TF1*, eUpperLowerBounds_N> fCentRefMultBounds{};
+  } geoCuts;
 
+  struct InternalValidation {
+    TRandom3* fRandGen = nullptr;
+    TF1* fIntValFun = nullptr;
+    TList* fIntValList = nullptr;
+    std::array<TProfile*, eIntValHarmonics_N> fProfIntVal{};
+  } intval;
+
+  struct RunTimeInfo {
+    bool isFirstCollision = true; // this is used to ensure that weights hist are booked once and only once, otherwise, a crash
+    int collisionCounter = 0;
+    int thisRunNumber = 0;
+    static constexpr int RunMessagePeriod = 100;
+  } rti;
+
+  // *) functions and templates
+  std::vector<int> strToVecInt(const std::string& input)
+  {
+    std::vector<int> result;
+    std::stringstream ss(input);
+    std::string token;
+    while (std::getline(ss, token, ',')) {
+      result.push_back(std::stoi(token));
+    }
+    return result;
+  }
+
+  std::vector<float> strToVecFloat(const std::string& input)
+  {
+    std::vector<float> result;
+    std::stringstream ss(input);
+    std::string token;
+    while (std::getline(ss, token, ',')) {
+      result.push_back(std::stof(token));
+    }
+    return result;
+  }
+
+  std::vector<std::vector<TComplex>> initQVectorsTable(const int maxCorrelator, const int maxHarmonicSum)
+  {
+    const int maxHarmonic = maxHarmonicSum + 1; // rows
+    const int maxPower = maxCorrelator + 1;     // cols
     return std::vector<std::vector<TComplex>>(maxHarmonic, std::vector<TComplex>(maxPower, TComplex(0., 0.)));
   }
 
   template <typename T1>
   void updateQVectorsTable(std::vector<std::vector<TComplex>>& QVectorsTable, T1 const& phi, T1 const& weight)
   {
-    const int maxHarmonic = QVectorsTable.size();
-    const int maxPower = QVectorsTable.empty() ? 0 : QVectorsTable[0].size();
-    for (int h = 0; h < maxHarmonic; ++h) {
-      for (int p = 0; p < maxPower; ++p) {
-        const auto wp = std::pow(weight, p);
+    for (std::size_t h = 0; h < QVectorsTable.size(); ++h) {
+      for (std::size_t p = 0; p < QVectorsTable[h].size(); ++p) {
+        const auto wp = std::pow(weight, static_cast<int>(p));
         QVectorsTable[h][p] += TComplex(wp * std::cos(h * phi), wp * std::sin(h * phi));
       }
     }
@@ -337,23 +498,6 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
       qVecAB[1] += TComplex(weight * std::cos(harmonic[1] * phi), weight * std::sin(harmonic[1] * phi));
       weightAB[1] += weight;
     }
-  }
-
-  std::vector<TComplex> two(const std::vector<std::vector<TComplex>>& QVectorsTable, const std::vector<int>& harmonic)
-  {
-    int n1 = harmonic[0], n2 = harmonic[1];
-    auto q = [&](int n, int p) -> TComplex {
-      if (n >= 0) {
-        return QVectorsTable[n][p];
-      }
-      return TComplex::Conjugate(QVectorsTable[-n][p]);
-    };
-    auto corr = [&](int n1, int n2) -> TComplex {
-      return q(n1, 1) * q(n2, 1) - q(n1 + n2, 2);
-    };
-    TComplex n = corr(n1, n2);
-    TComplex d = corr(0, 0);
-    return {n, d};
   }
 
   std::vector<TComplex> recursion(int m, const std::vector<std::vector<TComplex>>& qVector, std::vector<int>& harmonic, int mult = 1, int skip = 0)
@@ -401,11 +545,6 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
       return {c[0] - c2[0], c[1] - c2[1]};
     }
     return {c[0] - static_cast<double>(mult) * c2[0], c[1] - static_cast<double>(mult) * c2[1]};
-  }
-
-  bool noneZeroDenom(std::vector<TComplex> resultMultCorr)
-  {
-    return resultMultCorr[1].Re() != 0;
   }
 
   TObject* getObjectFromList(TList* list, const char* objectName)
@@ -460,32 +599,21 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
 
     // *) Determine from filePath if the file is on a local machine, or in home dir AliEn, or in CCDB:
     // Algorithm: If filePath begins with "/alice/cern.ch/" then it's in the home dir AliEn; If filePath begins with "/alice-ccdb.cern.ch/" then it's in CCDB. Therefore, files in AliEn and CCDB must be specified with abs path; for local files both abs and relative paths are just fine.
-    bool bFileIsInAliEn = false;
     bool bFileIsInCCDB = false;
+    bool bFileIsLocal = false;
 
     std::string path(filePath);
-    if (path.starts_with("/alice/cern.ch/")) {
-      bFileIsInAliEn = true;
-    } else if (path.starts_with("/alice-ccdb.cern.ch/")) {
+    if (path.starts_with("/alice-ccdb.cern.ch/")) {
       bFileIsInCCDB = true;
+    } else {
+      bFileIsLocal = true;
     }
 
-    if (bFileIsInAliEn) {
-      // File you want to access is in your home dir in AliEn:
-      const TGrid* alien = TGrid::Connect("alien", gSystem->Getenv("USER"), "", ""); // do not forget to add #include <TGrid.h> to the preamble of your analysis task
-      if (!alien) {
-        LOGF(fatal, "\033[1;31m%s at line %d\033[0m", __FUNCTION__, __LINE__);
-      }
-      TFile* weightsFile = TFile::Open(Form("alien://%s", filePath), "READ"); // yes, ROOT can open a file transparently, even if it's sitting in AliEn, with this specific syntax
-      if (!weightsFile) {
-        LOGF(fatal, "\033[1;31m%s at line %d\033[0m", __FUNCTION__, __LINE__);
-      }
-      weightsFile->GetObject("ccdb_object", baseList);
-    } else if (bFileIsInCCDB) {
+    if (bFileIsInCCDB) {
       // File you want to access is in your home dir in CCDB: Remember that here I do not access the file; instead, I directly access the object in that file.
       ccdb->setURL("https://alice-ccdb.cern.ch");
       baseList = dynamic_cast<TList*>(ccdb->get<TList>(TString(filePath).ReplaceAll("/alice-ccdb.cern.ch/", "").Data()));
-    } else {
+    } else if (bFileIsLocal) {
       // this is the local case:
       // Check if the external ROOT file exists at the specified path:
       if (gSystem->AccessPathName(filePath, kFileExists)) {
@@ -516,7 +644,7 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
 
     for (int i = 0; i < eWeightsHistograms_N; ++i) {
       if constexpr (rs == eRec) {
-        if (i == ePhiSim) {
+        if (i == eWPhiSim) {
           continue;
         }
       }
@@ -531,6 +659,7 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
         LOGF(warning, "%s: failed to clone histogram '%s' with run number %s", __FUNCTION__, WeightsNames[i], runNumber);
         continue;
       }
+      ex.fWeights[i]->SetStats(false);
       ex.fWeights[i]->SetTitle(filePath);
       ex.fWeights[i]->SetDirectory(nullptr);
       ex.fExternalHistogramsList->Add(ex.fWeights[i]);
@@ -576,53 +705,138 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
     }
   }
 
+  template <typename T1>
+  float chooseOccu(T1 const& collision, int const& whichEstimator)
+  {
+    switch (whichEstimator) {
+      case eOccuTrack:
+        return static_cast<float>(collision.trackOccupancyInTimeRange());
+      case eOccuFT0C:
+        return static_cast<float>(collision.ft0cOccupancyInTimeRange());
+      default:
+        LOG(warning) << "Unknown occupancy estimator. Using track as default.";
+        return static_cast<float>(collision.trackOccupancyInTimeRange());
+    }
+  }
+
   template <ERecSim rs, ERealMC rm, typename T1>
   bool eventCuts(T1 const& collision)
   {
-    std::vector<bool> doNotPassCut(EEventCuts_N, false);
-
-    doNotPassCut[eSel8Cut] = tc.fEventCutSwitch[eSel8Cut].starts_with("1") && !collision.sel8();
-    doNotPassCut[eNoCollInTimeRangeStandard] = tc.fEventCutSwitch[eNoCollInTimeRangeStandard].starts_with("1") && !collision.selection_bit(o2::aod::evsel::kNoCollInTimeRangeStandard);
-    doNotPassCut[eNoCollInRofStandard] = tc.fEventCutSwitch[eNoCollInRofStandard].starts_with("1") && !collision.selection_bit(o2::aod::evsel::kNoCollInRofStandard);
-    doNotPassCut[eNoSameBunchPileUp] = tc.fEventCutSwitch[eNoSameBunchPileUp].starts_with("1") && !collision.selection_bit(o2::aod::evsel::kNoSameBunchPileup);
-    doNotPassCut[eIsVertexITSTPC] = tc.fEventCutSwitch[eIsVertexITSTPC].starts_with("1") && !collision.selection_bit(o2::aod::evsel::kIsVertexITSTPC);
-    doNotPassCut[eIsGoodITSLayersAll] = tc.fEventCutSwitch[eIsGoodITSLayersAll].starts_with("1") && !collision.selection_bit(o2::aod::evsel::kIsGoodITSLayersAll);
-    doNotPassCut[eIsGoodZvtxFT0vsPV] = tc.fEventCutSwitch[eIsGoodZvtxFT0vsPV].starts_with("1") && !collision.selection_bit(o2::aod::evsel::kIsGoodZvtxFT0vsPV);
-    doNotPassCut[eNoHighMultCollInPrevRof] = tc.fEventCutSwitch[eNoHighMultCollInPrevRof].starts_with("1") && !collision.selection_bit(o2::aod::evsel::kNoHighMultCollInPrevRof);
-    doNotPassCut[eNContribCut] = tc.fEventCutSwitch[eNContribCut].starts_with("1") && (collision.numContrib() < tc.fNContribCutInf);
-
-    if constexpr ((rs == eRec || rs == eRecAndSim) && rm == eReal) {
-      doNotPassCut[eVertexZCut] = tc.fEventCutSwitch[eVertexZCut].starts_with("1") && (collision.posZ() > tc.fVertexZCutRange[1] || collision.posZ() < tc.fVertexZCutRange[0]);
-      auto thisCent = chooseCent(collision, tc.fCentralityEstimator);
-      doNotPassCut[eCentCut] = tc.fEventCutSwitch[eCentCut].starts_with("1") && (thisCent > tc.fCentCutRange[1] || thisCent < tc.fCentCutRange[0]);
-    }
-
     if constexpr ((rs == eSim || rs == eRecAndSim) && rm == eMC) {
       if (!collision.has_mcCollision()) {
         return false;
       }
-      auto thisMCCollision = collision.mcCollision();
-      auto impactParameter = thisMCCollision.impactParameter();
-      auto centralityMC = math::PI * impactParameter * impactParameter / tc.fSigmaInel;
-
-      doNotPassCut[eVertexZCut] = tc.fEventCutSwitch[eVertexZCut].starts_with("1") && (thisMCCollision.posZ() > tc.fVertexZCutRange[1] || thisMCCollision.posZ() < tc.fVertexZCutRange[0]);
-      doNotPassCut[eCentCut] = tc.fEventCutSwitch[eCentCut].starts_with("1") && (centralityMC > tc.fCentCutRange[1] || centralityMC < tc.fCentCutRange[0]);
     }
+    bool doNotPassCut = false;
+    for (int i = 0; i < eEventCuts_N; ++i) {
+      if (tc.fEventCutSwitch[i].starts_with("1")) {
+        switch (tc.fEventCutOrdering[i]) {
+          default:
+            doNotPassCut = false;
+            break;
+          case eSel8Cut:
+            doNotPassCut = !collision.sel8();
+            break;
+          case eNoCollInTimeRangeStandard:
+            doNotPassCut = !collision.selection_bit(o2::aod::evsel::kNoCollInTimeRangeStandard);
+            break;
+          case eNoCollInRofStandard:
+            doNotPassCut = !collision.selection_bit(o2::aod::evsel::kNoCollInRofStandard);
+            break;
+          case eNoSameBunchPileUp:
+            doNotPassCut = !collision.selection_bit(o2::aod::evsel::kNoSameBunchPileup);
+            break;
+          case eIsVertexITSTPC:
+            doNotPassCut = !collision.selection_bit(o2::aod::evsel::kIsVertexITSTPC);
+            break;
+          case eIsGoodITSLayersAll:
+            doNotPassCut = !collision.selection_bit(o2::aod::evsel::kIsGoodITSLayersAll);
+            break;
+          case eIsGoodZvtxFT0vsPV: {
+            auto thisCent = chooseCent(collision, tc.fCentralityEstimator);
+            if (thisCent <= tc.fPeripheralInf) {
+              doNotPassCut = !collision.selection_bit(o2::aod::evsel::kIsGoodZvtxFT0vsPV);
+            } else {
+              doNotPassCut = false;
+            }
+            break;
+          }
+          case eNoHighMultCollInPrevRof:
+            doNotPassCut = !collision.selection_bit(o2::aod::evsel::kNoHighMultCollInPrevRof);
+            break;
+          case eNContribCut:
+            doNotPassCut = (collision.numContrib() < tc.fNContribCutInf);
+            break;
+          case eOccupancyCut: {
+            auto thisOccu = chooseOccu(collision, tc.fOccupancyEstimator);
+            doNotPassCut = (thisOccu > tc.fOccupancyCutSup);
+            break;
+          }
+          case eVertexZCut:
+            if constexpr ((rs == eRec || rs == eRecAndSim) && rm == eReal) {
+              doNotPassCut = (collision.posZ() > tc.fVertexZCutRange[1] || collision.posZ() < tc.fVertexZCutRange[0]);
+            }
+            if constexpr ((rs == eSim || rs == eRecAndSim) && rm == eMC) {
+              doNotPassCut = (collision.mcCollision().posZ() > tc.fVertexZCutRange[1] || collision.mcCollision().posZ() < tc.fVertexZCutRange[0]);
+            }
+            break;
+          case eCentCut:
+            if constexpr ((rs == eRec || rs == eRecAndSim) && rm == eReal) {
+              auto thisCent = chooseCent(collision, tc.fCentralityEstimator);
+              doNotPassCut = (thisCent > tc.fCentCutRange[1] || thisCent < tc.fCentCutRange[0]);
+            }
+            if constexpr ((rs == eSim || rs == eRecAndSim) && rm == eMC) {
+              auto impactParameter = collision.mcCollision().impactParameter();
+              auto centralityMC = math::PI * impactParameter * impactParameter / tc.fSigmaInel;
+              doNotPassCut = (centralityMC > tc.fCentCutRange[1] || centralityMC < tc.fCentCutRange[0]);
+            }
+            break;
+          case eCorrCentCut: {
+            const float cent1 = chooseCent(collision, tc.fCorrCent[0]);
+            const float cent2 = chooseCent(collision, tc.fCorrCent[1]);
+            doNotPassCut = (std::fabsf(cent1 - cent2) > tc.fCorrCentCutPercentage);
+            break;
+          }
+          case eMultNContribCut: {
+            auto thisRefMult = chooseMult(collision, tc.fMultiplicityTables);
+            auto thisNContrib = collision.numContrib();
+            auto upper = geoCuts.fMultNContribBounds[eUpper]->Eval(thisRefMult);
+            auto lower = geoCuts.fMultNContribBounds[eLower]->Eval(thisRefMult);
+            doNotPassCut = (thisNContrib < lower || thisNContrib > upper);
+            break;
+          }
+          case eCorrRefMultCut: {
+            auto refMult1 = chooseMult(collision, tc.fCorrRefMult[0]);
+            auto refMult2 = chooseMult(collision, tc.fCorrRefMult[1]);
+            auto upper = geoCuts.fCorrRefMultBounds[eUpper]->Eval(refMult1);
+            auto lower = geoCuts.fCorrRefMultBounds[eLower]->Eval(refMult1);
+            doNotPassCut = (refMult2 < lower || refMult2 > upper);
+            break;
+          }
+          case eCentRefMultCut: {
+            auto thisRefMult = chooseMult(collision, tc.fMultiplicityTables);
+            auto thisCent = chooseCent(collision, tc.fCentralityEstimator);
+            auto upper = geoCuts.fCentRefMultBounds[eUpper]->Eval(thisRefMult);
+            auto lower = geoCuts.fCentRefMultBounds[eLower]->Eval(thisRefMult);
+            doNotPassCut = (thisCent < lower || thisCent > upper);
+            break;
+          }
+        } // end of switch (i) {
 
-    for (int i = 0; i < EEventCuts_N; ++i) {
-      if (doNotPassCut[i]) {
-        if constexpr (rm == eReal) {
-          misc.fMiscEventCutsCounter[eRec]->Fill(i + 0.5, 1);
+        if (doNotPassCut) {
+          if constexpr (rm == eReal) {
+            misc.fMiscEventCutsCounter[eRec]->Fill(i + 0.5, 1);
+          }
+          if constexpr (rm == eMC) {
+            misc.fMiscEventCutsCounter[eSim]->Fill(i + 0.5, 1);
+          }
+          return false;
         }
-        if constexpr (rm == eMC) {
-          misc.fMiscEventCutsCounter[eSim]->Fill(i + 0.5, 1);
-        }
-        return false;
       }
-    }
+    } // end of for (int i = 0; i < eEventCuts_N; ++i) {
 
     return true;
-  }
+  } // end of bool eventCuts(T1 const& collision)
 
   template <ERecSim rs, ERealMC rm, EBeforeAfterCuts cuts, typename T1, typename T2>
   void eventHistFill(T1 const& collision, T2 const& tracks)
@@ -630,22 +844,27 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
     if constexpr ((rs == eRec || rs == eRecAndSim) && rm == eReal) { // Fill reconstructed-level event histograms
       auto thisCent = chooseCent(collision, tc.fCentralityEstimator);
       auto thisRefMult = chooseMult(collision, tc.fMultiplicityTables);
+      auto thisOccu = chooseOccu(collision, tc.fOccupancyEstimator);
       int multiplicityRec = static_cast<int>(tracks.size());
       if constexpr (cuts == eBefore) {
-        ec.fEventHist[eHistMultiplicity][eRec][eBefore]->Fill(multiplicityRec);
+        ec.fEventHist[eHistMult][eRec][eBefore]->Fill(multiplicityRec);
         ec.fEventHist[eHistCentrality][eRec][eBefore]->Fill(thisCent);
-        ec.fEventHist[eHistReferenceMultiplicity][eRec][eBefore]->Fill(thisRefMult);
+        ec.fEventHist[eHistRefMult][eRec][eBefore]->Fill(thisRefMult);
         ec.fEventHist[eHistVertexX][eRec][eBefore]->Fill(collision.posX());
         ec.fEventHist[eHistVertexY][eRec][eBefore]->Fill(collision.posY());
         ec.fEventHist[eHistVertexZ][eRec][eBefore]->Fill(collision.posZ());
+        ec.fEventHist[eHistNumContrib][eRec][eBefore]->Fill(collision.numContrib());
+        ec.fEventHist[eHistOccupancy][eRec][eBefore]->Fill(thisOccu);
       }
       if constexpr (cuts == eAfter) {
-        ec.fEventHist[eHistMultiplicity][eRec][eAfter]->Fill(multiplicityRec);
+        ec.fEventHist[eHistMult][eRec][eAfter]->Fill(multiplicityRec);
         ec.fEventHist[eHistCentrality][eRec][eAfter]->Fill(thisCent);
-        ec.fEventHist[eHistReferenceMultiplicity][eRec][eAfter]->Fill(thisRefMult);
+        ec.fEventHist[eHistRefMult][eRec][eAfter]->Fill(thisRefMult);
         ec.fEventHist[eHistVertexX][eRec][eAfter]->Fill(collision.posX());
         ec.fEventHist[eHistVertexY][eRec][eAfter]->Fill(collision.posY());
         ec.fEventHist[eHistVertexZ][eRec][eAfter]->Fill(collision.posZ());
+        ec.fEventHist[eHistNumContrib][eRec][eAfter]->Fill(collision.numContrib());
+        ec.fEventHist[eHistOccupancy][eRec][eAfter]->Fill(thisOccu);
       }
     }
 
@@ -659,7 +878,7 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
       auto impactParameter = thisMCCollision.impactParameter();
       auto centralityMC = math::PI * impactParameter * impactParameter / tc.fSigmaInel; // centrality for sim derived from impact parameter
       if constexpr (cuts == eBefore) {
-        ec.fEventHist[eHistMultiplicity][eSim][eBefore]->Fill(multiplicitySim);
+        ec.fEventHist[eHistMult][eSim][eBefore]->Fill(multiplicitySim);
         ec.fEventHist[eHistCentrality][eSim][eBefore]->Fill(centralityMC);
         ec.fEventHist[eHistImpactParameter][eSim][eBefore]->Fill(impactParameter);
         ec.fEventHist[eHistVertexX][eSim][eBefore]->Fill(thisMCCollision.posX());
@@ -667,7 +886,7 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
         ec.fEventHist[eHistVertexZ][eSim][eBefore]->Fill(thisMCCollision.posZ());
       }
       if constexpr (cuts == eAfter) {
-        ec.fEventHist[eHistMultiplicity][eSim][eAfter]->Fill(multiplicitySim);
+        ec.fEventHist[eHistMult][eSim][eAfter]->Fill(multiplicitySim);
         ec.fEventHist[eHistCentrality][eSim][eAfter]->Fill(centralityMC);
         ec.fEventHist[eHistImpactParameter][eSim][eAfter]->Fill(impactParameter);
         ec.fEventHist[eHistVertexX][eSim][eAfter]->Fill(thisMCCollision.posX());
@@ -675,54 +894,106 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
         ec.fEventHist[eHistVertexZ][eSim][eAfter]->Fill(thisMCCollision.posZ());
       }
     } // end of if constexpr (rs == eRecAndSim && rm == eMC) {
-  }
+  } // end of void eventHistFill(T1 const& collision, T2 const& tracks)
 
   template <ERecSim rs, ERealMC rm, typename T>
   bool particleCuts(T const& track)
   {
-    std::vector<bool> doNotPassCut(EParticleCuts_N, false);
-
-    if constexpr ((rs == eRec || rs == eRecAndSim) && rm == eReal) {
-      doNotPassCut[ePtCut] = tc.fParticleCutSwitch[ePtCut].starts_with("1") && (track.pt() < tc.fPtCutRange[0] || track.pt() > tc.fPtCutRange[1]);
-      doNotPassCut[eEtaCut] = tc.fParticleCutSwitch[eEtaCut].starts_with("1") && (track.eta() < tc.fEtaCutRange[0] || track.eta() > tc.fEtaCutRange[1]);
-      doNotPassCut[eChargeCut] = tc.fParticleCutSwitch[eChargeCut].starts_with("1") && (track.sign() != 1 && track.sign() != -1);
-    } // end of if constexpr (rm == eReal) {
-
     if constexpr ((rs == eSim || rs == eRecAndSim) && rm == eMC) {
       if (!track.has_mcParticle()) {
         return false;
       }
-      auto thisMCParticle = track.mcParticle();
-      doNotPassCut[ePtCut] = tc.fParticleCutSwitch[ePtCut].starts_with("1") && (thisMCParticle.pt() < tc.fPtCutRange[0] || thisMCParticle.pt() > tc.fPtCutRange[1]);
-      doNotPassCut[eEtaCut] = tc.fParticleCutSwitch[eEtaCut].starts_with("1") && (thisMCParticle.eta() < tc.fEtaCutRange[0] || thisMCParticle.eta() > tc.fEtaCutRange[1]);
-      if (tc.fParticleCutSwitch[eChargeCut].starts_with("1")) {
-        TParticlePDG* particlePDG = pdg->GetParticle(thisMCParticle.pdgCode());
-        if (particlePDG) {
-          const int chargeMCUnit = 3;
-          auto chargeMC = particlePDG->Charge() / chargeMCUnit;
-          if (chargeMC != 1 && chargeMC != -1) {
-            doNotPassCut[eChargeCut] = true;
-          }
-        } else {
-          doNotPassCut[eChargeCut] = true;
-        }
-      } // end of if (tc.fParticleCutSwitch[eChargeCut]) {
-    } // end of if constexpr ((rs == eSim || rs == eRecAndSim) && rm == eMC) {
-
-    for (int i = 0; i < EParticleCuts_N; ++i) {
-      if (doNotPassCut[i]) {
-        if constexpr (rm == eReal) {
-          misc.fMiscParticleCutsCounter[eRec]->Fill(i + 0.5, 1);
-        }
-        if constexpr (rm == eMC) {
-          misc.fMiscParticleCutsCounter[eSim]->Fill(i + 0.5, 1);
-        }
-        return false;
-      }
     }
+    bool doNotPassCut = false;
+    for (int i = 0; i < eParticleCuts_N; ++i) {
+      if (tc.fParticleCutSwitch[i].starts_with("1")) {
+        switch (tc.fParticleCutOrdering[i]) {
+          default:
+            doNotPassCut = false;
+            break;
+          case ePtCut:
+            if constexpr ((rs == eRec || rs == eRecAndSim) && rm == eReal) {
+              doNotPassCut = (track.pt() < tc.fPtCutRange[0] || track.pt() > tc.fPtCutRange[1]);
+            }
+            if constexpr ((rs == eSim || rs == eRecAndSim) && rm == eMC) {
+              auto thisMCParticle = track.mcParticle();
+              doNotPassCut = (thisMCParticle.pt() < tc.fPtCutRange[0] || thisMCParticle.pt() > tc.fPtCutRange[1]);
+            }
+            break;
+          case eEtaCut:
+            if constexpr ((rs == eRec || rs == eRecAndSim) && rm == eReal) {
+              doNotPassCut = (track.eta() <= tc.fEtaCutRange[0] || track.eta() >= tc.fEtaCutRange[1]);
+            }
+            if constexpr ((rs == eSim || rs == eRecAndSim) && rm == eMC) {
+              auto thisMCParticle = track.mcParticle();
+              doNotPassCut = (thisMCParticle.eta() < tc.fEtaCutRange[0] || thisMCParticle.eta() > tc.fEtaCutRange[1]);
+            }
+            break;
+          case eChargeCut:
+            if constexpr ((rs == eRec || rs == eRecAndSim) && rm == eReal) {
+              if (tc.fChooseCharge == 0) {
+                doNotPassCut = (track.sign() != 1 && track.sign() != -1);
+              } else if (tc.fChooseCharge == 1) {
+                doNotPassCut = (track.sign() != 1);
+              } else if (tc.fChooseCharge == -1) {
+                doNotPassCut = (track.sign() != -1);
+              }
+            }
+            if constexpr ((rs == eSim || rs == eRecAndSim) && rm == eMC) {
+              auto thisMCParticle = track.mcParticle();
+              TParticlePDG* particlePDG = pdg->GetParticle(thisMCParticle.pdgCode());
+              if (particlePDG) {
+                const int chargeMCUnit = 3;
+                auto chargeMC = particlePDG->Charge() / chargeMCUnit;
+                if (tc.fChooseCharge == 0) {
+                  doNotPassCut = (chargeMC != 1 && chargeMC != -1);
+                } else if (tc.fChooseCharge == 1) {
+                  doNotPassCut = (chargeMC != 1);
+                } else if (tc.fChooseCharge == -1) {
+                  doNotPassCut = (chargeMC != -1);
+                }
+              } else {
+                doNotPassCut = true;
+              }
+            }
+            break;
+          case eTpcNClsFoundCut:
+            doNotPassCut = (track.tpcNClsFound() < tc.fTpcNClsFoundInf);
+            break;
+          case eDcaXyCut:
+            doNotPassCut = (track.dcaXY() <= tc.fDcaXyCutRange[0] || track.dcaXY() >= tc.fDcaXyCutRange[1]);
+            break;
+          case eDcaZCut:
+            doNotPassCut = (track.dcaZ() <= tc.fDcaZCutRange[0] || track.dcaZ() >= tc.fDcaZCutRange[1]);
+            break;
+          case eItsNClsCut:
+            doNotPassCut = (track.itsNCls() < tc.fItsNClsInf);
+            break;
+          case eTpcNClsCrossedRowsCut:
+            doNotPassCut = (track.tpcNClsCrossedRows() < tc.fTpcNClsCrossedRowsInf);
+            break;
+          case eTpcChi2NClCut:
+            doNotPassCut = (track.tpcChi2NCl() >= tc.fTpcChi2NClSup);
+            break;
+          case eItsChi2NClCut:
+            doNotPassCut = (track.itsChi2NCl() >= tc.fItsChi2NClSup);
+            break;
+        }
+
+        if (doNotPassCut) {
+          if constexpr (rm == eReal) {
+            misc.fMiscParticleCutsCounter[eRec]->Fill(i + 0.5, 1);
+          }
+          if constexpr (rm == eMC) {
+            misc.fMiscParticleCutsCounter[eSim]->Fill(i + 0.5, 1);
+          }
+          return false;
+        }
+      } // end of if (tc.fParticleCutSwitch[i].starts_with("1")) {
+    } // end of for (int i = 0; i < eParticleCuts_N; ++i) {
 
     return true;
-  }
+  } // end of bool particleCuts(T const& track)
 
   template <ERecSim rs, ERealMC rm, EBeforeAfterCuts cuts, typename T1>
   void particleHistFill(T1 const& track)
@@ -733,12 +1004,26 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
         pc.fParticleHist[eHistPhi][eRec][eBefore]->Fill(track.phi());
         pc.fParticleHist[eHistEta][eRec][eBefore]->Fill(track.eta());
         pc.fParticleHist[eHistCharge][eRec][eBefore]->Fill(track.sign());
+        pc.fParticleHist[eHistTpcNClsFound][eRec][eBefore]->Fill(track.tpcNClsFound());
+        pc.fParticleHist[eHistDcaXy][eRec][eBefore]->Fill(track.dcaXY());
+        pc.fParticleHist[eHistDcaZ][eRec][eBefore]->Fill(track.dcaZ());
+        pc.fParticleHist[eHistItsNCls][eRec][eBefore]->Fill(track.itsNCls());
+        pc.fParticleHist[eHistItsChi2NCl][eRec][eBefore]->Fill(track.itsChi2NCl());
+        pc.fParticleHist[eHistTpcChi2NCl][eRec][eBefore]->Fill(track.tpcChi2NCl());
+        pc.fParticleHist[eHistTpcNClsCrossedRows][eRec][eBefore]->Fill(track.tpcNClsCrossedRows());
       }
       if constexpr (cuts == eAfter) {
         pc.fParticleHist[eHistPt][eRec][eAfter]->Fill(track.pt());
         pc.fParticleHist[eHistPhi][eRec][eAfter]->Fill(track.phi());
         pc.fParticleHist[eHistEta][eRec][eAfter]->Fill(track.eta());
         pc.fParticleHist[eHistCharge][eRec][eAfter]->Fill(track.sign());
+        pc.fParticleHist[eHistTpcNClsFound][eRec][eAfter]->Fill(track.tpcNClsFound());
+        pc.fParticleHist[eHistDcaXy][eRec][eAfter]->Fill(track.dcaXY());
+        pc.fParticleHist[eHistDcaZ][eRec][eAfter]->Fill(track.dcaZ());
+        pc.fParticleHist[eHistItsNCls][eRec][eAfter]->Fill(track.itsNCls());
+        pc.fParticleHist[eHistItsChi2NCl][eRec][eAfter]->Fill(track.itsChi2NCl());
+        pc.fParticleHist[eHistTpcChi2NCl][eRec][eAfter]->Fill(track.tpcChi2NCl());
+        pc.fParticleHist[eHistTpcNClsCrossedRows][eRec][eAfter]->Fill(track.tpcNClsCrossedRows());
       }
     }
 
@@ -773,17 +1058,42 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
     } // end of if constexpr (rs == eRecAndSim && rm == eMC) {
   } // end of void particleHistFill(T1 const& track)
 
-  template <ERecSim rs, ERealMC rm, EBeforeAfterCuts cuts, typename T1>
-  void qaFill(T1 const& collision)
+  template <typename T>
+  void obsSafeFill(TProfile* profile, T const& xValue, std::vector<TComplex> const& result)
+  {
+    if (result[1].Re() != 0.) {
+      const auto fillValue = (result[0] / result[1].Re()).Re();
+      if (std::abs(fillValue) <= 1.) {
+        profile->Fill(xValue, fillValue);
+      }
+    }
+  }
+
+  template <ERecSim rs, ERealMC rm, EBeforeAfterCuts cuts, typename T1, typename T2>
+  void qaFill(T1 const& collision, T2 const& tracks)
   {
     auto thisCent = chooseCent(collision, tc.fCentralityEstimator);
     auto thisRefMult = chooseMult(collision, tc.fMultiplicityTables);
     if constexpr (rm == eReal) {
+      auto cent1 = chooseCent(collision, tc.fCorrCent[0]);
+      auto cent2 = chooseCent(collision, tc.fCorrCent[1]);
       if constexpr (cuts == eBefore) {
         qa.fHistMultNContrib[eBefore]->Fill(thisRefMult, collision.numContrib());
+        qa.fHistCorrCent[eBefore]->Fill(cent1, cent2);
+        if (thisCent >= qa.SelTrackCentInf && thisCent <= qa.SelTrackCentSup) {
+          qa.fHistSelTrackHighCent[eBefore]->Fill(tracks.size(), thisCent);
+        }
+        if (thisCent >= 0. && thisCent <= qa.SelTrackCentInf) {
+          qa.fHistSelTrackLowCent[eBefore]->Fill(tracks.size(), thisCent);
+        }
+        qa.fHistCentRefMult[eBefore]->Fill(thisRefMult, thisCent);
+        qa.fHistCorrRefMult[eBefore]->Fill(chooseMult(collision, tc.fCorrRefMult[0]), chooseMult(collision, tc.fCorrRefMult[1]));
       }
       if constexpr (cuts == eAfter) {
         qa.fHistMultNContrib[eAfter]->Fill(thisRefMult, collision.numContrib());
+        qa.fHistCorrCent[eAfter]->Fill(cent1, cent2);
+        qa.fHistCentRefMult[eAfter]->Fill(thisRefMult, thisCent);
+        qa.fHistCorrRefMult[eAfter]->Fill(chooseMult(collision, tc.fCorrRefMult[0]), chooseMult(collision, tc.fCorrRefMult[1]));
       }
     }
 
@@ -803,12 +1113,6 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
     }
   }
 
-  // *) Misc:
-  bool isFirstCollision = true; // this is used to ensure that weights hist are booked once and only once, otherwise, a crash
-  int collisionCounter = 0;
-  int thisRunNumber = 0;
-  static constexpr int RunMessagePeriod = 100;
-
   // *) Define all member functions to be called in the main process* functions:
   template <ERecSim rs, typename T1, typename T2>
   void steer(T1 const& collision, T2 const& tracks)
@@ -817,29 +1121,29 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
     if (tc.fDryRun) {
       return;
     }
-    auto thisCollCentReal = chooseCent(collision, tc.fCentralityEstimator);
+    const auto thisCollCentReal = chooseCent(collision, tc.fCentralityEstimator);
 
-    if (isFirstCollision) {
-      thisRunNumber = collision.bc().runNumber();
-      misc.fMiscHistRunNumber->SetTitle(Form("%d", thisRunNumber)); // Get run number
-      misc.fMiscHistRunNumber->Fill(0.5, thisRunNumber);
+    if (rti.isFirstCollision) {
+      rti.thisRunNumber = collision.bc().runNumber();
+      misc.fMiscHistRunNumber->SetTitle(Form("%d", rti.thisRunNumber)); // Get run number
+      misc.fMiscHistRunNumber->Fill(0.5, rti.thisRunNumber);
       if (tc.fExternalFileSwitch) {
-        getHistogramWithWeights<rs>(tc.fFileWithWeights.c_str(), Form("%d", thisRunNumber));
+        getHistogramWithWeights<rs>(tc.fFileWithWeights.c_str(), Form("%d", rti.thisRunNumber));
       }
     }
 
     if (tc.fRunMessageSwitch) {
-      if (collisionCounter % RunMessagePeriod == 0) {
-        LOGF(info, "Successfully running, run number is %d", thisRunNumber);
-        collisionCounter = 0;
+      if (rti.collisionCounter % rti.RunMessagePeriod == 0) {
+        LOGF(info, "Successfully running, run number is %d", rti.thisRunNumber);
+        rti.collisionCounter = 0;
       }
-      ++collisionCounter;
+      ++rti.collisionCounter;
     }
 
     // Fill Quality Assurance before cuts
     if (tc.fQualityAssuranceSwitch) {
-      qaFill<rs, eReal, eBefore>(collision);
-      qaFill<rs, eMC, eBefore>(collision);
+      qaFill<rs, eReal, eBefore>(collision, tracks);
+      qaFill<rs, eMC, eBefore>(collision, tracks);
     }
 
     // Fill Event Hist before cuts
@@ -850,126 +1154,184 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
     // bool passEventCutsMC = eventCuts<rs, eMC>(collision); // this is currently useless
 
     // Fill event hist and qa hist after cuts
-    if (tc.fMasterCutSwitch) {
-      if (passEventCutsReal) {
-        eventHistFill<rs, eReal, eAfter>(collision, tracks);
-        eventHistFill<rs, eMC, eAfter>(collision, tracks);
-        if (tc.fQualityAssuranceSwitch) {
-          qaFill<rs, eReal, eAfter>(collision);
-          qaFill<rs, eMC, eAfter>(collision);
-        }
+    if (tc.fMasterCutSwitch && passEventCutsReal) {
+      eventHistFill<rs, eReal, eAfter>(collision, tracks);
+      eventHistFill<rs, eMC, eAfter>(collision, tracks);
+      if (tc.fQualityAssuranceSwitch) {
+        qaFill<rs, eReal, eAfter>(collision, tracks);
+        qaFill<rs, eMC, eAfter>(collision, tracks);
       }
     }
 
-    std::vector<int> n22 = {-2, 2};
+    auto qVecTableReal = initQVectorsTable(tc.maxCorrelator, tc.maxHarmSum);
+    auto qVecTableMC = initQVectorsTable(tc.maxCorrelator, tc.maxHarmSum);
+    auto qVecTableIV = initQVectorsTable(tc.maxCorrelator, tc.maxHarmSum);
 
-    auto qVectorsTableReal = initQVectorsTable(2, n22);
-    auto qVectorsTableMC = initQVectorsTable(2, n22);
+    std::vector<std::vector<TComplex>> qVecABReal(tc.nObsHarmGapCent, std::vector<TComplex>(2, TComplex(0., 0.)));
+    std::vector<std::vector<TComplex>> qVecABMC(tc.nObsHarmGapCent, std::vector<TComplex>(2, TComplex(0., 0.)));
+    std::vector<std::vector<float>> weightABReal(tc.nObsHarmGapCent, std::vector<float>(2, 0.f));
+    std::vector<std::vector<float>> weightABMC(tc.nObsHarmGapCent, std::vector<float>(2, 0.f));
 
-    std::vector<TComplex> qVecABReal(2, TComplex(0., 0.));
-    std::vector<TComplex> qVecABMC(2, TComplex(0., 0.));
-    std::vector<float> weightABReal(2, 0.f);
-    std::vector<float> weightABMC(2, 0.f);
+    if (tc.fInternalValidationSwitch) {
+      double psi = intval.fRandGen->Uniform(0, math::TwoPI);
+      intval.fIntValFun->SetParameter(0, psi);
+    }
 
     // Main loop over particles:
+    int nPassedTrackReal = 0;
+    int nPassedTrackMC = 0;
     for (auto const& track : tracks) {
-      float thisPhiRec = track.phi();
-      float thisPt = track.pt();
+      const float thisPhiRec = track.phi();
+      const float thisPt = track.pt();
 
-      std::array<float, 3> thisPhiAndPt = {thisPhiRec, 0.f, thisPt};         // {thisPhiRec, thisPhiSim, thisPt}
-      std::array<float, eWeightsHistograms_N> thisWeights = {1.f, 1.f, 1.f}; // {wPhiRec, wPhiSim, wPt}
+      if (tc.fInternalValidationSwitch && passEventCutsReal) {
+        const float thisPhiIV = intval.fIntValFun->GetRandom();
+        updateQVectorsTable(qVecTableIV, thisPhiIV, 1.f);
+      }
 
+      std::array<float, eWeightsHistograms_N> thisPhiAndPt = {thisPhiRec, 0.f, thisPt}; // {thisPhiRec, thisPhiSim, thisPt}
+      std::array<float, eWeightsHistograms_N> thisWeights = {1.f, 1.f, 1.f};            // {wPhiRec, wPhiSim, wPt}
+
+      bool passesParticleCutsReal = particleCuts<rs, eReal>(track);
       particleHistFill<rs, eReal, eBefore>(track);
-      if (tc.fMasterCutSwitch && passEventCutsReal && particleCuts<rs, eReal>(track)) {
+      if (tc.fQualityAssuranceSwitch) {
+        qa.fHistCentPhi[eBefore]->Fill(thisPhiRec, thisCollCentReal);
+      }
+      if (tc.fMasterCutSwitch && passEventCutsReal && passesParticleCutsReal) {
         particleHistFill<rs, eReal, eAfter>(track);
-
+        if (tc.fQualityAssuranceSwitch) {
+          qa.fHistCentPhi[eAfter]->Fill(thisPhiRec, thisCollCentReal);
+        }
+        ++nPassedTrackReal;
         if (tc.fExternalFileSwitch) {
           for (int k = 0; k < eWeightsHistograms_N; ++k) {
-            if (k != ePhiSim && ex.fWeights[k]) {
+            if (k != eWPhiSim && ex.fWeights[k]) {
               thisWeights[k] = ex.fWeights[k]->GetBinContent(ex.fWeights[k]->FindBin(thisPhiAndPt[k]));
             }
           }
         }
-        auto thisWeightReal = thisWeights[ePhiRec] * thisWeights[ePt];
 
-        updateQVectorsTable(qVectorsTableReal, thisPhiRec, thisWeightReal);
-        auto thisEtaRec = track.eta();
-        updateVecForGap(n22, qVecABReal, weightABReal, thisPhiRec, thisEtaRec, thisWeightReal);
+        const float thisWeightReal = thisWeights[eWPhiRec] * thisWeights[eWPt];
+        updateQVectorsTable(qVecTableReal, thisPhiRec, thisWeightReal);
+        const auto thisEtaRec = track.eta();
+        for (int iCentGap = 0; iCentGap < tc.nObsHarmGapCent; ++iCentGap) {
+          updateVecForGap(tc.fObsHarmGapCentVec[iCentGap], qVecABReal[iCentGap], weightABReal[iCentGap], thisPhiRec, thisEtaRec, thisWeightReal);
+        }
       }
 
       if constexpr (rs == eRecAndSim) {
         particleHistFill<rs, eMC, eBefore>(track);
-        if (tc.fMasterCutSwitch && passEventCutsReal && particleCuts<rs, eMC>(track)) {
+        bool passesParticleCutsMC = particleCuts<rs, eMC>(track);
+        if (tc.fMasterCutSwitch && passEventCutsReal && passesParticleCutsMC) {
           particleHistFill<rs, eMC, eAfter>(track);
+          ++nPassedTrackMC;
 
-          auto thisPhiSim = track.mcParticle().phi();
-          auto thisEtaSim = track.mcParticle().eta();
-          thisPhiAndPt[ePhiSim] = thisPhiSim;
-          if (tc.fExternalFileSwitch && ex.fWeights[ePhiSim]) {
-            thisWeights[ePhiSim] = ex.fWeights[ePhiSim]->GetBinContent(ex.fWeights[ePhiSim]->FindBin(thisPhiSim));
+          const auto thisPhiSim = track.mcParticle().phi();
+          const auto thisEtaSim = track.mcParticle().eta();
+          thisPhiAndPt[eWPhiSim] = thisPhiSim;
+          if (tc.fExternalFileSwitch && ex.fWeights[eWPhiSim]) {
+            thisWeights[eWPhiSim] = ex.fWeights[eWPhiSim]->GetBinContent(ex.fWeights[eWPhiSim]->FindBin(thisPhiSim));
           }
-          auto thisWeightSim = thisWeights[ePhiSim] * thisWeights[ePt];
 
-          updateQVectorsTable(qVectorsTableMC, thisPhiSim, thisWeightSim);
-          updateVecForGap(n22, qVecABMC, weightABMC, thisPhiSim, thisEtaSim, thisWeightSim);
+          const float thisWeightSim = thisWeights[eWPhiSim] * thisWeights[eWPt];
+          updateQVectorsTable(qVecTableMC, thisPhiSim, thisWeightSim);
+          for (int iCentGap = 0; iCentGap < tc.nObsHarmGapCent; ++iCentGap) {
+            updateVecForGap(tc.fObsHarmGapCentVec[iCentGap], qVecABMC[iCentGap], weightABMC[iCentGap], thisPhiSim, thisEtaSim, thisWeightSim);
+          }
         }
-      }
+      } // end of if constexpr (rs == eRecAndSim) {
     } // end of for (auto const& track : tracks) {
-
-    std::vector<TComplex> result22(2, TComplex(0., 0.));
-    std::vector<float> result22Gap(2, 0.f);
-    if (tc.fMasterCutSwitch) {
-      if (passEventCutsReal) {
-        result22Gap[0] = (qVecABReal[0] * qVecABReal[1]).Re();
-        result22Gap[1] = weightABReal[0] * weightABReal[1];
-        if (result22Gap[1] != 0) {
-          obs.fProfTwoGap[eRec]->Fill(thisCollCentReal, result22Gap[0] / result22Gap[1]);
-        }
-
-        result22 = two(qVectorsTableReal, n22);
-        if (noneZeroDenom(result22)) {
-          obs.fProfTwo[eRec]->Fill(thisCollCentReal, (result22[0] / result22[1].Re()).Re());
-        }
-
-        if constexpr (rs == eRecAndSim) {
-          auto impactParam = collision.mcCollision().impactParameter();
-          auto thisCollCentMC = math::PI * impactParam * impactParam / tc.fSigmaInel;
-
-          result22Gap[0] = (qVecABMC[0] * qVecABMC[1]).Re();
-          result22Gap[1] = weightABMC[0] * weightABMC[1];
-          if (result22Gap[1] != 0) {
-            obs.fProfTwoGap[eSim]->Fill(thisCollCentMC, result22Gap[0] / result22Gap[1]);
-          }
-
-          result22 = two(qVectorsTableMC, n22);
-          if (noneZeroDenom(result22)) {
-            obs.fProfTwo[eSim]->Fill(thisCollCentMC, (result22[0] / result22[1].Re()).Re());
-          }
-        } // end of if constexpr (rs == eRecAndSim) {
+    if (tc.fMasterCutSwitch && passEventCutsReal && tc.fQualityAssuranceSwitch) {
+      if (thisCollCentReal >= qa.SelTrackCentInf && thisCollCentReal <= qa.SelTrackCentSup) {
+        qa.fHistSelTrackHighCent[eAfter]->Fill(nPassedTrackReal, thisCollCentReal);
       }
+      if (thisCollCentReal >= 0. && thisCollCentReal <= qa.SelTrackCentInf) {
+        qa.fHistSelTrackLowCent[eAfter]->Fill(nPassedTrackReal, thisCollCentReal);
+      }
+    }
+
+    if (tc.fMasterCutSwitch && passEventCutsReal) {
+      std::vector<TComplex> result(2, TComplex(0., 0.));
+      std::vector<float> resultGap(2, 0.f);
+
+      if constexpr (rs == eRec || rs == eRecAndSim) {
+        for (int i = 0; i < tc.nObsHarmCent; ++i) {
+          result = recursion(static_cast<int>(tc.fObsHarmCentVec[i].size()), qVecTableReal, tc.fObsHarmCentVec[i]);
+          obsSafeFill(obs.fCent[i][eRec], thisCollCentReal, result);
+        }
+        for (int iCentGap = 0; iCentGap < tc.nObsHarmGapCent; ++iCentGap) {
+          resultGap = {static_cast<float>((qVecABReal[iCentGap][0] * qVecABReal[iCentGap][1]).Re()), weightABReal[iCentGap][0] * weightABReal[iCentGap][1]};
+          if (resultGap[1] != 0) {
+            obs.fCentGap[iCentGap][eRec]->Fill(thisCollCentReal, resultGap[0] / resultGap[1]);
+          }
+        }
+        if constexpr (rs == eRecAndSim) {
+          for (int i = 0; i < tc.nObsHarmMult; ++i) {
+            result = recursion(static_cast<int>(tc.fObsHarmMultVec[i].size()), qVecTableReal, tc.fObsHarmMultVec[i]);
+            obsSafeFill(obs.fMult[i][eRec], nPassedTrackReal, result);
+          }
+        }
+      }
+
+      if constexpr (rs == eSim || rs == eRecAndSim) {
+        const auto impactParam = collision.mcCollision().impactParameter();
+        const auto thisCollCentMC = math::PI * impactParam * impactParam / tc.fSigmaInel;
+
+        for (int i = 0; i < tc.nObsHarmCent; ++i) {
+          result = recursion(static_cast<int>(tc.fObsHarmCentVec[i].size()), qVecTableMC, tc.fObsHarmCentVec[i]);
+          obsSafeFill(obs.fCent[i][eSim], thisCollCentMC, result);
+        }
+        for (int i = 0; i < tc.nObsHarmMult; ++i) {
+          result = recursion(static_cast<int>(tc.fObsHarmMultVec[i].size()), qVecTableMC, tc.fObsHarmMultVec[i]);
+          obsSafeFill(obs.fMult[i][eSim], nPassedTrackMC, result);
+        }
+        for (int iCentGap = 0; iCentGap < tc.nObsHarmGapCent; ++iCentGap) {
+          resultGap = {static_cast<float>((qVecABMC[iCentGap][0] * qVecABMC[iCentGap][1]).Re()), weightABMC[iCentGap][0] * weightABMC[iCentGap][1]};
+          if (resultGap[1] != 0) {
+            obs.fCentGap[iCentGap][eSim]->Fill(thisCollCentMC, resultGap[0] / resultGap[1]);
+          }
+        }
+      } // end of if constexpr (rs == eSim || rs == eRecAndSim) {
+
+      if (tc.fInternalValidationSwitch) {
+        std::vector<std::vector<int>> harmonicIV = {{-2, 2}, {-3, 3}, {-4, 4}};
+        for (int iv = 0; iv < eIntValHarmonics_N; ++iv) {
+          std::vector<TComplex> resultIntVal = recursion(2, qVecTableIV, harmonicIV[iv]);
+          obsSafeFill(intval.fProfIntVal[iv], thisCollCentReal, resultIntVal);
+        }
+      } // end of if (tc.fInternalValidationSwitch) {
     } // end of if (tc.fMasterCutSwitch) {
 
-    isFirstCollision = false; // Now the first collision ends
+    rti.isFirstCollision = false; // Now the first collision ends
   } // end of template <ERecSim rs, typename T1, typename T2> void steer(T1 const& collision, T2 const& tracks) {
 
   // *) Initialize and book all objects:
   void init(InitContext&)
   {
-    // *) Set colors
-    const int afterCutFillColor = kGreen - 10;
-    const int afterCutLineColor = kGreen;
-    const int beforeCutFillColor = kRed - 10;
-    const int beforeCutLineColor = kRed;
-
     // *) Set automatically what to process, from an implicit variable "doprocessSomEProcessName" within a PROCESS_SWITCH clause:
     tc.fProcess[eProcessRec] = doprocessRec;
     tc.fProcess[eProcessRecSim] = doprocessRecSim;
     tc.fProcess[eProcessSim] = doprocessSim;
 
+    // *) Set runtime info
+    rti.isFirstCollision = true;
+    rti.collisionCounter = 0;
+    rti.thisRunNumber = 0;
+
+    // *) Set colors
+    std::vector<int> fillColor(eBeforeAfterCuts_N);
+    fillColor[eBefore] = kRed - 10;
+    fillColor[eAfter] = kGreen - 10;
+
+    std::vector<int> lineColor(eBeforeAfterCuts_N);
+    lineColor[eBefore] = kRed;
+    lineColor[eAfter] = kGreen;
+
     // *) Configure your task using configurables in the json file:
     tc.fDryRun = cfDryRun;
     tc.fCentralityEstimator = cfCentralityEstimator;
     tc.fMultiplicityTables = cfMultiplicityTables;
+    tc.fOccupancyEstimator = cfOccupancyEstimator;
 
     tc.fExternalFileSwitch = cfExternalFileSwitch;
     tc.fFileWithWeights = cfFileWithWeights;
@@ -980,15 +1342,97 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
     tc.fVertexZCutRange = cfVertexZCutRange.value;
     tc.fCentCutRange = cfCentCutRange.value;
     tc.fNContribCutInf = cfNContribCutInf;
+    tc.fOccupancyCutSup = cfOccupancyCutSup;
+    tc.fCorrCent = cfCorrCent.value;
+    tc.fCorrRefMult = cfCorrRefMult.value;
+    tc.fCorrCentCutPercentage = cfCorrCentCutPercentage;
+    tc.fMultNContribBounds = cfMultNContribBound.value;
+    tc.fCorrRefMultBounds = cfCorrRefMultBound.value;
+    tc.fCentRefMultBounds = cfCentRefMultBound.value;
 
     tc.fParticleCutSwitch = cfParticleCutSwitch.value;
     tc.fPtCutRange = cfPtCutRange.value;
     tc.fEtaCutRange = cfEtaCutRange.value;
+    tc.fTpcNClsFoundInf = cfTpcNClsFoundInf;
+    tc.fItsNClsInf = cfItsNClsInf;
+    tc.fTpcNClsCrossedRowsInf = cfTpcNClsCrossedRowsInf;
+    tc.fDcaXyCutRange = cfDcaXyCutRange.value;
+    tc.fDcaZCutRange = cfDcaZCutRange.value;
+    tc.fTpcChi2NClSup = cfTpcChi2NClSup;
+    tc.fItsChi2NClSup = cfItsChi2NClSup;
 
     tc.fEtaGap = cfEtaGap;
     tc.fSigmaInel = cfSigmaInel;
+    tc.fRngSeed = cfRngSeed;
     tc.fQualityAssuranceSwitch = cfQualityAssuranceSwitch;
     tc.fRunMessageSwitch = cfRunMessageSwitch;
+    tc.fInternalValidationSwitch = cfInternalValidationSwitch;
+    tc.fIvHarmonics = cfIvHarmonics.value;
+    tc.fChooseCharge = cfChooseCharge;
+    tc.fObsHarmCentStr = cfObsHarmCent.value;
+    tc.fObsHarmMultStr = cfObsHarmMult.value;
+    tc.fObsHarmGapCentStr = cfObsHarmGapCent.value;
+    tc.fPeripheralInf = cfPeripheralInf;
+
+    for (const auto& cutSwitch : tc.fEventCutSwitch) {
+      if (cutSwitch.ends_with("Sel8")) {
+        tc.fEventCutOrdering.push_back(static_cast<int>(eSel8Cut));
+      } else if (cutSwitch.ends_with("IsGoodITSLayersAll")) {
+        tc.fEventCutOrdering.push_back(static_cast<int>(eIsGoodITSLayersAll));
+      } else if (cutSwitch.ends_with("NoCollInTimeRangeStandard")) {
+        tc.fEventCutOrdering.push_back(static_cast<int>(eNoCollInTimeRangeStandard));
+      } else if (cutSwitch.ends_with("NoCollInRofStandard")) {
+        tc.fEventCutOrdering.push_back(static_cast<int>(eNoCollInRofStandard));
+      } else if (cutSwitch.ends_with("IsGoodZvtxFT0vsPV")) {
+        tc.fEventCutOrdering.push_back(static_cast<int>(eIsGoodZvtxFT0vsPV));
+      } else if (cutSwitch.ends_with("NoHighMultCollInPrevRof")) {
+        tc.fEventCutOrdering.push_back(static_cast<int>(eNoHighMultCollInPrevRof));
+      } else if (cutSwitch.ends_with("NoSameBunchPileUp")) {
+        tc.fEventCutOrdering.push_back(static_cast<int>(eNoSameBunchPileUp));
+      } else if (cutSwitch.ends_with("IsVertexITSTPC")) {
+        tc.fEventCutOrdering.push_back(static_cast<int>(eIsVertexITSTPC));
+      } else if (cutSwitch.ends_with("Centrality")) {
+        tc.fEventCutOrdering.push_back(static_cast<int>(eCentCut));
+      } else if (cutSwitch.ends_with("VertexZ")) {
+        tc.fEventCutOrdering.push_back(static_cast<int>(eVertexZCut));
+      } else if (cutSwitch.ends_with("NumContrib")) {
+        tc.fEventCutOrdering.push_back(static_cast<int>(eNContribCut));
+      } else if (cutSwitch.ends_with("Occupancy")) {
+        tc.fEventCutOrdering.push_back(static_cast<int>(eOccupancyCut));
+      } else if (cutSwitch.ends_with("CorrCent")) {
+        tc.fEventCutOrdering.push_back(static_cast<int>(eCorrCentCut));
+      } else if (cutSwitch.ends_with("MultNContrib")) {
+        tc.fEventCutOrdering.push_back(static_cast<int>(eMultNContribCut));
+      } else if (cutSwitch.ends_with("CorrRefMult")) {
+        tc.fEventCutOrdering.push_back(static_cast<int>(eCorrRefMultCut));
+      } else if (cutSwitch.ends_with("CentRefMult")) {
+        tc.fEventCutOrdering.push_back(static_cast<int>(eCentRefMultCut));
+      }
+    }
+
+    for (const auto& cutSwitch : tc.fParticleCutSwitch) {
+      if (cutSwitch.ends_with("Pt")) {
+        tc.fParticleCutOrdering.push_back(static_cast<int>(ePtCut));
+      } else if (cutSwitch.ends_with("Charge")) {
+        tc.fParticleCutOrdering.push_back(static_cast<int>(eChargeCut));
+      } else if (cutSwitch.ends_with("Eta")) {
+        tc.fParticleCutOrdering.push_back(static_cast<int>(eEtaCut));
+      } else if (cutSwitch.ends_with("TpcNClsFound")) {
+        tc.fParticleCutOrdering.push_back(static_cast<int>(eTpcNClsFoundCut));
+      } else if (cutSwitch.ends_with("DcaXy")) {
+        tc.fParticleCutOrdering.push_back(static_cast<int>(eDcaXyCut));
+      } else if (cutSwitch.ends_with("DcaZ")) {
+        tc.fParticleCutOrdering.push_back(static_cast<int>(eDcaZCut));
+      } else if (cutSwitch.ends_with("ItsNCls")) {
+        tc.fParticleCutOrdering.push_back(static_cast<int>(eItsNClsCut));
+      } else if (cutSwitch.ends_with("TpcNClsCrossedRows")) {
+        tc.fParticleCutOrdering.push_back(static_cast<int>(eTpcNClsCrossedRowsCut));
+      } else if (cutSwitch.ends_with("TpcChi2NCl")) {
+        tc.fParticleCutOrdering.push_back(static_cast<int>(eTpcChi2NClCut));
+      } else if (cutSwitch.ends_with("ItsChi2NCl")) {
+        tc.fParticleCutOrdering.push_back(static_cast<int>(eItsChi2NClCut));
+      }
+    }
 
     // *) Book base list:
     auto* temp = new TList();
@@ -996,8 +1440,8 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
     fBaseList.setObject(temp);
 
     // *) Book and nest all other TLists:
+    // *) Book External Hist List
     if (tc.fExternalFileSwitch) {
-      // *) Book External Hist List
       ex.fExternalHistogramsList = new TList();
       ex.fExternalHistogramsList->SetName("ExternalHistograms");
       ex.fExternalHistogramsList->SetOwner(true);
@@ -1011,51 +1455,40 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
     fBaseList->Add(misc.fMiscHistList);
 
     misc.fMiscHistRunNumber = new TProfile("[eRunNumber]", "to be set", 1, 0, 1);
+    misc.fMiscHistRunNumber->SetStats(false);
     misc.fMiscHistRunNumber->GetXaxis()->SetBinLabel(1, "RunNumber");
     misc.fMiscHistList->Add(misc.fMiscHistRunNumber);
 
-    misc.fMiscEventCuts = new TProfile("[eEventCuts]", "Event Level Cuts Switches", EEventCuts_N, 0, EEventCuts_N);
-    for (int i = 1; i <= EEventCuts_N; ++i) {
-      misc.fMiscEventCuts->GetXaxis()->SetBinLabel(i, EventCutsNames[i - 1]);
-      if (tc.fEventCutSwitch[i - 1].starts_with("1")) {
-        misc.fMiscEventCuts->Fill(i - 0.5, 1);
+    if (doprocessRec || doprocessRecSim) {
+      misc.fMiscEventCutsCounter[eRec] = new TH1D("[eEventCutsCounter][eRec]", "Event Level Cuts Counter for Reconstructed Data (Sequential)", eEventCuts_N, 0, eEventCuts_N);
+      misc.fMiscEventCutsCounter[eRec]->SetStats(false);
+      for (int i = 1; i <= eEventCuts_N; ++i) {
+        misc.fMiscEventCutsCounter[eRec]->GetXaxis()->SetBinLabel(i, tc.fEventCutSwitch[i - 1].c_str());
       }
-    }
-    misc.fMiscHistList->Add(misc.fMiscEventCuts);
+      misc.fMiscHistList->Add(misc.fMiscEventCutsCounter[eRec]);
 
-    misc.fMiscEventCutsCounter[eRec] = new TH1D("[eEventCutsCounter][eRec]", "Event Level Cuts Counter for Reconstructed Data (Sequential)", EEventCuts_N, 0, EEventCuts_N);
-    for (int i = 1; i <= EEventCuts_N; ++i) {
-      misc.fMiscEventCutsCounter[eRec]->GetXaxis()->SetBinLabel(i, EventCutsNames[i - 1]);
-    }
-    misc.fMiscHistList->Add(misc.fMiscEventCutsCounter[eRec]);
-
-    misc.fMiscParticleCuts = new TProfile("[eParticleCuts]", "Particle Level Cuts Switches", EParticleCuts_N, 0, EParticleCuts_N);
-    for (int i = 1; i <= EParticleCuts_N; ++i) {
-      misc.fMiscParticleCuts->GetXaxis()->SetBinLabel(i, ParticleCutsNames[i - 1]);
-      if (tc.fParticleCutSwitch[i - 1].starts_with("1")) {
-        misc.fMiscParticleCuts->Fill(i - 0.5, 1);
+      misc.fMiscParticleCutsCounter[eRec] = new TH1D("[eParticleCutsCounter][eRec]", "Particle Level Cuts Counter for Reconstructed Data (Sequential)", eParticleCuts_N, 0, eParticleCuts_N);
+      misc.fMiscParticleCutsCounter[eRec]->SetStats(false);
+      for (int i = 1; i <= eParticleCuts_N; ++i) {
+        misc.fMiscParticleCutsCounter[eRec]->GetXaxis()->SetBinLabel(i, tc.fParticleCutSwitch[i - 1].c_str());
       }
+      misc.fMiscHistList->Add(misc.fMiscParticleCutsCounter[eRec]);
     }
-    misc.fMiscHistList->Add(misc.fMiscParticleCuts);
-
-    misc.fMiscParticleCutsCounter[eRec] = new TH1D("[eParticleCutsCounter][eRec]", "Particle Level Cuts Counter for Reconstructed Data (Sequential)", EParticleCuts_N, 0, EParticleCuts_N);
-    for (int i = 1; i <= EParticleCuts_N; ++i) {
-      misc.fMiscParticleCutsCounter[eRec]->GetXaxis()->SetBinLabel(i, ParticleCutsNames[i - 1]);
-    }
-    misc.fMiscHistList->Add(misc.fMiscParticleCutsCounter[eRec]);
 
     if (doprocessSim || doprocessRecSim) {
-      misc.fMiscParticleCutsCounter[eSim] = new TH1D("[eParticleCutsCounter][eSim]", "Particle Level Cuts Counter for Simulated Data (Sequential)", EParticleCuts_N, 0, EParticleCuts_N);
-      for (int i = 1; i <= EParticleCuts_N; ++i) {
-        misc.fMiscParticleCutsCounter[eSim]->GetXaxis()->SetBinLabel(i, ParticleCutsNames[i - 1]);
-      }
-      misc.fMiscHistList->Add(misc.fMiscParticleCutsCounter[eSim]);
-
-      misc.fMiscEventCutsCounter[eSim] = new TH1D("[eEventCutsCounter][eSim]", "Event Level Cuts Counter for Reconstructed Data (Sequential)", EEventCuts_N, 0, EEventCuts_N);
-      for (int i = 1; i <= EEventCuts_N; ++i) {
-        misc.fMiscEventCutsCounter[eSim]->GetXaxis()->SetBinLabel(i, EventCutsNames[i - 1]);
+      misc.fMiscEventCutsCounter[eSim] = new TH1D("[eEventCutsCounter][eSim]", "Event Level Cuts Counter for Simulated Data (Sequential)", eEventCuts_N, 0, eEventCuts_N);
+      misc.fMiscEventCutsCounter[eSim]->SetStats(false);
+      for (int i = 1; i <= eEventCuts_N; ++i) {
+        misc.fMiscEventCutsCounter[eSim]->GetXaxis()->SetBinLabel(i, tc.fEventCutSwitch[i - 1].c_str());
       }
       misc.fMiscHistList->Add(misc.fMiscEventCutsCounter[eSim]);
+
+      misc.fMiscParticleCutsCounter[eSim] = new TH1D("[eParticleCutsCounter][eSim]", "Particle Level Cuts Counter for Simulated Data (Sequential)", eParticleCuts_N, 0, eParticleCuts_N);
+      misc.fMiscParticleCutsCounter[eSim]->SetStats(false);
+      for (int i = 1; i <= eParticleCuts_N; ++i) {
+        misc.fMiscParticleCutsCounter[eSim]->GetXaxis()->SetBinLabel(i, tc.fParticleCutSwitch[i - 1].c_str());
+      }
+      misc.fMiscHistList->Add(misc.fMiscParticleCutsCounter[eSim]);
     }
 
     // *) Book particle TLists:
@@ -1064,317 +1497,320 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
     pc.fParticleHistList->SetOwner(true);
     fBaseList->Add(pc.fParticleHistList); // any nested TList in the base TList appears as a subdir in the output ROOT file
 
-    // *) Book pt and phi distribution with binning defined through configurables in the json file:
-    std::vector<float> lPtBins = cfPtBins.value;
-    const int nBinsPt = static_cast<int>(lPtBins[0]);
-    const float minPt = lPtBins[1];
-    const float maxPt = lPtBins[2];
-
-    std::vector<float> lPhiBins = cfPhiBins.value;
-    const int nBinsPhi = static_cast<int>(lPhiBins[0]);
-    const float minPhi = lPhiBins[1];
-    const float maxPhi = lPhiBins[2];
-
-    std::vector<float> lEtaBins = cfEtaBins.value;
-    const int nBinsEta = static_cast<int>(lEtaBins[0]);
-    const float minEta = lEtaBins[1];
-    const float maxEta = lEtaBins[2];
-
-    constexpr int NBinsCharge = 5;
-    constexpr float MinCharge = -2.5;
-    constexpr float MaxCharge = 2.5;
+    std::vector<std::vector<float>> lParticleHistBins(eParticleHistograms_N);
+    lParticleHistBins[eHistPt] = cfPtBins.value;
+    lParticleHistBins[eHistPhi] = cfPhiBins.value;
+    lParticleHistBins[eHistEta] = cfEtaBins.value;
+    lParticleHistBins[eHistCharge] = {5, -2.5, 2.5};
+    lParticleHistBins[eHistTpcNClsFound] = cfTpcNClsFoundBins.value;
+    lParticleHistBins[eHistDcaXy] = cfDcaXyBins.value;
+    lParticleHistBins[eHistDcaZ] = cfDcaZBins.value;
+    lParticleHistBins[eHistItsNCls] = cfItsNClsBins.value;
+    lParticleHistBins[eHistItsChi2NCl] = cfItsChi2NClBins.value;
+    lParticleHistBins[eHistTpcChi2NCl] = cfTpcChi2NClBins.value;
+    lParticleHistBins[eHistTpcNClsCrossedRows] = cfTpcNClsCrossedRowsBins.value;
 
     if (doprocessRec || doprocessRecSim) {
-      pc.fParticleHist[eHistPt][eRec][eBefore] = new TH1F("[eHistPt][eRec][eBefore]", "p_{T} distribution for reconstructed particles before cuts", nBinsPt, minPt, maxPt);
-      pc.fParticleHist[eHistPt][eRec][eBefore]->GetXaxis()->SetTitle("p_{T}");
-
-      pc.fParticleHist[eHistPhi][eRec][eBefore] = new TH1F("[eHistPhi][eRec][eBefore]", "#phi distribution for reconstructed particles before cuts", nBinsPhi, minPhi, maxPhi);
-      pc.fParticleHist[eHistPhi][eRec][eBefore]->GetXaxis()->SetTitle("#varphi");
-
-      pc.fParticleHist[eHistEta][eRec][eBefore] = new TH1F("[eHistEta][eRec][eBefore]", "#eta distribution for reconstructed particles before cuts", nBinsEta, minEta, maxEta);
-      pc.fParticleHist[eHistEta][eRec][eBefore]->GetXaxis()->SetTitle("#eta");
-
-      pc.fParticleHist[eHistCharge][eRec][eBefore] = new TH1F("[eHistCharge][eRec][eBefore]", "charge distribution for reconstructed particles before cuts", NBinsCharge, MinCharge, MaxCharge);
-      pc.fParticleHist[eHistCharge][eRec][eBefore]->GetXaxis()->SetTitle("Particle charge");
-
       for (int i = 0; i < eParticleHistograms_N; ++i) {
-        pc.fParticleHist[i][eRec][eBefore]->SetColors(beforeCutLineColor, -1, beforeCutFillColor);
-        pc.fParticleHistList->Add(pc.fParticleHist[i][eRec][eBefore]);
+        const auto& bins = lParticleHistBins[i];
+        for (int ba = 0; ba < eBeforeAfterCuts_N; ++ba) {
+          if (!tc.fMasterCutSwitch && ba == eAfter) {
+            continue;
+          }
+          pc.fParticleHist[i][eRec][ba] = new TH1F(Form("[%s][eRec][%s]", ParticleHistNames[i], CutsNames[ba]), Form("%s Distribution for Reconstructed Particles %s Cuts", ParticleHistTitles[i], CutsTitles[ba]), static_cast<int>(bins[0]), bins[1], bins[2]);
+          pc.fParticleHist[i][eRec][ba]->GetXaxis()->SetTitle(Form("%s", ParticleHistTitles[i]));
+          pc.fParticleHist[i][eRec][ba]->SetColors(lineColor[ba], -1, fillColor[ba]);
+          pc.fParticleHistList->Add(pc.fParticleHist[i][eRec][ba]);
+        } // end of for (int ba = 0; ba < eBeforeAfterCuts_N; ++ba) {
       }
-
-      if (tc.fMasterCutSwitch) {
-        pc.fParticleHist[eHistPt][eRec][eAfter] = new TH1F("[eHistPt][eRec][eAfter]", "p_{T} distribution for reconstructed particles after cuts", nBinsPt, minPt, maxPt);
-        pc.fParticleHist[eHistPt][eRec][eAfter]->GetXaxis()->SetTitle("p_{T}");
-
-        pc.fParticleHist[eHistPhi][eRec][eAfter] = new TH1F("[eHistPhi][eRec][eAfter]", "#phi distribution for reconstructed particles after cuts", nBinsPhi, minPhi, maxPhi);
-        pc.fParticleHist[eHistPhi][eRec][eAfter]->GetXaxis()->SetTitle("#varphi");
-
-        pc.fParticleHist[eHistEta][eRec][eAfter] = new TH1F("[eHistEta][eRec][eAfter]", "#eta distribution for reconstructed particles after cuts", nBinsEta, minEta, maxEta);
-        pc.fParticleHist[eHistEta][eRec][eAfter]->GetXaxis()->SetTitle("#eta");
-
-        pc.fParticleHist[eHistCharge][eRec][eAfter] = new TH1F("[eHistCharge][eRec][eAfter]", "charge distribution for reconstructed particles after cuts", NBinsCharge, MinCharge, MaxCharge);
-        pc.fParticleHist[eHistCharge][eRec][eAfter]->GetXaxis()->SetTitle("Particle charge");
-
-        for (int i = 0; i < eParticleHistograms_N; ++i) {
-          pc.fParticleHist[i][eRec][eAfter]->SetColors(afterCutLineColor, -1, afterCutFillColor);
-          pc.fParticleHistList->Add(pc.fParticleHist[i][eRec][eAfter]);
-        }
-      }
-    }
+    } // end of if (doprocessRec || doprocessRecSim) {
 
     if (doprocessSim || doprocessRecSim) {
-      pc.fParticleHist[eHistPt][eSim][eBefore] = new TH1F("[eHistPt][eSim][eBefore]", "p_{T} distribution for simulated particles before cuts", nBinsPt, minPt, maxPt);
-      pc.fParticleHist[eHistPt][eSim][eBefore]->GetXaxis()->SetTitle("p_{T}");
-
-      pc.fParticleHist[eHistPhi][eSim][eBefore] = new TH1F("[eHistPhi][eSim][eBefore]", "#phi distribution for simulated particles before cuts", nBinsPhi, minPhi, maxPhi);
-      pc.fParticleHist[eHistPhi][eSim][eBefore]->GetXaxis()->SetTitle("#varphi");
-
-      pc.fParticleHist[eHistEta][eSim][eBefore] = new TH1F("[eHistEta][eSim][eBefore]", "#eta distribution for simulated particles before cuts", nBinsEta, minEta, maxEta);
-      pc.fParticleHist[eHistEta][eSim][eBefore]->GetXaxis()->SetTitle("#eta");
-
-      pc.fParticleHist[eHistCharge][eSim][eBefore] = new TH1F("[eHistCharge][eSim][eBefore]", "charge distribution for simulated particles before cuts", NBinsCharge, MinCharge, MaxCharge);
-      pc.fParticleHist[eHistCharge][eSim][eBefore]->GetXaxis()->SetTitle("Particle charge");
-
       for (int i = 0; i < eParticleHistograms_N; ++i) {
-        pc.fParticleHist[i][eSim][eBefore]->SetColors(beforeCutLineColor, -1, beforeCutFillColor);
-        pc.fParticleHistList->Add(pc.fParticleHist[i][eSim][eBefore]);
-      }
-
-      if (tc.fMasterCutSwitch) {
-        pc.fParticleHist[eHistPt][eSim][eAfter] = new TH1F("[eHistPt][eSim][eAfter]", "p_{T} distribution for simulated particles after cuts", nBinsPt, minPt, maxPt);
-        pc.fParticleHist[eHistPt][eSim][eAfter]->GetXaxis()->SetTitle("p_{T}");
-
-        pc.fParticleHist[eHistPhi][eSim][eAfter] = new TH1F("[eHistPhi][eSim][eAfter]", "#phi distribution for simulated particles after cuts", nBinsPhi, minPhi, maxPhi);
-        pc.fParticleHist[eHistPhi][eSim][eAfter]->GetXaxis()->SetTitle("#varphi");
-
-        pc.fParticleHist[eHistEta][eSim][eAfter] = new TH1F("[eHistEta][eSim][eAfter]", "#eta distribution for simulated particles after cuts", nBinsEta, minEta, maxEta);
-        pc.fParticleHist[eHistEta][eSim][eAfter]->GetXaxis()->SetTitle("#eta");
-
-        pc.fParticleHist[eHistCharge][eSim][eAfter] = new TH1F("[eHistCharge][eSim][eAfter]", "charge distribution for simulated particles after cuts", NBinsCharge, MinCharge, MaxCharge);
-        pc.fParticleHist[eHistCharge][eSim][eAfter]->GetXaxis()->SetTitle("Particle charge");
-
-        for (int i = 0; i < eParticleHistograms_N; ++i) {
-          pc.fParticleHist[i][eSim][eAfter]->SetColors(afterCutLineColor, -1, afterCutFillColor);
-          pc.fParticleHistList->Add(pc.fParticleHist[i][eSim][eAfter]);
+        if (i == eHistTpcNClsFound || i == eHistDcaXy || i == eHistDcaZ || i == eHistItsNCls || i == eHistItsChi2NCl || i == eHistTpcChi2NCl || i == eHistTpcNClsCrossedRows) {
+          continue;
         }
+        const auto& bins = lParticleHistBins[i];
+        for (int ba = 0; ba < eBeforeAfterCuts_N; ++ba) {
+          if (!tc.fMasterCutSwitch && ba == eAfter) {
+            continue;
+          }
+          pc.fParticleHist[i][eSim][ba] = new TH1F(Form("[%s][eSim][%s]", ParticleHistNames[i], CutsNames[ba]), Form("%s Distribution for Simulated Particles %s Cuts", ParticleHistTitles[i], CutsTitles[ba]), static_cast<int>(bins[0]), bins[1], bins[2]);
+          pc.fParticleHist[i][eSim][ba]->GetXaxis()->SetTitle(Form("%s", ParticleHistTitles[i]));
+          pc.fParticleHist[i][eSim][ba]->SetColors(lineColor[ba], -1, fillColor[ba]);
+          pc.fParticleHistList->Add(pc.fParticleHist[i][eSim][ba]);
+        } // end of for (int ba = 0; ba < eBeforeAfterCuts_N; ++ba) {
       }
-    }
+    } // end of if (doprocessSim || doprocessRecSim) {
 
-    // Book event-level histograms
+    // *) Book event-level histograms
     ec.fEventHistList = new TList();
     ec.fEventHistList->SetName("EventHistograms");
     ec.fEventHistList->SetOwner(true);
     fBaseList->Add(ec.fEventHistList);
 
-    constexpr std::array<float, 12> DefaultCentBoundaries = {0.f, 5.f, 10.f, 20.f, 30.f, 40.f, 50.f, 60.f, 70.f, 80.f, 90.f, 100.f};
-    constexpr int NDefaultCentBins = DefaultCentBoundaries.size() - 1;
+    for (auto const& str : cfRefMultBins.value) {
+      tc.fRefMultBins.push_back(strToVecFloat(str));
+    }
 
-    std::vector<float> lCent = cfCentBins.value;
-    const int nBinsCent = static_cast<int>(lCent[0]);
-    const float minCent = lCent[1];
-    const float maxCent = lCent[2];
-
-    std::vector<float> lMult = cfMultBins.value;
-    const int nBinsMult = static_cast<int>(lMult[0]);
-    const float minMult = lMult[1];
-    const float maxMult = lMult[2];
-
-    std::vector<float> lMultRef = cfRefMultBins.value;
-    const int nBinsMultRef = static_cast<int>(lMultRef[0]);
-    const float minMultRef = lMultRef[1];
-    const float maxMultRef = lMultRef[2];
-
-    std::vector<float> lVx = cfVxBins.value;
-    const int nBinsVx = static_cast<int>(lVx[0]);
-    const float minVx = lVx[1];
-    const float maxVx = lVx[2];
-
-    std::vector<float> lVy = cfVyBins.value;
-    const int nBinsVy = static_cast<int>(lVy[0]);
-    const float minVy = lVy[1];
-    const float maxVy = lVy[2];
-
-    std::vector<float> lVz = cfVzBins.value;
-    const int nBinsVz = static_cast<int>(lVz[0]);
-    const float minVz = lVz[1];
-    const float maxVz = lVz[2];
-
-    std::vector<float> lIp = cfIpBins.value;
-    const int nBinsIp = static_cast<int>(lIp[0]);
-    const float minIp = lIp[1];
-    const float maxIp = lIp[2];
+    std::vector<std::vector<float>> lEventHistBins(eEventHistograms_N);
+    lEventHistBins[eHistCentrality] = cfCentBins.value;
+    lEventHistBins[eHistMult] = cfMultBins.value;
+    lEventHistBins[eHistRefMult] = tc.fRefMultBins[tc.fMultiplicityTables];
+    lEventHistBins[eHistVertexX] = cfVxBins.value;
+    lEventHistBins[eHistVertexY] = cfVyBins.value;
+    lEventHistBins[eHistVertexZ] = cfVzBins.value;
+    lEventHistBins[eHistImpactParameter] = cfIpBins.value;
+    lEventHistBins[eHistNumContrib] = cfNumContribBins.value;
+    lEventHistBins[eHistOccupancy] = cfOccuBins.value;
 
     if (doprocessRec || doprocessRecSim) {
-      ec.fEventHist[eHistCentrality][eRec][eBefore] = new TH1F("[eHistCentrality][eRec][eBefore]", "Centrality (reconstructed) before cuts", nBinsCent, minCent, maxCent);
-      ec.fEventHist[eHistCentrality][eRec][eBefore]->GetXaxis()->SetTitle(Form("Centrality (%s)", CentralityEstimatorNames[tc.fCentralityEstimator]));
-
-      ec.fEventHist[eHistMultiplicity][eRec][eBefore] = new TH1F("[eHistMultiplicity][eRec][eBefore]", "Multiplicity (reconstructed) before cuts", nBinsMult, minMult, maxMult);
-      ec.fEventHist[eHistMultiplicity][eRec][eBefore]->GetXaxis()->SetTitle("Multiplicity (track.size())");
-
-      ec.fEventHist[eHistReferenceMultiplicity][eRec][eBefore] = new TH1F("[eHistReferenceMultiplicity][eRec][eBefore]", "Reference Multiplicity before cuts", nBinsMultRef, minMultRef, maxMultRef);
-      ec.fEventHist[eHistReferenceMultiplicity][eRec][eBefore]->GetXaxis()->SetTitle(Form("Reference Multiplicity (%s)", MultiplicityTablesNames[tc.fMultiplicityTables]));
-
-      ec.fEventHist[eHistVertexX][eRec][eBefore] = new TH1F("[eHistVertexX][eRec][eBefore]", "Vertex X (reconstructed) before cuts", nBinsVx, minVx, maxVx);
-      ec.fEventHist[eHistVertexX][eRec][eBefore]->GetXaxis()->SetTitle("Vertex X");
-
-      ec.fEventHist[eHistVertexY][eRec][eBefore] = new TH1F("[eHistVertexY][eRec][eBefore]", "Vertex Y (reconstructed) before cuts", nBinsVy, minVy, maxVy);
-      ec.fEventHist[eHistVertexY][eRec][eBefore]->GetXaxis()->SetTitle("Vertex Y");
-
-      ec.fEventHist[eHistVertexZ][eRec][eBefore] = new TH1F("[eHistVertexZ][eRec][eBefore]", "Vertex Z (reconstructed) before cuts", nBinsVz, minVz, maxVz);
-      ec.fEventHist[eHistVertexZ][eRec][eBefore]->GetXaxis()->SetTitle("Vertex Z");
-
       for (int i = 0; i < eEventHistograms_N; ++i) {
-        if (i != eHistImpactParameter) {
-          ec.fEventHist[i][eRec][eBefore]->SetColors(beforeCutLineColor, -1, beforeCutFillColor);
-          ec.fEventHistList->Add(ec.fEventHist[i][eRec][eBefore]);
+        if (i == eHistImpactParameter) { // no impact parameter for Rec
+          continue;
         }
-      }
-
-      if (tc.fMasterCutSwitch) {
-        ec.fEventHist[eHistCentrality][eRec][eAfter] = new TH1F("[eHistCentrality][eRec][eAfter]", "Centrality (reconstructed) after cuts", nBinsCent, minCent, maxCent);
-        ec.fEventHist[eHistCentrality][eRec][eAfter]->GetXaxis()->SetTitle(Form("Centrality (%s)", CentralityEstimatorNames[tc.fCentralityEstimator]));
-
-        ec.fEventHist[eHistMultiplicity][eRec][eAfter] = new TH1F("[eHistMultiplicity][eRec][eAfter]", "Multiplicity (reconstructed) after cuts", nBinsMult, minMult, maxMult);
-        ec.fEventHist[eHistMultiplicity][eRec][eAfter]->GetXaxis()->SetTitle("Multiplicity (track.size())");
-
-        ec.fEventHist[eHistReferenceMultiplicity][eRec][eAfter] = new TH1F("[eHistReferenceMultiplicity][eRec][eAfter]", "Reference Multiplicity after cuts", nBinsMultRef, minMultRef, maxMultRef);
-        ec.fEventHist[eHistReferenceMultiplicity][eRec][eAfter]->GetXaxis()->SetTitle(Form("Reference Multiplicity (%s)", MultiplicityTablesNames[tc.fMultiplicityTables]));
-
-        ec.fEventHist[eHistVertexX][eRec][eAfter] = new TH1F("[eHistVertexX][eRec][eAfter]", "Vertex X (reconstructed) after cuts", nBinsVx, minVx, maxVx);
-        ec.fEventHist[eHistVertexX][eRec][eAfter]->GetXaxis()->SetTitle("Vertex X");
-
-        ec.fEventHist[eHistVertexY][eRec][eAfter] = new TH1F("[eHistVertexY][eRec][eAfter]", "Vertex Y (reconstructed) after cuts", nBinsVy, minVy, maxVy);
-        ec.fEventHist[eHistVertexY][eRec][eAfter]->GetXaxis()->SetTitle("Vertex Y");
-
-        ec.fEventHist[eHistVertexZ][eRec][eAfter] = new TH1F("[eHistVertexZ][eRec][eAfter]", "Vertex Z (reconstructed) after cuts", nBinsVz, minVz, maxVz);
-        ec.fEventHist[eHistVertexZ][eRec][eAfter]->GetXaxis()->SetTitle("Vertex Z");
-
-        for (int i = 0; i < eEventHistograms_N; ++i) {
-          if (i != eHistImpactParameter) {
-            ec.fEventHist[i][eRec][eAfter]->SetColors(afterCutLineColor, -1, afterCutFillColor);
-            ec.fEventHistList->Add(ec.fEventHist[i][eRec][eAfter]);
+        const auto& bins = lEventHistBins[i];
+        for (int ba = 0; ba < eBeforeAfterCuts_N; ++ba) {
+          if (!tc.fMasterCutSwitch && ba == eAfter) {
+            continue;
           }
-        } // end of for (int i = 0; i < eEventHistograms_N; ++i) {
-      } // end of if (tc.fMasterCutSwitch) {
+          ec.fEventHist[i][eRec][ba] = new TH1F(Form("[%s][eRec][%s]", EventHistNames[i], CutsNames[ba]), Form("%s (Reconstructed) %s Cuts", EventHistTitles[i], CutsTitles[ba]), static_cast<int>(bins[0]), bins[1], bins[2]);
+          ec.fEventHist[i][eRec][ba]->GetXaxis()->SetTitle(Form("%s", EventHistTitles[i]));
+          ec.fEventHist[i][eRec][ba]->SetColors(lineColor[ba], -1, fillColor[ba]);
+          ec.fEventHistList->Add(ec.fEventHist[i][eRec][ba]);
+        } // end of for (int ba = 0; ba < eBeforeAfterCuts_N; ++ba) {
+      } // end of for (int i = 0; i < eEventHistograms_N; ++i) {
+      ec.fEventHist[eHistCentrality][eRec][eBefore]->GetXaxis()->SetTitle(Form("%s (%s)", EventHistTitles[eHistCentrality], CentralityEstimatorNames[tc.fCentralityEstimator]));
+      ec.fEventHist[eHistCentrality][eRec][eAfter]->GetXaxis()->SetTitle(Form("%s (%s)", EventHistTitles[eHistCentrality], CentralityEstimatorNames[tc.fCentralityEstimator]));
+      ec.fEventHist[eHistRefMult][eRec][eBefore]->GetXaxis()->SetTitle(Form("%s (%s)", EventHistTitles[eHistRefMult], MultiplicityTablesNames[tc.fMultiplicityTables]));
+      ec.fEventHist[eHistRefMult][eRec][eAfter]->GetXaxis()->SetTitle(Form("%s (%s)", EventHistTitles[eHistRefMult], MultiplicityTablesNames[tc.fMultiplicityTables]));
+      ec.fEventHist[eHistOccupancy][eRec][eBefore]->GetXaxis()->SetTitle(Form("%s (%s)", EventHistTitles[eHistOccupancy], OccupancyEstimatorNames[tc.fOccupancyEstimator]));
+      ec.fEventHist[eHistOccupancy][eRec][eAfter]->GetXaxis()->SetTitle(Form("%s (%s)", EventHistTitles[eHistOccupancy], OccupancyEstimatorNames[tc.fOccupancyEstimator]));
+    } // end of if (doprocessRec || doprocessRecSim) {
+
+    if (doprocessSim || doprocessRecSim) {
+      for (int i = 0; i < eEventHistograms_N; ++i) {
+        if (i == eHistRefMult || i == eHistNumContrib || i == eHistOccupancy) { // no RefMult for Sim
+          continue;
+        }
+        const auto& bins = lEventHistBins[i];
+        for (int ba = 0; ba < eBeforeAfterCuts_N; ++ba) {
+          if (!tc.fMasterCutSwitch && ba == eAfter) {
+            continue;
+          }
+          ec.fEventHist[i][eSim][ba] = new TH1F(Form("[%s][eSim][%s]", EventHistNames[i], CutsNames[ba]), Form("%s (Simulated) %s Cuts", EventHistTitles[i], CutsTitles[ba]), static_cast<int>(bins[0]), bins[1], bins[2]);
+          ec.fEventHist[i][eSim][ba]->GetXaxis()->SetTitle(Form("%s", EventHistTitles[i]));
+          ec.fEventHist[i][eSim][ba]->SetColors(lineColor[ba], -1, fillColor[ba]);
+          ec.fEventHistList->Add(ec.fEventHist[i][eSim][ba]);
+        } // end of for (int ba = 0; ba < eBeforeAfterCuts_N; ++ba) {
+      } // end of for (int i = 0; i < eEventHistograms_N; ++i) {
+      ec.fEventHist[eHistCentrality][eSim][eBefore]->GetXaxis()->SetTitle(Form("%s (calculated from I.P.)", EventHistTitles[eHistCentrality]));
+      ec.fEventHist[eHistCentrality][eSim][eAfter]->GetXaxis()->SetTitle(Form("%s (calculated from I.P.)", EventHistTitles[eHistCentrality]));
+    } // end of if (doprocessSim || doprocessRecSim) {
+
+    // *) Book observales TLists:
+    for (auto const& str : tc.fObsHarmCentStr) {
+      tc.fObsHarmCentVec.push_back(strToVecInt(str));
+    }
+    for (auto const& str : tc.fObsHarmGapCentStr) {
+      tc.fObsHarmGapCentVec.push_back(strToVecInt(str));
+    }
+    for (auto const& str : tc.fObsHarmMultStr) {
+      tc.fObsHarmMultVec.push_back(strToVecInt(str));
+    }
+    tc.nObsHarmCent = static_cast<int>(tc.fObsHarmCentStr.size());
+    tc.nObsHarmGapCent = static_cast<int>(tc.fObsHarmGapCentStr.size());
+    tc.nObsHarmMult = static_cast<int>(tc.fObsHarmMultStr.size());
+
+    obs.fCent.resize(tc.nObsHarmCent, {nullptr, nullptr});
+    obs.fCentGap.resize(tc.nObsHarmGapCent, {nullptr, nullptr});
+    obs.fMult.resize(tc.nObsHarmMult, {nullptr, nullptr});
+
+    const std::vector<int> allNCorrelator = {tc.nObsHarmCent, tc.nObsHarmGapCent, tc.nObsHarmMult};
+    const std::vector<std::vector<std::vector<int>>> allHarm = {tc.fObsHarmCentVec, tc.fObsHarmGapCentVec, tc.fObsHarmMultVec};
+    for (std::size_t i = 0; i < allNCorrelator.size(); ++i) {
+      tc.maxCorrelator = std::max(tc.maxCorrelator, allNCorrelator[i]);
+      for (std::size_t j = 0; j < allHarm[i].size(); ++j) {
+        int sum = 0;
+        for (int const& harmonic : allHarm[i][j]) {
+          sum += std::abs(harmonic);
+        }
+        tc.maxHarmSum = std::max(tc.maxHarmSum, sum);
+      }
+    }
+
+    const std::vector<double> defaultCentBoundaries = {0., 5., 10., 20., 30., 40., 50., 60., 70., 80.};
+    const int nDefaultCentBins = defaultCentBoundaries.size() - 1;
+    for (auto const& str : cfObsSelTrackBins.value) {
+      tc.fObsSelTrackBins.push_back(strToVecFloat(str));
+    }
+
+    obs.fObservablesCentList = new TList();
+    obs.fObservablesCentList->SetName("ObservablesCent");
+    obs.fObservablesCentList->SetOwner(true);
+    fBaseList->Add(obs.fObservablesCentList);
+
+    if (doprocessRec || doprocessRecSim) {
+      for (int i = 0; i < tc.nObsHarmCent; ++i) {
+        obs.fCent[i][eRec] = new TProfile(Form("fCent[%s][eRec]", tc.fObsHarmCentStr[i].c_str()), Form("#LT#LT%d#GT#GT_{%s} for Reconstructed Data after Cuts", static_cast<int>(tc.fObsHarmCentVec[i].size()), tc.fObsHarmCentStr[i].c_str()), nDefaultCentBins, defaultCentBoundaries.data());
+        obs.fCent[i][eRec]->GetXaxis()->SetTitle(Form("Centrality (%s)", CentralityEstimatorNames[tc.fCentralityEstimator]));
+        obs.fCent[i][eRec]->GetYaxis()->SetTitle(Form("#LT#LT%d#GT#GT_{%s}", static_cast<int>(tc.fObsHarmCentVec[i].size()), tc.fObsHarmCentStr[i].c_str()));
+        obs.fCent[i][eRec]->SetStats(false);
+        obs.fObservablesCentList->Add(obs.fCent[i][eRec]);
+      }
+      for (int i = 0; i < tc.nObsHarmGapCent; ++i) {
+        obs.fCentGap[i][eRec] = new TProfile(Form("fCentGap[%s][eRec]", tc.fObsHarmGapCentStr[i].c_str()), Form("#LT#LT2#GT#GT_{%s} |#Delta #eta| > %.2f for Reconstructed Data after Cuts", tc.fObsHarmGapCentStr[i].c_str(), tc.fEtaGap), nDefaultCentBins, defaultCentBoundaries.data());
+        obs.fCentGap[i][eRec]->GetXaxis()->SetTitle(Form("Centrality (%s)", CentralityEstimatorNames[tc.fCentralityEstimator]));
+        obs.fCentGap[i][eRec]->GetYaxis()->SetTitle(Form("#LT#LT2#GT#GT_{%s}", tc.fObsHarmGapCentStr[i].c_str()));
+        obs.fCentGap[i][eRec]->SetStats(false);
+        obs.fObservablesCentList->Add(obs.fCentGap[i][eRec]);
+      }
     }
 
     if (doprocessSim || doprocessRecSim) {
-      ec.fEventHist[eHistCentrality][eSim][eBefore] = new TH1F("[eHistCentrality][eSim][eBefore]", "Centrality (simulated) before cuts", nBinsCent, minCent, maxCent);
-      ec.fEventHist[eHistCentrality][eSim][eBefore]->GetXaxis()->SetTitle(Form("Centrality (%s)", CentralityEstimatorNames[tc.fCentralityEstimator]));
-
-      ec.fEventHist[eHistMultiplicity][eSim][eBefore] = new TH1F("[eHistMultiplicity][eSim][eBefore]", "Multiplicity (simulated) before cuts", nBinsMult, minMult, maxMult);
-      ec.fEventHist[eHistMultiplicity][eSim][eBefore]->GetXaxis()->SetTitle("Multiplicity (track.size())");
-
-      ec.fEventHist[eHistVertexX][eSim][eBefore] = new TH1F("[eHistVertexX][eSim][eBefore]", "Vertex X (simulated) before cuts", nBinsVx, minVx, maxVx);
-      ec.fEventHist[eHistVertexX][eSim][eBefore]->GetXaxis()->SetTitle("Vertex X");
-
-      ec.fEventHist[eHistVertexY][eSim][eBefore] = new TH1F("[eHistVertexY][eSim][eBefore]", "Vertex Y (simulated) before cuts", nBinsVy, minVy, maxVy);
-      ec.fEventHist[eHistVertexY][eSim][eBefore]->GetXaxis()->SetTitle("Vertex Y");
-
-      ec.fEventHist[eHistVertexZ][eSim][eBefore] = new TH1F("[eHistVertexZ][eSim][eBefore]", "Vertex Z (simulated) before cuts", nBinsVz, minVz, maxVz);
-      ec.fEventHist[eHistVertexZ][eSim][eBefore]->GetXaxis()->SetTitle("Vertex Z");
-
-      ec.fEventHist[eHistImpactParameter][eSim][eBefore] = new TH1F("[eHistImpactParameter][eSim][eBefore]", "Impact Parameter (simulated) before cuts", nBinsIp, minIp, maxIp);
-      ec.fEventHist[eHistImpactParameter][eSim][eBefore]->GetXaxis()->SetTitle("Impact Parameter");
-
-      for (int i = 0; i < eEventHistograms_N; ++i) {
-        if (i != eHistReferenceMultiplicity) {
-          ec.fEventHist[i][eSim][eBefore]->SetColors(beforeCutLineColor, -1, beforeCutFillColor);
-          ec.fEventHistList->Add(ec.fEventHist[i][eSim][eBefore]);
-        }
+      obs.fObservablesMultList = new TList();
+      obs.fObservablesMultList->SetName("ObservablesMult");
+      obs.fObservablesMultList->SetOwner(true);
+      fBaseList->Add(obs.fObservablesMultList);
+      for (int i = 0; i < tc.nObsHarmCent; ++i) {
+        obs.fCent[i][eSim] = new TProfile(Form("fCent[%s][eSim]", tc.fObsHarmCentStr[i].c_str()), Form("#LT#LT%d#GT#GT_{%s} for Simulated Data after Cuts", static_cast<int>(tc.fObsHarmCentVec[i].size()), tc.fObsHarmCentStr[i].c_str()), nDefaultCentBins, defaultCentBoundaries.data());
+        obs.fCent[i][eSim]->GetXaxis()->SetTitle(Form("Centrality (calculated from I.P.)"));
+        obs.fCent[i][eSim]->GetYaxis()->SetTitle(Form("#LT#LT%d#GT#GT_{%s}", static_cast<int>(tc.fObsHarmCentVec[i].size()), tc.fObsHarmCentStr[i].c_str()));
+        obs.fCent[i][eSim]->SetStats(false);
+        obs.fObservablesCentList->Add(obs.fCent[i][eSim]);
       }
-
-      if (tc.fMasterCutSwitch) {
-        ec.fEventHist[eHistCentrality][eSim][eAfter] = new TH1F("[eHistCentrality][eSim][eAfter]", "Centrality (simulated) after cuts", nBinsCent, minCent, maxCent);
-        ec.fEventHist[eHistCentrality][eSim][eAfter]->GetXaxis()->SetTitle(Form("Centrality (%s)", CentralityEstimatorNames[tc.fCentralityEstimator]));
-
-        ec.fEventHist[eHistMultiplicity][eSim][eAfter] = new TH1F("[eHistMultiplicity][eSim][eAfter]", "Multiplicity (simulated) after cuts", nBinsMult, minMult, maxMult);
-        ec.fEventHist[eHistMultiplicity][eSim][eAfter]->GetXaxis()->SetTitle("Multiplicity (track.size())");
-
-        ec.fEventHist[eHistVertexX][eSim][eAfter] = new TH1F("[eHistVertexX][eSim][eAfter]", "Vertex X (simulated) after cuts", nBinsVx, minVx, maxVx);
-        ec.fEventHist[eHistVertexX][eSim][eAfter]->GetXaxis()->SetTitle("Vertex X");
-
-        ec.fEventHist[eHistVertexY][eSim][eAfter] = new TH1F("[eHistVertexY][eSim][eAfter]", "Vertex Y (simulated) after cuts", nBinsVy, minVy, maxVy);
-        ec.fEventHist[eHistVertexY][eSim][eAfter]->GetXaxis()->SetTitle("Vertex Y");
-
-        ec.fEventHist[eHistVertexZ][eSim][eAfter] = new TH1F("[eHistVertexZ][eSim][eAfter]", "Vertex Z (simulated) after cuts", nBinsVz, minVz, maxVz);
-        ec.fEventHist[eHistVertexZ][eSim][eAfter]->GetXaxis()->SetTitle("Vertex Z");
-
-        ec.fEventHist[eHistImpactParameter][eSim][eAfter] = new TH1F("[eHistImpactParameter][eSim][eAfter]", "Impact Parameter (simulated) after cuts", nBinsIp, minIp, maxIp);
-        ec.fEventHist[eHistImpactParameter][eSim][eAfter]->GetXaxis()->SetTitle("Impact Parameter");
-
-        for (int i = 0; i < eEventHistograms_N; ++i) {
-          if (i != eHistReferenceMultiplicity) {
-            ec.fEventHist[i][eSim][eAfter]->SetColors(afterCutLineColor, -1, afterCutFillColor);
-            ec.fEventHistList->Add(ec.fEventHist[i][eSim][eAfter]);
-          }
-        }
+      for (int i = 0; i < tc.nObsHarmGapCent; ++i) {
+        obs.fCentGap[i][eSim] = new TProfile(Form("fCentGap[%s][eSim]", tc.fObsHarmGapCentStr[i].c_str()), Form("#LT#LT2#GT#GT_{%s} |#Delta #eta| > %.2f for Simulated Data after Cuts", tc.fObsHarmGapCentStr[i].c_str(), tc.fEtaGap), nDefaultCentBins, defaultCentBoundaries.data());
+        obs.fCentGap[i][eSim]->GetXaxis()->SetTitle("Centrality (calculated from I.P.)");
+        obs.fCentGap[i][eSim]->GetYaxis()->SetTitle(Form("#LT#LT2#GT#GT_{%s}", tc.fObsHarmGapCentStr[i].c_str()));
+        obs.fCentGap[i][eSim]->SetStats(false);
+        obs.fObservablesCentList->Add(obs.fCentGap[i][eSim]);
       }
-    }
-
-    // *) Book observales TLists:
-    obs.fObservablesList = new TList();
-    obs.fObservablesList->SetName("Observables");
-    obs.fObservablesList->SetOwner(true);
-    fBaseList->Add(obs.fObservablesList);
-
-    if (doprocessRec || doprocessRecSim) {
-      obs.fProfTwo[eRec] = new TProfile("fProfTwo[eRec]", "Two particle correlation for reconstructed data after cuts", NDefaultCentBins, DefaultCentBoundaries.data());
-      obs.fProfTwo[eRec]->GetXaxis()->SetTitle(Form("Centrality (%s)", CentralityEstimatorNames[tc.fCentralityEstimator]));
-      obs.fProfTwo[eRec]->GetYaxis()->SetTitle("#LT#LTk#GT#GT");
-      obs.fProfTwo[eRec]->Sumw2();
-      obs.fObservablesList->Add(obs.fProfTwo[eRec]);
-
-      obs.fProfTwoGap[eRec] = new TProfile("fProfTwoGap[eRec]", "Two particle correlation for reconstructed data after cuts with #eta gap", NDefaultCentBins, DefaultCentBoundaries.data());
-      obs.fProfTwo[eRec]->GetXaxis()->SetTitle(Form("Centrality (%s)", CentralityEstimatorNames[tc.fCentralityEstimator]));
-      obs.fProfTwoGap[eRec]->GetYaxis()->SetTitle("#LT#LTk#GT#GT");
-      obs.fProfTwoGap[eRec]->Sumw2();
-      obs.fObservablesList->Add(obs.fProfTwoGap[eRec]);
-
-      if (doprocessRecSim) {
-        obs.fProfTwo[eSim] = new TProfile("fProfTwo[eSim]", "Two particle correlation for simulated data after cuts", NDefaultCentBins, DefaultCentBoundaries.data());
-        obs.fProfTwo[eSim]->GetXaxis()->SetTitle("Centrality");
-        obs.fProfTwo[eSim]->GetYaxis()->SetTitle("#LT#LTk#GT#GT");
-        obs.fProfTwo[eSim]->Sumw2();
-        obs.fObservablesList->Add(obs.fProfTwo[eSim]);
-
-        obs.fProfTwoGap[eSim] = new TProfile("fProfTwoGap[eSim]", "Two particle correlation for simulated data after cuts with #eta gap", NDefaultCentBins, DefaultCentBoundaries.data());
-        obs.fProfTwoGap[eSim]->GetXaxis()->SetTitle("Centrality");
-        obs.fProfTwoGap[eSim]->GetYaxis()->SetTitle("#LT#LTk#GT#GT");
-        obs.fProfTwoGap[eSim]->Sumw2();
-        obs.fObservablesList->Add(obs.fProfTwoGap[eSim]);
+      for (int i = 0; i < tc.nObsHarmMult; ++i) {
+        obs.fMult[i][eSim] = new TProfile(Form("fMult[%s][eSim]", tc.fObsHarmMultStr[i].c_str()), Form("#LT#LT%d#GT#GT_{%s} for Simulated Data after Cuts", static_cast<int>(tc.fObsHarmMultVec[i].size()), tc.fObsHarmMultStr[i].c_str()), static_cast<int>(tc.fObsSelTrackBins[1][0]), tc.fObsSelTrackBins[1][1], tc.fObsSelTrackBins[1][2]);
+        obs.fMult[i][eSim]->GetXaxis()->SetTitle("Number of selected tracks");
+        obs.fMult[i][eSim]->SetStats(false);
+        obs.fMult[i][eSim]->GetYaxis()->SetTitle(Form("#LT#LT%d#GT#GT_{%s}", static_cast<int>(tc.fObsHarmMultVec[i].size()), tc.fObsHarmMultStr[i].c_str()));
+        obs.fObservablesMultList->Add(obs.fMult[i][eSim]);
+        if (doprocessRecSim) {
+          obs.fMult[i][eRec] = new TProfile(Form("fMult[%s][eRec]", tc.fObsHarmMultStr[i].c_str()), Form("#LT#LT%d#GT#GT_{%s} for Reconstructed Data after Cuts", static_cast<int>(tc.fObsHarmMultVec[i].size()), tc.fObsHarmMultStr[i].c_str()), static_cast<int>(tc.fObsSelTrackBins[1][0]), tc.fObsSelTrackBins[1][1], tc.fObsSelTrackBins[1][2]);
+          obs.fMult[i][eRec]->GetXaxis()->SetTitle("Number of selected tracks");
+          obs.fMult[i][eRec]->SetStats(false);
+          obs.fMult[i][eRec]->GetYaxis()->SetTitle(Form("#LT#LT%d#GT#GT_{%s}", static_cast<int>(tc.fObsHarmMultVec[i].size()), tc.fObsHarmMultStr[i].c_str()));
+          obs.fObservablesMultList->Add(obs.fMult[i][eRec]);
+        }
       }
     }
 
     // *) Book and QA TLists:
     if (tc.fQualityAssuranceSwitch) {
-      std::vector<float> lContrib = cfContribBins.value;
-      const int nBinsContrib = static_cast<int>(lContrib[0]);
-      const float minContrib = lContrib[1];
-      const float maxContrib = lContrib[2];
       qa.fQualityAssuranceList = new TList();
       qa.fQualityAssuranceList->SetName("QualityAssurance");
       qa.fQualityAssuranceList->SetOwner(true);
       fBaseList->Add(qa.fQualityAssuranceList);
 
       if (doprocessRec || doprocessRecSim) {
-        for (int i = 0; i < eBeforeAfterCuts_N; ++i) {
-          qa.fHistMultNContrib[i] = new TH2F(Form("fHistMultNContrib[%s]", CutsNames[i]), Form("refMult vs. nContributors %s cuts", CutsNames[i]), nBinsMultRef, minMultRef, maxMultRef, nBinsContrib, minContrib, maxContrib);
-          qa.fHistMultNContrib[i]->GetXaxis()->SetTitle(Form("Reference Multiplicity (%s)", MultiplicityTablesNames[tc.fMultiplicityTables]));
-          qa.fHistMultNContrib[i]->GetYaxis()->SetTitle("Number of contributors");
-          qa.fQualityAssuranceList->Add(qa.fHistMultNContrib[i]);
+        const auto& nContribBins = lEventHistBins[eHistNumContrib];
+        const auto& refMultBins = lEventHistBins[eHistRefMult];
+        const auto& centBins = lEventHistBins[eHistCentrality];
+        const std::vector<double> qaSelTrackHighCentBoundaries = {50.f, 60.f, 70.f, 80.f};
+        const std::vector<double> qaSelTrackLowCentBoundaries = {0.f, 5.f, 10.f, 20.f, 30.f, 40.f, 50.f};
+        const int nQaSelTrackHighCentBins = qaSelTrackHighCentBoundaries.size() - 1;
+        const int nQaSelTrackLowCentBins = qaSelTrackLowCentBoundaries.size() - 1;
+
+        tc.fQASelTrackBins.reserve(cfQaSelTrackBins.value.size());
+        for (auto const& str : cfQaSelTrackBins.value) {
+          tc.fQASelTrackBins.push_back(strToVecFloat(str));
         }
 
-        if (doprocessRecSim) {
-          for (int i = 0; i < eBeforeAfterCuts_N; ++i) {
-            qa.fHistCentralityRecSim[i] = new TH2F(Form("fHistCentralityRecSim[%s]", CutsNames[i]), Form("Centrality Rec vs Sim %s cuts", CutsNames[i]), nBinsCent, minCent, maxCent, nBinsCent, minCent, maxCent);
-            qa.fHistCentralityRecSim[i]->GetXaxis()->SetTitle("Centrality (reconstructed)");
-            qa.fHistCentralityRecSim[i]->GetYaxis()->SetTitle("Centrality (simulated)");
-            qa.fQualityAssuranceList->Add(qa.fHistCentralityRecSim[i]);
-          }
-        } // end of if (doprocessRecSim) {
+        for (int i = 0; i < eBeforeAfterCuts_N; ++i) {
+          qa.fHistMultNContrib[i] = new TH2F(Form("fHistMultNContrib[%s]", CutsNames[i]), Form("refMult vs. nContributors %s Cuts", CutsNames[i]), static_cast<int>(refMultBins[0]), refMultBins[1], refMultBins[2], static_cast<int>(nContribBins[0]), nContribBins[1], nContribBins[2]);
+          qa.fHistMultNContrib[i]->GetXaxis()->SetTitle(Form("Reference Multiplicity (%s)", MultiplicityTablesNames[tc.fMultiplicityTables]));
+          qa.fHistMultNContrib[i]->GetYaxis()->SetTitle("Number of contributors");
+          qa.fHistMultNContrib[i]->SetStats(false);
+          qa.fQualityAssuranceList->Add(qa.fHistMultNContrib[i]);
+
+          qa.fHistCorrCent[i] = new TH2F(Form("fHistCorrCent[%s]", CutsNames[i]), Form("Centrality (%s) vs. Centrality (%s) %s Cuts", CentralityEstimatorNames[tc.fCorrCent[0]], CentralityEstimatorNames[tc.fCorrCent[1]], CutsNames[i]), static_cast<int>(centBins[0]), centBins[1], centBins[2], static_cast<int>(centBins[0]), centBins[1], centBins[2]);
+          qa.fHistCorrCent[i]->GetXaxis()->SetTitle(Form("Centrality (%s)", CentralityEstimatorNames[tc.fCorrCent[0]]));
+          qa.fHistCorrCent[i]->GetYaxis()->SetTitle(Form("Centrality (%s)", CentralityEstimatorNames[tc.fCorrCent[1]]));
+          qa.fHistCorrCent[i]->SetStats(false);
+          qa.fQualityAssuranceList->Add(qa.fHistCorrCent[i]);
+
+          qa.fHistSelTrackHighCent[i] = new TH2F(Form("fHistSelTrackHighCent[%s]", CutsNames[i]), Form("Selected Tracks in 50-80%% %s cuts", CutsNames[i]), static_cast<int>(tc.fQASelTrackBins[i][0]), tc.fQASelTrackBins[i][1], tc.fQASelTrackBins[i][2], nQaSelTrackHighCentBins, qaSelTrackHighCentBoundaries.data());
+          qa.fHistSelTrackHighCent[i]->GetXaxis()->SetTitle("Number of selected tracks");
+          qa.fHistSelTrackHighCent[i]->GetYaxis()->SetTitle(Form("Centrality (%s)", CentralityEstimatorNames[tc.fCentralityEstimator]));
+          qa.fHistSelTrackHighCent[i]->SetStats(false);
+          qa.fQualityAssuranceList->Add(qa.fHistSelTrackHighCent[i]);
+
+          qa.fHistSelTrackLowCent[i] = new TH2F(Form("fHistSelTrackLowCent[%s]", CutsNames[i]), Form("Selected Tracks in 0-50%% %s cuts", CutsNames[i]), static_cast<int>(tc.fObsSelTrackBins[0][0]), tc.fObsSelTrackBins[i][1], tc.fObsSelTrackBins[i][2], nQaSelTrackLowCentBins, qaSelTrackLowCentBoundaries.data());
+          qa.fHistSelTrackLowCent[i]->GetXaxis()->SetTitle("Number of selected tracks");
+          qa.fHistSelTrackLowCent[i]->GetYaxis()->SetTitle(Form("Centrality (%s)", CentralityEstimatorNames[tc.fCentralityEstimator]));
+          qa.fHistSelTrackLowCent[i]->SetStats(false);
+          qa.fQualityAssuranceList->Add(qa.fHistSelTrackLowCent[i]);
+
+          qa.fHistCentRefMult[i] = new TH2F(Form("fHistCentRefMult[%s]", CutsNames[i]), Form("Reference Multiplicity vs. Centrality %s cuts", CutsNames[i]), static_cast<int>(refMultBins[0]), refMultBins[1], refMultBins[2], static_cast<int>(centBins[0]), centBins[1], centBins[2]);
+          qa.fHistCentRefMult[i]->GetXaxis()->SetTitle(Form("Reference Multiplicity (%s)", MultiplicityTablesNames[tc.fMultiplicityTables]));
+          qa.fHistCentRefMult[i]->GetYaxis()->SetTitle(Form("Centrality (%s)", CentralityEstimatorNames[tc.fCentralityEstimator]));
+          qa.fHistCentRefMult[i]->SetStats(false);
+          qa.fQualityAssuranceList->Add(qa.fHistCentRefMult[i]);
+
+          qa.fHistCorrRefMult[i] = new TH2F(Form("fHistCorrRefMult[%s]", CutsNames[i]), Form("Reference Multiplicity (%s) vs. Reference Multiplicity (%s) %s cuts", MultiplicityTablesNames[tc.fCorrRefMult[0]], MultiplicityTablesNames[tc.fCorrRefMult[1]], CutsNames[i]), static_cast<int>(tc.fRefMultBins[tc.fCorrRefMult[0]][0]), tc.fRefMultBins[tc.fCorrRefMult[0]][1], tc.fRefMultBins[tc.fCorrRefMult[0]][2], static_cast<int>(tc.fRefMultBins[tc.fCorrRefMult[1]][0]), tc.fRefMultBins[tc.fCorrRefMult[1]][1], tc.fRefMultBins[tc.fCorrRefMult[1]][2]);
+          qa.fHistCorrRefMult[i]->GetXaxis()->SetTitle(Form("Reference Multiplicity (%s)", MultiplicityTablesNames[tc.fCorrRefMult[0]]));
+          qa.fHistCorrRefMult[i]->GetYaxis()->SetTitle(Form("Reference Multiplicity (%s)", MultiplicityTablesNames[tc.fCorrRefMult[1]]));
+          qa.fHistCorrRefMult[i]->SetStats(false);
+          qa.fQualityAssuranceList->Add(qa.fHistCorrRefMult[i]);
+
+          qa.fHistCentPhi[i] = new TH2F(Form("fHistCentPhi[%s]", CutsNames[i]), Form("#varphi vs. Centrality (%s) %s cuts", CentralityEstimatorNames[tc.fCentralityEstimator], CutsNames[i]), static_cast<int>(lParticleHistBins[eHistPhi][0]), lParticleHistBins[eHistPhi][1], lParticleHistBins[eHistPhi][2], nDefaultCentBins, defaultCentBoundaries.data());
+          qa.fHistCentPhi[i]->GetXaxis()->SetTitle("#varphi");
+          qa.fHistCentPhi[i]->GetYaxis()->SetTitle(Form("Centrality (%s)", CentralityEstimatorNames[tc.fCentralityEstimator]));
+          qa.fHistCentPhi[i]->SetStats(false);
+          qa.fQualityAssuranceList->Add(qa.fHistCentPhi[i]);
+        }
       } // end of if (doprocessRec || doprocessRecSim) {
+
+      if (doprocessRecSim) {
+        const auto& centBins = lEventHistBins[eHistCentrality];
+        for (int i = 0; i < eBeforeAfterCuts_N; ++i) {
+          qa.fHistCentralityRecSim[i] = new TH2F(Form("fHistCentralityRecSim[%s]", CutsNames[i]), Form("Centrality Rec vs Sim %s Cuts", CutsNames[i]), static_cast<int>(centBins[0]), centBins[1], centBins[2], static_cast<int>(centBins[0]), centBins[1], centBins[2]);
+          qa.fHistCentralityRecSim[i]->GetXaxis()->SetTitle("Centrality (reconstructed)");
+          qa.fHistCentralityRecSim[i]->GetYaxis()->SetTitle("Centrality (simulated)");
+          qa.fHistCentralityRecSim[i]->SetStats(false);
+          qa.fQualityAssuranceList->Add(qa.fHistCentralityRecSim[i]);
+        }
+      } // end of if (doprocessRecSim) {
     } // end of if (tc.fQualityAssuranceSwitch) {
+
+    // *) Book InternalValidation TLists:
+    if (tc.fInternalValidationSwitch) {
+      intval.fRandGen = new TRandom3(tc.fRngSeed);
+      intval.fIntValFun = new TF1("fIntValFun", "1 + 2*0.04*cos(1*(x - [0])) + 2*[1]*cos(2*(x - [0])) + 2*[2]*cos(3*(x - [0])) + 2*[3]*cos(4*(x - [0]))", 0., math::TwoPI);
+      for (std::size_t i = 1; i <= tc.fIvHarmonics.size(); ++i) {
+        intval.fIntValFun->SetParameter(i, tc.fIvHarmonics[i - 1]);
+      }
+
+      intval.fIntValList = new TList();
+      intval.fIntValList->SetName("InternalValidation");
+      intval.fIntValList->SetOwner(true);
+      fBaseList->Add(intval.fIntValList);
+
+      for (int i = 0; i < eIntValHarmonics_N; ++i) {
+        intval.fProfIntVal[i] = new TProfile(Form("[%s]", IntValNames[i]), Form("Internal Validation for %s with True Value %f", IntValTitles[i], std::pow(tc.fIvHarmonics[i], 2)), nDefaultCentBins, defaultCentBoundaries.data());
+        intval.fProfIntVal[i]->SetStats(false);
+        intval.fProfIntVal[i]->GetXaxis()->SetTitle("Centrality (calculated from I.P.)");
+        intval.fProfIntVal[i]->GetYaxis()->SetTitle(IntValTitles[i]);
+        intval.fProfIntVal[i]->Sumw2();
+        intval.fIntValList->Add(intval.fProfIntVal[i]);
+      }
+    }
+
+    geoCuts.fMultNContribBounds[eUpper] = new TF1("fMultNContribBounds[eUpper]", tc.fMultNContribBounds[eUpper].c_str(), lEventHistBins[eHistRefMult][1], lEventHistBins[eHistRefMult][2]);
+    geoCuts.fMultNContribBounds[eLower] = new TF1("fMultNContribBounds[eLower]", tc.fMultNContribBounds[eLower].c_str(), lEventHistBins[eHistRefMult][1], lEventHistBins[eHistRefMult][2]);
+
+    geoCuts.fCorrRefMultBounds[eUpper] = new TF1("fCorrRefMultBounds[eUpper]", tc.fCorrRefMultBounds[eUpper].c_str(), lEventHistBins[eHistRefMult][1], lEventHistBins[eHistRefMult][2]);
+    geoCuts.fCorrRefMultBounds[eLower] = new TF1("fCorrRefMultBounds[eLower]", tc.fCorrRefMultBounds[eLower].c_str(), lEventHistBins[eHistRefMult][1], lEventHistBins[eHistRefMult][2]);
+
+    geoCuts.fCentRefMultBounds[eUpper] = new TF1("fCentRefMultBounds[eUpper]", tc.fCentRefMultBounds[eUpper].c_str(), lEventHistBins[eHistRefMult][1], lEventHistBins[eHistRefMult][2]);
+    geoCuts.fCentRefMultBounds[eLower] = new TF1("fCentRefMultBounds[eLower]", tc.fCentRefMultBounds[eLower].c_str(), lEventHistBins[eHistRefMult][1], lEventHistBins[eHistRefMult][2]);
   } // end of void init(InitContext&) {
 
   // A) Process only reconstructed data:
@@ -1404,7 +1840,5 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
 // *) The final touch:
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
 {
-  return WorkflowSpec{
-    adaptAnalysisTask<MultiparticleCorrelationsMei>(cfgc),
-  };
+  return WorkflowSpec{adaptAnalysisTask<MultiparticleCorrelationsMei>(cfgc)};
 } // WorkflowSpec...

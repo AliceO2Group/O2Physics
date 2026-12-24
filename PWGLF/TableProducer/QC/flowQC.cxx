@@ -98,7 +98,7 @@ std::shared_ptr<TH2> hCosPsiComp[kNqVecDetectors];
 
 struct flowQC {
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   Configurable<int> cfgCentralityEstimator{"cfgCentralityEstimator", 0, "Centrality estimator (FV0A: 0, FT0M: 1, FT0A: 2, FT0C: 3)"};
   Configurable<float> cfgCutVertex{"cfgCutVertex", 10.0f, "Accepted z-vertex range"};
@@ -178,7 +178,7 @@ struct flowQC {
     const AxisSpec centFT0mAxis{cfgCentralityBins, "FT0M percentile"};
     const AxisSpec centFV0aAxis{cfgCentralityBins, "FV0A percentile"};
 
-    const AxisSpec centAxis{cfgCentralityBins, fmt::format("{} percentile", (std::string)centDetectorNames[cfgCentralityEstimator])};
+    const AxisSpec centAxis{cfgCentralityBins, fmt::format("{} percentile", std::string(centDetectorNames[cfgCentralityEstimator]))};
 
     const char* qLabel = cfgQuadraticResponse ? "Q^{2}" : "Q";
 

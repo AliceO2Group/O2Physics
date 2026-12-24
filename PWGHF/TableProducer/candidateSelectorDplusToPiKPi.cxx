@@ -24,6 +24,7 @@
 #include "PWGHF/DataModel/TrackIndexSkimmingTables.h"
 #include "PWGHF/Utils/utilsAnalysis.h"
 
+#include "Common/Core/RecoDecay.h"
 #include "Common/Core/TrackSelectorPID.h"
 
 #include <CCDB/CcdbApi.h>
@@ -42,6 +43,7 @@
 
 #include <Rtypes.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -126,7 +128,7 @@ struct HfCandidateSelectorDplusToPiKPi {
       labels[1 + aod::SelectionStep::RecoPID] = "Skims & Topological & PID selections";
       labels[1 + aod::SelectionStep::RecoMl] = "ML selection";
       static const AxisSpec axisSelections = {kNBinsSelections, 0.5, kNBinsSelections + 0.5, ""};
-      registry.add("hSelections", "Selections;;#it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {axisSelections, {(std::vector<double>)binsPt, "#it{p}_{T} (GeV/#it{c})"}}});
+      registry.add("hSelections", "Selections;;#it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {axisSelections, {std::vector<double>(binsPt), "#it{p}_{T} (GeV/#it{c})"}}});
       for (int iBin = 0; iBin < kNBinsSelections; ++iBin) {
         registry.get<TH2>(HIST("hSelections"))->GetXaxis()->SetBinLabel(iBin + 1, labels[iBin].data());
       }
@@ -169,6 +171,16 @@ struct HfCandidateSelectorDplusToPiKPi {
     }
     // invariant-mass cut
     if (std::abs(HfHelper::invMassDplusToPiKPi(candidate) - o2::constants::physics::MassDPlus) > cuts->get(pTBin, "deltaM")) {
+      return false;
+    }
+    // selection on delta mass between the candidate and the two-body Kpi combination
+    // to suppress the D* candidates + D0 from D* decays paired with a random pion
+    std::array pion1Mom{trackPion1.px(), trackPion1.py(), trackPion1.pz()};
+    std::array kaonMom{trackKaon.px(), trackKaon.py(), trackKaon.pz()};
+    std::array pion2Mom{trackPion2.px(), trackPion2.py(), trackPion2.pz()};
+    double const massKPiProngs01 = RecoDecay::m(std::array{pion1Mom, kaonMom}, std::array{o2::constants::physics::MassPiPlus, o2::constants::physics::MassKPlus});
+    double const massKPiProngs12 = RecoDecay::m(std::array{pion2Mom, kaonMom}, std::array{o2::constants::physics::MassPiPlus, o2::constants::physics::MassKPlus});
+    if (std::min(HfHelper::invMassDplusToPiKPi(candidate) - massKPiProngs01, HfHelper::invMassDplusToPiKPi(candidate) - massKPiProngs12) < cuts->get(pTBin, "min M(piKpi)-M(Kpi)")) {
       return false;
     }
     if (useTriggerMassCut && !isCandidateInMassRange(HfHelper::invMassDplusToPiKPi(candidate), o2::constants::physics::MassDPlus, ptCand, hfTriggerCuts)) {

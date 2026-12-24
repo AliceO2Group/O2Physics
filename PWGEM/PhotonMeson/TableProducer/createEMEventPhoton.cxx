@@ -15,6 +15,7 @@
 
 #include "PWGEM/PhotonMeson/DataModel/EventTables.h"
 #include "PWGEM/PhotonMeson/DataModel/gammaTables.h"
+#include "PWGEM/PhotonMeson/Utils/EventUtilities.h"
 //
 #include "PWGJE/DataModel/Jet.h"
 
@@ -29,6 +30,7 @@
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/AnalysisTask.h>
+#include <Framework/Concepts.h>
 #include <Framework/Configurable.h>
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
@@ -38,9 +40,13 @@
 #include <TH1.h>
 #include <TH2.h>
 
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <ranges>
 #include <string>
+#include <unordered_map>
+#include <utility>
 
 using namespace o2;
 using namespace o2::framework;
@@ -67,6 +73,8 @@ struct CreateEMEventPhoton {
   Produces<o2::aod::EMSWTriggerBits> emswtbit;
   Produces<o2::aod::EMEventNormInfos_001> event_norm_info;
   Produces<o2::aod::EMEventsWeight> eventWeights;
+  Produces<o2::aod::EMEventsXY> eventXY;   // filled only with fillVertex
+  Produces<o2::aod::EMEventsCov> eventCov; // filled only with fillVertex
 
   enum class EMEventType : int {
     kEvent = 0,
@@ -75,12 +83,31 @@ struct CreateEMEventPhoton {
     kEvent_JJ = 3,
   };
 
+  Configurable<bool> fillVertex{"fillVertex", false, "fill EMEventsXY and EMEventsCov (primary vertex x, y, covariance, chi2; the tables are written in any case, empty if false), joinable to PMEvents: needed by the co-reconstructed mixed event on derived data (photon-mixed-event-producer processDerived)"};
   Configurable<bool> needEMCTrigger{"needEMCTrigger", false, "flag to only save events which have kTVXinEMC trigger bit. To reduce PbPb derived data size"};
   Configurable<bool> needPHSTrigger{"needPHSTrigger", false, "flag to only save events which have kTVXinPHOS trigger bit. To reduce PbPb derived data size"};
   Configurable<bool> enableJJHistograms{"enableJJHistograms", false, "flag to fill JJ QA histograms for outlier rejection"};
   Configurable<float> maxpTJetOverpTHard{"maxpTJetOverpTHard", 2., "set weight to 0 for JJ events with larger pTJet/pTHard"};
 
   HistogramRegistry registry{"registry"};
+
+  /// \brief Get the Q vector of one harmonic, or the default value if it is not available
+  /// \param reVec real parts of the Q vector for all harmonics
+  /// \param imVec imaginary parts of the Q vector for all harmonics
+  /// \param harmonicIdx index of the harmonic in reVec/imVec
+  /// \param amplitude amplitude (or number of tracks) of the detector. The Q vector is invalid if it is <= MinQvecAmplitude,
+  ///        same as in Common/TableProducer/qVectorsTable.cxx. There the default value is overwritten by the corrections.
+  template <std::ranges::random_access_range TVec>
+    requires std::ranges::sized_range<TVec> && std::convertible_to<std::ranges::range_value_t<TVec>, float>
+  std::pair<float, float> qvecOrDefault(TVec const& reVec, TVec const& imVec, std::size_t harmonicIdx, float amplitude)
+  {
+    using o2::aod::pwgem::pm::utils::event::InvalidQvec;
+    if (amplitude <= o2::aod::pwgem::pm::utils::event::MinQvecAmplitude || harmonicIdx >= reVec.size() || harmonicIdx >= imVec.size()) {
+      return {InvalidQvec, InvalidQvec};
+    }
+    return {reVec[harmonicIdx], imVec[harmonicIdx]};
+  }
+
   void init(o2::framework::InitContext&)
   {
     auto hEventCounter = registry.add<TH1>("hEventCounter", "hEventCounter", kTH1I, {{7, 0.5f, 7.5f}});
@@ -92,7 +119,7 @@ struct CreateEMEventPhoton {
     }
   }
 
-  template <bool isMC, bool isTriggerAnalysis, EMEventType eventtype, typename TCollisions, typename TBCs>
+  template <bool isMC, bool isTriggerAnalysis, EMEventType eventtype, o2::soa::is_table TCollisions, o2::soa::is_table TBCs>
   void skimEvent(TCollisions const& collisions, TBCs const&)
   {
 
@@ -136,7 +163,7 @@ struct CreateEMEventPhoton {
         continue;
       }
 
-      const float qDefault = 999.f; // default value for q vectors if not obtained
+      const float qDefault = o2::aod::pwgem::pm::utils::event::InvalidQvec; // default value for q vectors if not obtained
 
       registry.fill(HIST("hEventCounter"), 1);
 
@@ -149,7 +176,10 @@ struct CreateEMEventPhoton {
             collision.numContrib(), collision.trackOccupancyInTimeRange(), collision.ft0cOccupancyInTimeRange());
       eventalias(collision.alias_raw());
 
-      // eventCov(collision.covXX(), collision.covXY(), collision.covXZ(), collision.covYY(), collision.covYZ(), collision.covZZ(), collision.chi2());
+      if (fillVertex) {
+        eventXY(collision.posX(), collision.posY());
+        eventCov(collision.covXX(), collision.covXY(), collision.covXZ(), collision.covYY(), collision.covYZ(), collision.covZZ(), collision.chi2());
+      }
 
       eventMult(collision.multFT0A(), collision.multFT0C(), collision.multNTracksPV(), collision.multNTracksPVeta1(), collision.multNTracksPVetaHalf());
 
@@ -163,14 +193,25 @@ struct CreateEMEventPhoton {
                   qDefault, qDefault, qDefault, qDefault, qDefault, qDefault, qDefault, qDefault, qDefault, qDefault, qDefault, qDefault, qDefault, qDefault);
       } else if constexpr (eventtype == EMEventType::kEvent_Cent_Qvec) {
         eventCent(collision.centFT0M(), collision.centFT0A(), collision.centFT0C());
-        const size_t qvecSize = collision.qvecFT0CReVec().size();
-        if (qvecSize >= 2) { // harmonics 2,3
-          eventQvec(collision.qvecFT0MReVec()[0], collision.qvecFT0MImVec()[0], collision.qvecFT0AReVec()[0], collision.qvecFT0AImVec()[0], collision.qvecFT0CReVec()[0], collision.qvecFT0CImVec()[0], collision.qvecFV0AReVec()[0], collision.qvecFV0AImVec()[0], collision.qvecBPosReVec()[0], collision.qvecBPosImVec()[0], collision.qvecBNegReVec()[0], collision.qvecBNegImVec()[0], collision.qvecBTotReVec()[0], collision.qvecBTotImVec()[0],
-                    collision.qvecFT0MReVec()[1], collision.qvecFT0MImVec()[1], collision.qvecFT0AReVec()[1], collision.qvecFT0AImVec()[1], collision.qvecFT0CReVec()[1], collision.qvecFT0CImVec()[1], collision.qvecFV0AReVec()[1], collision.qvecFV0AImVec()[1], collision.qvecBPosReVec()[1], collision.qvecBPosImVec()[1], collision.qvecBNegReVec()[1], collision.qvecBNegImVec()[1], collision.qvecBTotReVec()[1], collision.qvecBTotImVec()[1]);
-        } else if (qvecSize >= 1) { // harmonics 2
-          eventQvec(collision.qvecFT0MReVec()[0], collision.qvecFT0MImVec()[0], collision.qvecFT0AReVec()[0], collision.qvecFT0AImVec()[0], collision.qvecFT0CReVec()[0], collision.qvecFT0CImVec()[0], collision.qvecFV0AReVec()[0], collision.qvecFV0AImVec()[0], collision.qvecBPosReVec()[0], collision.qvecBPosImVec()[0], collision.qvecBNegReVec()[0], collision.qvecBNegImVec()[0], collision.qvecBTotReVec()[0], collision.qvecBTotImVec()[0],
-                    qDefault, qDefault, qDefault, qDefault, qDefault, qDefault, qDefault, qDefault, qDefault, qDefault, qDefault, qDefault, qDefault, qDefault);
-        }
+        // harmonic index 0: q2, index 1: q3
+        const auto [q2xft0m, q2yft0m] = qvecOrDefault(collision.qvecFT0MReVec(), collision.qvecFT0MImVec(), 0, collision.sumAmplFT0M());
+        const auto [q2xft0a, q2yft0a] = qvecOrDefault(collision.qvecFT0AReVec(), collision.qvecFT0AImVec(), 0, collision.sumAmplFT0A());
+        const auto [q2xft0c, q2yft0c] = qvecOrDefault(collision.qvecFT0CReVec(), collision.qvecFT0CImVec(), 0, collision.sumAmplFT0C());
+        const auto [q2xfv0a, q2yfv0a] = qvecOrDefault(collision.qvecFV0AReVec(), collision.qvecFV0AImVec(), 0, collision.sumAmplFV0A());
+        const auto [q2xbpos, q2ybpos] = qvecOrDefault(collision.qvecBPosReVec(), collision.qvecBPosImVec(), 0, static_cast<float>(collision.nTrkBPos()));
+        const auto [q2xbneg, q2ybneg] = qvecOrDefault(collision.qvecBNegReVec(), collision.qvecBNegImVec(), 0, static_cast<float>(collision.nTrkBNeg()));
+        const auto [q2xbtot, q2ybtot] = qvecOrDefault(collision.qvecBTotReVec(), collision.qvecBTotImVec(), 0, static_cast<float>(collision.nTrkBTot()));
+
+        const auto [q3xft0m, q3yft0m] = qvecOrDefault(collision.qvecFT0MReVec(), collision.qvecFT0MImVec(), 1, collision.sumAmplFT0M());
+        const auto [q3xft0a, q3yft0a] = qvecOrDefault(collision.qvecFT0AReVec(), collision.qvecFT0AImVec(), 1, collision.sumAmplFT0A());
+        const auto [q3xft0c, q3yft0c] = qvecOrDefault(collision.qvecFT0CReVec(), collision.qvecFT0CImVec(), 1, collision.sumAmplFT0C());
+        const auto [q3xfv0a, q3yfv0a] = qvecOrDefault(collision.qvecFV0AReVec(), collision.qvecFV0AImVec(), 1, collision.sumAmplFV0A());
+        const auto [q3xbpos, q3ybpos] = qvecOrDefault(collision.qvecBPosReVec(), collision.qvecBPosImVec(), 1, static_cast<float>(collision.nTrkBPos()));
+        const auto [q3xbneg, q3ybneg] = qvecOrDefault(collision.qvecBNegReVec(), collision.qvecBNegImVec(), 1, static_cast<float>(collision.nTrkBNeg()));
+        const auto [q3xbtot, q3ybtot] = qvecOrDefault(collision.qvecBTotReVec(), collision.qvecBTotImVec(), 1, static_cast<float>(collision.nTrkBTot()));
+
+        eventQvec(q2xft0m, q2yft0m, q2xft0a, q2yft0a, q2xft0c, q2yft0c, q2xfv0a, q2yfv0a, q2xbpos, q2ybpos, q2xbneg, q2ybneg, q2xbtot, q2ybtot,
+                  q3xft0m, q3yft0m, q3xft0a, q3yft0a, q3xft0c, q3yft0c, q3xfv0a, q3yfv0a, q3xbpos, q3ybpos, q3xbneg, q3ybneg, q3xbtot, q3ybtot);
       } else {
         eventCent(105.f, 105.f, 105.f);
         eventQvec(qDefault, qDefault, qDefault, qDefault, qDefault, qDefault, qDefault, qDefault, qDefault, qDefault, qDefault, qDefault, qDefault, qDefault,
@@ -279,6 +320,7 @@ struct CreateEMEventPhoton {
 };
 struct AssociatePhotonToEMEvent {
   Produces<o2::aod::V0KFEMEventIds> v0kfeventid;
+  Produces<o2::aod::PCMFreeLegEMEventIds> freelegeventid;
   Produces<o2::aod::EMPrimaryElectronDaEMEventIds> prmeleventid;
   Produces<o2::aod::PHOSEMEventIds> phoseventid;
   Produces<o2::aod::EMCEMEventIds> emceventid;
@@ -292,7 +334,7 @@ struct AssociatePhotonToEMEvent {
 
   void init(o2::framework::InitContext&) {}
 
-  template <typename TCollisions, typename TPhotons, typename TEventIds, typename TPreslice>
+  template <o2::soa::is_table TCollisions, o2::soa::is_table TPhotons, o2::framework::is_produces TEventIds, o2::framework::is_preslice TPreslice>
   void fillEventId(TCollisions const& collisions, TPhotons const& photons, TEventIds& eventIds, TPreslice const& perCollision)
   {
     for (const auto& collision : collisions) {
@@ -310,6 +352,32 @@ struct AssociatePhotonToEMEvent {
   void processPCM(aod::PMEvents const& collisions, aod::V0PhotonsKF const& photons)
   {
     fillEventId(collisions, photons, v0kfeventid, perCollisionPCM);
+  }
+
+  // free legs of run 1 (PCMFreeLegIds, linked derived data): one row per free leg, in its order; -1 when the collision has no PMEvent
+  void processPCMFreeLegs(aod::PMEvents const& collisions, aod::PCMFreeLegIds const& freeLegs)
+  {
+    std::unordered_map<int, int> eventOf;
+    for (const auto& collision : collisions) {
+      eventOf[collision.collisionId()] = collision.globalIndex();
+    }
+    for (const auto& leg : freeLegs) {
+      const auto it = eventOf.find(leg.collisionId());
+      freelegeventid(it == eventOf.end() ? -1 : it->second);
+    }
+  }
+
+  // free legs of run 1 with their parameters (PCMFreeLegs, self-contained derived data, donor events only)
+  void processPCMFreeLegsFull(aod::PMEvents const& collisions, aod::PCMFreeLegs const& freeLegs)
+  {
+    std::unordered_map<int, int> eventOf;
+    for (const auto& collision : collisions) {
+      eventOf[collision.collisionId()] = collision.globalIndex();
+    }
+    for (const auto& leg : freeLegs) {
+      const auto it = eventOf.find(leg.collisionId());
+      freelegeventid(it == eventOf.end() ? -1 : it->second);
+    }
   }
 
   void processElectronFromDalitz(aod::PMEvents const& collisions, aod::EMPrimaryElectronsFromDalitz const& tracks)
@@ -335,6 +403,8 @@ struct AssociatePhotonToEMEvent {
   void processDummy(aod::PMEvents const&) {}
 
   PROCESS_SWITCH(AssociatePhotonToEMEvent, processPCM, "process pcm-event indexing", false);
+  PROCESS_SWITCH(AssociatePhotonToEMEvent, processPCMFreeLegs, "free legs of run 1 (PCMFreeLegIds) -> derived event index, for the mixer on linked derived data", false);
+  PROCESS_SWITCH(AssociatePhotonToEMEvent, processPCMFreeLegsFull, "free legs of run 1 with parameters (PCMFreeLegs) -> derived event index, for the mixer on self-contained derived data", false);
   PROCESS_SWITCH(AssociatePhotonToEMEvent, processElectronFromDalitz, "process dalitzee-event indexing", false);
   PROCESS_SWITCH(AssociatePhotonToEMEvent, processPHOS, "process phos-event indexing", false);
   PROCESS_SWITCH(AssociatePhotonToEMEvent, processEMC, "process emc-event indexing", false);

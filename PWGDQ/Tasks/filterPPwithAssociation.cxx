@@ -137,7 +137,7 @@ struct DQEventSelectionTask {
   Produces<aod::DQEventCuts> eventSel;
   OutputObj<THashList> fOutputList{"output"};
   HistogramManager* fHistMan = nullptr;
-  AnalysisCompositeCut* fEventCut;
+  AnalysisCompositeCut* fEventCut{};
 
   Configurable<std::string> fConfigEventCuts{"cfgEventCuts", "eventStandard", "Comma separated list of event cuts; multiple cuts are applied with a logical AND"};
   Configurable<bool> fConfigQA{"cfgWithQA", false, "If true, fill QA histograms"};
@@ -152,7 +152,7 @@ struct DQEventSelectionTask {
     if (!eventCutStr.IsNull()) {
       std::unique_ptr<TObjArray> objArray(eventCutStr.Tokenize(","));
       for (int icut = 0; icut < objArray->GetEntries(); ++icut) {
-        fEventCut->AddCut(dqcuts::GetAnalysisCut(objArray->At(icut)->GetName()));
+        fEventCut->addCut(dqcuts::getAnalysisCut(objArray->At(icut)->GetName()));
       }
     }
     VarManager::SetUseVars(AnalysisCut::fgUsedVars); // provide the list of required variables so that VarManager knows what to fill
@@ -179,7 +179,7 @@ struct DQEventSelectionTask {
     if (fConfigQA) {
       fHistMan->FillHistClass("Event_BeforeCuts", VarManager::fgValues);
     }
-    if (fEventCut->IsSelected(VarManager::fgValues)) {
+    if (fEventCut->isSelected(VarManager::fgValues)) {
       if (fConfigQA) {
         fHistMan->FillHistClass("Event_AfterCuts", VarManager::fgValues);
       }
@@ -209,7 +209,7 @@ struct DQTrackSelection {
   Produces<aod::DQMuonsCuts> trackMuSel;
   Produces<aod::DQEMuMuonsCuts> emuMuSel;
   OutputObj<THashList> fOutputList{"output"};
-  HistogramManager* fHistMan;
+  HistogramManager* fHistMan{};
 
   std::vector<AnalysisCompositeCut> fTrackCuts;
   std::vector<AnalysisCompositeCut> fMuonCuts;
@@ -232,14 +232,14 @@ struct DQTrackSelection {
   Configurable<int64_t> fConfigNoLaterThan{"ccdb-no-later-than", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(), "latest acceptable timestamp of creation for the object"};
   Configurable<bool> fConfigComputeTPCpostCalib{"cfgTPCpostCalib", false, "If true, compute TPC post-calibrated n-sigmas"};
 
-  Service<o2::ccdb::BasicCCDBManager> fCCDB;
+  Service<o2::ccdb::BasicCCDBManager> fCCDB{};
   o2::parameters::GRPMagField* grpmag = nullptr; // for run 3, we access GRPMagField from GLO/Config/GRPMagField
   o2::base::MatLayerCylSet* lut = nullptr;
 
   Preslice<aod::FwdTrackAssoc> fwdtrackIndicesPerCollision = aod::track_association::collisionId;
   Preslice<aod::TrackAssoc> barrelTrackIndicesPerCollision = aod::track_association::collisionId;
 
-  int fCurrentRun; // needed to detect if the run changed and trigger update of calibrations etc.
+  int fCurrentRun{}; // needed to detect if the run changed and trigger update of calibrations etc.
 
   void init(o2::framework::InitContext&)
   {
@@ -250,7 +250,7 @@ struct DQTrackSelection {
     if (!cutNamesStrBarrel.IsNull()) {
       std::unique_ptr<TObjArray> objArray(cutNamesStrBarrel.Tokenize(","));
       for (int icut = 0; icut < objArray->GetEntries(); ++icut) {
-        AnalysisCompositeCut* cut = dqcuts::GetCompositeCut(objArray->At(icut)->GetName());
+        AnalysisCompositeCut* cut = dqcuts::getCompositeCut(objArray->At(icut)->GetName());
         if (cut) {
           fTrackCuts.push_back(*cut);
         } else {
@@ -261,7 +261,7 @@ struct DQTrackSelection {
     if (!cutEMuNamesStrBarrel.IsNull()) {
       std::unique_ptr<TObjArray> objArray2(cutEMuNamesStrBarrel.Tokenize(","));
       for (int icut = 0; icut < objArray2->GetEntries(); ++icut) {
-        AnalysisCompositeCut* cut2 = dqcuts::GetCompositeCut(objArray2->At(icut)->GetName());
+        AnalysisCompositeCut* cut2 = dqcuts::getCompositeCut(objArray2->At(icut)->GetName());
         if (cut2) {
           fEMuTrackCuts.push_back(*cut2);
         } else {
@@ -272,13 +272,13 @@ struct DQTrackSelection {
     if (!cutNamesStrMu.IsNull()) {
       std::unique_ptr<TObjArray> objArray(cutNamesStrMu.Tokenize(","));
       for (int icut = 0; icut < objArray->GetEntries(); ++icut) {
-        fMuonCuts.push_back(*dqcuts::GetCompositeCut(objArray->At(icut)->GetName()));
+        fMuonCuts.push_back(*dqcuts::getCompositeCut(objArray->At(icut)->GetName()));
       }
     }
     if (!cutEMuNamesStrMu.IsNull()) {
       std::unique_ptr<TObjArray> objArray2(cutEMuNamesStrMu.Tokenize(","));
       for (int icut = 0; icut < objArray2->GetEntries(); ++icut) {
-        fEMuMuonCuts.push_back(*dqcuts::GetCompositeCut(objArray2->At(icut)->GetName()));
+        fEMuMuonCuts.push_back(*dqcuts::getCompositeCut(objArray2->At(icut)->GetName()));
       }
     }
     VarManager::SetUseVars(AnalysisCut::fgUsedVars); // provide the list of required variables so that VarManager knows what to fill
@@ -372,7 +372,7 @@ struct DQTrackSelection {
       }
       int i = 0;
       for (auto cut = fTrackCuts.begin(); cut != fTrackCuts.end(); ++cut, ++i) {
-        if ((*cut).IsSelected(VarManager::fgValues)) {
+        if ((*cut).isSelected(VarManager::fgValues)) {
           filterMap |= (static_cast<uint32_t>(1) << i);
           if (fConfigQA) {
             fHistMan->FillHistClass(Form("TrackBarrel_%s", (*cut).GetName()), VarManager::fgValues);
@@ -381,7 +381,7 @@ struct DQTrackSelection {
       }
       int j = 0;
       for (auto cut = fEMuTrackCuts.begin(); cut != fEMuTrackCuts.end(); ++cut, ++j) {
-        if ((*cut).IsSelected(VarManager::fgValues)) {
+        if ((*cut).isSelected(VarManager::fgValues)) {
           filterMapEMu |= (static_cast<uint32_t>(1) << j);
           if (fConfigQA) {
             fHistMan->FillHistClass(Form("TrackBarrel_%s", (*cut).GetName()), VarManager::fgValues);
@@ -425,7 +425,7 @@ struct DQTrackSelection {
       }
       int i = 0;
       for (auto cut = fMuonCuts.begin(); cut != fMuonCuts.end(); ++cut, ++i) {
-        if ((*cut).IsSelected(VarManager::fgValues)) {
+        if ((*cut).isSelected(VarManager::fgValues)) {
           filterMap |= (static_cast<uint32_t>(1) << i);
           if (fConfigQA) {
             fHistMan->FillHistClass(Form("Muon_%s", (*cut).GetName()), VarManager::fgValues);
@@ -434,7 +434,7 @@ struct DQTrackSelection {
       }
       int j = 0;
       for (auto cut = fEMuMuonCuts.begin(); cut != fEMuMuonCuts.end(); ++cut, ++j) {
-        if ((*cut).IsSelected(VarManager::fgValues)) {
+        if ((*cut).isSelected(VarManager::fgValues)) {
           filterMapEMu |= (static_cast<uint32_t>(1) << j);
           if (fConfigQA) {
             fHistMan->FillHistClass(Form("Muon_%s", (*cut).GetName()), VarManager::fgValues);
@@ -486,7 +486,7 @@ struct DQFilterPPTask {
   Produces<aod::DqFilters> dqtable;
   OutputObj<THashList> fOutputList{"output"};
   OutputObj<TH1D> fStats{"Statistics"};
-  HistogramManager* fHistMan;
+  HistogramManager* fHistMan{};
 
   Configurable<std::string> fConfigBarrelSelections{"cfgBarrelSels", "jpsiPID1:pairMassLow:1", "<track-cut>:[<pair-cut>]:<n>,[<track-cut>:[<pair-cut>]:<n>],..."};
   Configurable<std::string> fConfigMuonSelections{"cfgMuonSels", "muonQualityCuts:pairNoCut:1", "<muon-cut>:[<pair-cut>]:<n>"};
@@ -500,15 +500,15 @@ struct DQFilterPPTask {
   Configurable<std::string> geoPath{"geoPath", "GLO/Config/GeometryAligned", "Path of the geometry file"};
   Configurable<std::string> grpmagPath{"grpmagPath", "GLO/Config/GRPMagField", "CCDB path of the GRPMagField object"};
 
-  Service<o2::ccdb::BasicCCDBManager> fCCDB;
+  Service<o2::ccdb::BasicCCDBManager> fCCDB{};
   o2::parameters::GRPMagField* grpmag = nullptr; // for run 3, we access GRPMagField from GLO/Config/GRPMagField
   o2::base::MatLayerCylSet* lut = nullptr;
 
-  int fCurrentRun; // needed to detect if the run changed and trigger update of calibrations etc.
+  int fCurrentRun{}; // needed to detect if the run changed and trigger update of calibrations etc.
 
-  int fNBarrelCuts;                                          // number of barrel selections
-  int fNMuonCuts;                                            // number of muon selections
-  int fNElectronMuonCuts;                                    // number of electron-muon selections
+  int fNBarrelCuts{};                                        // number of barrel selections
+  int fNMuonCuts{};                                          // number of muon selections
+  int fNElectronMuonCuts{};                                  // number of electron-muon selections
   std::vector<bool> fBarrelRunPairing;                       // bit map on whether the selections require pairing (barrel)
   std::vector<bool> fMuonRunPairing;                         // bit map on whether the selections require pairing (muon)
   std::vector<bool> fElectronMuonRunPairing;                 // bit map on whether the selections require pairing (e-mu)
@@ -525,9 +525,9 @@ struct DQFilterPPTask {
   std::map<uint64_t, uint64_t> fFiltersMap;           // map of filters for events that passed at least one filter
   std::map<uint64_t, std::vector<bool>> fCEFPfilters; // map of CEFP filters for events that passed at least one filter
 
-  uint32_t fPairingLSBarrel;     // used to set in which cut setting LS pairs will be analysed
-  uint32_t fPairingLSMuon;       // used to set in which cut setting LS pairs will be analysed
-  uint32_t fPairingLSBarrelMuon; // used to set in which cut setting LS pairs will be analysed
+  uint32_t fPairingLSBarrel{};     // used to set in which cut setting LS pairs will be analysed
+  uint32_t fPairingLSMuon{};       // used to set in which cut setting LS pairs will be analysed
+  uint32_t fPairingLSBarrelMuon{}; // used to set in which cut setting LS pairs will be analysed
 
   void DefineCuts()
   {
@@ -543,7 +543,7 @@ struct DQFilterPPTask {
         }
         // if "sel" contains 3 entries, it means the user provided both the track and pair cuts
         if (sel->GetEntries() == 3) {
-          fBarrelPairCuts[icut] = (*dqcuts::GetCompositeCut(sel->At(1)->GetName()));
+          fBarrelPairCuts[icut] = (*dqcuts::getCompositeCut(sel->At(1)->GetName()));
           fBarrelRunPairing.push_back(true);
           fBarrelNreqObjs.push_back(std::atoi(sel->At(2)->GetName()));
           fBarrelPairHistNames[icut] = Form("PairsBarrelSEPM_%s_%s", sel->At(0)->GetName(), sel->At(1)->GetName());
@@ -565,7 +565,7 @@ struct DQFilterPPTask {
         }
         // if "sel" contains 3 entries, it means the user provided both the track and pair cuts
         if (sel->GetEntries() == 3) {
-          fMuonPairCuts[icut] = (*dqcuts::GetCompositeCut(sel->At(1)->GetName()));
+          fMuonPairCuts[icut] = (*dqcuts::getCompositeCut(sel->At(1)->GetName()));
           fMuonRunPairing.push_back(true);
           fMuonNreqObjs.push_back(std::atoi(sel->At(2)->GetName()));
           fMuonPairHistNames[icut] = Form("PairsForwardSEPM_%s_%s", sel->At(0)->GetName(), sel->At(1)->GetName());
@@ -587,7 +587,7 @@ struct DQFilterPPTask {
           continue;
         }
         if (sel->GetEntries() == 4) {
-          fElectronMuonPairCuts[icut] = (*dqcuts::GetCompositeCut(sel->At(2)->GetName()));
+          fElectronMuonPairCuts[icut] = (*dqcuts::getCompositeCut(sel->At(2)->GetName()));
           fElectronMuonRunPairing.push_back(true);
           fElectronMuonNreqObjs.push_back(std::atoi(sel->At(3)->GetName()));
           fElectronMuonPairHistNames[icut] = Form("PairsElectronMuonSEPM_%s_%s_%s", sel->At(0)->GetName(), sel->At(1)->GetName(), sel->At(2)->GetName());
@@ -772,7 +772,7 @@ struct DQFilterPPTask {
             if (!(pairFilter & (static_cast<uint32_t>(1) << icut))) {
               continue;
             }
-            if (!fBarrelPairCuts[icut].IsSelected(VarManager::fgValues)) {
+            if (!fBarrelPairCuts[icut].isSelected(VarManager::fgValues)) {
               continue;
             }
 
@@ -852,7 +852,7 @@ struct DQFilterPPTask {
             if (!(pairFilter & (static_cast<uint32_t>(1) << icut))) {
               continue;
             }
-            if (!fMuonPairCuts[icut].IsSelected(VarManager::fgValues)) {
+            if (!fMuonPairCuts[icut].isSelected(VarManager::fgValues)) {
               continue;
             }
 
@@ -912,7 +912,7 @@ struct DQFilterPPTask {
             if (!(pairFilter & (static_cast<uint32_t>(1) << icut))) {
               continue;
             }
-            if (!fElectronMuonPairCuts[icut].IsSelected(VarManager::fgValues)) {
+            if (!fElectronMuonPairCuts[icut].isSelected(VarManager::fgValues)) {
               continue;
             }
 

@@ -82,7 +82,7 @@ struct JetSubstructureTask {
   Configurable<std::string> trackSelections{"trackSelections", "globalTracks", "set track selections"};
   Configurable<bool> isEmbedding{"isEmbedding", false, "running on an embedded dataset"};
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
   std::vector<fastjet::PseudoJet> jetConstituents;
   std::vector<fastjet::PseudoJet> jetReclustered;
   JetFinder jetReclusterer;
@@ -104,9 +104,9 @@ struct JetSubstructureTask {
   std::vector<float> pairPerpCone1PerpCone2PtVec;
   std::vector<float> pairPerpCone1PerpCone2EnergyVec;
   std::vector<float> pairPerpCone1PerpCone2ThetaVec;
-  float angularity;
-  float leadingConstituentPt;
-  float perpConeRho;
+  float angularity{};
+  float leadingConstituentPt{};
+  float perpConeRho{};
 
   HistogramRegistry registry;
 
@@ -130,7 +130,7 @@ struct JetSubstructureTask {
     jetReclusterer.algorithm = fastjet::JetAlgorithm::cambridge_algorithm;
     jetReclusterer.ghostRepeatN = 0;
 
-    trackSelection = jetderiveddatautilities::initialiseTrackSelection(static_cast<std::string>(trackSelections));
+    trackSelection = jetderiveddatautilities::initialiseTrackSelection(trackSelections);
   }
 
   Preslice<aod::JetTracks> TracksPerCollision = aod::jtrack::collisionId;

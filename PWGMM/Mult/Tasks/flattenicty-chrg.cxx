@@ -92,7 +92,7 @@ struct FlattenictyCharged {
                                 "URL of the CCDB database"};
 
   o2::ccdb::CcdbApi ccdbApi;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   void init(InitContext&)
   {

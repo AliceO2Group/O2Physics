@@ -31,7 +31,6 @@
 #include <TH3.h>
 
 #include <climits>
-#include <cmath>
 #include <cstdlib>
 #include <set>
 #include <string>
@@ -104,8 +103,8 @@ struct PhotonIsolationQA {
   int trackSelection = -1;
   void init(o2::framework::InitContext&)
   {
-    eventSelectionBits = jetderiveddatautilities::initialiseEventSelectionBits(static_cast<std::string>(eventSelections));
-    trackSelection = jetderiveddatautilities::initialiseTrackSelection(static_cast<std::string>(trackSelections));
+    eventSelectionBits = jetderiveddatautilities::initialiseEventSelectionBits(eventSelections);
+    trackSelection = jetderiveddatautilities::initialiseTrackSelection(trackSelections);
 
     mGeometry = o2::emcal::Geometry::GetInstanceFromRunNumber(300000);
     auto nCells = mGeometry->GetNCells();
@@ -364,7 +363,7 @@ struct PhotonIsolationQA {
       float col = Cell_Info[i][1];
       float amp = Cell_Info[i][2];
 
-      bool updated;
+      bool updated = false;
       do {
         updated = false;
         for (const auto& cell : Cell_Info) {

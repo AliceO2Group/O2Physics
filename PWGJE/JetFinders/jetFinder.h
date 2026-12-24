@@ -112,7 +112,7 @@ struct JetFinderTask {
   o2::framework::Configurable<bool> fillTHnSparse{"fillTHnSparse", false, "switch to fill the THnSparse"};
   o2::framework::Configurable<double> jetExtraParam{"jetExtraParam", -99.0, "sets the _extra_param in fastjet"};
 
-  o2::framework::Service<o2::framework::O2DatabasePDG> pdgDatabase;
+  o2::framework::Service<o2::framework::O2DatabasePDG> pdgDatabase{};
   int trackSelection = -1;
   std::vector<int> eventSelectionBits;
   std::string particleSelection;
@@ -127,13 +127,13 @@ struct JetFinderTask {
 
   void init(o2::framework::InitContext const&)
   {
-    hadronicCorrectionTypesVec = (std::vector<int>)hadronicCorrectionTypes;
-    eventSelectionBits = jetderiveddatautilities::initialiseEventSelectionBits(static_cast<std::string>(eventSelections));
+    hadronicCorrectionTypesVec = hadronicCorrectionTypes;
+    eventSelectionBits = jetderiveddatautilities::initialiseEventSelectionBits(eventSelections);
     triggerMaskBits = jetderiveddatautilities::initialiseTriggerMaskBits(triggerMasks);
-    trackSelection = jetderiveddatautilities::initialiseTrackSelection(static_cast<std::string>(trackSelections));
-    particleSelection = static_cast<std::string>(particleSelections);
+    trackSelection = jetderiveddatautilities::initialiseTrackSelection(trackSelections);
+    particleSelection = particleSelections;
 
-    clusterDefinitionsVec = jetderiveddatautilities::initialiseClusterDefinitions(clusterDefinitions.value);
+    clusterDefinitionsVec = jetderiveddatautilities::initialiseClusterDefinitions(clusterDefinitions);
 
     jetFinder.etaMin = trackEtaMin;
     jetFinder.etaMax = trackEtaMax;
@@ -164,8 +164,8 @@ struct JetFinderTask {
       jetFinder.jetEtaDefault = true;
     }
 
-    jetFinder.algorithm = static_cast<fastjet::JetAlgorithm>(static_cast<int>(jetAlgorithm));
-    jetFinder.recombScheme = static_cast<fastjet::RecombinationScheme>(static_cast<int>(jetRecombScheme));
+    jetFinder.algorithm = static_cast<fastjet::JetAlgorithm>(jetAlgorithm.value);
+    jetFinder.recombScheme = static_cast<fastjet::RecombinationScheme>(jetRecombScheme.value);
     jetFinder.ghostArea = jetGhostArea;
     jetFinder.ghostRepeatN = ghostRepeat;
     if (DoTriggering) {
@@ -173,7 +173,7 @@ struct JetFinderTask {
     }
     jetFinder.fastjetExtraParam = jetExtraParam;
 
-    auto jetRadiiBins = (std::vector<double>)jetRadius;
+    auto jetRadiiBins = jetRadius.value;
     if (jetRadiiBins.size() > 1) {
       jetRadiiBins.push_back(jetRadiiBins[jetRadiiBins.size() - 1] + (TMath::Abs(jetRadiiBins[jetRadiiBins.size() - 1] - jetRadiiBins[jetRadiiBins.size() - 2])));
     } else {

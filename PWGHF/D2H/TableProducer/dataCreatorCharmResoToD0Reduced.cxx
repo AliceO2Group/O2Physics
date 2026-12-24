@@ -51,8 +51,9 @@
 #include <Framework/RunningWorkflowInfo.h>
 #include <Framework/runDataProcessing.h>
 
+#include <KFParticle.h>
+
 #include <chrono>
-#include <cmath>
 #include <string>
 
 using namespace o2;
@@ -164,6 +165,10 @@ struct HfDataCreatorCharmResoToD0Reduced {
     ccdb->setLocalObjectValidityChecking();
     ccdb->setCreatedNotAfter(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count());
     ccdbApi.init(ccdbUrl);
+    if (doprocessD0GammaWithMl) {
+      addGammaHistograms(registry);
+      vDriftMgr.init(&ccdb->instance());
+    }
     runNumber = 0;
     lut = o2::base::MatLayerCylSet::rectifyPtrFromFile(ccdb->get<o2::base::MatLayerCylSet>("GLO/Param/MatLUT"));
 
@@ -358,7 +363,7 @@ struct HfDataCreatorCharmResoToD0Reduced {
       }
       auto bc = collision.template bc_as<aod::BCsWithTimestamps>();
       if (runNumber != bc.runNumber()) {
-        LOG(info) << ">>>>>>>>>>>> Current run number: " << runNumber;
+        LOG(info) << ">>>>>>>>>>>> Current run number: " << bc.runNumber();
         initCCDB(bc, runNumber, ccdb, ccdbPathGrpMag, lut, false);
         bz = o2::base::Propagator::Instance()->getNominalBz();
         LOG(info) << ">>>>>>>>>>>> Magnetic field: " << bz;
@@ -367,6 +372,11 @@ struct HfDataCreatorCharmResoToD0Reduced {
       auto thisCollId = collision.globalIndex();
       auto candsDThisColl = candsD0.sliceBy(candsD0PerCollisionWithMl, thisCollId);
       auto v0sThisColl = v0s.sliceBy(candsV0PerCollision, thisCollId);
+      if (candsDThisColl.size() > 0 && v0sThisColl.size() > 0) {
+        // KFParticle has its own field, independent of the O2 propagator and DCA fitter.
+        KFParticle::SetField(static_cast<float>(bz));
+        vDriftMgr.update(bc.timestamp());
+      }
       runDataCreation<true, false, DMesonType::D0, PairingType::GammaOnly, aod::BCsWithTimestamps, soa::Join<aod::Collisions, aod::EvSels, aod::PVMults>>(collision, candsDThisColl, v0sThisColl, nullptr, tracksIU, tracksIU, nullptr, hfRejMap, bz, pdg, registry, matCorr, fitter, cfgDmesCuts, cfgSingleTrackCuts, cfgV0Cuts, cfgGammaCuts, cfgQaPlots, rejectPairsWithCommonDaughter, hfReducedCollision, hfCandD2Pr, hfCandV0, dummyTable, dummyTable, dummyTable, hfCandD2PrMl, &vDriftMgr);
     }
     // handle normalization by the right number of collisions
@@ -456,7 +466,7 @@ struct HfDataCreatorCharmResoToD0Reduced {
                      aod::McParticles const& particlesMc,
                      BCsInfo const& bcs,
                      McCollisionsNoCents const& collInfos,
-                     aod::McCollisions const& mcCollisions)
+                     soa::Join<aod::McCollisions, aod::MultsExtraMC> const& mcCollisions)
   {
     int zvtxColl{0};
     int sel8Coll{0};
@@ -495,7 +505,7 @@ struct HfDataCreatorCharmResoToD0Reduced {
                         aod::McParticles const& particlesMc,
                         BCsInfo const& bcs,
                         McCollisionsNoCents const& collInfos,
-                        aod::McCollisions const& mcCollisions)
+                        soa::Join<aod::McCollisions, aod::MultsExtraMC> const& mcCollisions)
   {
     int zvtxColl{0};
     int sel8Coll{0};
@@ -536,7 +546,7 @@ struct HfDataCreatorCharmResoToD0Reduced {
                              aod::McParticles const& particlesMc,
                              BCsInfo const& bcs,
                              McCollisionsNoCents const& collInfos,
-                             aod::McCollisions const& mcCollisions)
+                             soa::Join<aod::McCollisions, aod::MultsExtraMC> const& mcCollisions)
   {
     int zvtxColl{0};
     int sel8Coll{0};
@@ -577,7 +587,7 @@ struct HfDataCreatorCharmResoToD0Reduced {
                            aod::McParticles const& particlesMc,
                            BCsInfo const& bcs,
                            McCollisionsNoCents const& collInfos,
-                           aod::McCollisions const& mcCollisions)
+                           soa::Join<aod::McCollisions, aod::MultsExtraMC> const& mcCollisions)
   {
     int zvtxColl{0};
     int sel8Coll{0};
@@ -616,7 +626,7 @@ struct HfDataCreatorCharmResoToD0Reduced {
                               aod::McParticles const& particlesMc,
                               BCsInfo const& bcs,
                               McCollisionsNoCents const& collInfos,
-                              aod::McCollisions const& mcCollisions)
+                              soa::Join<aod::McCollisions, aod::MultsExtraMC> const& mcCollisions)
   {
     int zvtxColl{0};
     int sel8Coll{0};
@@ -657,7 +667,7 @@ struct HfDataCreatorCharmResoToD0Reduced {
                                    aod::McParticles const& particlesMc,
                                    BCsInfo const& bcs,
                                    McCollisionsNoCents const& collInfos,
-                                   aod::McCollisions const& mcCollisions)
+                                   soa::Join<aod::McCollisions, aod::MultsExtraMC> const& mcCollisions)
   {
     int zvtxColl{0};
     int sel8Coll{0};

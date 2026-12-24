@@ -32,6 +32,7 @@
 #include <TString.h>
 #include <TSystem.h>
 
+#include <cstddef>
 #include <fstream>
 #include <map>
 #include <memory>
@@ -39,13 +40,11 @@
 #include <utility>
 #include <vector>
 
-#include <string.h>
-
 // Taken from O2/Framework/AnalysisSupport/src/Plugin.cxx
 auto readMetadata(std::unique_ptr<TFile>& currentFile) -> std::vector<o2::framework::ConfigParamSpec>
 {
   // Get the metadata, if any
-  auto m = (TMap*)currentFile->Get("metaData");
+  auto m = dynamic_cast<TMap*>(currentFile->Get("metaData"));
   if (!m) {
     return {};
   }
@@ -59,10 +58,10 @@ auto readMetadata(std::unique_ptr<TFile>& currentFile) -> std::vector<o2::framew
       LOGP(info, "Metadata for file \"{}\":", currentFile->GetName());
       first = false;
     }
-    auto objString = (TObjString*)m->GetValue(obj);
+    auto objString = dynamic_cast<TObjString*>(m->GetValue(obj));
     std::string key = "aod-metadata-" + std::string(obj->GetName());
     LOGP(info, "- {}: {} goes into key {}", obj->GetName(), objString->String().Data(), key);
-    char const* value = strdup(objString->String());
+    const auto value = objString->String().Data();
     results.push_back(o2::framework::ConfigParamSpec{key, o2::framework::VariantType::String, value, {"Metadata in AOD"}});
   }
   return results;
@@ -104,7 +103,7 @@ std::map<std::string, bool> buildMapForCommitHash(const std::string& hash)
   std::string lineOfO2VersionsWithHash;
   while (std::getline(infileO2Versions, lineOfO2Version)) {
     // Extract the tag
-    int stripSize = 4;
+    std::size_t stripSize = 4;
     std::string tag = lineOfO2Version.substr(lineOfO2Version.find("O2::") + stripSize);
     // Strip a trailing "-1" (some alienv entries append this)
     stripSize = 2;
@@ -147,7 +146,7 @@ void populateCCDBWithCommitAvailability(const std::map<std::string, bool>& hasHa
     metadata["O2Version"] = entry.first;
     const std::string ccdbPath = "O2Version/CommitHash/" + commitHash;
     auto headers = api.retrieveHeaders(ccdbPath, metadata, -1);
-    if (headers.size() != 0) {
+    if (!headers.empty()) {
       LOG(info) << "Entry in CCDB already present for commit hash " << commitHash << ", skipping creation";
       continue;
     }
@@ -189,7 +188,7 @@ void testMetadataHelper(const std::string& aod = "/tmp/AO2D.root")
 
   // Check if the hash is in the software tag
   const std::string v = metadataInfo.getO2Version();
-  if (hasHashMap.find(v) == hasHashMap.end()) {
+  if (!hasHashMap.contains(v)) {
     LOG(fatal) << "Software tag " << v << " not found in available O2 versions";
   }
   if (hasHashMap.at(v)) {

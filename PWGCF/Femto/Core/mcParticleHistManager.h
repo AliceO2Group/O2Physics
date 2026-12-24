@@ -16,6 +16,7 @@
 #ifndef PWGCF_FEMTO_CORE_MCPARTICLEHISTMANAGER_H_
 #define PWGCF_FEMTO_CORE_MCPARTICLEHISTMANAGER_H_
 
+#include "PWGCF/Femto/Core/femtoUtils.h"
 #include "PWGCF/Femto/Core/histManager.h"
 #include "PWGCF/Femto/Core/modes.h"
 
@@ -52,6 +53,7 @@ enum McParticleHist {
   kMotherEta,
   kMotherPhi,
   kMotherSign,
+  kMotherY,
   // origin (kept in sync with TrackHist, even though some categories
   // are not expected to be populated for pure MC truth particles)
   kOrigin,
@@ -82,9 +84,9 @@ struct ConfMcParticleBinning : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<std::vector<int>> pdgCodesForMothersOfSecondary{"pdgCodesForMothersOfSecondary", {3122}, "PDG codes of mothers of secondaries (Max 3 will be considered)"};
 };
 
-constexpr const char PrefixMcParticleBinning1[] = "McParticleBinning1";
-constexpr const char PrefixMcParticleBinning2[] = "McParticleBinning2";
-constexpr const char PrefixMcParticleBinning3[] = "McParticleBinning3";
+inline constexpr const char PrefixMcParticleBinning1[] = "McParticleBinning1";
+inline constexpr const char PrefixMcParticleBinning2[] = "McParticleBinning2";
+inline constexpr const char PrefixMcParticleBinning3[] = "McParticleBinning3";
 
 using ConfMcParticleBinning1 = ConfMcParticleBinning<PrefixMcParticleBinning1>;
 using ConfMcParticleBinning2 = ConfMcParticleBinning<PrefixMcParticleBinning2>;
@@ -105,6 +107,7 @@ constexpr std::array<histmanager::HistInfo<McParticleHist>, kMcParticleHistLast>
       {kMotherEta, o2::framework::HistType::kTH1F, "hMotherEta", "Mother pseudorapidity; #eta; Entries"},
       {kMotherPhi, o2::framework::HistType::kTH1F, "hMotherPhi", "Mother azimuthal angle; #varphi; Entries"},
       {kMotherSign, o2::framework::HistType::kTH1F, "hMotherSign", "Sign of mother charge; Sign; Entries"},
+      {kMotherY, o2::framework::HistType::kTH1F, "hMotherY", "Mother rapidity; Y; Entries"},
       {kOrigin, o2::framework::HistType::kTH1F, "hOrigin", "Status Codes (=Origin); Status Code; Entries"},
       {kNoMcParticle, o2::framework::HistType::kTH1F, "hNoMcParticle", "Particles with no associated MC information; p_{T} (GeV/#it{c}); Entries"},
       {kPrimary, o2::framework::HistType::kTH1F, "hPrimary", "Primary particles; p_{T} (GeV/#it{c}); Entries"},
@@ -132,6 +135,7 @@ auto makeMcParticleHistSpecMap(const T& confBinning)
     {kMotherEta, {confBinning.eta}},
     {kMotherPhi, {confBinning.phi}},
     {kMotherSign, {confBinning.sign}},
+    {kMotherY, {confBinning.eta}},
     {kNoMcParticle, {confBinning.pt}},
     {kPrimary, {confBinning.pt}},
     {kFromWrongCollision, {confBinning.pt}},
@@ -146,7 +150,12 @@ auto makeMcParticleHistSpecMap(const T& confBinning)
 
 inline constexpr char PrefixMcParticle1[] = "McParticle1/";
 inline constexpr char PrefixMcParticle2[] = "McParticle2/";
-inline constexpr char PrefixMcParticle3[] = "McParticle3/";
+inline constexpr char PrefixMcParticle1Se[] = "McParticle1/SE/";
+inline constexpr char PrefixMcParticle2Se[] = "McParticle2/SE/";
+inline constexpr char PrefixMcParticle3Se[] = "McParticle3/SE/";
+inline constexpr char PrefixMcParticle1Me[] = "McParticle1/ME/";
+inline constexpr char PrefixMcParticle2Me[] = "McParticle2/ME/";
+inline constexpr char PrefixMcParticle3Me[] = "McParticle3/ME/";
 
 constexpr std::string_view McDir = "MC/";
 
@@ -177,13 +186,14 @@ class McParticleHistManager
     mHistogramRegistry->add(mcDir + getHistNameV2(kMotherEta, HistTable), getHistDesc(kMotherEta, HistTable), getHistType(kMotherEta, HistTable), {Specs.at(kMotherEta)});
     mHistogramRegistry->add(mcDir + getHistNameV2(kMotherPhi, HistTable), getHistDesc(kMotherPhi, HistTable), getHistType(kMotherPhi, HistTable), {Specs.at(kMotherPhi)});
     mHistogramRegistry->add(mcDir + getHistNameV2(kMotherSign, HistTable), getHistDesc(kMotherSign, HistTable), getHistType(kMotherSign, HistTable), {Specs.at(kMotherSign)});
+    mHistogramRegistry->add(mcDir + getHistNameV2(kMotherY, HistTable), getHistDesc(kMotherY, HistTable), getHistType(kMotherY, HistTable), {Specs.at(kMotherY)});
 
     this->enableOptionalHistograms(confBinning);
     this->initOrigin(Specs);
   }
 
-  template <typename T1, typename T2, typename T3>
-  void fill(T1 const& mcParticle, T2 const& /*mcMothers*/, T3 const& /*mcPartonicMothers*/)
+  template <typename T1, typename T2>
+  void fill(T1 const& mcParticle, T2 const& /*mcParticles*/)
   {
     mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPt, HistTable)), mcParticle.pt());
     mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kEta, HistTable)), mcParticle.eta());
@@ -199,12 +209,13 @@ class McParticleHistManager
       mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kMotherEta, HistTable)), mother.eta());
       mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kMotherPhi, HistTable)), mother.phi());
       mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kMotherSign, HistTable)), mother.sign());
+      mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kMotherY, HistTable)), mother.y(utils::getPdgMass(mother.pdgCode())));
     } else {
       mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPdgMother, HistTable)), 0);
     }
 
     if (mcParticle.has_fMcPartMoth()) {
-      auto partonicMother = mcParticle.template fMcPartMoth_as<T3>();
+      auto partonicMother = mcParticle.template fMcPartMoth_as<T2>();
       mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPdgPartonicMother, HistTable)), partonicMother.pdgCode());
     } else {
       mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPdgPartonicMother, HistTable)), 0);

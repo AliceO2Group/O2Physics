@@ -33,6 +33,7 @@
 #include <Math/Vector4D.h> // IWYU pragma: keep (do not replace with Math/Vector4Dfwd.h)
 #include <Math/Vector4Dfwd.h>
 
+#include <cstdint>
 #include <string>
 
 namespace o2::analysis::femto::twotrackresonancebuilder
@@ -49,9 +50,9 @@ struct ConfTwoTrackResonanceFilters : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<float> massMin{"massMin", 0.f, "Minimum invariant mass for Resonance"};
   o2::framework::Configurable<float> massMax{"massMax", 6.f, "Maximum invariant mass for Resonance"};
 };
-constexpr const char PrefixRhoFilters[] = "Rho0Filters1";
-constexpr const char PrefixPhiFilters[] = "PhiFilters1";
-constexpr const char PrefixKstarFilters[] = "Kstar0Filters1";
+inline constexpr const char PrefixRhoFilters[] = "Rho0Filters1";
+inline constexpr const char PrefixPhiFilters[] = "PhiFilters1";
+inline constexpr const char PrefixKstarFilters[] = "Kstar0Filters1";
 
 using ConfRhoFilters = ConfTwoTrackResonanceFilters<PrefixRhoFilters>;
 using ConfPhiFilters = ConfTwoTrackResonanceFilters<PrefixPhiFilters>;
@@ -120,6 +121,9 @@ struct TwoTrackResonanceBuilderProducts : o2::framework::ProducesGroup {
   o2::framework::Produces<o2::aod::FKstar0Masks> producedKstarMasks;
   o2::framework::Produces<o2::aod::FRho0s> producedRhos;
   o2::framework::Produces<o2::aod::FRho0Masks> producedRhoMasks;
+  o2::framework::Produces<o2::aod::FPhiLabels> producedPhiLabels;
+  o2::framework::Produces<o2::aod::FKstar0Labels> producedKstarLabels;
+  o2::framework::Produces<o2::aod::FRho0Labels> producedRhoLabels;
 };
 
 struct ConfTwoTrackResonanceTables : o2::framework::ConfigurableGroup {
@@ -130,6 +134,9 @@ struct ConfTwoTrackResonanceTables : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<int> produceKstar0Masks{"produceKstar0Masks", -1, "Produce Kstar0Masks (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> produceRho0s{"produceRho0s", -1, "Produce Rho0s (-1: auto; 0 off; 1 on)"};
   o2::framework::Configurable<int> produceRho0Masks{"produceRho0Masks", -1, "Produce Rho0Masks (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> producePhiLabels{"producePhiLabels", -1, "Produce PhiLabels, mc only (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceKstar0Labels{"produceKstar0Labels", -1, "Produce Kstar0Labels, mc only (-1: auto; 0 off; 1 on)"};
+  o2::framework::Configurable<int> produceRho0Labels{"produceRho0Labels", -1, "Produce Rho0Labels, mc only (-1: auto; 0 off; 1 on)"};
 };
 
 template <modes::TwoTrackResonance resoType>
@@ -161,6 +168,7 @@ class TwoTrackResonanceBuilder
       mNegDaughterMass = o2::constants::physics::MassKMinus;
       mProducePhis = utils::enableTable("FPhis_001", confTable.producePhis.value, initContext);
       mProducePhiMasks = utils::enableTable("FPhiMasks_001", confTable.producePhiMasks.value, initContext);
+      mProduceLabels = utils::enableTable("FPhiLabels_001", confTable.producePhiLabels.value, initContext);
     }
     if constexpr (modes::isEqual(resoType, modes::TwoTrackResonance::kKstar0) || modes::isEqual(resoType, modes::TwoTrackResonance::kKstar0Bar)) {
       if constexpr (modes::isEqual(resoType, modes::TwoTrackResonance::kKstar0)) {
@@ -175,6 +183,7 @@ class TwoTrackResonanceBuilder
       }
       mProduceKstar0s = utils::enableTable("FKstar0s_001", confTable.produceKstar0s.value, initContext);
       mProduceKstar0Masks = utils::enableTable("FKstar0Masks_001", confTable.produceKstar0Masks.value, initContext);
+      mProduceLabels = utils::enableTable("FKstar0Labels_001", confTable.produceKstar0Labels.value, initContext);
     }
     if constexpr (modes::isEqual(resoType, modes::TwoTrackResonance::kRho0)) {
       LOG(info) << "Initialize femto Rho0 builder...";
@@ -182,9 +191,10 @@ class TwoTrackResonanceBuilder
       mNegDaughterMass = o2::constants::physics::MassPiMinus;
       mProduceRho0s = utils::enableTable("FRho0s_001", confTable.produceRho0s.value, initContext);
       mProduceRho0Masks = utils::enableTable("FRho0Masks_001", confTable.produceRho0Masks.value, initContext);
+      mProduceLabels = utils::enableTable("FRho0Labels_001", confTable.produceRho0Labels.value, initContext);
     }
 
-    if (mProducePhis || mProducePhiMasks || mProduceKstar0s || mProduceKstar0Masks || mProduceRho0s || mProduceRho0Masks) {
+    if (mProducePhis || mProducePhiMasks || mProduceKstar0s || mProduceKstar0Masks || mProduceRho0s || mProduceRho0Masks || mProduceLabels) {
       mFillAnyTable = true;
     } else {
       LOG(info) << "No tables configured, Selection object will not be configured...";
@@ -203,7 +213,22 @@ class TwoTrackResonanceBuilder
     auto posDaughterSlice = posDaughterPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
     auto negDaughterSlice = negDaughterPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
     for (auto const& [posDaughter, negDaughter] : o2::soa::combinations(o2::soa::CombinationsFullIndexPolicy(posDaughterSlice, negDaughterSlice))) {
-      this->fillResonance(col, posDaughter, negDaughter, resonanceProducts);
+      this->fillResonance(col, posDaughter, negDaughter, resonanceProducts, [](auto const& /*pos*/, auto const& /*neg*/) { return int64_t{-1}; });
+    }
+  }
+
+  /// mc: the daughter tracks are joined with FTrackLabels, the resonance label is the common mother of the daughters
+  /// mcParticles: FMcParticles
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7>
+  void fillMcResonances(T1 const& col, T2& resonanceProducts, T3& posDaughterPartition, T4& negDaughterPartition, T5 const& /*trackTable*/, T6 const& /*mcParticles*/, T7& cache)
+  {
+    if (!mFillAnyTable) {
+      return;
+    }
+    auto posDaughterSlice = posDaughterPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
+    auto negDaughterSlice = negDaughterPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
+    for (auto const& [posDaughter, negDaughter] : o2::soa::combinations(o2::soa::CombinationsFullIndexPolicy(posDaughterSlice, negDaughterSlice))) {
+      this->fillResonance(col, posDaughter, negDaughter, resonanceProducts, [](auto const& pos, auto const& neg) { return utils::commonMcMother<T6>(pos, neg); });
     }
   }
 
@@ -229,8 +254,9 @@ class TwoTrackResonanceBuilder
             (mPhi >= mPhiMin && mPhi < mPhiMax));
   }
 
-  template <typename T1, typename T2, typename T3, typename T4>
-  void fillResonance(T1 const& col, T2 const& posDaughter, T3 const& negDaughter, T4& resonanceProducts)
+  /// label(posDaughter, negDaughter): row of the mc particle of the resonance, only evaluated if the label table is produced
+  template <typename T1, typename T2, typename T3, typename T4, typename F>
+  void fillResonance(T1 const& col, T2 const& posDaughter, T3 const& negDaughter, T4& resonanceProducts, F const& label)
   {
     reconstructResonance(posDaughter, negDaughter);
     if (!checkFilters()) {
@@ -308,6 +334,18 @@ class TwoTrackResonanceBuilder
                                              negDauHasHighMomentum);
       }
     }
+    if (mProduceLabels) {
+      const int64_t mcLabel = label(posDaughter, negDaughter);
+      if constexpr (modes::isEqual(resoType, modes::TwoTrackResonance::kRho0)) {
+        resonanceProducts.producedRhoLabels(mcLabel);
+      }
+      if constexpr (modes::isEqual(resoType, modes::TwoTrackResonance::kPhi)) {
+        resonanceProducts.producedPhiLabels(mcLabel);
+      }
+      if constexpr (modes::isEqual(resoType, modes::TwoTrackResonance::kKstar0) || modes::isEqual(resoType, modes::TwoTrackResonance::kKstar0Bar)) {
+        resonanceProducts.producedKstarLabels(mcLabel);
+      }
+    }
   }
 
   // cached kinamtics of the resonance
@@ -337,9 +375,125 @@ class TwoTrackResonanceBuilder
   bool mProduceKstar0s = false;
   bool mProduceKstar0Masks = false;
   bool mProduceRho0s = false;
+  bool mProduceLabels = false;
   bool mProduceRho0Masks = false;
 
 }; // namespace twotrackresonancebuilder
+
+struct ConfTwoTrackResonanceTablesDerivedToDerived : o2::framework::ConfigurableGroup {
+  std::string prefix = std::string("TwoTrackResonanceTables");
+  o2::framework::Configurable<int> limitRho0{"limitRho0", 1, "Require at least this many Rho0s in the collision. Set to 0 to skip Rho0s entirely (not written to output)."};
+  o2::framework::Configurable<int> limitPhi{"limitPhi", 0, "Require at least this many Phis in the collision. Set to 0 to skip Phis entirely (not written to output)."};
+};
+
+struct TwoTrackResonanceBuilderDerivedToDerivedProducts : o2::framework::ProducesGroup {
+  o2::framework::Produces<o2::aod::StoredFRho0s> producedRho0s;
+  o2::framework::Produces<o2::aod::StoredFRho0Masks> producedRho0Masks;
+  o2::framework::Produces<o2::aod::StoredFPhis> producedPhis;
+  o2::framework::Produces<o2::aod::StoredFPhiMasks> producedPhiMasks;
+};
+
+class TwoTrackResonanceBuilderDerivedToDerived
+{
+ public:
+  template <typename T>
+  void init(T& config)
+  {
+    mLimitRho0 = config.limitRho0.value;
+    mLimitPhi = config.limitPhi.value;
+
+    if (mLimitRho0 < 0 || mLimitPhi < 0) {
+      LOG(fatal) << "Two-track resonance limits must be non-negative (got " << mLimitRho0 << " and " << mLimitPhi << "). Breaking...";
+    }
+    if (mLimitRho0 == 0 && mLimitPhi == 0) {
+      LOG(fatal) << "Both Rho0 limit and Phi limit are 0. Breaking...";
+    }
+  }
+
+  template <typename T1, typename T2, typename T3, typename T4>
+  bool collisionHasTooFewRho0s(T1 const& col, T2 const& /*rho0Table*/, T3& partitionRho0, T4& cache)
+  {
+    if (mLimitRho0 == 0) { // Rho0s disabled, cannot reject on them
+      return false;
+    }
+    auto rho0Slice = partitionRho0->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
+    return rho0Slice.size() < static_cast<int64_t>(mLimitRho0);
+  }
+
+  template <typename T1, typename T2, typename T3, typename T4>
+  bool collisionHasTooFewPhis(T1 const& col, T2 const& /*phiTable*/, T3& partitionPhi, T4& cache)
+  {
+    if (mLimitPhi == 0) { // Phis disabled, cannot reject on them
+      return false;
+    }
+    auto phiSlice = partitionPhi->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
+    return phiSlice.size() < static_cast<int64_t>(mLimitPhi);
+  }
+
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9>
+  void processRho0s(T1 const& col, T2 const& /*rho0Table*/, T3 const& oldTrackTable, T4& partitionRho0, T5& trackBuilder, T6& cache, T7& newRho0Table, T8& newTrackTable, T9& newCollisionTable)
+  {
+    if (mLimitRho0 == 0) { // Rho0s disabled
+      return;
+    }
+
+    auto rho0Slice = partitionRho0->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
+
+    for (auto const& rho0 : rho0Slice) {
+      auto posDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(rho0.posDauId(), oldTrackTable));
+      auto negDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(rho0.negDauId(), oldTrackTable));
+
+      int64_t posDaughterIndex = trackBuilder.getDaughterIndex(posDaughter, newTrackTable, newCollisionTable);
+      int64_t negDaughterIndex = trackBuilder.getDaughterIndex(negDaughter, newTrackTable, newCollisionTable);
+
+      newRho0Table.producedRho0s(newCollisionTable.producedCollision.lastIndex(),
+                                 rho0.pt(),
+                                 rho0.eta(),
+                                 rho0.phi(),
+                                 rho0.mass(),
+                                 posDaughterIndex,
+                                 negDaughterIndex);
+      newRho0Table.producedRho0Masks(rho0.maskPosDau(),
+                                     rho0.posDauHasHighMomentum(),
+                                     rho0.maskNegDau(),
+                                     rho0.negDauHasHighMomentum());
+    }
+  }
+
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9>
+  void processPhis(T1 const& col, T2 const& /*phiTable*/, T3 const& oldTrackTable, T4& partitionPhi, T5& trackBuilder, T6& cache, T7& newPhiTable, T8& newTrackTable, T9& newCollisionTable)
+  {
+    if (mLimitPhi == 0) { // Phis disabled
+      return;
+    }
+
+    auto phiSlice = partitionPhi->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
+
+    for (auto const& phi : phiSlice) {
+      auto posDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(phi.posDauId(), oldTrackTable));
+      auto negDaughter = oldTrackTable.rawIteratorAt(utils::daughterRow(phi.negDauId(), oldTrackTable));
+
+      int64_t posDaughterIndex = trackBuilder.getDaughterIndex(posDaughter, newTrackTable, newCollisionTable);
+      int64_t negDaughterIndex = trackBuilder.getDaughterIndex(negDaughter, newTrackTable, newCollisionTable);
+
+      newPhiTable.producedPhis(newCollisionTable.producedCollision.lastIndex(),
+                               phi.pt(),
+                               phi.eta(),
+                               phi.phi(),
+                               phi.mass(),
+                               posDaughterIndex,
+                               negDaughterIndex);
+      newPhiTable.producedPhiMasks(phi.maskPosDau(),
+                                   phi.posDauHasHighMomentum(),
+                                   phi.maskNegDau(),
+                                   phi.negDauHasHighMomentum());
+    }
+  }
+
+ private:
+  int mLimitRho0 = 0;
+  int mLimitPhi = 0;
+};
 
 } // namespace o2::analysis::femto::twotrackresonancebuilder
 #endif // PWGCF_FEMTO_CORE_TWOTRACKRESONANCEBUILDER_H_

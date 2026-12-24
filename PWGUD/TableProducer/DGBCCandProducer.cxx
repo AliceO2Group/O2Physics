@@ -131,8 +131,8 @@ struct tracksWGTInBCs {
           // compute the BC closest in time
           auto firstCompatibleBC = ambTracksSlice.begin().bc().begin().globalBC();
           LOGF(debug, "First compatible BC %d Track time %f", firstCompatibleBC, track.trackTime());
-          closestBC = (uint64_t)(firstCompatibleBC +
-                                 (track.trackTime() / o2::constants::lhc::LHCBunchSpacingNS));
+          closestBC = static_cast<uint64_t>(firstCompatibleBC +
+                                            (track.trackTime() / o2::constants::lhc::LHCBunchSpacingNS));
         } else {
           // this track is not ambiguous, has hence a unique association to a collision/BC
           if (!track.has_collision()) {
@@ -147,13 +147,13 @@ struct tracksWGTInBCs {
 
         // update tracksInBCList
         LOGF(debug, "Updating tracksInBCList with %d", closestBC);
-        tracksInBCList[closestBC].emplace_back((int32_t)track.globalIndex());
+        tracksInBCList[closestBC].emplace_back(static_cast<int32_t>(track.globalIndex()));
       }
     }
 
     // fill tracksWGTInBCs
     int indBCToStart = 0;
-    int indBCToSave;
+    int indBCToSave = 0;
     for (auto const& tracksInBC : tracksInBCList) {
       LOGF(debug, "tracksInBC.first %d", tracksInBC.first);
       indBCToSave = -1;
@@ -215,8 +215,8 @@ struct tracksWGTInBCs {
 
           // compute the BC closest in time
           auto firstCompatibleBC = ambFwdTracksSlice.begin().bc().begin().globalBC();
-          closestBC = (uint64_t)(firstCompatibleBC +
-                                 (fwdTrack.trackTime() / o2::constants::lhc::LHCBunchSpacingNS));
+          closestBC = static_cast<uint64_t>(firstCompatibleBC +
+                                            (fwdTrack.trackTime() / o2::constants::lhc::LHCBunchSpacingNS));
         } else {
           // this track is not ambiguous, has hence a unique association to a collision/BC
           if (!fwdTrack.has_collision()) {
@@ -231,13 +231,13 @@ struct tracksWGTInBCs {
 
         // update tracksInBCList
         LOGF(debug, "Updating fwdTracksInBCList with %d", closestBC);
-        fwdTracksInBCList[closestBC].emplace_back((int32_t)fwdTrack.globalIndex());
+        fwdTracksInBCList[closestBC].emplace_back(static_cast<int32_t>(fwdTrack.globalIndex()));
       }
     }
 
     // fill fwdTracksWGTInBCs
     int indBCToStart = 0;
-    int indBCToSave;
+    int indBCToSave = 0;
     for (auto const& fwdTracksInBC : fwdTracksInBCList) {
       indBCToSave = -1;
       // find corresponding BC
@@ -282,7 +282,7 @@ struct DGBCCandProducer {
   Produces<aod::UDTracksLabels> outputTracksLabel;
 
   // get a DGCutparHolder
-  DGCutparHolder diffCuts = DGCutparHolder();
+  DGCutparHolder diffCuts;
   Configurable<DGCutparHolder> DGCuts{"DGCuts", {}, "DG event cuts"};
 
   // DG selector
@@ -385,7 +385,7 @@ struct DGBCCandProducer {
 
   void init(InitContext& context)
   {
-    diffCuts = (DGCutparHolder)DGCuts;
+    diffCuts = DGCutparHolder(DGCuts);
 
     if (context.mOptions.get<bool>("processTinBCs")) {
       registry.add("table/candCase", "#candCase", {HistType::kTH1F, {{4, -0.5, 3.5}}});
@@ -419,7 +419,7 @@ struct DGBCCandProducer {
     // 3. candidate has no associated BC                          ->                  [-3., 3., -3.]
     int isDG = -1;
     float rtrwTOF = -1.;
-    int8_t nCharge;
+    int8_t nCharge = 0;
     if (tibc.has_bc()) {
       LOGF(debug, "[1.,2.] BC found");
 
@@ -553,8 +553,8 @@ struct DGBCCandProducer {
                    TCs const& tracks, FTCs const& fwdtracks, TIBCs const& tibcs, FTIBCs const& ftibcs,
                    aod::Zdcs const& /*zdcs*/, aod::FT0s const& ft0s, aod::FV0As const& fv0as, aod::FDDs const& fdds)
   {
-    int isDG1, isDG2;
-    int ntr1, ntr2;
+    int isDG1 = 0, isDG2 = 0;
+    int ntr1 = 0, ntr2 = 0;
     // flag BCs
     //  0: all
     //  1: in BCs table

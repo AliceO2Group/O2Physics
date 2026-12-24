@@ -404,10 +404,10 @@ struct FemtoDreamProducerTaskReso {
   HistogramRegistry cascadeRegistry{"Cascade", {}, OutputObjHandlingPolicy::AnalysisObject};
   HistogramRegistry resoRegistry{"Reso", {}, OutputObjHandlingPolicy::AnalysisObject};
 
-  int mRunNumber;
-  float mMagField;
-  std::string zorroTriggerNames = "";
-  Service<o2::ccdb::BasicCCDBManager> ccdb; /// Accessing the CCDB
+  int mRunNumber{};
+  float mMagField{};
+  std::string zorroTriggerNames;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{}; /// Accessing the CCDB
   RCTFlagsChecker rctChecker;
 
   void init(InitContext&)
@@ -781,9 +781,9 @@ struct FemtoDreamProducerTaskReso {
     if constexpr (isTrackOrV0) {
       if constexpr (hasItsPid) {
         outputDebugParts(particle.sign(),
-                         (uint8_t)particle.tpcNClsFound(),
+                         static_cast<uint8_t>(particle.tpcNClsFound()),
                          particle.tpcNClsFindable(),
-                         (uint8_t)particle.tpcNClsCrossedRows(),
+                         static_cast<uint8_t>(particle.tpcNClsCrossedRows()),
                          particle.tpcNClsShared(),
                          particle.tpcInnerParam(),
                          particle.itsNCls(),
@@ -817,9 +817,9 @@ struct FemtoDreamProducerTaskReso {
                          -999., -999., -999., -999., -999., -999., -999.);
       } else {
         outputDebugParts(particle.sign(),
-                         (uint8_t)particle.tpcNClsFound(),
+                         static_cast<uint8_t>(particle.tpcNClsFound()),
                          particle.tpcNClsFindable(),
-                         (uint8_t)particle.tpcNClsCrossedRows(),
+                         static_cast<uint8_t>(particle.tpcNClsCrossedRows()),
                          particle.tpcNClsShared(),
                          particle.tpcInnerParam(),
                          particle.itsNCls(),
@@ -1100,7 +1100,7 @@ struct FemtoDreamProducerTaskReso {
 
       trackCuts.fillQA<aod::femtodreamparticle::ParticleType::kTrack, aod::femtodreamparticle::TrackType::kNoChild, 1>(track);
       // the bit-wise container of the systematic variations is obtained
-      std::array<o2::aod::femtodreamparticle::cutContainerType, 2> cutContainer;
+      std::array<o2::aod::femtodreamparticle::cutContainerType, 2> cutContainer{};
       cutContainer = trackCuts.getCutContainer<hasItsPid, aod::femtodreamparticle::cutContainerType>(track, track.pt(), track.eta(), sqrtf(powf(track.dcaXY(), 2.f) + powf(track.dcaZ(), 2.f)));
 
       // now the table is filled

@@ -53,10 +53,10 @@ struct DGFilterRun3 {
   Produces<aod::DiffractionFilters> filterTable;
 
   // Configurables
-  int64_t collCounter;
-  int64_t verbose;
+  int64_t collCounter{};
+  int64_t verbose{};
   Configurable<int64_t> Verbose{"Verbose", {0}, "With extra log output"};
-  DGCutparHolder diffCuts = DGCutparHolder();
+  DGCutparHolder diffCuts;
   Configurable<DGCutparHolder> diffCutsHolder{"DiffCuts", {}, "Diffractive events cuts"};
 
   // DG selector
@@ -89,13 +89,13 @@ struct DGFilterRun3 {
   {
     // reset collision counter
     collCounter = 0;
-    verbose = (int64_t)Verbose;
+    verbose = static_cast<int64_t>(Verbose);
     if (verbose <= 0) {
       verbose = 1000000000000;
     }
 
     // cut holder
-    diffCuts = (DGCutparHolder)diffCutsHolder;
+    diffCuts = DGCutparHolder(diffCutsHolder);
 
     // create histograms
     // stat

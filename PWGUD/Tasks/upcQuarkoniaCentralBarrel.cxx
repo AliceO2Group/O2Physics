@@ -49,8 +49,6 @@
 #include <Framework/OutputObjHeader.h>
 #include <Framework/runDataProcessing.h>
 
-#include <TObject.h>
-
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -140,7 +138,7 @@ struct upcQuarkoniaCentralBarrel {
   ConfigurableAxis axisSelGap{"axisSelGap", {4, -1.5, 2.5}, "Gap side"};
 
   // PDG database
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
 
   void init(InitContext const&)
   {
@@ -538,13 +536,13 @@ struct upcQuarkoniaCentralBarrel {
     // Check the number of Protons and antiProtons
     // needs at least 1 of each
     if (!buildSameSignPairs && nProtons >= 1 && nAntiProtons >= 1) {
-      buildProtonAntiProtonPairs(fullTracks, (TObject*)nullptr, selProtonIndices, selAntiProtonIndices, selGapSide);
+      buildProtonAntiProtonPairs(fullTracks, nullptr, selProtonIndices, selAntiProtonIndices, selGapSide);
     }
     if (buildSameSignPairs && nProtons > 1) {
-      buildProtonAntiProtonPairs(fullTracks, (TObject*)nullptr, selProtonIndices, selProtonIndices, selGapSide);
+      buildProtonAntiProtonPairs(fullTracks, nullptr, selProtonIndices, selProtonIndices, selGapSide);
     }
     if (buildSameSignPairs && nAntiProtons > 1) {
-      buildProtonAntiProtonPairs(fullTracks, (TObject*)nullptr, selAntiProtonIndices, selAntiProtonIndices, selGapSide);
+      buildProtonAntiProtonPairs(fullTracks, nullptr, selAntiProtonIndices, selAntiProtonIndices, selGapSide);
     }
   }
 
