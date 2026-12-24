@@ -547,6 +547,9 @@ void ChargedParticles::init(InitContext& ic)
 
   histos.add("multDist_evt_meas", "", kTH1D, {multMeasAxis});               // measured event distribution (contains contamination from events not in specified class or with wrong vertex position)
   histos.add("multPtSpec_trk_meas", "", kTH2D, {multMeasAxis, ptMeasAxis}); // measured tracks (contains contamination from secondary particles, particles smeared into acceptance and tracks originating from background events as defined above )
+  if (isRun3) {
+    histos.add("multPtSpec_trkItsOnly_meas", "", kTH2D, {multMeasAxis, ptMeasAxis}); // its-only tracks of the multiplicity estimator; with multPtSpec_trk_meas: its-tpc matched fraction
+  }
 
   if (doprocessData) {
     if (!isRun3) {
@@ -1695,6 +1698,13 @@ void ChargedParticles::processMeas(const T& tracks, bool isRepresentative)
       }
     }
     if (!initTrack(track)) {
+      if (isRun3 && isItsOnlyCandidate(track)) { // its-only tracks of the multiplicity estimator, also when not counted
+        bool isValidItsOnly{false};
+        const uint32_t nRepItsOnly = getTrackRepetitions<IS_MC, P>(track, isValidItsOnly);
+        for (auto i = 0u; i < nRepItsOnly; ++i) {
+          histos.fill(HIST("multPtSpec_trkItsOnly_meas"), vars.multMeas, track.pt());
+        }
+      }
       continue;
     }
 
