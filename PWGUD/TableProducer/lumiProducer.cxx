@@ -207,8 +207,8 @@ struct LumiProducer {
       // are calculated relative to foundBC
       bcinfos[occupancyBCId].nProxyTracks += nProxyTracks;
       auto& rofSelFlags = rofSelFlagsForBC(occupancyBC.globalBC());
-      rofSelFlags &= ~(collision.selection_bit(aod::evsel::kNoCollInRofStrict) ? 0u : static_cast<unsigned int>(NoCollInRofStrict));
-      rofSelFlags &= ~(collision.selection_bit(aod::evsel::kNoCollInRofStandard) ? 0u : static_cast<unsigned int>(NoCollInRofStandard));
+      rofSelFlags &= ~(collision.selection_bit(aod::evsel::kNoCollInRofStrict) ? SelFlag{0} : NoCollInRofStrict);
+      rofSelFlags &= ~(collision.selection_bit(aod::evsel::kNoCollInRofStandard) ? SelFlag{0} : NoCollInRofStandard);
     }
 
     LOGP(debug, "Store TFs and their BC rows");
@@ -218,7 +218,7 @@ struct LumiProducer {
       for (const auto& [bcIndex, bcInTF] : tfinfo.bcs) {
         auto& bcinfo = bcinfos[bcIndex];
         bcinfo.selFlags |= tfinfo.rofSelFlags[getRofId(bcInTF)];
-        if ((bcinfo.triggerFlags & (TVX | ZNA | ZNC | VCH)) == 0u && bcinfo.nProxyTracks == 0 &&
+        if (bcinfo.triggerFlags == 0u && bcinfo.nProxyTracks == 0 &&
             bcinfo.ft0A < minAmpFT0A && bcinfo.ft0C < minAmpFT0C && bcinfo.fv0A < minAmpFV0A) {
           continue;
         }

@@ -33,7 +33,7 @@ DECLARE_SOA_TABLE(UDTFs, "AOD", "UDTF", //! One row per recorded TF
 
 namespace udbc
 {
-enum SelFlag : uint8_t {
+enum SelFlag : uint32_t {
   UPCMode = 1u << 0u,             //! ROF reconstructed with UPCMode
   NoCollInRofStrict = 1u << 1u,   //! Collisions in ROF strict pileup selection
   NoCollInRofStandard = 1u << 2u, //! Collisions in ROF standard pileup selection
@@ -42,7 +42,7 @@ enum SelFlag : uint8_t {
   IsGoodITSLayersAll = 1u << 5u,  //! This BC passes the all-ITS-layers selection
 };
 
-enum TriggerFlag : uint8_t {
+enum TriggerFlag : uint32_t {
   TVX = 1u << 0u,
   TCE = 1u << 1u,
   VCH = 1u << 2u,
