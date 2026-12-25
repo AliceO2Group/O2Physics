@@ -507,13 +507,13 @@ DECLARE_SOA_COLUMN(TrackTime, trackTime, double);      //!
 DECLARE_SOA_COLUMN(TrackTimeRes, trackTimeRes, float); //! time resolution
 
 DECLARE_SOA_DYNAMIC_COLUMN(MIDBoardCh1, midBoardCh1, //!
-                           [](uint32_t midBoards) -> int { return static_cast<int>(midBoards & 0xFF); });
+                           [](uint32_t midBoards) -> int { return static_cast<int>(midBoards & 0xFFu); });
 DECLARE_SOA_DYNAMIC_COLUMN(MIDBoardCh2, midBoardCh2, //!
-                           [](uint32_t midBoards) -> int { return static_cast<int>((midBoards >> 8) & 0xFF); });
+                           [](uint32_t midBoards) -> int { return static_cast<int>((midBoards >> 8u) & 0xFFu); });
 DECLARE_SOA_DYNAMIC_COLUMN(MIDBoardCh3, midBoardCh3, //!
-                           [](uint32_t midBoards) -> int { return static_cast<int>((midBoards >> 16) & 0xFF); });
+                           [](uint32_t midBoards) -> int { return static_cast<int>((midBoards >> 16u) & 0xFFu); });
 DECLARE_SOA_DYNAMIC_COLUMN(MIDBoardCh4, midBoardCh4, //!
-                           [](uint32_t midBoards) -> int { return static_cast<int>((midBoards >> 24) & 0xFF); });
+                           [](uint32_t midBoards) -> int { return static_cast<int>((midBoards >> 24u) & 0xFFu); });
 } // namespace udfwdtrack
 
 // Muon track kinematics
