@@ -142,8 +142,8 @@ struct LumiProducer {
     LOGP(debug, "Collect FT0 info");
     for (const auto& ft0 : ft0s) {
       auto& bcinfo = bcinfos[ft0.bcId()];
-      bcinfo.triggerFlags |= TESTBIT(ft0.triggerMask(), o2::fit::Triggers::bitVertex) ? TVX : TriggerFlag{0};
-      bcinfo.triggerFlags |= TESTBIT(ft0.triggerMask(), o2::fit::Triggers::bitCen) ? TCE : TriggerFlag{0};
+      bcinfo.triggerFlags |= TESTBIT(ft0.triggerMask(), o2::fit::Triggers::bitVertex) ? TVX : NoTriggerFlags;
+      bcinfo.triggerFlags |= TESTBIT(ft0.triggerMask(), o2::fit::Triggers::bitCen) ? TCE : NoTriggerFlags;
       bcinfo.ft0A = ft0.timeA() < MaxFITTime ? ft0.sumAmpA() : MissingAmplitude;
       bcinfo.ft0C = ft0.timeC() < MaxFITTime ? ft0.sumAmpC() : MissingAmplitude;
     }
@@ -151,7 +151,7 @@ struct LumiProducer {
     LOGP(debug, "Collect FV0 info");
     for (const auto& fv0 : fv0s) {
       auto& bcinfo = bcinfos[fv0.bcId()];
-      bcinfo.triggerFlags |= TESTBIT(fv0.triggerMask(), o2::fit::Triggers::bitTrgCharge) ? VCH : TriggerFlag{0};
+      bcinfo.triggerFlags |= TESTBIT(fv0.triggerMask(), o2::fit::Triggers::bitTrgCharge) ? VCH : NoTriggerFlags;
       bcinfo.fv0A = fv0.time() < MaxFITTime ? std::accumulate(fv0.amplitude().begin(), fv0.amplitude().end(), 0.f) : MissingAmplitude;
     }
 
@@ -173,13 +173,13 @@ struct LumiProducer {
       const auto bcInTF = static_cast<uint32_t>(bcInRun % bcsPerTF);
       tfinfo.bcs.emplace_back(bc.globalIndex(), bcInTF);
 
-      bcinfo.selFlags |= bc.selection_bit(aod::evsel::kIsGoodITSLayer3) ? IsGoodITSLayer3 : SelFlag{0};
-      bcinfo.selFlags |= bc.selection_bit(aod::evsel::kIsGoodITSLayer0123) ? IsGoodITSLayer0123 : SelFlag{0};
-      bcinfo.selFlags |= bc.selection_bit(aod::evsel::kIsGoodITSLayersAll) ? IsGoodITSLayersAll : SelFlag{0};
+      bcinfo.selFlags |= bc.selection_bit(aod::evsel::kIsGoodITSLayer3) ? IsGoodITSLayer3 : NoSelFlags;
+      bcinfo.selFlags |= bc.selection_bit(aod::evsel::kIsGoodITSLayer0123) ? IsGoodITSLayer0123 : NoSelFlags;
+      bcinfo.selFlags |= bc.selection_bit(aod::evsel::kIsGoodITSLayersAll) ? IsGoodITSLayersAll : NoSelFlags;
 
       if (recordZNAZNC) {
-        bcinfo.triggerFlags |= bc.selection_bit(aod::evsel::kIsBBZNA) ? ZNA : TriggerFlag{0};
-        bcinfo.triggerFlags |= bc.selection_bit(aod::evsel::kIsBBZNC) ? ZNC : TriggerFlag{0};
+        bcinfo.triggerFlags |= bc.selection_bit(aod::evsel::kIsBBZNA) ? ZNA : NoTriggerFlags;
+        bcinfo.triggerFlags |= bc.selection_bit(aod::evsel::kIsBBZNC) ? ZNC : NoTriggerFlags;
       }
     }
 
@@ -207,8 +207,8 @@ struct LumiProducer {
       // are calculated relative to foundBC
       bcinfos[occupancyBCId].nProxyTracks += nProxyTracks;
       auto& rofSelFlags = rofSelFlagsForBC(occupancyBC.globalBC());
-      rofSelFlags &= ~(collision.selection_bit(aod::evsel::kNoCollInRofStrict) ? SelFlag{0} : NoCollInRofStrict);
-      rofSelFlags &= ~(collision.selection_bit(aod::evsel::kNoCollInRofStandard) ? SelFlag{0} : NoCollInRofStandard);
+      rofSelFlags &= ~(collision.selection_bit(aod::evsel::kNoCollInRofStrict) ? NoSelFlags : NoCollInRofStrict);
+      rofSelFlags &= ~(collision.selection_bit(aod::evsel::kNoCollInRofStandard) ? NoSelFlags : NoCollInRofStandard);
     }
 
     LOGP(debug, "Store TFs and their BC rows");
