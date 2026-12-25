@@ -138,9 +138,7 @@ struct SGCandProducer {
   Produces<aod::UDCollisionFITBits> outputFITBits;
 
   // initialize histogram registry
-  HistogramRegistry registry{
-    "registry",
-    {}};
+  HistogramRegistry registry{"registry", {}};
   std::map<std::string, HistPtr> histPointers;
 
   int runNumber = -1;
@@ -241,36 +239,21 @@ struct SGCandProducer {
       return;
     }
     getHist(TH1, histdir + "/Stat")->Fill(2., 1.);
-    // reject Same Bunch PileUp
-    if (noSameBunchPileUp && !collision.selection_bit(aod::evsel::kNoSameBunchPileup)) {
-      return;
-    }
-    getHist(TH1, histdir + "/Stat")->Fill(3., 1.);
-    // check vertex matching to FT0
-    if (IsGoodVertex && !collision.selection_bit(aod::evsel::kIsGoodZvtxFT0vsPV)) {
-      return;
-    }
-    getHist(TH1, histdir + "/Stat")->Fill(4., 1.);
     // reject ITS Only vertices
     if (ITSTPCVertex && !collision.selection_bit(aod::evsel::kIsVertexITSTPC)) {
       return;
     }
-    getHist(TH1, histdir + "/Stat")->Fill(5., 1.);
-    // nominal BC
-    if (!collision.has_foundBC()) {
-      return;
-    }
-    getHist(TH1, histdir + "/Stat")->Fill(6., 1.);
+    getHist(TH1, histdir + "/Stat")->Fill(3., 1.);
     // RCT CBT for collision check
     if (isGoodRCTCollision && !myRCTChecker(collision)) {
       return;
     }
-    getHist(TH1, histdir + "/Stat")->Fill(7., 1.);
+    getHist(TH1, histdir + "/Stat")->Fill(4., 1.);
     // RCT CBT+ZDC for collision check
     if (isGoodRCTZdc && !myRCTChecker(collision)) {
       return;
     }
-    getHist(TH1, histdir + "/Stat")->Fill(8., 1.);
+    getHist(TH1, histdir + "/Stat")->Fill(5., 1.);
 
     //
     const int trs = collision.selection_bit(o2::aod::evsel::kNoCollInTimeRangeStandard) ? 1 : 0;
@@ -282,13 +265,9 @@ struct SGCandProducer {
     const int zVtxFT0vPv = collision.selection_bit(o2::aod::evsel::kIsGoodZvtxFT0vsPV) ? 1 : 0;
     const int vtxITSTPC = collision.selection_bit(o2::aod::evsel::kIsVertexITSTPC) ? 1 : 0;
 
-    // const int noCollRofStrict = collision.selection_bit(o2::aod::evsel::kNoCollInRofStrict) ? 1 : 0;
-    // const int goodITSLayersAll = collision.selection_bit(o2::aod::evsel::kIsGoodITSLayersAll) ? 1 : 0;
-    // const int isVertexTOFmatched = collision.selection_bit(o2::aod::evsel::kIsVertexTOFmatched) ? 1 : 0;
-    //
-    // uint8_t flags = 0; // variable to store additional reconstruction flags
-
-    auto bc = collision.template foundBC_as<BCs>();
+    // EK: use original bc since foundBC frome evsel is not well defined for UPCs
+    // auto bc = collision.template foundBC_as<BCs>();
+    auto bc = collision.template bc_as<BCs>();
     double ir = 0.;
     const uint64_t ts = bc.timestamp();
     const int runnumber = bc.runNumber();
@@ -298,7 +277,10 @@ struct SGCandProducer {
     auto newbc = bc;
 
     // obtain slice of compatible BCs
-    auto bcRange = udhelpers::compatibleBCs(collision, sameCuts.NDtcoll(), bcs, sameCuts.minNBCs());
+    // EK: use fixed bc range for reliable normalization (set to 0 = same-bc)
+    // auto bcRange = udhelpers::compatibleBCs(collision, sameCuts.NDtcoll(), bcs, sameCuts.minNBCs());
+    auto bcRange = udhelpers::compatibleBCs(bc, bc.globalBC(), 0, bcs);
+
     auto isSGEvent = sgSelector.IsSelected(sameCuts, collision, bcRange, bc);
     // auto isSGEvent = sgSelector.IsSelected(sameCuts, collision, bcRange, tracks);
     int issgevent = isSGEvent.value;
@@ -308,7 +290,7 @@ struct SGCandProducer {
       if (verboseInfo)
         LOGF(info, "No Newbc %i", bc.globalBC());
     }
-    getHist(TH1, histdir + "/Stat")->Fill(issgevent + 10, 1.);
+    getHist(TH1, histdir + "/Stat")->Fill(issgevent + 7, 1.);
     if ((storeDG && issgevent == o2::aod::sgselector::DoubleGap) || (storeSG && (issgevent == o2::aod::sgselector::SingleGapA || issgevent == o2::aod::sgselector::SingleGapC))) {
       if (verboseInfo)
         LOGF(info, "Current BC: %i, %i, %i", bc.globalBC(), newbc.globalBC(), issgevent);
@@ -325,12 +307,6 @@ struct SGCandProducer {
       const int occ = collision.trackOccupancyInTimeRange();
       udhelpers::getFITinfo(fitInfo, newbc, bcs, ft0s, fv0as, fdds);
       const int upc_flag = (collision.flags() & dataformats::Vertex<o2::dataformats::TimeStamp<int>>::Flags::UPCMode) ? 1 : 0;
-
-      // flags = 0;
-      // flags |= static_cast<bool>(upc_flag) << 0;
-      // flags |= static_cast<bool>(noCollRofStrict) << 1;
-      // flags |= static_cast<bool>(goodITSLayersAll) << 2;
-      // flags |= static_cast<bool>(isVertexTOFmatched) << 3;
 
       // update SG candidates tables
       outputCollisions(bc.globalBC(), bc.runNumber(),
