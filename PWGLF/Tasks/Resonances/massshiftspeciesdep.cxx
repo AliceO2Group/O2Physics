@@ -30,6 +30,7 @@
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
 #include <Framework/InitContext.h>
+#include <Framework/OutputObjHeader.h>
 #include <Framework/runDataProcessing.h>
 
 #include <algorithm>
@@ -133,7 +134,7 @@ Kinematics twoBodyKinematics(const Momentum& p1, const Momentum& p2, double m1, 
   if (!std::isfinite(mass) || !std::isfinite(sensitivity) || !std::isfinite(pt) || !std::isfinite(rapidity)) {
     return {};
   }
-  return {mass, std::max(0., sensitivity), pt, rapidity, true};
+  return {.mass = mass, .sensitivity = std::max(0., sensitivity), .pt = pt, .rapidity = rapidity, .valid = true};
 }
 
 template <typename T>
