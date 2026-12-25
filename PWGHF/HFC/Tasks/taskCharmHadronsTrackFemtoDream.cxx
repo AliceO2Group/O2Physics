@@ -232,8 +232,8 @@ struct HfTaskCharmHadronsTrackFemtoDream {
                                 (nabs(aod::fdhf::flagMc) == static_cast<int>(o2::hf_decay::hf_cand_sigmac::DecayChannelMain::Sc0ToPKPiPi) ||
                                  nabs(aod::fdhf::flagMc) == static_cast<int>(o2::hf_decay::hf_cand_sigmac::DecayChannelMain::ScplusplusToPKPiPi)),
                                 ifnode(o2::framework::expressions::PlaceholderNode{false, std::string{"processMcXicTrk"}},
-                                       (nabs(aod::fdhf::flagMc) == (1 << static_cast<int>(o2::aod::hf_cand_xic_to_xi_pi_pi::DecayType::XicToXiPiPi)) ||
-                                        nabs(aod::fdhf::flagMc) == (1 << static_cast<int>(o2::aod::hf_cand_xic_to_xi_pi_pi::DecayType::XicToXiResPiToXiPiPi))),
+                                       (nabs(aod::fdhf::flagMc) == static_cast<int>(1u << o2::aod::hf_cand_xic_to_xi_pi_pi::DecayType::XicToXiPiPi) ||
+                                        nabs(aod::fdhf::flagMc) == static_cast<int>(1u << o2::aod::hf_cand_xic_to_xi_pi_pi::DecayType::XicToXiResPiToXiPiPi)),
                                        nabs(aod::fdhf::flagMc) == charmSel.charmHadMcSel));
   Filter trackEtaFilterLow = ifnode(aod::femtodreamparticle::partType == static_cast<uint8_t>(aod::femtodreamparticle::ParticleType::kTrack), aod::femtodreamparticle::eta < trackSel.etaTrack1Max, true);
   Filter trackEtaFilterUp = ifnode(aod::femtodreamparticle::partType == static_cast<uint8_t>(aod::femtodreamparticle::ParticleType::kTrack), aod::femtodreamparticle::eta > trackSel.etaTrack1Min, true);
