@@ -64,7 +64,6 @@ struct LumiTask {
   Configurable<float> minAmpFT0A{"minAmpFT0A", 150.f, "Minimum in-time FT0A amplitude for the veto"};
   Configurable<float> minAmpFT0C{"minAmpFT0C", 50.f, "Minimum in-time FT0C amplitude for the veto"};
   Configurable<float> maxOccupancy{"maxOccupancy", 1000.f, "Maximum weighted proxy-track occupancy for veto trials, negative disables"};
-  Configurable<int> maxContribInROF{"maxContribInROF", 2, "Alternative unbiased ROF pileup pass based on the maximum number of PV contributors, negative disables"};
   Configurable<std::string> rctList{"rctList", "CBT_hadronPID", "Named RCT selection, for example CBT_hadronPID. Empty disables list selection"};
   Configurable<bool> requireGoodZDC{"requireGoodZDC", false, "Reject TFs flagged with bad ZDC quality in the RCT"};
   Configurable<bool> requireNoTimeFrameBorder{"requireNoTimeFrameBorder", true, "Apply the configured TF border margins"};
@@ -84,8 +83,7 @@ struct LumiTask {
   Service<o2::ccdb::BasicCCDBManager> ccdb{};
   HistogramRegistry registry{"registry", {}};
 
-  Preslice<aod::UDROFs> rofsPerTF = aod::udrof::udTFId;
-  Preslice<aod::UDBCs> bcsPerROF = aod::udbc::udROFId;
+  Preslice<aod::UDBCs> bcsPerUDTF = aod::udbc::udTFId;
 
   int cachedRun = -1;
   uint32_t rctRejectionMask = 0;
@@ -171,7 +169,7 @@ struct LumiTask {
     cachedRun = run;
   }
 
-  void process(aod::UDBCs const& udbcs, aod::UDROFs const& udrofs, aod::UDTFs const& udtfs)
+  void process(aod::UDBCs const& udbcs, aod::UDTFs const& udtfs)
   {
     if (udtfs.size() == 0) {
       return;
@@ -196,24 +194,22 @@ struct LumiTask {
     const std::array hModeBCsPassedOccupancy{registry.get<TH3>(HIST("hStdBCsPassedOccupancy")), registry.get<TH3>(HIST("hUpcBCsPassedOccupancy"))};
     const std::array hModeBCsPassedFITvetoes{registry.get<TH3>(HIST("hStdBCsPassedFITvetoes")), registry.get<TH3>(HIST("hUpcBCsPassedFITvetoes"))};
 
-    constexpr int rofOffset = 64;
-    const int rofLength = udtfs.begin().rofLength();
-
     LOGP(debug, "Build the mask of good BCs in TF after TF border and ITS ROF border cuts");
-    std::vector<bool> vNoBordersMask(bcsPerTF);
+    const auto rofLength = udtfs.begin().rofLength();
+    const auto rofOffset = udtfs.begin().rofOffset();
+    std::vector<bool> vNoBorders(bcsPerTF);
     for (int64_t bcInTF = 0; bcInTF < bcsPerTF; ++bcInTF) {
       const auto bcInROF = (bcInTF + rofLength - rofOffset) % rofLength;
-      const bool passesTFBorder = !requireNoTimeFrameBorder ||
-                                  (bcInTF > tfStartBorderMargin && bcInTF < bcsPerTF - tfEndBorderMargin);
-      const bool passesROFBorder = !requireNoITSROFrameBorder ||
-                                   (bcInROF > itsRofStartBorderMargin && bcInROF < rofLength - itsRofEndBorderMargin);
-      vNoBordersMask[bcInTF] = passesTFBorder && passesROFBorder;
+      const bool passesTFBorder = !requireNoTimeFrameBorder || (bcInTF > tfStartBorderMargin && bcInTF < bcsPerTF - tfEndBorderMargin);
+      const bool passesROFBorder = !requireNoITSROFrameBorder || (bcInROF > itsRofStartBorderMargin && bcInROF < rofLength - itsRofEndBorderMargin);
+      vNoBorders[bcInTF] = passesTFBorder && passesROFBorder;
     }
 
-    std::vector<bool> vSelectedBCs;
-    std::vector<bool> vUpcMode;
-    std::vector<bool> vNoROFpileup;
-    std::vector<float> vOccupancy;
+    const auto nRofsPerTF = bcsPerTF / rofLength + 1;
+    std::vector<bool> vGoodITS(nRofsPerTF);
+    std::vector<bool> vUpcMode(nRofsPerTF);
+    std::vector<bool> vNoROFpileup(nRofsPerTF);
+    std::vector<float> vOccupancy(bcsPerTF);
     std::array<std::vector<uint32_t>, 3> vetoHits;
 
     LOGP(debug, "Loop over TFs");
@@ -221,124 +217,95 @@ struct LumiTask {
       const bool goodRCT = (tf.rctMask() & rctRejectionMask) == 0;
       const auto tfId = tf.tfId();
       const auto firstBC = tf.firstBC();
-      const auto tfROFs = udrofs.sliceBy(rofsPerTF, tf.globalIndex());
+      const auto tfBCs = udbcs.sliceBy(bcsPerUDTF, tf.globalIndex());
       for (auto& hits : vetoHits) {
         hits.clear();
       }
 
-      vSelectedBCs = vNoBordersMask;
-      vUpcMode.assign(bcsPerTF, false);
-      vNoROFpileup.assign(bcsPerTF, false);
+      vGoodITS.assign(nRofsPerTF, true);
+      vUpcMode.assign(nRofsPerTF, true);
+      vNoROFpileup.assign(nRofsPerTF, true);
+      for (const auto& bc : tfBCs) {
+        const auto rofId = bc.bcInTF() / rofLength;
+        const auto selFlags = bc.selFlags();
+        vUpcMode[rofId] = vUpcMode[rofId] && (selFlags & aod::udbc::UPCMode) != 0u;
+        vNoROFpileup[rofId] = vNoROFpileup[rofId] && (!requireNoCollInRofStrict || (selFlags & aod::udbc::NoCollInRofStrict) != 0u);
+        vNoROFpileup[rofId] = vNoROFpileup[rofId] && (!requireNoCollInRofStandard || (selFlags & aod::udbc::NoCollInRofStandard) != 0u);
+        vGoodITS[rofId] = vGoodITS[rofId] && (!requireGoodITSLayer3 || (selFlags & aod::udbc::IsGoodITSLayer3) != 0u);
+        vGoodITS[rofId] = vGoodITS[rofId] && (!requireGoodITSLayer0123 || (selFlags & aod::udbc::IsGoodITSLayer0123) != 0u);
+        vGoodITS[rofId] = vGoodITS[rofId] && (!requireGoodITSLayersAll || (selFlags & aod::udbc::IsGoodITSLayersAll) != 0u);
+      }
       if (maxOccupancy >= 0.f) {
         vOccupancy.assign(bcsPerTF, 0.f);
       }
 
-      LOGP(debug, "Loop over ROFs in TF");
-      for (const auto& rof : tfROFs) {
-        const auto bcsInROF = udbcs.sliceBy(bcsPerROF, rof.globalIndex());
-        const auto firstBcInTF = rof.firstBcInTF();
-        const auto firstRofBcInTF = std::max<int64_t>(0, firstBcInTF);
-        const auto lastRofBcInTF = std::min<int64_t>(bcsPerTF, static_cast<int64_t>(firstBcInTF) + tf.rofLength());
+      for (const auto& bc : tfBCs) {
+        const auto bcInTF = static_cast<int>(bc.bcInTF());
+        const auto upcMode = static_cast<int32_t>(vUpcMode[bcInTF / rofLength]);
+        const auto bcInOrbit = (firstBC + bcInTF) % BCsPerOrbit;
+        const auto flags = bc.triggerFlags();
+        const bool collidingBC = collidingBCs[bcInOrbit];
+        const bool tvx = collidingBC && ((flags & aod::udbc::TVX) != 0u);
+        const bool tce = collidingBC && ((flags & aod::udbc::TVX) != 0u) && ((flags & aod::udbc::TCE) != 0u);
+        const bool vch = collidingBC && ((flags & aod::udbc::TVX) != 0u) && ((flags & aod::udbc::VCH) != 0u);
+        const bool znc = collidingBC && ((flags & aod::udbc::ZNC) != 0u);
+        const bool zed = collidingBC && ((flags & aod::udbc::ZNA) != 0u) && ((flags & aod::udbc::ZNC) != 0u);
 
-        LOGP(debug, "Check ROF pileup");
-        const auto noROFpileup = [&](uint8_t flags, uint16_t nContribInROF) {
-          const bool checkFlags = requireNoCollInRofStrict || requireNoCollInRofStandard;
-          const bool passesFlags = (!requireNoCollInRofStrict || (flags & aod::udrof::NoCollInRofStrict) != 0u) &&
-                                   (!requireNoCollInRofStandard || (flags & aod::udrof::NoCollInRofStandard) != 0u);
-          const bool checkContrib = maxContribInROF >= 0;
-          return (!checkFlags && !checkContrib) ||
-                 (checkFlags && passesFlags) ||
-                 (checkContrib && nContribInROF <= maxContribInROF);
-        };
-        if (noROFpileup(rof.flags(), rof.nContribInROF())) {
-          std::fill(vNoROFpileup.begin() + firstRofBcInTF, vNoROFpileup.begin() + lastRofBcInTF, true);
+        LOGP(debug, "Filling reference trigger counts before selections");
+        if (tvx) {
+          hModeTVX[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
+        }
+        if (tce) {
+          hModeTCE[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
+        }
+        if (vch) {
+          hModeVCH[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
+        }
+        if (znc) {
+          hModeZNC[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
+        }
+        if (zed) {
+          hModeZED[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
         }
 
-        LOGP(debug, "Check for good ITS layer checks");
-        const auto passesGoodITSLayerChecks = [&](const auto& flags) {
-          return (!requireGoodITSLayer3 || (flags & aod::udrof::IsGoodITSLayer3) != 0u) &&
-                 (!requireGoodITSLayer0123 || (flags & aod::udrof::IsGoodITSLayer0123) != 0u) &&
-                 (!requireGoodITSLayersAll || (flags & aod::udrof::IsGoodITSLayersAll) != 0u);
-        };
-
-        if (!goodRCT || !passesGoodITSLayerChecks(rof.flags())) {
-          std::fill(vSelectedBCs.begin() + firstRofBcInTF, vSelectedBCs.begin() + lastRofBcInTF, false);
+        if (!goodRCT) {
+          continue;
         }
 
-        LOGP(debug, "Check UPC mode");
-        const auto upcMode = static_cast<int32_t>((rof.flags() & aod::udrof::UPCMode) != 0u);
-        if (upcMode != 0) {
-          std::fill(vUpcMode.begin() + firstRofBcInTF, vUpcMode.begin() + lastRofBcInTF, true);
-        }
-
-        for (const auto& bc : bcsInROF) {
-          const auto bcInROF = bc.bcInROF();
-          const auto bcInTF = firstBcInTF + bcInROF;
-          const auto bcInOrbit = (firstBC + bcInTF) % BCsPerOrbit;
-          const auto flags = bc.flags();
-          const bool collidingBC = collidingBCs[bcInOrbit];
-          const bool tvx = collidingBC && ((flags & aod::udbc::TVX) != 0u);
-          const bool tce = collidingBC && ((flags & aod::udbc::TVX) != 0u) && ((flags & aod::udbc::TCE) != 0u);
-          const bool vch = collidingBC && ((flags & aod::udbc::TVX) != 0u) && ((flags & aod::udbc::VCH) != 0u);
-          const bool znc = collidingBC && ((flags & aod::udbc::ZNC) != 0u);
-          const bool zed = collidingBC && ((flags & aod::udbc::ZNA) != 0u) && ((flags & aod::udbc::ZNC) != 0u);
-
-          LOGP(debug, "Filling reference trigger counts before selections");
+        LOGP(debug, "Filling reference trigger counts after selections");
+        if (vNoBorders[bcInTF] && vGoodITS[bcInTF / rofLength]) {
           if (tvx) {
-            hModeTVX[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
+            hModeTVXRCT[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
           }
           if (tce) {
-            hModeTCE[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
+            hModeTCERCT[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
           }
           if (vch) {
-            hModeVCH[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
+            hModeVCHRCT[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
           }
           if (znc) {
-            hModeZNC[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
+            hModeZNCRCT[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
           }
           if (zed) {
-            hModeZED[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
+            hModeZEDRCT[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
           }
+        }
 
-          if (!goodRCT) {
-            continue;
+        LOGP(debug, "Filling FIT hits above configurated thresholds");
+        const std::array<float, 3> amplitudes{bc.sumAmpFV0A(), bc.sumAmpFT0A(), bc.sumAmpFT0C()};
+        for (std::size_t detector = 0; detector < ranges.size(); ++detector) {
+          if (ranges[detector] >= 0 && amplitudes[detector] >= thresholds[detector]) {
+            vetoHits[detector].push_back(bcInTF);
           }
+        }
 
-          LOGP(debug, "Filling reference trigger counts after selections");
-          if (vSelectedBCs[bcInTF]) {
-            if (tvx) {
-              hModeTVXRCT[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
-            }
-            if (tce) {
-              hModeTCERCT[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
-            }
-            if (vch) {
-              hModeVCHRCT[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
-            }
-            if (znc) {
-              hModeZNCRCT[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
-            }
-            if (zed) {
-              hModeZEDRCT[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
-            }
-          }
-
-          LOGP(debug, "Filling FIT hits above configurated thresholds");
-          const std::array<float, 3> amplitudes{bc.sumAmpFV0A(), bc.sumAmpFT0A(), bc.sumAmpFT0C()};
-          for (std::size_t detector = 0; detector < ranges.size(); ++detector) {
-            if (ranges[detector] >= 0 && amplitudes[detector] >= thresholds[detector]) {
-              vetoHits[detector].push_back(bcInTF);
-            }
-          }
-
-          LOGP(debug, "Filling occupancy for each bc in TF");
-          const auto nProxyTracks = bc.nProxyTracks();
-          if (!vOccupancy.empty() && nProxyTracks > 0) {
-            const auto minBC = std::max(0, bcInTF - OccupancyFutureBCs);
-            const auto maxBC = std::min(bcsPerTF - 1, bcInTF + OccupancyPastBCs);
-            for (int offset = minBC; offset <= maxBC; ++offset) {
-              vOccupancy[offset] += nProxyTracks * occupancyWeights[bcInTF - offset + OccupancyPastBCs];
-            }
+        LOGP(debug, "Filling occupancy for each bc in TF");
+        const auto nProxyTracks = bc.nProxyTracks();
+        if (!vOccupancy.empty() && nProxyTracks > 0) {
+          const auto minBC = std::max(0, bcInTF - OccupancyFutureBCs);
+          const auto maxBC = std::min(bcsPerTF - 1, bcInTF + OccupancyPastBCs);
+          for (int offset = minBC; offset <= maxBC; ++offset) {
+            vOccupancy[offset] += nProxyTracks * occupancyWeights[bcInTF - offset + OccupancyPastBCs];
           }
         }
       }
@@ -353,7 +320,8 @@ struct LumiTask {
 
       LOGP(debug, "Counting colliding BCs after various selections");
       for (int64_t bcInTF = 0; bcInTF < bcsPerTF; ++bcInTF) {
-        const auto upcMode = static_cast<int32_t>(vUpcMode[bcInTF]);
+        const auto rofId = bcInTF / rofLength;
+        const auto upcMode = static_cast<int32_t>(vUpcMode[rofId]);
         const auto bcInOrbit = (firstBC + bcInTF) % BCsPerOrbit;
 
         LOGP(debug, "Count unbiased colliding BCs");
@@ -363,13 +331,13 @@ struct LumiTask {
         hModeBCs[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
 
         LOGP(debug, "Count unbiased BCs after RCT, Good-ITS and TF&ROF border selections");
-        if (!goodRCT || !vSelectedBCs[bcInTF]) {
+        if (!goodRCT || !vNoBorders[bcInTF] || !vGoodITS[rofId]) {
           continue;
         }
         hModeBCsPassedRCT[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
 
         LOGP(debug, "Count unbiased BCs after ROF-pileup cut");
-        if (!vNoROFpileup[bcInTF]) {
+        if (!vNoROFpileup[rofId]) {
           continue;
         }
         hModeBCsPassedROFpileup[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);

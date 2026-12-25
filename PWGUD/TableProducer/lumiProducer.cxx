@@ -10,11 +10,11 @@
 // or submit itself to any jurisdiction.
 
 /// \file lumiProducer.cxx
-/// \brief Produces linked time-frame, ITS readout-frame and sparse bunch-crossing
-///        tables for luminosity and veto-efficiency analysis. Records run-condition
-///        flags per time frame, UPC mode, ITS quality, pileup flags and primary-vertex
-///        contributor counts per readout frame, and trigger flags, FIT amplitudes
-///        and occupancy proxies per stored bunch crossing.
+/// \brief Produces linked time-frame and sparse bunch-crossing tables for
+///        luminosity and veto-efficiency analysis. Stores run-condition flags
+///        and ITS readout-frame geometry per time frame. Each stored bunch
+///        crossing carries ROF-level UPC and pileup flags, BC-level ITS quality
+///        and trigger flags, FIT amplitudes, and a track occupancy proxy.
 /// \author Evgeny Kryshen (JINR)
 
 #include "PWGUD/DataModel/UDLumi.h"
@@ -57,39 +57,26 @@ struct LumiProducer {
   static constexpr float MissingAmplitude = -1.f; // A negative amplitude marks missing or out-of-time activity.
   static constexpr float MaxFITTime = 30.f;
   static constexpr int MinITSClustersForOccupancy = 5;
-  static constexpr double FT0CAmplitudePerTrack = 10.;
+  static constexpr float FT0CAmplitudePerTrack = 10.;
   using BCsWithSels = soa::Join<aod::BCs, aod::BcSels>;
   using CollisionsWithSels = soa::Join<aod::Collisions, aod::EvSels>;
   using TracksWithExtra = soa::Join<aod::TracksIU, aod::TracksExtra>;
   using OccupancyTracks = soa::Filtered<TracksWithExtra>;
 
   struct BcInfo {
-    uint8_t flags = 0;
-    bool noCollInRofStrict = true;
-    bool noCollInRofStandard = true;
-    bool hasNonUPCCollision = false;
+    uint8_t triggerFlags = 0;
+    uint8_t selFlags = 0;
     float ft0A = MissingAmplitude;
     float ft0C = MissingAmplitude;
     float fv0A = MissingAmplitude;
-    uint32_t nContrib = 0;
     uint32_t nProxyTracks = 0;
     [[nodiscard]] uint16_t reducedProxyTracks() const { return static_cast<uint16_t>(std::min<uint32_t>(nProxyTracks, std::numeric_limits<uint16_t>::max())); }
   };
 
-  struct RofInfo {
-    uint8_t flags = aod::udrof::UPCMode |
-                    aod::udrof::IsGoodITSLayer0123 | aod::udrof::IsGoodITSLayersAll |
-                    aod::udrof::NoCollInRofStrict | aod::udrof::NoCollInRofStandard |
-                    aod::udrof::IsGoodITSLayer3;
-    uint32_t nContribInROF = 0;
-    [[nodiscard]] uint16_t reducedContribInROF() const { return static_cast<uint16_t>(std::min<uint32_t>(nContribInROF, std::numeric_limits<uint16_t>::max())); }
-    std::vector<std::pair<int64_t, uint16_t>> storedBCs;
-  };
-
   struct TfInfo {
-    explicit TfInfo(int64_t nRofs) : rofs(nRofs) {}
-    int64_t tfIndex = -1;
-    std::vector<RofInfo> rofs;
+    uint32_t rctMask = 0;
+    std::vector<uint8_t> rofSelFlags;
+    std::vector<std::pair<int64_t, uint32_t>> bcs;
   };
 
   static constexpr int BCsPerOrbit = constants::lhc::LHCMaxBunches;
@@ -97,7 +84,7 @@ struct LumiProducer {
   int64_t bcSOR = 0;
   int32_t bcsPerTF = 0;
   int16_t rofLength = 0;
-  int32_t rofOffset = 0;
+  int16_t rofOffset = 0;
 
   void updateRunInfo(int run)
   {
@@ -131,7 +118,6 @@ struct LumiProducer {
   Configurable<float> minAmpFV0A{"minAmpFV0A", 60.f, "Minimum in-time FV0A amplitude for storing a BC"};
   Produces<aod::UDBCs> udbcs;
   Produces<aod::UDTFs> udtfs;
-  Produces<aod::UDROFs> udrofs;
   Service<ccdb::BasicCCDBManager> ccdb{};
   void init(InitContext const&)
   {
@@ -153,8 +139,8 @@ struct LumiProducer {
     LOGP(debug, "Collect FT0 info");
     for (const auto& ft0 : ft0s) {
       auto& bcinfo = bcinfos[ft0.bcId()];
-      bcinfo.flags |= TESTBIT(ft0.triggerMask(), o2::fit::Triggers::bitVertex) ? TVX : 0u;
-      bcinfo.flags |= TESTBIT(ft0.triggerMask(), o2::fit::Triggers::bitCen) ? TCE : 0u;
+      bcinfo.triggerFlags |= TESTBIT(ft0.triggerMask(), o2::fit::Triggers::bitVertex) ? TVX : 0u;
+      bcinfo.triggerFlags |= TESTBIT(ft0.triggerMask(), o2::fit::Triggers::bitCen) ? TCE : 0u;
       bcinfo.ft0A = ft0.timeA() < MaxFITTime ? ft0.sumAmpA() : MissingAmplitude;
       bcinfo.ft0C = ft0.timeC() < MaxFITTime ? ft0.sumAmpC() : MissingAmplitude;
     }
@@ -162,15 +148,13 @@ struct LumiProducer {
     LOGP(debug, "Collect FV0 info");
     for (const auto& fv0 : fv0s) {
       auto& bcinfo = bcinfos[fv0.bcId()];
-      bcinfo.flags |= TESTBIT(fv0.triggerMask(), o2::fit::Triggers::bitTrgCharge) ? VCH : 0u;
+      bcinfo.triggerFlags |= TESTBIT(fv0.triggerMask(), o2::fit::Triggers::bitTrgCharge) ? VCH : 0u;
       bcinfo.fv0A = fv0.time() < MaxFITTime ? std::accumulate(fv0.amplitude().begin(), fv0.amplitude().end(), 0.f) : MissingAmplitude;
     }
 
     LOGP(debug, "Collect collision info");
     for (const auto& collision : collisions) {
-      auto& collisionBC = bcinfos[collision.bcId()];
-      collisionBC.nContrib += collision.numContrib();
-      collisionBC.hasNonUPCCollision |= (collision.flags() & dataformats::Vertex<dataformats::TimeStamp<int>>::Flags::UPCMode) == 0;
+      bcinfos[collision.bcId()].selFlags |= (collision.flags() & dataformats::Vertex<dataformats::TimeStamp<int>>::Flags::UPCMode) ? UPCMode : 0u;
 
       const auto occupancyBCId = collision.has_foundBC() ? collision.foundBCId() : collision.bcId();
       uint32_t nProxyTracks = tracks.sliceBy(tracksPerCollision, collision.globalIndex()).size();
@@ -181,60 +165,52 @@ struct LumiProducer {
       }
       // In the current evsel logic, proxy tracks for occupancy and in-rof-pileup checks
       // are calculated relative to foundBC
-      auto& matchedBC = bcinfos[occupancyBCId];
-      matchedBC.nProxyTracks += nProxyTracks;
-      matchedBC.noCollInRofStrict &= collision.selection_bit(aod::evsel::kNoCollInRofStrict);
-      matchedBC.noCollInRofStandard &= collision.selection_bit(aod::evsel::kNoCollInRofStandard);
+      bcinfos[occupancyBCId].nProxyTracks += nProxyTracks;
+      bcinfos[occupancyBCId].selFlags |= collision.selection_bit(aod::evsel::kNoCollInRofStrict) ? NoCollInRofStrict : 0u;
+      bcinfos[occupancyBCId].selFlags |= collision.selection_bit(aod::evsel::kNoCollInRofStandard) ? NoCollInRofStandard : 0u;
     }
 
-    LOGP(debug, "Loop over bcs, store udtfs and fill rofinfo and missing bcinfo");
-    const auto nRofsPerTF = bcsPerTF / rofLength + 1; // allow for a partial ROF at either TF boundary
-    std::map<uint32_t, TfInfo> tfinfos;
+    LOGP(debug, "Collect TFs, ROF flags and BC selections");
+    const auto nRofsPerTF = bcsPerTF / rofLength + 1;
+    std::map<int32_t, TfInfo> tfinfos;
     for (const auto& bc : bcs) {
       const auto globalBC = bc.globalBC();
       const auto bcInRun = globalBC - bcSOR;
-      const auto tfId = bcInRun / bcsPerTF;
-      auto [tfIt, inserted] = tfinfos.try_emplace(static_cast<uint32_t>(tfId), nRofsPerTF);
+      const auto tfId = static_cast<int32_t>(bcInRun / bcsPerTF);
+      auto [tfIt, inserted] = tfinfos.try_emplace(tfId);
       auto& tfinfo = tfIt->second;
       if (inserted) {
-        const auto firstBC = bcSOR + tfId * bcsPerTF;
-        udtfs(run, static_cast<uint32_t>(tfId), firstBC, rofLength, bc.rct_raw());
-        tfinfo.tfIndex = udtfs.lastIndex();
+        tfinfo.rctMask = bc.rct_raw();
+        tfinfo.rofSelFlags.resize(nRofsPerTF);
       }
 
       auto& bcinfo = bcinfos[bc.globalIndex()];
-      const auto bcFromFirstROF = static_cast<int64_t>(bcInRun % bcsPerTF) + rofLength - rofOffset;
-      const auto bcInROF = static_cast<uint16_t>(bcFromFirstROF % rofLength);
-      auto& rofinfo = tfinfo.rofs[bcFromFirstROF / rofLength];
-      rofinfo.nContribInROF += bcinfo.nContrib;
-      rofinfo.flags &= ~(bcinfo.noCollInRofStrict ? 0u : aod::udrof::NoCollInRofStrict);
-      rofinfo.flags &= ~(bcinfo.noCollInRofStandard ? 0u : aod::udrof::NoCollInRofStandard);
-      rofinfo.flags &= ~(bcinfo.hasNonUPCCollision ? aod::udrof::UPCMode : 0u);
-      rofinfo.flags &= ~(bc.selection_bit(aod::evsel::kIsGoodITSLayer3) ? 0u : aod::udrof::IsGoodITSLayer3);
-      rofinfo.flags &= ~(bc.selection_bit(aod::evsel::kIsGoodITSLayer0123) ? 0u : aod::udrof::IsGoodITSLayer0123);
-      rofinfo.flags &= ~(bc.selection_bit(aod::evsel::kIsGoodITSLayersAll) ? 0u : aod::udrof::IsGoodITSLayersAll);
+      const auto bcInTF = static_cast<uint32_t>(bcInRun % bcsPerTF);
+      tfinfo.rofSelFlags[bcInTF / rofLength] |= bcinfo.selFlags;
+      tfinfo.bcs.emplace_back(bc.globalIndex(), bcInTF);
+
+      bcinfo.selFlags |= bc.selection_bit(aod::evsel::kIsGoodITSLayer3) ? IsGoodITSLayer3 : 0u;
+      bcinfo.selFlags |= bc.selection_bit(aod::evsel::kIsGoodITSLayer0123) ? IsGoodITSLayer0123 : 0u;
+      bcinfo.selFlags |= bc.selection_bit(aod::evsel::kIsGoodITSLayersAll) ? IsGoodITSLayersAll : 0u;
 
       if (recordZNAZNC) {
-        bcinfo.flags |= bc.selection_bit(aod::evsel::kIsBBZNA) ? ZNA : 0u;
-        bcinfo.flags |= bc.selection_bit(aod::evsel::kIsBBZNC) ? ZNC : 0u;
+        bcinfo.triggerFlags |= bc.selection_bit(aod::evsel::kIsBBZNA) ? ZNA : 0u;
+        bcinfo.triggerFlags |= bc.selection_bit(aod::evsel::kIsBBZNC) ? ZNC : 0u;
       }
-      if ((bcinfo.flags & (TVX | ZNA | ZNC | VCH)) == 0u && bcinfo.nProxyTracks == 0 &&
-          bcinfo.ft0A < minAmpFT0A && bcinfo.ft0C < minAmpFT0C && bcinfo.fv0A < minAmpFV0A) {
-        continue;
-      }
-      rofinfo.storedBCs.emplace_back(bc.globalIndex(), bcInROF);
     }
 
-    LOGP(debug, "Loop over tfs and linked rofinfo and bcinfo entries. Store udrofs and udbcs");
-    for (const auto& [key, tfinfo] : tfinfos) {
-      for (int64_t iRof = 0; iRof < nRofsPerTF; ++iRof) {
-        const auto& rofinfo = tfinfo.rofs[iRof];
-        const auto firstBcInTF = static_cast<int32_t>(iRof * rofLength - rofLength + rofOffset); // negative for iRof=0
-        udrofs(tfinfo.tfIndex, firstBcInTF, rofinfo.flags, rofinfo.reducedContribInROF());
-        for (const auto& [bcIndex, bcInROF] : rofinfo.storedBCs) {
-          const auto& bcinfo = bcinfos[bcIndex];
-          udbcs(udrofs.lastIndex(), bcInROF, bcinfo.flags, bcinfo.ft0A, bcinfo.ft0C, bcinfo.fv0A, bcinfo.reducedProxyTracks());
+    LOGP(debug, "Store TFs and their BC rows");
+    for (const auto& [tfId, tfinfo] : tfinfos) {
+      const auto firstBC = bcSOR + static_cast<uint64_t>(tfId) * bcsPerTF;
+      udtfs(run, static_cast<uint32_t>(tfId), firstBC, rofLength, rofOffset, tfinfo.rctMask);
+      for (const auto& [bcIndex, bcInTF] : tfinfo.bcs) {
+        auto& bcinfo = bcinfos[bcIndex];
+        bcinfo.selFlags |= tfinfo.rofSelFlags[bcInTF / rofLength];
+        if ((bcinfo.triggerFlags & (TVX | ZNA | ZNC | VCH)) == 0u && bcinfo.nProxyTracks == 0 &&
+            bcinfo.ft0A < minAmpFT0A && bcinfo.ft0C < minAmpFT0C && bcinfo.fv0A < minAmpFV0A) {
+          continue;
         }
+        udbcs(udtfs.lastIndex(), bcInTF, bcinfo.triggerFlags, bcinfo.selFlags, bcinfo.ft0A, bcinfo.ft0C, bcinfo.fv0A, bcinfo.reducedProxyTracks());
       }
     }
   }
