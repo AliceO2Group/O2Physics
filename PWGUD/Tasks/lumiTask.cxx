@@ -36,10 +36,11 @@
 #include <Framework/Logger.h>
 #include <Framework/runDataProcessing.h>
 
-#include <Rtypes.h>
 #include <TH1.h>
 #include <TH3.h>
 #include <TNamed.h>
+
+#include <Rtypes.h>
 
 #include <algorithm>
 #include <array>
