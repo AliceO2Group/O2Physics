@@ -32,12 +32,6 @@
 #include <memory>
 #include <vector>
 
-template <typename BC>
-struct SelectionResult {
-  int value;              // The original integer return value
-  std::shared_ptr<BC> bc; // Pointer to the BC object
-};
-
 namespace o2::aod::sgselector
 {
 enum TrueGap : int {
@@ -50,6 +44,12 @@ enum TrueGap : int {
   BadDoubleGap = 5   // unknows status of double gap check with changed thresholds
 };
 } // namespace o2::aod::sgselector
+
+template <typename BC>
+struct SelectionResult {
+  int value = o2::aod::sgselector::NoUpc;
+  std::shared_ptr<BC> bc; // Pointer to the BC object
+};
 
 class SGSelector
 {
