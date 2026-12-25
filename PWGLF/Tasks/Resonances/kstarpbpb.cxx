@@ -87,7 +87,6 @@ struct Kstarpbpb {
   Configurable<bool> usepolar{"usepolar", true, "flag to fill type of SA"};
   Configurable<float> nsigmaCutTOF{"nsigmaCutTOF", 3.0, "Value of the TOF Nsigma cut"};
   Configurable<float> nsigmaCutTPC{"nsigmaCutTPC", 3.0, "Value of the TPC Nsigma cut"};
-  Configurable<bool> isTOFOnly{"isTOFOnly", false, "use TOF only PID"};
   Configurable<float> nsigmaCutCombined{"nsigmaCutCombined", 3.0, "Value of the TOF Nsigma cut"};
   Configurable<int> cfgNoMixedEvents{"cfgNoMixedEvents", 1, "Number of mixed events per event"};
   Configurable<int> cfgITScluster{"cfgITScluster", 0, "Number of ITS cluster"};
@@ -167,6 +166,12 @@ struct Kstarpbpb {
   } closure;
 
   struct : ConfigurableGroup {
+    std::string prefix = "mcTemplate";
+    Configurable<bool> fillCategories{"fillCategories", true, "Fill the MC-truth categories of the unlike-sign K#pi pairs (true K*, true K* outside the truth cuts, swapped K*, other common mother)"};
+    ConfigurableAxis axisCosThetaStar{"axisCosThetaStar", {10, -1.0, 1.0}, "cos(#vartheta*), use the bin edges of the data analysis"};
+  } mcTemplate;
+
+  struct : ConfigurableGroup {
     std::string prefix = "mcEffEP";
     Configurable<int> psiSource{"psiSource", 1, "Psi of the EP-frame MC efficiency: 0 = fixed Psi = 0 (old: axis -y for K*, in-plane x for phi), 1 = Psi2 from generated charged primaries in [etaMin, etaMax] (thesis), 2 = MC true event plane (mcCollision.eventPlaneAngle())"};
     Configurable<float> etaMin{"etaMin", -3.3f, "eta min of the generated-track Q2 vector (FT0C acceptance)"};
@@ -219,6 +224,16 @@ struct Kstarpbpb {
     kMomMERepl = 1,
     kMomMCRef = 2,
     kNMomSamples = 3
+  };
+
+  // MC-truth category of an unlike-sign K pi pair (axis of mcTemplate/hSparseCategory).
+  // Pairs outside these categories (uncorrelated pairs, tracks without MC label) are not stored: they are hSparseSE minus all categories.
+  enum TemplateCategory : int {
+    kTmplTrueKstar = 0,        // K*0 -> K pi, correct species, passes the truth cuts of isTrueKstarPair
+    kTmplTrueKstarOutside = 1, // K*0 -> K pi, correct species, fails these cuts (generated rapidity, physical primary)
+    kTmplSwappedKstar = 2,     // K*0 -> K pi, kaon and pion exchanged
+    kTmplOtherMother = 3,      // both tracks from the same hadron, all other cases (rho, omega, phi, K0S, ...)
+    kNTmplCategories = 4
   };
 
   Configurable<bool> genacceptancecut{"genacceptancecut", true, "use acceptance cut for generated"};
@@ -581,6 +596,22 @@ struct Kstarpbpb {
       histos.add("evtSigLoss/hPhiGenAfterEvtSelVsCent", "Generated phi, events with selected reco event", kTH3F, {ptPhiAxis, cosLossAxis, centLossAxis});
     }
 
+    if (doprocessMCTemplate) {
+      const AxisSpec massAxisTmpl{configThnAxisInvMass, "#it{M}_{K#pi} (GeV/#it{c}^{2})"};
+      const AxisSpec ptAxisTmpl{configThnAxisPt, "#it{p}_{T} (GeV/#it{c})"};
+      const AxisSpec cosAxisTmpl{mcTemplate.axisCosThetaStar, "cos(#vartheta*)"};
+      const AxisSpec centAxisTmpl{configThnAxisCentrality, "Centrality (%)"};
+      const AxisSpec categoryAxis{static_cast<int>(kNTmplCategories), -0.5, static_cast<int>(kNTmplCategories) - 0.5, "category (0 true K*, 1 true K* outside truth cuts, 2 swapped K*, 3 other common mother)"};
+      histos.add("mcTemplate/hEvents", "Events: 0 all MC, 1 no reco, 2 more than one reco, 3 accepted", kTH1F, {{4, -0.5, 3.5}});
+      histos.add("mcTemplate/hCentrality", "Centrality of the accepted events", kTH1F, {{100, 0.0, 100.0}});
+      histos.add("mcTemplate/hSparseSE", "MC same-event unlike-sign K#pi pairs", HistType::kTHnSparseD, {massAxisTmpl, ptAxisTmpl, cosAxisTmpl, centAxisTmpl});
+      histos.add("mcTemplate/hSparseRot", "MC rotated unlike-sign K#pi pairs", HistType::kTHnSparseD, {massAxisTmpl, ptAxisTmpl, cosAxisTmpl, centAxisTmpl});
+      histos.add("mcTemplate/hSparseRecTrue", "MC reconstructed true K*, subset of hSparseSE", HistType::kTHnSparseD, {massAxisTmpl, ptAxisTmpl, cosAxisTmpl, centAxisTmpl});
+      if (mcTemplate.fillCategories) {
+        histos.add("mcTemplate/hSparseCategory", "MC-truth categories of the pairs in hSparseSE", HistType::kTHnSparseD, {massAxisTmpl, ptAxisTmpl, cosAxisTmpl, centAxisTmpl, categoryAxis});
+      }
+    }
+
     if (doprocessMCClosureRecoEP || doprocessMCClosureMERecoEP || doprocessMCClosureRecoEPPhi || doprocessMCClosureMERecoEPPhi || doprocessMCClosureReplacementME || doprocessMCClosureReplacementMEPhi) {
       if (closure.rho00Inj.value < 0.f || closure.rho00Inj.value > 1.f) {
         LOGF(fatal, "closure.rho00Inj = %f is outside [0,1]", closure.rho00Inj.value);
@@ -660,21 +691,6 @@ struct Kstarpbpb {
   }
   static constexpr float TPCOnlyPt = 0.5f;
   static constexpr int Strategy = 2;
-  template <typename T>
-  bool selectionPID2(const T& candidate, int PID)
-  {
-    if (PID == 0) {
-      if (candidate.hasTOF() && candidate.beta() > cfgCutTOFBeta && std::abs(candidate.tofNSigmaKa()) < nsigmaCutTOF) {
-        return true;
-      }
-    }
-    if (PID == 1) {
-      if (candidate.hasTOF() && candidate.beta() > cfgCutTOFBeta && std::abs(candidate.tofNSigmaPi()) < nsigmaCutTOF) {
-        return true;
-      }
-    }
-    return false;
-  }
   template <typename T>
   bool strategySelectionPID(const T& candidate, int PID, int strategy)
   {
@@ -1033,10 +1049,7 @@ struct Kstarpbpb {
       }
 
       auto track1ID = track1.globalIndex();
-      if (!isTOFOnly && !strategySelectionPID(track1, 0, strategyPID)) {
-        continue;
-      }
-      if (isTOFOnly && !selectionPID2(track1, 0)) {
+      if (!strategySelectionPID(track1, 0, strategyPID)) {
         continue;
       }
       for (const auto& track2 : tracks) {
@@ -1045,10 +1058,7 @@ struct Kstarpbpb {
         }
 
         auto track2ID = track2.globalIndex();
-        if (!isTOFOnly && !strategySelectionPID(track2, 1, strategyPID)) {
-          continue;
-        }
-        if (isTOFOnly && !selectionPID2(track2, 1)) {
+        if (!strategySelectionPID(track2, 1, strategyPID)) {
           continue;
         }
 
@@ -1208,16 +1218,10 @@ struct Kstarpbpb {
         if (!selectionTrack(track1) || !selectionTrack(track2)) {
           continue;
         }
-        if (!isTOFOnly && !strategySelectionPID(track1, 0, strategyPID)) {
+        if (!strategySelectionPID(track1, 0, strategyPID)) {
           continue;
         }
-        if (!isTOFOnly && !strategySelectionPID(track2, 1, strategyPID)) {
-          continue;
-        }
-        if (isTOFOnly && !selectionPID2(track1, 0)) {
-          continue;
-        }
-        if (isTOFOnly && !selectionPID2(track2, 1)) {
+        if (!strategySelectionPID(track2, 1, strategyPID)) {
           continue;
         }
 
@@ -1319,10 +1323,7 @@ struct Kstarpbpb {
         if (!selectionTrack(track1)) {
           continue;
         }
-        if (!isTOFOnly && !strategySelectionPID(track1, 0, strategyPID)) {
-          continue;
-        }
-        if (isTOFOnly && !selectionPID2(track1, 0)) {
+        if (!strategySelectionPID(track1, 0, strategyPID)) {
           continue;
         }
         if (!track1.has_mcParticle()) {
@@ -1337,10 +1338,7 @@ struct Kstarpbpb {
           if (!selectionTrack(track2)) {
             continue;
           }
-          if (!isTOFOnly && !strategySelectionPID(track2, 1, strategyPID)) {
-            continue;
-          }
-          if (isTOFOnly && !selectionPID2(track2, 1)) {
+          if (!strategySelectionPID(track2, 1, strategyPID)) {
             continue;
           }
           if (!track2.has_mcParticle()) {
@@ -1376,10 +1374,7 @@ struct Kstarpbpb {
               if (pdgcheck && std::abs(mothertrack1.pdgCode()) != o2::constants::physics::kK0Star892) {
                 continue;
               }
-              if (!isTOFOnly && !(strategySelectionPID(track1, 0, strategyPID) || strategySelectionPID(track2, 1, strategyPID))) {
-                continue;
-              }
-              if (isTOFOnly && !(selectionPID2(track1, 0) || selectionPID2(track2, 1))) {
+              if (!(strategySelectionPID(track1, 0, strategyPID) || strategySelectionPID(track2, 1, strategyPID))) {
                 continue;
               }
               if (avoidsplitrackMC && oldindex == mothertrack1.globalIndex()) {
@@ -2125,10 +2120,7 @@ struct Kstarpbpb {
         if (!selectionTrack(track1) || !selectionClosurePrimary(track1)) {
           continue;
         }
-        if (!isTOFOnly && !strategySelectionPID(track1, 0, strategyPID)) {
-          continue;
-        }
-        if (isTOFOnly && !selectionPID2(track1, 0)) {
+        if (!strategySelectionPID(track1, 0, strategyPID)) {
           continue;
         }
         for (const auto& track2 : recTracksThisColl) {
@@ -2141,10 +2133,7 @@ struct Kstarpbpb {
           if (!selectionTrack(track2) || !selectionClosurePrimary(track2)) {
             continue;
           }
-          if (!isTOFOnly && !strategySelectionPID(track2, 1, strategyPID)) {
-            continue;
-          }
-          if (isTOFOnly && !selectionPID2(track2, 1)) {
+          if (!strategySelectionPID(track2, 1, strategyPID)) {
             continue;
           }
           kaon = ROOT::Math::PxPyPzMVector(track1.px(), track1.py(), track1.pz(), MassKa);
@@ -2275,10 +2264,7 @@ struct Kstarpbpb {
         if (!selectionClosurePrimary(track1) || !selectionClosurePrimary(track2)) {
           continue;
         }
-        if (!isTOFOnly && (!strategySelectionPID(track1, 0, strategyPID) || !strategySelectionPID(track2, 1, strategyPID))) {
-          continue;
-        }
-        if (isTOFOnly && (!selectionPID2(track1, 0) || !selectionPID2(track2, 1))) {
+        if (!strategySelectionPID(track1, 0, strategyPID) || !strategySelectionPID(track2, 1, strategyPID)) {
           continue;
         }
         kaon = ROOT::Math::PxPyPzMVector(track1.px(), track1.py(), track1.pz(), MassKa);
@@ -2296,6 +2282,120 @@ struct Kstarpbpb {
     }
   }
   PROCESS_SWITCH(Kstarpbpb, processMCClosureMERecoEP, "Process MC closure of cos(theta*) for K*, reconstructed Psi_FT0C: mixed event", false);
+
+  // Hadron: not a quark, gluon, string or diquark (tens digit 0), which are the mothers of the primary hadrons in the event record
+  static bool isHadronPdg(int pdgCode)
+  {
+    static constexpr int MinHadronPdg = 100;
+    static constexpr int MinNucleusPdg = 1000000000;
+    static constexpr int Ten = 10;
+    const int absPdg = std::abs(pdgCode);
+    return absPdg > MinHadronPdg && absPdg < MinNucleusPdg && (absPdg / Ten) % Ten != 0;
+  }
+
+  // MC-truth category of a K pi pair, kNTmplCategories if the tracks have no common hadron mother
+  template <typename TTrack>
+  int getTemplateCategory(const TTrack& trackKaon, const TTrack& trackPion)
+  {
+    if (!trackKaon.has_mcParticle() || !trackPion.has_mcParticle()) {
+      return kNTmplCategories;
+    }
+    if (isTrueKstarPair(trackKaon, trackPion)) {
+      return kTmplTrueKstar;
+    }
+    const auto mcKaon = trackKaon.mcParticle();
+    const auto mcPion = trackPion.mcParticle();
+    const int pdgKaon = std::abs(mcKaon.pdgCode());
+    const int pdgPion = std::abs(mcPion.pdgCode());
+    for (const auto& motherKaon : mcKaon.template mothers_as<aod::McParticles>()) {
+      for (const auto& motherPion : mcPion.template mothers_as<aod::McParticles>()) {
+        if (motherKaon != motherPion || !isHadronPdg(motherKaon.pdgCode())) {
+          continue;
+        }
+        if (std::abs(motherKaon.pdgCode()) == o2::constants::physics::kK0Star892) {
+          if (pdgKaon == PDG_t::kKPlus && pdgPion == PDG_t::kPiPlus) {
+            return kTmplTrueKstarOutside;
+          }
+          if (pdgKaon == PDG_t::kPiPlus && pdgPion == PDG_t::kKPlus) {
+            return kTmplSwappedKstar;
+          }
+        }
+        return kTmplOtherMother;
+      }
+    }
+    return kNTmplCategories;
+  }
+
+  // Input of the MC reflection template of the K* signal extraction, T = SE - norm * Rot - true K*, in bins of cos(theta*).
+  // Pairs are selected and rotated as in processSE; no MC matching is required for hSparseSE and hSparseRot. cos(theta*) uses the reconstructed Psi_FT0C, as in data.
+  void processMCTemplate(CollisionMCTrueTable::iterator const&, CollisionMCRecTableClosure const& recCollisions, TrackMCTrueTable const&, FilTrackMCRecTable const& recTracks)
+  {
+    ROOT::Math::PxPyPzMVector kaon, pion, kstar, kaonRot, kstarRot;
+
+    histos.fill(HIST("mcTemplate/hEvents"), 0);
+    if (recCollisions.size() == 0) {
+      histos.fill(HIST("mcTemplate/hEvents"), 1);
+      return;
+    }
+    if (recCollisions.size() > 1) {
+      histos.fill(HIST("mcTemplate/hEvents"), 2);
+      return;
+    }
+    for (const auto& recCollision : recCollisions) {
+      if (!selectionEventMCRecoEP(recCollision)) {
+        continue;
+      }
+      const auto centrality = recCollision.centFT0C();
+      const double psi = getSAEventAngle(recCollision.psiFT0C());
+      histos.fill(HIST("mcTemplate/hEvents"), 3);
+      histos.fill(HIST("mcTemplate/hCentrality"), centrality);
+      auto recTracksThisColl = recTracks.sliceBy(perCollision, recCollision.globalIndex());
+
+      for (const auto& track1 : recTracksThisColl) {
+        if (!selectionTrack(track1) || !strategySelectionPID(track1, 0, strategyPID)) {
+          continue;
+        }
+        for (const auto& track2 : recTracksThisColl) {
+          if (track2.globalIndex() == track1.globalIndex() || track1.sign() * track2.sign() >= 0) {
+            continue;
+          }
+          if (!selectionTrack(track2) || !strategySelectionPID(track2, 1, strategyPID)) {
+            continue;
+          }
+          kaon = ROOT::Math::PxPyPzMVector(track1.px(), track1.py(), track1.pz(), MassKa);
+          pion = ROOT::Math::PxPyPzMVector(track2.px(), track2.py(), track2.pz(), MassPi);
+          kstar = kaon + pion;
+          if (std::abs(kstar.Rapidity()) > confRapidity || isPhiReflection(kaon, pion)) {
+            continue;
+          }
+          const double cosRec = getCosThetaStar(kstar, kaon, getSAAxis(kstar, psi));
+          histos.fill(HIST("mcTemplate/hSparseSE"), kstar.M(), kstar.Pt(), cosRec, centrality);
+
+          const int category = getTemplateCategory(track1, track2);
+          if (category == kTmplTrueKstar) {
+            histos.fill(HIST("mcTemplate/hSparseRecTrue"), kstar.M(), kstar.Pt(), cosRec, centrality);
+          }
+          if (mcTemplate.fillCategories && category != kNTmplCategories) {
+            histos.fill(HIST("mcTemplate/hSparseCategory"), kstar.M(), kstar.Pt(), cosRec, centrality, category);
+          }
+
+          const double angleStart = confMinRot.value;
+          const double angleStep = nBkgRotations.value > 1 ? (confMaxRot.value - angleStart) / (nBkgRotations.value - 1.0) : 0.0;
+          for (int irot = 0; irot < nBkgRotations.value; irot++) {
+            const double rotAngle = angleStart + irot * angleStep;
+            kaonRot = ROOT::Math::PxPyPzMVector(track1.px() * std::cos(rotAngle) - track1.py() * std::sin(rotAngle), track1.px() * std::sin(rotAngle) + track1.py() * std::cos(rotAngle), track1.pz(), MassKa);
+            kstarRot = kaonRot + pion;
+            if (std::abs(kstarRot.Rapidity()) > confRapidity || isPhiReflection(kaonRot, pion)) {
+              continue;
+            }
+            const double cosRot = getCosThetaStar(kstarRot, kaonRot, getSAAxis(kstarRot, psi));
+            histos.fill(HIST("mcTemplate/hSparseRot"), kstarRot.M(), kstarRot.Pt(), cosRot, centrality);
+          }
+        }
+      }
+    }
+  }
+  PROCESS_SWITCH(Kstarpbpb, processMCTemplate, "K* MC: input of the reflection template vs cos(theta*): SE, rotated, true K*, MC-truth categories", false);
 
   void processMCClosureRecoEPPhi(CollisionMCTrueTable::iterator const& trueCollision, CollisionMCRecTableClosure const& recCollisions, TrackMCTrueTable const& genParticles, FilTrackMCRecTable const& recTracks)
   {
@@ -2771,7 +2871,7 @@ struct Kstarpbpb {
       if (!selectionTrack(track1) || !selectionClosurePrimary(track1)) {
         continue;
       }
-      if ((!isTOFOnly && !strategySelectionPID(track1, 0, strategyPID)) || (isTOFOnly && !selectionPID2(track1, 0))) {
+      if (!strategySelectionPID(track1, 0, strategyPID)) {
         continue;
       }
       for (const auto& track2 : tracks) {
@@ -2781,7 +2881,7 @@ struct Kstarpbpb {
         if (!selectionTrack(track2) || !selectionClosurePrimary(track2)) {
           continue;
         }
-        if ((!isTOFOnly && !strategySelectionPID(track2, 1, strategyPID)) || (isTOFOnly && !selectionPID2(track2, 1))) {
+        if (!strategySelectionPID(track2, 1, strategyPID)) {
           continue;
         }
         kaon = ROOT::Math::PxPyPzMVector(track1.px(), track1.py(), track1.pz(), MassKa);
