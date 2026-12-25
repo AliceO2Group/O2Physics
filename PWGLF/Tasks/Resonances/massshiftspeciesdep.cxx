@@ -13,14 +13,15 @@
 /// \author sourav kundu
 /// \since 25/12/2026
 
-#include "Common/DataModel/EventSelection.h"
-#include "Common/DataModel/PIDResponseTOF.h"
-#include "Common/DataModel/PIDResponseTPC.h"
-#include "Common/DataModel/TrackSelectionTables.h"
 #include "PWGDQ/DataModel/ReducedInfoTables.h"
 #include "PWGHF/DataModel/CandidateReconstructionTables.h"
 #include "PWGHF/DataModel/CandidateSelectionTables.h"
 #include "PWGLF/DataModel/LFStrangenessTables.h"
+
+#include "Common/DataModel/EventSelection.h"
+#include "Common/DataModel/PIDResponseTOF.h"
+#include "Common/DataModel/PIDResponseTPC.h"
+#include "Common/DataModel/TrackSelectionTables.h"
 
 #include "CommonConstants/PhysicsConstants.h"
 #include "Framework/AnalysisDataModel.h"
@@ -88,7 +89,7 @@ double restMomentum(double mass, double m1, double m2)
 // being used directly as the mass in S. It preserves parent momentum and
 // helicity angle, and does not modify the measured mass or momentum.
 Kinematics twoBodyKinematics(const Momentum& p1, const Momentum& p2, double m1, double m2,
-                            double referenceMass, bool useReferenceMass)
+                             double referenceMass, bool useReferenceMass)
 {
   const Momentum total{p1[0] + p2[0], p1[1] + p2[1], p1[2] + p2[2]};
   const double e1 = std::sqrt(norm2(p1) + m1 * m1);
@@ -145,9 +146,9 @@ Momentum momentum(const T& track)
 struct MassShiftSpeciesDep {
   using Collisions = soa::Join<aod::Collisions, aod::EvSels>;
   using PhiTracks = soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::TrackSelection,
-                             aod::pidTPCFullKa, aod::pidTOFFullKa>;
+                              aod::pidTPCFullKa, aod::pidTOFFullKa>;
   using StrangenessTracks = soa::Join<aod::Tracks, aod::TracksExtra, aod::pidTPCFullPi,
-                                     aod::pidTPCFullKa, aod::pidTPCFullPr>;
+                                      aod::pidTPCFullKa, aod::pidTPCFullPr>;
   using D0Candidates = soa::Join<aod::HfCand2Prong, aod::HfSelD0>;
   using Dielectrons = soa::Join<aod::Dielectrons, aod::DielectronsExtra>;
 
