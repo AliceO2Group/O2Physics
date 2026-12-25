@@ -68,6 +68,7 @@ struct LumiTask {
   Configurable<bool> requireGoodZDC{"requireGoodZDC", false, "Reject TFs flagged with bad ZDC quality in the RCT"};
   Configurable<bool> requireNoTimeFrameBorder{"requireNoTimeFrameBorder", true, "Apply the configured TF border margins"};
   Configurable<bool> requireNoITSROFrameBorder{"requireNoITSROFrameBorder", true, "Apply the configured ITS ROF border margins"};
+  Configurable<int> maxContribInROF{"maxContribInROF", 2, "Alternative ROF pileup pass based on the sum of proxy tracks, negative disables"};
   Configurable<bool> requireNoCollInRofStrict{"requireNoCollInRofStrict", true, "Include the strict flag in the unbiased ROF pileup flag check"};
   Configurable<bool> requireNoCollInRofStandard{"requireNoCollInRofStandard", true, "Include the standard flag in the unbiased ROF pileup flag check"};
   Configurable<bool> requireGoodITSLayer3{"requireGoodITSLayer3", false, "Require good ITS layer 3 for luminosity counts and veto trials"};
@@ -197,6 +198,9 @@ struct LumiTask {
     LOGP(debug, "Build the mask of good BCs in TF after TF border and ITS ROF border cuts");
     const auto rofLength = udtfs.begin().rofLength();
     const auto rofOffset = udtfs.begin().rofOffset();
+    const auto getRofId = [rofLength, rofOffset](int64_t bcInTF) {
+      return (bcInTF + rofLength - rofOffset) / rofLength;
+    };
     std::vector<bool> vNoBorders(bcsPerTF);
     for (int64_t bcInTF = 0; bcInTF < bcsPerTF; ++bcInTF) {
       const auto bcInROF = (bcInTF + rofLength - rofOffset) % rofLength;
@@ -205,10 +209,11 @@ struct LumiTask {
       vNoBorders[bcInTF] = passesTFBorder && passesROFBorder;
     }
 
-    const auto nRofsPerTF = bcsPerTF / rofLength + 1;
+    const auto nRofsPerTF = getRofId(bcsPerTF - 1) + 1;
     std::vector<bool> vGoodITS(nRofsPerTF);
     std::vector<bool> vUpcMode(nRofsPerTF);
     std::vector<bool> vNoROFpileup(nRofsPerTF);
+    std::vector<int64_t> vNContribInROF(nRofsPerTF);
     std::vector<float> vOccupancy(bcsPerTF);
     std::array<std::vector<uint32_t>, 3> vetoHits;
 
@@ -224,10 +229,12 @@ struct LumiTask {
 
       vGoodITS.assign(nRofsPerTF, true);
       vUpcMode.assign(nRofsPerTF, true);
-      vNoROFpileup.assign(nRofsPerTF, true);
+      vNoROFpileup.assign(nRofsPerTF, requireNoCollInRofStrict || requireNoCollInRofStandard || maxContribInROF < 0);
+      std::fill(vNContribInROF.begin(), vNContribInROF.end(), 0);
       for (const auto& bc : tfBCs) {
-        const auto rofId = bc.bcInTF() / rofLength;
+        const auto rofId = getRofId(bc.bcInTF());
         const auto selFlags = bc.selFlags();
+        vNContribInROF[rofId] += bc.nProxyTracks();
         vUpcMode[rofId] = vUpcMode[rofId] && (selFlags & aod::udbc::UPCMode) != 0u;
         vNoROFpileup[rofId] = vNoROFpileup[rofId] && (!requireNoCollInRofStrict || (selFlags & aod::udbc::NoCollInRofStrict) != 0u);
         vNoROFpileup[rofId] = vNoROFpileup[rofId] && (!requireNoCollInRofStandard || (selFlags & aod::udbc::NoCollInRofStandard) != 0u);
@@ -235,13 +242,21 @@ struct LumiTask {
         vGoodITS[rofId] = vGoodITS[rofId] && (!requireGoodITSLayer0123 || (selFlags & aod::udbc::IsGoodITSLayer0123) != 0u);
         vGoodITS[rofId] = vGoodITS[rofId] && (!requireGoodITSLayersAll || (selFlags & aod::udbc::IsGoodITSLayersAll) != 0u);
       }
+
+      // Also accept ROFs whose summed proxy-track count is at or below the threshold.
+      if (maxContribInROF >= 0) {
+        for (int64_t rofId = 0; rofId < nRofsPerTF; ++rofId) {
+          vNoROFpileup[rofId] = vNoROFpileup[rofId] || vNContribInROF[rofId] <= maxContribInROF;
+        }
+      }
       if (maxOccupancy >= 0.f) {
         vOccupancy.assign(bcsPerTF, 0.f);
       }
 
       for (const auto& bc : tfBCs) {
         const auto bcInTF = static_cast<int>(bc.bcInTF());
-        const auto upcMode = static_cast<int32_t>(vUpcMode[bcInTF / rofLength]);
+        const auto rofId = getRofId(bcInTF);
+        const auto upcMode = static_cast<int32_t>(vUpcMode[rofId]);
         const auto bcInOrbit = (firstBC + bcInTF) % BCsPerOrbit;
         const auto flags = bc.triggerFlags();
         const bool collidingBC = collidingBCs[bcInOrbit];
@@ -273,7 +288,7 @@ struct LumiTask {
         }
 
         LOGP(debug, "Filling reference trigger counts after selections");
-        if (vNoBorders[bcInTF] && vGoodITS[bcInTF / rofLength]) {
+        if (vNoBorders[bcInTF] && vGoodITS[rofId]) {
           if (tvx) {
             hModeTVXRCT[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
           }
@@ -320,7 +335,7 @@ struct LumiTask {
 
       LOGP(debug, "Counting colliding BCs after various selections");
       for (int64_t bcInTF = 0; bcInTF < bcsPerTF; ++bcInTF) {
-        const auto rofId = bcInTF / rofLength;
+        const auto rofId = getRofId(bcInTF);
         const auto upcMode = static_cast<int32_t>(vUpcMode[rofId]);
         const auto bcInOrbit = (firstBC + bcInTF) % BCsPerOrbit;
 

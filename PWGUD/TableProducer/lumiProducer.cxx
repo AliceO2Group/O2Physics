@@ -133,6 +133,9 @@ struct LumiProducer {
     }
     const auto run = bcs.begin().runNumber();
     updateRunInfo(run);
+    const auto getRofId = [length = rofLength, offset = rofOffset](int64_t bcInTF) {
+      return (bcInTF + length - offset) / length;
+    };
 
     std::vector<BcInfo> bcinfos(bcs.size());
 
@@ -152,26 +155,8 @@ struct LumiProducer {
       bcinfo.fv0A = fv0.time() < MaxFITTime ? std::accumulate(fv0.amplitude().begin(), fv0.amplitude().end(), 0.f) : MissingAmplitude;
     }
 
-    LOGP(debug, "Collect collision info");
-    for (const auto& collision : collisions) {
-      bcinfos[collision.bcId()].selFlags |= (collision.flags() & dataformats::Vertex<dataformats::TimeStamp<int>>::Flags::UPCMode) ? UPCMode : 0u;
-
-      const auto occupancyBCId = collision.has_foundBC() ? collision.foundBCId() : collision.bcId();
-      uint32_t nProxyTracks = tracks.sliceBy(tracksPerCollision, collision.globalIndex()).size();
-      const auto occupancyBC = bcs.iteratorAt(occupancyBCId);
-      if (!occupancyBC.selection_bit(aod::evsel::kNoITSROFrameBorder)) {
-        const float ampFT0C = occupancyBC.has_foundFT0() ? ft0s.rawIteratorAt(occupancyBC.foundFT0Id()).sumAmpC() : 0.f;
-        nProxyTracks = static_cast<uint32_t>(ampFT0C / FT0CAmplitudePerTrack);
-      }
-      // In the current evsel logic, proxy tracks for occupancy and in-rof-pileup checks
-      // are calculated relative to foundBC
-      bcinfos[occupancyBCId].nProxyTracks += nProxyTracks;
-      bcinfos[occupancyBCId].selFlags |= collision.selection_bit(aod::evsel::kNoCollInRofStrict) ? NoCollInRofStrict : 0u;
-      bcinfos[occupancyBCId].selFlags |= collision.selection_bit(aod::evsel::kNoCollInRofStandard) ? NoCollInRofStandard : 0u;
-    }
-
     LOGP(debug, "Collect TFs, ROF flags and BC selections");
-    const auto nRofsPerTF = bcsPerTF / rofLength + 1;
+    const auto nRofsPerTF = getRofId(bcsPerTF - 1) + 1;
     std::map<int32_t, TfInfo> tfinfos;
     for (const auto& bc : bcs) {
       const auto globalBC = bc.globalBC();
@@ -181,12 +166,11 @@ struct LumiProducer {
       auto& tfinfo = tfIt->second;
       if (inserted) {
         tfinfo.rctMask = bc.rct_raw();
-        tfinfo.rofSelFlags.resize(nRofsPerTF);
+        tfinfo.rofSelFlags.resize(nRofsPerTF, UPCMode | NoCollInRofStrict | NoCollInRofStandard);
       }
 
       auto& bcinfo = bcinfos[bc.globalIndex()];
       const auto bcInTF = static_cast<uint32_t>(bcInRun % bcsPerTF);
-      tfinfo.rofSelFlags[bcInTF / rofLength] |= bcinfo.selFlags;
       tfinfo.bcs.emplace_back(bc.globalIndex(), bcInTF);
 
       bcinfo.selFlags |= bc.selection_bit(aod::evsel::kIsGoodITSLayer3) ? IsGoodITSLayer3 : 0u;
@@ -199,13 +183,41 @@ struct LumiProducer {
       }
     }
 
+    const auto rofSelFlagsForBC = [&](uint64_t globalBC) -> uint8_t& {
+      const auto bcInRun = globalBC - bcSOR;
+      const auto tfId = static_cast<int32_t>(bcInRun / bcsPerTF);
+      const auto bcInTF = bcInRun % bcsPerTF;
+      return tfinfos.at(tfId).rofSelFlags[getRofId(bcInTF)];
+    };
+
+    LOGP(debug, "Collect collision info");
+    for (const auto& collision : collisions) {
+      if ((collision.flags() & dataformats::Vertex<dataformats::TimeStamp<int>>::Flags::UPCMode) == 0u) {
+        rofSelFlagsForBC(bcs.iteratorAt(collision.bcId()).globalBC()) &= ~UPCMode;
+      }
+
+      const auto occupancyBCId = collision.has_foundBC() ? collision.foundBCId() : collision.bcId();
+      uint32_t nProxyTracks = tracks.sliceBy(tracksPerCollision, collision.globalIndex()).size();
+      const auto occupancyBC = bcs.iteratorAt(occupancyBCId);
+      if (!occupancyBC.selection_bit(aod::evsel::kNoITSROFrameBorder)) {
+        const float ampFT0C = occupancyBC.has_foundFT0() ? ft0s.rawIteratorAt(occupancyBC.foundFT0Id()).sumAmpC() : 0.f;
+        nProxyTracks = static_cast<uint32_t>(ampFT0C / FT0CAmplitudePerTrack);
+      }
+      // In the current evsel logic, proxy tracks for occupancy and in-rof-pileup checks
+      // are calculated relative to foundBC
+      bcinfos[occupancyBCId].nProxyTracks += nProxyTracks;
+      auto& rofSelFlags = rofSelFlagsForBC(occupancyBC.globalBC());
+      rofSelFlags &= ~(collision.selection_bit(aod::evsel::kNoCollInRofStrict) ? 0u : static_cast<unsigned int>(NoCollInRofStrict));
+      rofSelFlags &= ~(collision.selection_bit(aod::evsel::kNoCollInRofStandard) ? 0u : static_cast<unsigned int>(NoCollInRofStandard));
+    }
+
     LOGP(debug, "Store TFs and their BC rows");
     for (const auto& [tfId, tfinfo] : tfinfos) {
       const auto firstBC = bcSOR + static_cast<uint64_t>(tfId) * bcsPerTF;
       udtfs(run, static_cast<uint32_t>(tfId), firstBC, rofLength, rofOffset, tfinfo.rctMask);
       for (const auto& [bcIndex, bcInTF] : tfinfo.bcs) {
         auto& bcinfo = bcinfos[bcIndex];
-        bcinfo.selFlags |= tfinfo.rofSelFlags[bcInTF / rofLength];
+        bcinfo.selFlags |= tfinfo.rofSelFlags[getRofId(bcInTF)];
         if ((bcinfo.triggerFlags & (TVX | ZNA | ZNC | VCH)) == 0u && bcinfo.nProxyTracks == 0 &&
             bcinfo.ft0A < minAmpFT0A && bcinfo.ft0C < minAmpFT0C && bcinfo.fv0A < minAmpFV0A) {
           continue;
