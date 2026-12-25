@@ -24,53 +24,44 @@ DECLARE_SOA_COLUMN(RunNumber, runNumber, int);
 DECLARE_SOA_COLUMN(TfId, tfId, uint32_t);
 DECLARE_SOA_COLUMN(FirstBC, firstBC, uint64_t);
 DECLARE_SOA_COLUMN(RofLength, rofLength, int16_t); //! ITS ROF length in BCs
+DECLARE_SOA_COLUMN(RofOffset, rofOffset, int16_t); //! ITS ROF offset in BCs
 DECLARE_SOA_COLUMN(RctMask, rctMask, uint32_t);
 } // namespace udtf
 
 DECLARE_SOA_TABLE(UDTFs, "AOD", "UDTF", //! One row per recorded TF
-                  o2::soa::Index<>, udtf::RunNumber, udtf::TfId, udtf::FirstBC, udtf::RofLength, udtf::RctMask);
-
-namespace udrof
-{
-enum RofFlag : uint32_t {
-  UPCMode = 1u << 0u,             //! No non-UPC collisions in the ROF
-  NoCollInRofStrict = 1u << 1u,   //! All collisions matched to the ROF pass the strict pileup selection
-  NoCollInRofStandard = 1u << 2u, //! All collisions matched to the ROF pass the standard pileup selection
-  IsGoodITSLayer3 = 1u << 3u,     //! All observed BCs pass the ITS layer 3 selection
-  IsGoodITSLayer0123 = 1u << 4u,  //! All observed BCs pass the ITS layers 0–3 selection
-  IsGoodITSLayersAll = 1u << 5u,  //! All observed BCs pass the all-ITS-layers selection
-};
-
-DECLARE_SOA_INDEX_COLUMN_FULL(UDTF, udTF, int32_t, UDTFs, "");
-DECLARE_SOA_COLUMN(FirstBcInTF, firstBcInTF, int32_t); //! ROF start relative to the TF start, in BCs
-DECLARE_SOA_COLUMN(Flags, flags, uint8_t);
-DECLARE_SOA_COLUMN(NContribInROF, nContribInROF, uint16_t); //! Sum of primary vertex contributors for collisions assigned to the ROF by their original BC
-} // namespace udrof
-
-DECLARE_SOA_TABLE(UDROFs, "AOD", "UDROF", //! One row per ROF overlapping a recorded TF
-                  o2::soa::Index<>, udrof::UDTFId, udrof::FirstBcInTF, udrof::Flags, udrof::NContribInROF);
+                  o2::soa::Index<>, udtf::RunNumber, udtf::TfId, udtf::FirstBC, udtf::RofLength, udtf::RofOffset, udtf::RctMask);
 
 namespace udbc
 {
-enum BcFlag : uint32_t {
-  TVX = 1u << 0u,
-  TCE = 1u << 1u,
-  VCH = 1u << 2u,
-  ZNA = 1u << 3u,
-  ZNC = 1u << 4u,
+enum SelBit : uint8_t {
+  UPCMode = 0u,             //! ROF reconstructed with UPCMode
+  NoCollInRofStrict = 1u,   //! Collisions in ROF strict pileup selection
+  NoCollInRofStandard = 2u, //! Collisions in ROF standard pileup selection
+  IsGoodITSLayer3 = 3u,     //! This BC passes the ITS layer 3 selection
+  IsGoodITSLayer0123 = 4u,  //! This BC passes the ITS layers 0–3 selection
+  IsGoodITSLayersAll = 5u,  //! This BC passes the all-ITS-layers selection
 };
 
-DECLARE_SOA_INDEX_COLUMN_FULL(UDROF, udROF, int32_t, UDROFs, "");
-DECLARE_SOA_COLUMN(BCInROF, bcInROF, uint16_t); //! Offset from the linked ROF start, in BCs
-DECLARE_SOA_COLUMN(Flags, flags, uint8_t);
+enum TriggerBit : uint8_t {
+  TVX = 0u,
+  TCE = 1u,
+  VCH = 2u,
+  ZNA = 3u,
+  ZNC = 4u,
+};
+
+DECLARE_SOA_INDEX_COLUMN_FULL(UDTF, udTF, int32_t, UDTFs, "");
+DECLARE_SOA_COLUMN(BCInTF, bcInTF, uint32_t); //! Offset from the linked TF start, in BCs
+DECLARE_SOA_COLUMN(TriggerFlags, triggerFlags, uint8_t);
+DECLARE_SOA_COLUMN(SelFlags, selFlags, uint8_t); //! ROF UPC and pileup bits, plus ITS quality bits for this BC
 DECLARE_SOA_COLUMN(SumAmpFT0A, sumAmpFT0A, float);
 DECLARE_SOA_COLUMN(SumAmpFT0C, sumAmpFT0C, float);
 DECLARE_SOA_COLUMN(SumAmpFV0A, sumAmpFV0A, float);
 DECLARE_SOA_COLUMN(NProxyTracks, nProxyTracks, uint16_t); //! Sum of per-collision track occupancy proxies at the matched BC
 } // namespace udbc
 
-DECLARE_SOA_TABLE(UDBCs, "AOD", "UDBC", //! Sparse BC activity linked to its ROF
-                  udbc::UDROFId, udbc::BCInROF, udbc::Flags, udbc::SumAmpFT0A, udbc::SumAmpFT0C,
+DECLARE_SOA_TABLE(UDBCs, "AOD", "UDBC", //! Sparse BC activity and selections linked to its TF
+                  udbc::UDTFId, udbc::BCInTF, udbc::TriggerFlags, udbc::SelFlags, udbc::SumAmpFT0A, udbc::SumAmpFT0C,
                   udbc::SumAmpFV0A, udbc::NProxyTracks);
 } // namespace o2::aod
 
