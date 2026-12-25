@@ -36,6 +36,7 @@
 #include <Framework/Logger.h>
 #include <Framework/runDataProcessing.h>
 
+#include <Rtypes.h>
 #include <TH1.h>
 #include <TH3.h>
 #include <TNamed.h>
@@ -235,12 +236,12 @@ struct LumiTask {
         const auto rofId = getRofId(bc.bcInTF());
         const auto selFlags = bc.selFlags();
         vNContribInROF[rofId] += bc.nProxyTracks();
-        vUpcMode[rofId] = vUpcMode[rofId] && (selFlags & aod::udbc::UPCMode) != 0u;
-        vNoROFpileup[rofId] = vNoROFpileup[rofId] && (!requireNoCollInRofStrict || (selFlags & aod::udbc::NoCollInRofStrict) != 0u);
-        vNoROFpileup[rofId] = vNoROFpileup[rofId] && (!requireNoCollInRofStandard || (selFlags & aod::udbc::NoCollInRofStandard) != 0u);
-        vGoodITS[rofId] = vGoodITS[rofId] && (!requireGoodITSLayer3 || (selFlags & aod::udbc::IsGoodITSLayer3) != 0u);
-        vGoodITS[rofId] = vGoodITS[rofId] && (!requireGoodITSLayer0123 || (selFlags & aod::udbc::IsGoodITSLayer0123) != 0u);
-        vGoodITS[rofId] = vGoodITS[rofId] && (!requireGoodITSLayersAll || (selFlags & aod::udbc::IsGoodITSLayersAll) != 0u);
+        vUpcMode[rofId] = vUpcMode[rofId] && TESTBIT(selFlags, aod::udbc::UPCMode);
+        vNoROFpileup[rofId] = vNoROFpileup[rofId] && (!requireNoCollInRofStrict || TESTBIT(selFlags, aod::udbc::NoCollInRofStrict));
+        vNoROFpileup[rofId] = vNoROFpileup[rofId] && (!requireNoCollInRofStandard || TESTBIT(selFlags, aod::udbc::NoCollInRofStandard));
+        vGoodITS[rofId] = vGoodITS[rofId] && (!requireGoodITSLayer3 || TESTBIT(selFlags, aod::udbc::IsGoodITSLayer3));
+        vGoodITS[rofId] = vGoodITS[rofId] && (!requireGoodITSLayer0123 || TESTBIT(selFlags, aod::udbc::IsGoodITSLayer0123));
+        vGoodITS[rofId] = vGoodITS[rofId] && (!requireGoodITSLayersAll || TESTBIT(selFlags, aod::udbc::IsGoodITSLayersAll));
       }
 
       // Also accept ROFs whose summed proxy-track count is at or below the threshold.
@@ -260,11 +261,11 @@ struct LumiTask {
         const auto bcInOrbit = (firstBC + bcInTF) % BCsPerOrbit;
         const auto flags = bc.triggerFlags();
         const bool collidingBC = collidingBCs[bcInOrbit];
-        const bool tvx = collidingBC && ((flags & aod::udbc::TVX) != 0u);
-        const bool tce = collidingBC && ((flags & aod::udbc::TVX) != 0u) && ((flags & aod::udbc::TCE) != 0u);
-        const bool vch = collidingBC && ((flags & aod::udbc::TVX) != 0u) && ((flags & aod::udbc::VCH) != 0u);
-        const bool znc = collidingBC && ((flags & aod::udbc::ZNC) != 0u);
-        const bool zed = collidingBC && ((flags & aod::udbc::ZNA) != 0u) && ((flags & aod::udbc::ZNC) != 0u);
+        const bool tvx = collidingBC && TESTBIT(flags, aod::udbc::TVX);
+        const bool tce = collidingBC && TESTBIT(flags, aod::udbc::TVX) && TESTBIT(flags, aod::udbc::TCE);
+        const bool vch = collidingBC && TESTBIT(flags, aod::udbc::TVX) && TESTBIT(flags, aod::udbc::VCH);
+        const bool znc = collidingBC && TESTBIT(flags, aod::udbc::ZNC);
+        const bool zed = collidingBC && TESTBIT(flags, aod::udbc::ZNA) && TESTBIT(flags, aod::udbc::ZNC);
 
         LOGP(debug, "Filling reference trigger counts before selections");
         if (tvx) {

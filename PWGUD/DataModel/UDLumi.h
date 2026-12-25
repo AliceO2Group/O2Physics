@@ -33,23 +33,21 @@ DECLARE_SOA_TABLE(UDTFs, "AOD", "UDTF", //! One row per recorded TF
 
 namespace udbc
 {
-enum SelFlag : uint32_t {
-  NoSelFlags = 0u,
-  UPCMode = 1u << 0u,             //! ROF reconstructed with UPCMode
-  NoCollInRofStrict = 1u << 1u,   //! Collisions in ROF strict pileup selection
-  NoCollInRofStandard = 1u << 2u, //! Collisions in ROF standard pileup selection
-  IsGoodITSLayer3 = 1u << 3u,     //! This BC passes the ITS layer 3 selection
-  IsGoodITSLayer0123 = 1u << 4u,  //! This BC passes the ITS layers 0–3 selection
-  IsGoodITSLayersAll = 1u << 5u,  //! This BC passes the all-ITS-layers selection
+enum SelBit : uint8_t {
+  UPCMode = 0u,             //! ROF reconstructed with UPCMode
+  NoCollInRofStrict = 1u,   //! Collisions in ROF strict pileup selection
+  NoCollInRofStandard = 2u, //! Collisions in ROF standard pileup selection
+  IsGoodITSLayer3 = 3u,     //! This BC passes the ITS layer 3 selection
+  IsGoodITSLayer0123 = 4u,  //! This BC passes the ITS layers 0–3 selection
+  IsGoodITSLayersAll = 5u,  //! This BC passes the all-ITS-layers selection
 };
 
-enum TriggerFlag : uint32_t {
-  NoTriggerFlags = 0u,
-  TVX = 1u << 0u,
-  TCE = 1u << 1u,
-  VCH = 1u << 2u,
-  ZNA = 1u << 3u,
-  ZNC = 1u << 4u,
+enum TriggerBit : uint8_t {
+  TVX = 0u,
+  TCE = 1u,
+  VCH = 2u,
+  ZNA = 3u,
+  ZNC = 4u,
 };
 
 DECLARE_SOA_INDEX_COLUMN_FULL(UDTF, udTF, int32_t, UDTFs, "");

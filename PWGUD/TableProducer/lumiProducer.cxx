@@ -142,8 +142,12 @@ struct LumiProducer {
     LOGP(debug, "Collect FT0 info");
     for (const auto& ft0 : ft0s) {
       auto& bcinfo = bcinfos[ft0.bcId()];
-      bcinfo.triggerFlags |= TESTBIT(ft0.triggerMask(), o2::fit::Triggers::bitVertex) ? TVX : NoTriggerFlags;
-      bcinfo.triggerFlags |= TESTBIT(ft0.triggerMask(), o2::fit::Triggers::bitCen) ? TCE : NoTriggerFlags;
+      if (TESTBIT(ft0.triggerMask(), o2::fit::Triggers::bitVertex)) {
+        SETBIT(bcinfo.triggerFlags, TVX);
+      }
+      if (TESTBIT(ft0.triggerMask(), o2::fit::Triggers::bitCen)) {
+        SETBIT(bcinfo.triggerFlags, TCE);
+      }
       bcinfo.ft0A = ft0.timeA() < MaxFITTime ? ft0.sumAmpA() : MissingAmplitude;
       bcinfo.ft0C = ft0.timeC() < MaxFITTime ? ft0.sumAmpC() : MissingAmplitude;
     }
@@ -151,7 +155,9 @@ struct LumiProducer {
     LOGP(debug, "Collect FV0 info");
     for (const auto& fv0 : fv0s) {
       auto& bcinfo = bcinfos[fv0.bcId()];
-      bcinfo.triggerFlags |= TESTBIT(fv0.triggerMask(), o2::fit::Triggers::bitTrgCharge) ? VCH : NoTriggerFlags;
+      if (TESTBIT(fv0.triggerMask(), o2::fit::Triggers::bitTrgCharge)) {
+        SETBIT(bcinfo.triggerFlags, VCH);
+      }
       bcinfo.fv0A = fv0.time() < MaxFITTime ? std::accumulate(fv0.amplitude().begin(), fv0.amplitude().end(), 0.f) : MissingAmplitude;
     }
 
@@ -166,20 +172,30 @@ struct LumiProducer {
       auto& tfinfo = tfIt->second;
       if (inserted) {
         tfinfo.rctMask = bc.rct_raw();
-        tfinfo.rofSelFlags.resize(nRofsPerTF, UPCMode | NoCollInRofStrict | NoCollInRofStandard);
+        tfinfo.rofSelFlags.resize(nRofsPerTF, BIT(UPCMode) | BIT(NoCollInRofStrict) | BIT(NoCollInRofStandard));
       }
 
       auto& bcinfo = bcinfos[bc.globalIndex()];
       const auto bcInTF = static_cast<uint32_t>(bcInRun % bcsPerTF);
       tfinfo.bcs.emplace_back(bc.globalIndex(), bcInTF);
 
-      bcinfo.selFlags |= bc.selection_bit(aod::evsel::kIsGoodITSLayer3) ? IsGoodITSLayer3 : NoSelFlags;
-      bcinfo.selFlags |= bc.selection_bit(aod::evsel::kIsGoodITSLayer0123) ? IsGoodITSLayer0123 : NoSelFlags;
-      bcinfo.selFlags |= bc.selection_bit(aod::evsel::kIsGoodITSLayersAll) ? IsGoodITSLayersAll : NoSelFlags;
+      if (bc.selection_bit(aod::evsel::kIsGoodITSLayer3)) {
+        SETBIT(bcinfo.selFlags, IsGoodITSLayer3);
+      }
+      if (bc.selection_bit(aod::evsel::kIsGoodITSLayer0123)) {
+        SETBIT(bcinfo.selFlags, IsGoodITSLayer0123);
+      }
+      if (bc.selection_bit(aod::evsel::kIsGoodITSLayersAll)) {
+        SETBIT(bcinfo.selFlags, IsGoodITSLayersAll);
+      }
 
       if (recordZNAZNC) {
-        bcinfo.triggerFlags |= bc.selection_bit(aod::evsel::kIsBBZNA) ? ZNA : NoTriggerFlags;
-        bcinfo.triggerFlags |= bc.selection_bit(aod::evsel::kIsBBZNC) ? ZNC : NoTriggerFlags;
+        if (bc.selection_bit(aod::evsel::kIsBBZNA)) {
+          SETBIT(bcinfo.triggerFlags, ZNA);
+        }
+        if (bc.selection_bit(aod::evsel::kIsBBZNC)) {
+          SETBIT(bcinfo.triggerFlags, ZNC);
+        }
       }
     }
 
@@ -193,7 +209,7 @@ struct LumiProducer {
     LOGP(debug, "Collect collision info");
     for (const auto& collision : collisions) {
       if ((collision.flags() & dataformats::Vertex<dataformats::TimeStamp<int>>::Flags::UPCMode) == 0u) {
-        rofSelFlagsForBC(bcs.iteratorAt(collision.bcId()).globalBC()) &= ~UPCMode;
+        CLRBIT(rofSelFlagsForBC(bcs.iteratorAt(collision.bcId()).globalBC()), UPCMode);
       }
 
       const auto occupancyBCId = collision.has_foundBC() ? collision.foundBCId() : collision.bcId();
@@ -207,8 +223,12 @@ struct LumiProducer {
       // are calculated relative to foundBC
       bcinfos[occupancyBCId].nProxyTracks += nProxyTracks;
       auto& rofSelFlags = rofSelFlagsForBC(occupancyBC.globalBC());
-      rofSelFlags &= ~(collision.selection_bit(aod::evsel::kNoCollInRofStrict) ? NoSelFlags : NoCollInRofStrict);
-      rofSelFlags &= ~(collision.selection_bit(aod::evsel::kNoCollInRofStandard) ? NoSelFlags : NoCollInRofStandard);
+      if (!collision.selection_bit(aod::evsel::kNoCollInRofStrict)) {
+        CLRBIT(rofSelFlags, NoCollInRofStrict);
+      }
+      if (!collision.selection_bit(aod::evsel::kNoCollInRofStandard)) {
+        CLRBIT(rofSelFlags, NoCollInRofStandard);
+      }
     }
 
     LOGP(debug, "Store TFs and their BC rows");
