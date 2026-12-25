@@ -142,8 +142,8 @@ struct LumiProducer {
     LOGP(debug, "Collect FT0 info");
     for (const auto& ft0 : ft0s) {
       auto& bcinfo = bcinfos[ft0.bcId()];
-      bcinfo.triggerFlags |= TESTBIT(ft0.triggerMask(), o2::fit::Triggers::bitVertex) ? TVX : 0u;
-      bcinfo.triggerFlags |= TESTBIT(ft0.triggerMask(), o2::fit::Triggers::bitCen) ? TCE : 0u;
+      bcinfo.triggerFlags |= TESTBIT(ft0.triggerMask(), o2::fit::Triggers::bitVertex) ? TVX : TriggerFlag{0};
+      bcinfo.triggerFlags |= TESTBIT(ft0.triggerMask(), o2::fit::Triggers::bitCen) ? TCE : TriggerFlag{0};
       bcinfo.ft0A = ft0.timeA() < MaxFITTime ? ft0.sumAmpA() : MissingAmplitude;
       bcinfo.ft0C = ft0.timeC() < MaxFITTime ? ft0.sumAmpC() : MissingAmplitude;
     }
@@ -151,7 +151,7 @@ struct LumiProducer {
     LOGP(debug, "Collect FV0 info");
     for (const auto& fv0 : fv0s) {
       auto& bcinfo = bcinfos[fv0.bcId()];
-      bcinfo.triggerFlags |= TESTBIT(fv0.triggerMask(), o2::fit::Triggers::bitTrgCharge) ? VCH : 0u;
+      bcinfo.triggerFlags |= TESTBIT(fv0.triggerMask(), o2::fit::Triggers::bitTrgCharge) ? VCH : TriggerFlag{0};
       bcinfo.fv0A = fv0.time() < MaxFITTime ? std::accumulate(fv0.amplitude().begin(), fv0.amplitude().end(), 0.f) : MissingAmplitude;
     }
 
@@ -173,13 +173,13 @@ struct LumiProducer {
       const auto bcInTF = static_cast<uint32_t>(bcInRun % bcsPerTF);
       tfinfo.bcs.emplace_back(bc.globalIndex(), bcInTF);
 
-      bcinfo.selFlags |= bc.selection_bit(aod::evsel::kIsGoodITSLayer3) ? IsGoodITSLayer3 : 0u;
-      bcinfo.selFlags |= bc.selection_bit(aod::evsel::kIsGoodITSLayer0123) ? IsGoodITSLayer0123 : 0u;
-      bcinfo.selFlags |= bc.selection_bit(aod::evsel::kIsGoodITSLayersAll) ? IsGoodITSLayersAll : 0u;
+      bcinfo.selFlags |= bc.selection_bit(aod::evsel::kIsGoodITSLayer3) ? IsGoodITSLayer3 : SelFlag{0};
+      bcinfo.selFlags |= bc.selection_bit(aod::evsel::kIsGoodITSLayer0123) ? IsGoodITSLayer0123 : SelFlag{0};
+      bcinfo.selFlags |= bc.selection_bit(aod::evsel::kIsGoodITSLayersAll) ? IsGoodITSLayersAll : SelFlag{0};
 
       if (recordZNAZNC) {
-        bcinfo.triggerFlags |= bc.selection_bit(aod::evsel::kIsBBZNA) ? ZNA : 0u;
-        bcinfo.triggerFlags |= bc.selection_bit(aod::evsel::kIsBBZNC) ? ZNC : 0u;
+        bcinfo.triggerFlags |= bc.selection_bit(aod::evsel::kIsBBZNA) ? ZNA : TriggerFlag{0};
+        bcinfo.triggerFlags |= bc.selection_bit(aod::evsel::kIsBBZNC) ? ZNC : TriggerFlag{0};
       }
     }
 
