@@ -27,11 +27,13 @@
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
 #include <Framework/InitContext.h>
+#include <Framework/OutputObjHeader.h>
 #include <Framework/runDataProcessing.h>
 
 #include <Math/GenVector/Boost.h>
-#include <Math/Vector3D.h>
-#include <Math/Vector4D.h>
+#include <Math/Vector3Dfwd.h>
+#include <Math/Vector4D.h> // IWYU pragma: keep (do not replace with Math/Vector4Dfwd.h)
+#include <Math/Vector4Dfwd.h>
 
 #include <algorithm>
 #include <array>
@@ -173,13 +175,13 @@ struct SpinAlignmentClosure {
     for (double rho : cfgRhoValues.value) {
       if constexpr (WithFlow) {
         for (double v2 : cfgV2Targets.value) {
-          trials.push_back({rho, v2, false});
+          trials.push_back({.rho = rho, .v2 = v2, .dataLike = false});
         }
         if (!dataV2[kPhi].empty()) {
-          trials.push_back({rho, kNoFlowTarget, true});
+          trials.push_back({.rho = rho, .v2 = kNoFlowTarget, .dataLike = true});
         }
       } else {
-        trials.push_back({rho, kNoFlowTarget, false});
+        trials.push_back({.rho = rho, .v2 = kNoFlowTarget, .dataLike = false});
       }
     }
     if (trials.empty()) {
@@ -328,7 +330,7 @@ struct SpinAlignmentClosure {
     }
     const ROOT::Math::XYZVector epAxis{std::sin(psi), -std::cos(psi), 0.};
     const double cosTheta = std::clamp(kaonCM.Vect().Unit().Dot(epAxis), -1., 1.);
-    return {mother.Pt(), mother.Rapidity(), cosTheta, std::cos(2. * (mother.Phi() - psi)), true};
+    return {.pt = mother.Pt(), .rapidity = mother.Rapidity(), .x = cosTheta, .v2 = std::cos(2. * (mother.Phi() - psi)), .valid = true};
   }
 
   static double spinWeight(double rho, double x)
@@ -351,7 +353,7 @@ struct SpinAlignmentClosure {
   template <typename T>
   static void addTrack(TrackMap& map, const T& t, Id id, double mass)
   {
-    const SelectedTrack candidate{makeP4(t, mass), static_cast<int>(t.tpcNClsCrossedRows()), t.globalIndex()};
+    const SelectedTrack candidate{.p4 = makeP4(t, mass), .rows = static_cast<int>(t.tpcNClsCrossedRows()), .index = t.globalIndex()};
     auto it = map.find(id);
     if (it == map.end()) {
       map.emplace(id, candidate);
