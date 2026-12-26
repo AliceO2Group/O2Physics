@@ -358,7 +358,7 @@ struct HfCandidateCreator3Prong {
       auto chi2PCA = df.getChi2AtPCACandidate();
       auto covMatrixPCA = df.calcPCACovMatrixFlat();
       if (fillHistograms) {
-        registry.fill(HIST("hCovSVXX"), covMatrixPCA[0]); // FIXME: Calculation of errorDecayLength(XY) gives wrong values without this line.
+        registry.fill(HIST("hCovSVXX"), covMatrixPCA[0]);
         registry.fill(HIST("hCovSVYY"), covMatrixPCA[2]);
         registry.fill(HIST("hCovSVXZ"), covMatrixPCA[3]);
         registry.fill(HIST("hCovSVZZ"), covMatrixPCA[5]);
