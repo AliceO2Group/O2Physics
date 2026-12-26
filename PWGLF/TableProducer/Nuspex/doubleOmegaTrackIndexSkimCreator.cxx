@@ -25,9 +25,11 @@
 
 #include "Common/Core/RecoDecay.h"
 #include "Common/Core/trackUtilities.h"
+#include "Common/DataModel/CollisionAssociationTables.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/PIDResponseTOF.h"
 #include "Common/DataModel/PIDResponseTPC.h"
+#include "Common/DataModel/TrackSelectionTables.h"
 #include "Tools/ML/MlResponse.h"
 
 #include <CCDB/BasicCCDBManager.h>
@@ -81,7 +83,9 @@ using namespace o2::pwglf::doubleomega;
 
 using Collisions = soa::Join<aod::Collisions, aod::EvSels>;
 using CollisionsMC = soa::Join<aod::Collisions, aod::EvSels, aod::McCollisionLabels>;
-using TracksData = soa::Join<aod::TracksIU, aod::TracksExtra, aod::TracksCovIU, aod::TracksDCA,
+// IU tracks only: the DCA to the primary vertex and its uncertainty are computed in the task (explicit propagation,
+// as in computeTrackFeatures), no TracksDCA/TracksDCACov from the propagation service
+using TracksData = soa::Join<aod::TracksIU, aod::TracksExtra, aod::TracksCovIU,
                              aod::pidTPCPi, aod::pidTPCPr, aod::pidTPCKa, aod::pidTOFPi, aod::pidTOFPr, aod::pidTOFKa>;
 using TracksMC = soa::Join<TracksData, aod::McTrackLabels>;
 
@@ -133,7 +137,9 @@ struct doubleOmegaTrackIndexSkimCreator {
     "#Omega#Omega", "#Omega", "#Xi^{-}, #Xi^{0}", "#Lambda", "#pi^{#pm}", "K^{#pm}", "p"};
   static constexpr int kMaxChainDepth = 10;
 
-  // Classes of the track BDT used for the candidates (candOpts.classIndices, classThresholds)
+  // Species of the pools of the candidates. Every output (class) of the track BDT belongs to one species, or to none
+  // (background): candOpts.classSpecies. A track enters the pool of a species if any of its classes passes its own
+  // threshold (candOpts.classThresholds), e.g. pi <- Lambda or pi <- Lambda <- Omega for the pions
   enum TrackClass : uint8_t {
     kClassProton = 0,
     kClassPion,
@@ -143,6 +149,7 @@ struct doubleOmegaTrackIndexSkimCreator {
 
   Preslice<TracksData> tracksDataPerCollision = aod::track::collisionId;
   Preslice<TracksMC> tracksMCPerCollision = aod::track::collisionId;
+  Preslice<aod::TrackAssoc> trackIndicesPerCollision = aod::track_association::collisionId;
 
   Configurable<std::string> ccdburl{"ccdb-url", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
   Configurable<int> cfgMaterialCorrection{"cfgMaterialCorrection", static_cast<int>(o2::base::Propagator::MatCorrType::USEMatCorrLUT), "Material correction for the propagation to the primary vertex"};
@@ -171,10 +178,11 @@ struct doubleOmegaTrackIndexSkimCreator {
     Configurable<bool> loadModelFromCCDB{"loadModelFromCCDB", false, "Load the ONNX model from CCDB"};
     Configurable<std::string> modelPathCCDB{"modelPathCCDB", "Users/g/galucia/DoubleOmega/TrackBDT", "CCDB path of the model"};
     Configurable<int64_t> timestampCCDB{"timestampCCDB", -1, "Timestamp of the model on CCDB"};
-    Configurable<std::vector<std::string>> inputFeatures{"inputFeatures", std::vector<std::string>{"fPt", "fTpcInnerParam", "fTpcNSigmaPr", "fTpcNSigmaPi", "fTpcNSigmaKa", "fTofNSigmaPr", "fTofNSigmaPi", "fTofNSigmaKa", "fDcaXY", "fDcaZ", "fTpcNClsCrossedRows", "fTpcNClsShared", "fTpcChi2NCl", "fIsPVContributor"}, "Model inputs, in order (model_inputs of config.json of the training; names of PWGLF/Utils/doubleOmegaBuilderHelper.h)"};
-    Configurable<int> nClasses{"nClasses", 4, "Number of model outputs (classes)"};
-    Configurable<std::vector<int>> classIndices{"classIndices", std::vector<int>{1, 2, 3}, "Output index of the proton, pion and kaon classes (class_names of config.json)"};
-    Configurable<std::vector<float>> classThresholds{"classThresholds", std::vector<float>{0.5f, 0.5f, 0.5f}, "Minimum probability of the proton, pion and kaon classes"};
+    Configurable<std::vector<std::string>> inputFeatures{"inputFeatures", std::vector<std::string>{"fPt", "fTpcInnerParam", "fTpcNSigmaPr", "fTpcNSigmaPi", "fTpcNSigmaKa", "fDcaXY", "fDcaZ", "fSigmaDcaXY", "fSigmaDcaZ", "fDcaXYSig", "fDcaZSig", "fTpcNClsCrossedRows", "fTpcNClsShared", "fTpcChi2NCl", "fIsPVContributor"}, "Model inputs, in order (model_inputs of config.json of the training; names of PWGLF/Utils/doubleOmegaBuilderHelper.h)"};
+    Configurable<int> nClasses{"nClasses", 6, "Number of model outputs (classes, class_names of config.json)"};
+    Configurable<int> backgroundIndex{"backgroundIndex", 0, "Output index of the background class (reference of the scores)"};
+    Configurable<std::vector<int>> classSpecies{"classSpecies", std::vector<int>{-1, 0, 0, 1, 1, 2}, "Species of every output, in the order of class_names: 0 proton, 1 pion, 2 kaon, -1 none (background). Default: background, proton_lambda, proton_omega, pion_lambda, pion_omega, kaon_omega"};
+    Configurable<std::vector<float>> classThresholds{"classThresholds", std::vector<float>{0.f, 2.f, 2.f, 0.f, 0.f, 1.f}, "Minimum score log(p_class / p_background) of every output (= raw margin of the class minus the one of the background, the score of the evaluation; the entries of the outputs of no species are not used)"};
     Configurable<float> lambdaMassWindow{"lambdaMassWindow", 0.05f, "Lambda mass window of the V0s, from the momenta at the innermost update (GeV/c^2; negative: no selection)"};
     Configurable<float> omegaMassWindow{"omegaMassWindow", 0.1f, "Omega mass window of the cascades, from the momenta at the innermost update and the Lambda mass (GeV/c^2; negative: no selection)"};
   } candOpts;
@@ -217,8 +225,8 @@ struct doubleOmegaTrackIndexSkimCreator {
   std::vector<int> lambdaMlFeatureIndices;    // model inputs in the CandidateFeatures array
   std::vector<int> omegaMlFeatureIndices;
   std::vector<int> mlFeatureIndices; // model inputs in the feature array of computeTrackFeatures
-  std::array<int, kNTrackClasses> mlClassIndex{};
-  std::array<float, kNTrackClasses> mlThreshold{};
+  std::array<std::vector<int>, kNTrackClasses> mlSpeciesOutputs; // outputs of the classes of every species
+  std::vector<float> mlThreshold;                                // minimum score of every output
 
   int mRunNumber = 0;
   std::mt19937 mRandom{std::random_device{}()}; // reseeded in init (randomSeed)
@@ -305,6 +313,9 @@ struct doubleOmegaTrackIndexSkimCreator {
         hPools->GetXaxis()->SetBinLabel(bin, label);
         hPoolTrackTypes->GetXaxis()->SetBinLabel(bin + 1, label);
       }
+      // Every output of the track BDT: score log(p / p_background) of the evaluated tracks, and tracks passing its threshold
+      histos.add("Candidates/hClassScores", ";Model output;log(#it{p} / #it{p}_{background})", HistType::kTH2F, {{candOpts.nClasses, -0.5f, static_cast<float>(candOpts.nClasses) - 0.5f}, {280, -16.f, 12.f}});
+      histos.add("Candidates/hClassesSelected", ";Model output;#it{p}_{T} (GeV/#it{c})", HistType::kTH2F, {{candOpts.nClasses, -0.5f, static_cast<float>(candOpts.nClasses) - 0.5f}, ptAxis});
       histos.add("Candidates/hMassLambda", ";#it{p}_{T} (GeV/#it{c});Sign;#it{M}(p#pi) (GeV/#it{c}^{2})", HistType::kTH3F, {ptAxis, {2, -2.f, 2.f}, {200, 1.05f, 1.25f}});
       auto hCounts = histos.add<TH1>("Candidates/hCounts", ";;Entries", HistType::kTH1D, {{kNCandidateCounts, -0.5f, static_cast<float>(kNCandidateCounts) - 0.5f}});
       for (const auto& [bin, label] : {std::pair{kCountTracks, "Tracks (BDT evaluated)"}, std::pair{kCountProtons, "p selected"}, std::pair{kCountPions, "#pi selected"},
@@ -363,17 +374,37 @@ struct doubleOmegaTrackIndexSkimCreator {
   void initTrackMl()
   {
     mlFeatureIndices = trackFeatureIndices(candOpts.inputFeatures.value);
-    const auto& indices = candOpts.classIndices.value;
+    const auto& species = candOpts.classSpecies.value;
     const auto& thresholds = candOpts.classThresholds.value;
-    if (indices.size() != kNTrackClasses || thresholds.size() != kNTrackClasses) {
-      LOG(fatal) << "candOpts.classIndices and candOpts.classThresholds need one entry per class (proton, pion, kaon)";
+    const int nOutputs = candOpts.nClasses;
+    if (static_cast<int>(species.size()) != nOutputs || static_cast<int>(thresholds.size()) != nOutputs) {
+      LOG(fatal) << "candOpts.classSpecies and candOpts.classThresholds need one entry per model output (" << nOutputs << ")";
     }
-    for (int iClass = 0; iClass < kNTrackClasses; ++iClass) {
-      if (indices[iClass] < 0 || indices[iClass] >= candOpts.nClasses) {
-        LOG(fatal) << "candOpts.classIndices: index " << indices[iClass] << " out of the " << candOpts.nClasses << " model outputs";
+    if (candOpts.backgroundIndex < 0 || candOpts.backgroundIndex >= nOutputs || species[candOpts.backgroundIndex] >= 0) {
+      LOG(fatal) << "candOpts.backgroundIndex " << candOpts.backgroundIndex << ": not an output of no species";
+    }
+    mlThreshold = thresholds;
+    for (auto& outputs : mlSpeciesOutputs) {
+      outputs.clear();
+    }
+    for (int iOutput = 0; iOutput < nOutputs; ++iOutput) {
+      if (species[iOutput] >= kNTrackClasses) {
+        LOG(fatal) << "candOpts.classSpecies: species " << species[iOutput] << " of output " << iOutput << " (0 proton, 1 pion, 2 kaon, -1 none)";
       }
-      mlClassIndex[iClass] = indices[iClass];
-      mlThreshold[iClass] = thresholds[iClass];
+      if (species[iOutput] >= 0) {
+        mlSpeciesOutputs[species[iOutput]].push_back(iOutput);
+      }
+    }
+    static constexpr std::array<const char*, kNTrackClasses> SpeciesNames{"proton", "pion", "kaon"};
+    for (int iSpecies = 0; iSpecies < kNTrackClasses; ++iSpecies) {
+      if (mlSpeciesOutputs[iSpecies].empty()) {
+        LOG(fatal) << "candOpts.classSpecies: no output of the " << SpeciesNames[iSpecies] << " species";
+      }
+      std::string text;
+      for (const int iOutput : mlSpeciesOutputs[iSpecies]) {
+        text += Form(" %d (score > %g)", iOutput, mlThreshold[iOutput]);
+      }
+      LOG(info) << "Track BDT, " << SpeciesNames[iSpecies] << " pool: outputs" << text << ", score log(p / p_background)";
     }
 
     configureModel(mlResponse, candOpts.nClasses, candOpts.onnxFileName, candOpts.loadModelFromCCDB, candOpts.modelPathCCDB, candOpts.timestampCCDB);
@@ -636,30 +667,23 @@ struct doubleOmegaTrackIndexSkimCreator {
     // DCA to the primary vertex with the uncertainties of the track and of the vertex
     auto trackParCov = getTrackParCov(track);
     o2::dataformats::DCA dca;
-    float pt = track.pt();
-    float eta = track.eta();
-    float dcaXY = track.dcaXY();
-    float dcaZ = track.dcaZ();
-    float sigmaDcaXY = std::sqrt(std::abs(track.sigmaDcaXY()));
-    float sigmaDcaZ = std::sqrt(std::abs(track.sigmaDcaZ()));
-    
-    if (track.collisionId() != collision.globalIndex()) {
-      const o2::dataformats::VertexBase primaryVertex{o2::math_utils::Point3D<float>{collision.posX(), collision.posY(), collision.posZ()},
-                                                      std::array<float, 6>{collision.covXX(), collision.covXY(), collision.covYY(),
-                                                                           collision.covXZ(), collision.covYZ(), collision.covZZ()}};
-      if (o2::base::Propagator::Instance()->propagateToDCABxByBz(primaryVertex, trackParCov, 2.f, static_cast<o2::base::Propagator::MatCorrType>(cfgMaterialCorrection.value), &dca)) {
-        pt = trackParCov.getPt();
-        eta = trackParCov.getEta();
-        dcaXY = dca.getY();
-        dcaZ = dca.getZ();
-        sigmaDcaXY = std::sqrt(std::max(0.f, static_cast<float>(dca.getSigmaY2())));
-        sigmaDcaZ = std::sqrt(std::max(0.f, static_cast<float>(dca.getSigmaZ2())));
-      }
+    float dcaXY = -999.f;
+    float dcaZ = -999.f;
+    float sigmaDcaXY = -999.f;
+    float sigmaDcaZ = -999.f;
+    const o2::dataformats::VertexBase primaryVertex{o2::math_utils::Point3D<float>{collision.posX(), collision.posY(), collision.posZ()},
+                                                    std::array<float, 6>{collision.covXX(), collision.covXY(), collision.covYY(),
+                                                                         collision.covXZ(), collision.covYZ(), collision.covZZ()}};
+    if (o2::base::Propagator::Instance()->propagateToDCABxByBz(primaryVertex, trackParCov, 2.f, static_cast<o2::base::Propagator::MatCorrType>(cfgMaterialCorrection.value), &dca)) {
+      dcaXY = dca.getY();
+      dcaZ = dca.getZ();
+      sigmaDcaXY = std::sqrt(std::max(0.f, static_cast<float>(dca.getSigmaY2())));
+      sigmaDcaZ = std::sqrt(std::max(0.f, static_cast<float>(dca.getSigmaZ2())));
     }
 
     const uint8_t detectorMap = static_cast<uint8_t>(track.hasITS()) | (static_cast<uint8_t>(track.hasTPC()) << 1) |
                                 (static_cast<uint8_t>(track.hasTRD()) << 2) | (static_cast<uint8_t>(track.hasTOF()) << 3);
-    trackTable(pt, eta, track.phi(), static_cast<int8_t>(track.sign()),
+    trackTable(track.pt(), track.eta(), track.phi(), static_cast<int8_t>(track.sign()),
                track.tpcInnerParam(), track.tpcSignal(),
                track.hasTPC() ? track.tpcNSigmaPr() : -999.f, track.hasTPC() ? track.tpcNSigmaPi() : -999.f, track.hasTPC() ? track.tpcNSigmaKa() : -999.f,
                track.hasTOF() ? track.tofNSigmaPr() : -999.f, track.hasTOF() ? track.tofNSigmaPi() : -999.f, track.hasTOF() ? track.tofNSigmaKa() : -999.f,
@@ -689,8 +713,8 @@ struct doubleOmegaTrackIndexSkimCreator {
         mAcceptedMcCollisions.insert(collision.mcCollisionId());
       }
 
-      const auto trackIndicesPerCollision = trackIndices.sliceBy(trackIndicesMCPerCollision, collision.globalIndex());
-      for (const auto& trackIndex : trackIndicesPerCollision) {
+      const auto trackIndicesThisCollision = trackIndices.sliceBy(trackIndicesPerCollision, collision.globalIndex());
+      for (const auto& trackIndex : trackIndicesThisCollision) {
         const auto track = trackIndex.track_as<TracksMC>();
 
         Role role = kBackground;
@@ -768,7 +792,7 @@ struct doubleOmegaTrackIndexSkimCreator {
     uint8_t itsClusterMap = 0;
     int16_t tpcNClsCrossedRows = -999;
     std::array<float, kNProngNSigmas> nSigma{-999.f, -999.f, -999.f, -999.f, -999.f, -999.f}; // TPC p, pi, K; TOF p, pi, K
-    float bdtScore = -999.f;                                                                  // of the class of the pool
+    float bdtScore = -999.f;                                                                  // of the species of the pool: log(sum of p of its classes / p_background)
   };
   struct PoolTrack {
     int64_t id = -1;
@@ -785,6 +809,16 @@ struct doubleOmegaTrackIndexSkimCreator {
     std::array<float, 3> momentum{};
   };
 
+  static constexpr float MinProbability = 1.e-12f;
+
+  // Score of the selection from the probabilities of the model outputs: log(p / p_background), the raw margin of
+  // the class minus the one of the background. Species score (stored as BdtScore of the prongs): the same with the
+  // sum of the probabilities of its classes.
+  static float mlScore(float probability, float background)
+  {
+    return std::log(std::max(probability, MinProbability)) - std::log(std::max(background, MinProbability));
+  }
+
   template <class TCollision, class TTracks>
   Pools fillPools(TCollision const& collision, TTracks const& /*tracks*/, aod::TrackAssoc const& trackIndices)
   {
@@ -792,9 +826,9 @@ struct doubleOmegaTrackIndexSkimCreator {
     std::array<float, kNTrackFeatures> features{};
     std::vector<float> inputs(mlFeatureIndices.size());
 
-    const auto trackIndicesPerCollision = trackIndices.sliceBy(trackIndicesMCPerCollision, collision.globalIndex());
-    for (const auto& trackIndex : trackIndicesPerCollision) {
-      const auto track = trackIndex.track_as<TTracks>();
+    const auto trackIndicesThisCollision = trackIndices.sliceBy(trackIndicesPerCollision, collision.globalIndex());
+    for (const auto& trackIndex : trackIndicesThisCollision) {
+      const auto track = trackIndex.template track_as<TTracks>();
       if (!preselectTrack(track)) {
         continue;
       }
@@ -809,13 +843,29 @@ struct doubleOmegaTrackIndexSkimCreator {
       const int iCharge = track.sign() > 0 ? 1 : 0;
       std::array<float, kNProngNSigmas> nSigma{};
       std::copy_n(features.begin() + kFeatTpcNSigmaPr, kNProngNSigmas, nSigma.begin());
+      const float background = scores[candOpts.backgroundIndex];
+      for (int iOutput = 0; iOutput < candOpts.nClasses; ++iOutput) {
+        if (iOutput != candOpts.backgroundIndex) {
+          histos.fill(HIST("Candidates/hClassScores"), iOutput, mlScore(scores[iOutput], background));
+        }
+      }
       for (int iClass = 0; iClass < kNTrackClasses; ++iClass) {
-        if (scores[mlClassIndex[iClass]] <= mlThreshold[iClass]) {
+        // The track joins the pool of the species if any of its classes passes its own threshold
+        bool selected = false;
+        float probability = 0.f;
+        for (const int iOutput : mlSpeciesOutputs[iClass]) {
+          probability += scores[iOutput];
+          if (mlScore(scores[iOutput], background) > mlThreshold[iOutput]) {
+            selected = true;
+            histos.fill(HIST("Candidates/hClassesSelected"), iOutput, track.pt());
+          }
+        }
+        if (!selected) {
           continue;
         }
         const ProngInfo prong{features[kFeatDcaXY], features[kFeatDcaZ], features[kFeatDcaXYSig], features[kFeatDcaZSig],
                               static_cast<float>(std::hypot(track.x(), track.y())), track.itsClusterMap(), static_cast<int16_t>(track.tpcNClsCrossedRows()),
-                              nSigma, scores[mlClassIndex[iClass]]};
+                              nSigma, mlScore(probability, background)};
         pools[iClass][iCharge].push_back({track.globalIndex(), {track.px(), track.py(), track.pz()}, prong});
         histos.fill(HIST("Candidates/hCounts"), kCountProtons + iClass);
         histos.fill(HIST("Candidates/hPools"), 2 * iClass + 1 - iCharge, track.pt());
