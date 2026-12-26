@@ -49,6 +49,7 @@
 #include <TRandom3.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -239,7 +240,7 @@ struct Kstarpbpb {
     kAfterEvSel = 1,
     kNEventQAStages = 2
   };
-  static constexpr std::string_view EventQADir[kNEventQAStages] = {"eventQA/before/", "eventQA/after/"};
+  static constexpr std::array<std::string_view, kNEventQAStages> EventQADir = {"eventQA/before/", "eventQA/after/"};
 
   struct : ConfigurableGroup {
     std::string prefix = "threeAxes";
@@ -269,7 +270,7 @@ struct Kstarpbpb {
     kAxesPhiMCRec = 11,
     kNThreeAxesSets = 12
   };
-  static constexpr std::string_view ThreeAxesHist[kNThreeAxesSets] = {
+  static constexpr std::array<std::string_view, kNThreeAxesSets> ThreeAxesHist = {
     "threeAxes/kstar/hSparseSE", "threeAxes/kstar/hSparseSELike", "threeAxes/kstar/hSparseRot", "threeAxes/kstar/hSparseME", "threeAxes/kstar/hSparseMCGen", "threeAxes/kstar/hSparseMCRec",
     "threeAxes/phi/hSparseSE", "threeAxes/phi/hSparseSELike", "threeAxes/phi/hSparseRot", "threeAxes/phi/hSparseME", "threeAxes/phi/hSparseMCGen", "threeAxes/phi/hSparseMCRec"};
 
@@ -446,7 +447,7 @@ struct Kstarpbpb {
     kFT0MClosurePhi = 3,
     kNFT0MSets = 4
   };
-  static constexpr std::string_view FT0MDir[kNFT0MSets] = {"epFT0M/", "phi/epFT0M/", "closureKstarRecoEP/epFT0M/", "closurePhiRecoEP/epFT0M/"};
+  static constexpr std::array<std::string_view, kNFT0MSets> FT0MDir = {"epFT0M/", "phi/epFT0M/", "closureKstarRecoEP/epFT0M/", "closurePhiRecoEP/epFT0M/"};
 
   SliceCache cache;
 
@@ -529,7 +530,7 @@ struct Kstarpbpb {
     }
     if (threeAxes.fill) {
       const AxisSpec cosAxis{threeAxes.axisCosThetaStar, "cos(#theta*)"};
-      const AxisSpec directionAxis{kNDirections, -0.5, kNDirections - 0.5, "Axis: 0 = in-plane (Q vector), 1 = event-plane normal (L), 2 = beam"};
+      const AxisSpec directionAxis{static_cast<int>(kNDirections), -0.5, static_cast<int>(kNDirections) - 0.5, "Axis: 0 = in-plane (Q vector), 1 = event-plane normal (L), 2 = beam"};
       auto addThreeAxes = [&](int set, bool enabled, const ConfigurableAxis& mass, const ConfigurableAxis& pt, const ConfigurableAxis& cent) {
         if (enabled) {
           const std::string name{ThreeAxesHist[set]};
@@ -1552,7 +1553,7 @@ struct Kstarpbpb {
     double v2 = 0.;
 
     auto tracksTuple = std::make_tuple(tracks);
-    BinningTypeEP binningOnPositions{{MixingCentrality{cfgCentEstimator.value, cfgCutCentrality.value}, MixingPsi{cfgEPEstimator.value}}, {axisVertex, axisMultiplicityClass, axisEPAngle}};
+    BinningTypeEP binningOnPositions{{MixingCentrality{.estimator = cfgCentEstimator.value, .maxCentrality = cfgCutCentrality.value}, MixingPsi{.estimator = cfgEPEstimator.value}}, {axisVertex, axisMultiplicityClass, axisEPAngle}};
     SameKindPair<EventCandidates, TrackCandidates, BinningTypeEP> pair{binningOnPositions, cfgNoMixedEvents, -1, collisions, tracksTuple, &cache};
     for (const auto& [collision1, tracks1, collision2, tracks2] : pair) {
       if (!selectionEventPairME(collision1, collision2)) {
@@ -1972,7 +1973,7 @@ struct Kstarpbpb {
   void processMEPhi(EventCandidates const& collisions, TrackCandidates const& tracks)
   {
     auto tracksTuple = std::make_tuple(tracks);
-    BinningTypeEP binningOnPositions{{MixingCentrality{cfgCentEstimator.value, cfgCutCentrality.value}, MixingPsi{cfgEPEstimator.value}}, {axisVertex, axisMultiplicityClass, axisEPAngle}};
+    BinningTypeEP binningOnPositions{{MixingCentrality{.estimator = cfgCentEstimator.value, .maxCentrality = cfgCutCentrality.value}, MixingPsi{.estimator = cfgEPEstimator.value}}, {axisVertex, axisMultiplicityClass, axisEPAngle}};
     SameKindPair<EventCandidates, TrackCandidates, BinningTypeEP> pair{binningOnPositions, cfgNoMixedEvents, -1, collisions, tracksTuple, &cache};
     ROOT::Math::PxPyPzMVector kaonPlusPhi, kaonMinusPhi, phiMother;
     for (const auto& [collision1, tracks1, collision2, tracks2] : pair) {
@@ -2642,7 +2643,7 @@ struct Kstarpbpb {
     ROOT::Math::PxPyPzMVector kaon, pion, kstar;
     const auto nRecPerMc = countRecoPerMcCollision(mcLabels, mcCollisions.size());
     auto tracksTuple = std::make_tuple(tracks);
-    BinningTypeEP binningOnPositions{{MixingCentrality{cfgCentEstimator.value, cfgCutCentrality.value}, MixingPsi{cfgEPEstimator.value}}, {axisVertex, axisMultiplicityClass, axisEPAngle}};
+    BinningTypeEP binningOnPositions{{MixingCentrality{.estimator = cfgCentEstimator.value, .maxCentrality = cfgCutCentrality.value}, MixingPsi{.estimator = cfgEPEstimator.value}}, {axisVertex, axisMultiplicityClass, axisEPAngle}};
     SameKindPair<CollisionMCRecMixTableRecoEP, FilTrackMCRecTable, BinningTypeEP> pair{binningOnPositions, cfgNoMixedEvents, -1, collisions, tracksTuple, &cache};
     for (const auto& [collision1, tracks1, collision2, tracks2] : pair) {
       if (!selectionClosurePairMERecoEP(collision1, collision2, nRecPerMc)) {
@@ -3000,7 +3001,7 @@ struct Kstarpbpb {
     ROOT::Math::PxPyPzMVector kaonPlus, kaonMinus, phi;
     const auto nRecPerMc = countRecoPerMcCollision(mcLabels, mcCollisions.size());
     auto tracksTuple = std::make_tuple(tracks);
-    BinningTypeEP binningOnPositions{{MixingCentrality{cfgCentEstimator.value, cfgCutCentrality.value}, MixingPsi{cfgEPEstimator.value}}, {axisVertex, axisMultiplicityClass, axisEPAngle}};
+    BinningTypeEP binningOnPositions{{MixingCentrality{.estimator = cfgCentEstimator.value, .maxCentrality = cfgCutCentrality.value}, MixingPsi{.estimator = cfgEPEstimator.value}}, {axisVertex, axisMultiplicityClass, axisEPAngle}};
     SameKindPair<CollisionMCRecMixTableRecoEP, FilTrackMCRecTable, BinningTypeEP> pair{binningOnPositions, cfgNoMixedEvents, -1, collisions, tracksTuple, &cache};
     for (const auto& [collision1, tracks1, collision2, tracks2] : pair) {
       if (!selectionClosurePairMERecoEP(collision1, collision2, nRecPerMc)) {
