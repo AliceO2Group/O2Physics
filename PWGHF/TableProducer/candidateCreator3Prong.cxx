@@ -145,6 +145,7 @@ struct HfCandidateCreator3Prong {
   Configurable<bool> applyTopoConstraint{"applyTopoConstraint", false, "apply origin from PV hypothesis for created candidate, works only in KF mode"};
   Configurable<bool> applyInvMassConstraint{"applyInvMassConstraint", false, "apply particle type hypothesis to recalculate created candidate's momentum, works only in KF mode"};
   Configurable<bool> kfConstructWithEnergyFitMc{"kfConstructWithEnergyFitMc", true, "for details see https://github.com/alisw/KFParticle/blob/a00323cd7b022430abcb3c43f18188b291b0c803/KFParticle/KFParticleBase.cxx#L625"};
+  Configurable<bool> kfCalculateMassKPi{"kfCalculateMassKPi", true, "Calculate the KPi invariant mass (for K0Star892 mass check)"};
 
   Configurable<LabeledArray<float>> tpcPidBBParamsLightNuclei{"tpcPidBBParamsLightNuclei", {hf_presel_lightnuclei::BetheBlochParams[0], hf_presel_lightnuclei::NParticleRows, hf_presel_lightnuclei::NBetheBlochParams, hf_presel_lightnuclei::labelsRowsNucleiType, hf_presel_lightnuclei::labelsBetheBlochParams}, "TPC PID Bethe–Bloch parameter configurations for light nuclei (deuteron, triton, helium-3, alpha)"};
 
@@ -659,12 +660,15 @@ struct HfCandidateCreator3Prong {
       KFParticle kfPairKPi;
       const KFParticle* kfDaughtersKPi[2] = {&kfSecondKaon, &kfThirdPion};
       kfPairKPi.SetConstructMethod(kfConstructMethod);
-      kfPairKPi.Construct(kfDaughtersKPi, 2);
 
       KFParticle kfPairPiK;
       const KFParticle* kfDaughtersPiK[2] = {&kfFirstPion, &kfSecondKaon};
       kfPairPiK.SetConstructMethod(kfConstructMethod);
-      kfPairPiK.Construct(kfDaughtersPiK, 2);
+
+      if (kfCalculateMassKPi) {
+        kfPairKPi.Construct(kfDaughtersKPi, 2);
+        kfPairPiK.Construct(kfDaughtersPiK, 2);
+      }
 
       const float massPKPi = kfCandPKPi.GetMass();
       const float massPiKP = kfCandPiKP.GetMass();
