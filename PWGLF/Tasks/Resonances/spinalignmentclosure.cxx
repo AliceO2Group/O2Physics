@@ -47,8 +47,8 @@ using namespace o2::framework;
 struct SpinAlignmentClosure {
   using CollisionsMC = soa::Join<aod::Collisions, aod::EvSels, aod::CentFT0Cs, aod::McCollisionLabels>;
   using TracksMC = soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA,
-                            aod::pidTPCFullKa, aod::pidTOFFullKa,
-                            aod::pidTPCFullPi, aod::pidTOFFullPi, aod::McTrackLabels>;
+                             aod::pidTPCFullKa, aod::pidTOFFullKa,
+                             aod::pidTPCFullPi, aod::pidTOFFullPi, aod::McTrackLabels>;
   Preslice<TracksMC> tracksPerCollision = aod::track::collisionId;
 
   Configurable<bool> cfgPbPbBinning{"cfgPbPbBinning", false, "Use PbPb rather than OO/NeNe analysis pT bins"};
@@ -68,7 +68,7 @@ struct SpinAlignmentClosure {
   Configurable<float> cfgPhiPID{"cfgPhiPID", 3.f, "Phi kaon TPC or combined TPC+TOF n-sigma radius"};
   Configurable<float> cfgKstarPID{"cfgKstarPID", 2.f, "Kstar daughter TPC or combined TPC+TOF n-sigma radius"};
   Configurable<float> cfgYMax{"cfgYMax", 0.5f, "Maximum absolute pair rapidity"};
-  Configurable<std::vector<double>> cfgRhoValues{"cfgRhoValues", {1./3., 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.50}, "Injected spin alignment values"};
+  Configurable<std::vector<double>> cfgRhoValues{"cfgRhoValues", {1. / 3., 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.50}, "Injected spin alignment values"};
   Configurable<std::vector<double>> cfgV2Targets{"cfgV2Targets", {0., 0.05, 0.10, 0.15, 0.20}, "Absolute target v2 scan"};
   Configurable<std::vector<double>> cfgNativeV2Phi{"cfgNativeV2Phi", std::vector<double>{}, "Measured native EPOS v2: one value, or underflow + analysis bins + overflow"};
   Configurable<std::vector<double>> cfgNativeV2Kstar{"cfgNativeV2Kstar", std::vector<double>{}, "Measured native EPOS v2: one value, or underflow + analysis bins + overflow"};
@@ -105,7 +105,11 @@ struct SpinAlignmentClosure {
     bool dataLike{};
   };
 
-  enum HistStage { kEffGen, kEffRec, kClosureGen, kClosureRec, kMatchedGenOnRec };
+  enum HistStage { kEffGen,
+                   kEffRec,
+                   kClosureGen,
+                   kClosureRec,
+                   kMatchedGenOnRec };
 
   std::array<std::vector<double>, kNSpecies> ptBins;
   std::array<std::vector<double>, kNSpecies> nativeV2;
@@ -281,7 +285,7 @@ struct SpinAlignmentClosure {
     return (!cfgSel8 || c.sel8()) && std::abs(c.posZ()) < cfgVertexZ &&
            c.centFT0C() >= cfgCentMin && c.centFT0C() < cfgCentMax &&
            (!cfgPileupCuts || (c.selection_bit(aod::evsel::kNoSameBunchPileup) &&
-                                c.selection_bit(aod::evsel::kIsGoodZvtxFT0vsPV)));
+                               c.selection_bit(aod::evsel::kIsGoodZvtxFT0vsPV)));
   }
 
   template <typename T>
