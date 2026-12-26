@@ -77,6 +77,7 @@
 #include <numeric>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -145,7 +146,9 @@ struct HfCandidateCreator3Prong {
   Configurable<bool> applyTopoConstraint{"applyTopoConstraint", false, "apply origin from PV hypothesis for created candidate, works only in KF mode"};
   Configurable<bool> applyInvMassConstraint{"applyInvMassConstraint", false, "apply particle type hypothesis to recalculate created candidate's momentum, works only in KF mode"};
   Configurable<bool> kfConstructWithEnergyFitMc{"kfConstructWithEnergyFitMc", true, "for details see https://github.com/alisw/KFParticle/blob/a00323cd7b022430abcb3c43f18188b291b0c803/KFParticle/KFParticleBase.cxx#L625"};
-  Configurable<bool> kfCalculateMassKPi{"kfCalculateMassKPi", true, "Calculate the KPi invariant mass (for K0Star892 mass check)"};
+  Configurable<bool> kfDoCalculateMassKPi{"kfDoCalculateMassKPi", true, "Calculate the KPi invariant mass (for K0Star892 mass check)"};
+  Configurable<bool> kfDoCalculateChi2geoPairwise{"kfDoCalculateChi2geoPairwise", true, "Calculate chi2 geo between each pair of prongs"};
+  Configurable<bool> kfDoCalculateImpactParameterZ{"kfDoCalculateImpactParameterZ", true, "Calculate Z component of impact parameter and its error"};
 
   Configurable<LabeledArray<float>> tpcPidBBParamsLightNuclei{"tpcPidBBParamsLightNuclei", {hf_presel_lightnuclei::BetheBlochParams[0], hf_presel_lightnuclei::NParticleRows, hf_presel_lightnuclei::NBetheBlochParams, hf_presel_lightnuclei::labelsRowsNucleiType, hf_presel_lightnuclei::labelsBetheBlochParams}, "TPC PID Bethe–Bloch parameter configurations for light nuclei (deuteron, triton, helium-3, alpha)"};
 
@@ -586,9 +589,18 @@ struct HfCandidateCreator3Prong {
         }
       }
 
-      const auto [impactParameter0Z, errImpactParameter0Z] = kfCalculateImpactParameterZ(kfFirstProton, kfpV);
-      const auto [impactParameter1Z, errImpactParameter1Z] = kfCalculateImpactParameterZ(kfSecondKaon, kfpV);
-      const auto [impactParameter2Z, errImpactParameter2Z] = kfCalculateImpactParameterZ(kfThirdProton, kfpV);
+      float impactParameter0Z{UndefValueFloat};
+      float impactParameter1Z{UndefValueFloat};
+      float impactParameter2Z{UndefValueFloat};
+      float errImpactParameter0Z{UndefValueFloat};
+      float errImpactParameter1Z{UndefValueFloat};
+      float errImpactParameter2Z{UndefValueFloat};
+
+      if (kfDoCalculateImpactParameterZ) {
+        std::tie(impactParameter0Z, errImpactParameter0Z) = kfCalculateImpactParameterZ(kfFirstProton, kfpV);
+        std::tie(impactParameter1Z, errImpactParameter1Z) = kfCalculateImpactParameterZ(kfSecondKaon, kfpV);
+        std::tie(impactParameter2Z, errImpactParameter2Z) = kfCalculateImpactParameterZ(kfThirdProton, kfpV);
+      }
 
       const float chi2primFirst = kfCalculateChi2ToPrimaryVertex(kfFirstProton, kfpV);
       const float chi2primSecond = kfCalculateChi2ToPrimaryVertex(kfSecondKaon, kfpV);
@@ -598,9 +610,15 @@ struct HfCandidateCreator3Prong {
       const float dcaFirstThird = kfCalculateDistanceBetweenParticles(kfFirstProton, kfThirdPion);
       const float dcaFirstSecond = kfCalculateDistanceBetweenParticles(kfFirstProton, kfSecondKaon);
 
-      const float chi2geoSecondThird = kfCalculateChi2geoBetweenParticles(kfSecondKaon, kfThirdPion);
-      const float chi2geoFirstThird = kfCalculateChi2geoBetweenParticles(kfFirstProton, kfThirdPion);
-      const float chi2geoFirstSecond = kfCalculateChi2geoBetweenParticles(kfFirstProton, kfSecondKaon);
+      float chi2geoSecondThird{UndefValueFloat};
+      float chi2geoFirstThird{UndefValueFloat};
+      float chi2geoFirstSecond{UndefValueFloat};
+
+      if (kfDoCalculateChi2geoPairwise) {
+        chi2geoSecondThird = kfCalculateChi2geoBetweenParticles(kfSecondKaon, kfThirdPion);
+        chi2geoFirstThird = kfCalculateChi2geoBetweenParticles(kfFirstProton, kfThirdPion);
+        chi2geoFirstSecond = kfCalculateChi2geoBetweenParticles(kfFirstProton, kfSecondKaon);
+      }
 
       KFParticle* kfCandGeneric{nullptr};
 
@@ -665,7 +683,7 @@ struct HfCandidateCreator3Prong {
       const KFParticle* kfDaughtersPiK[2] = {&kfFirstPion, &kfSecondKaon};
       kfPairPiK.SetConstructMethod(kfConstructMethod);
 
-      if (kfCalculateMassKPi) {
+      if (kfDoCalculateMassKPi) {
         kfPairKPi.Construct(kfDaughtersKPi, 2);
         kfPairPiK.Construct(kfDaughtersPiK, 2);
       }
@@ -675,8 +693,8 @@ struct HfCandidateCreator3Prong {
       const float massPiKPi = createDplus ? kfCandPiKPi.GetMass() : UndefValueFloat;
       const float massKKPi = createDs ? kfCandKKPi.GetMass() : UndefValueFloat;
       const float massPiKK = createDs ? kfCandPiKK.GetMass() : UndefValueFloat;
-      const float massKPi = kfCalculateMassKPi ? kfPairKPi.GetMass() : UndefValueFloat;
-      const float massPiK = kfCalculateMassKPi ? kfPairPiK.GetMass() : UndefValueFloat;
+      const float massKPi = kfDoCalculateMassKPi ? kfPairKPi.GetMass() : UndefValueFloat;
+      const float massPiK = kfDoCalculateMassKPi ? kfPairPiK.GetMass() : UndefValueFloat;
 
       if (applyInvMassConstraint) { // constraints applied after minv getters - to preserve unbiased values of minv
         if (createLc) {
