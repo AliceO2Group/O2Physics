@@ -219,25 +219,27 @@ struct HfCandidateCreator3Prong {
     }
 
     // histograms
-    registry.add("hMass3PKPi", "3-prong candidates;inv. mass (pK#pi) (GeV/#it{c}^{2});entries", {HistType::kTH1D, {{1200, 1.8, 3.0}}});
-    registry.add("hMass3PiKP", "3-prong candidates;inv. mass (#pi Kp) (GeV/#it{c}^{2});entries", {HistType::kTH1D, {{1200, 1.8, 3.0}}});
-    registry.add("hMass3PiKPi", "3-prong candidates;inv. mass (#pi K#pi) (GeV/#it{c}^{2});entries", {HistType::kTH1D, {{600, 1.6, 2.2}}});
-    registry.add("hMass3KKPi", "3-prong candidates;inv. mass (KK #pi) (GeV/#it{c}^{2});entries", {HistType::kTH1D, {{600, 1.7, 2.3}}});
-    registry.add("hMass3PiKK", "3-prong candidates;inv. mass (#pi KK) (GeV/#it{c}^{2});entries", {HistType::kTH1D, {{600, 1.7, 2.3}}});
-    registry.add("hMass3DeKPi", "3-prong candidates;inv. mass (deK#pi) (GeV/#it{c}^{2});entries", {HistType::kTH1D, {{2000, 2.5, 4.5}}});
-    registry.add("hMass3PiKDe", "3-prong candidates;inv. mass (#pi Kde) (GeV/#it{c}^{2});entries", {HistType::kTH1D, {{2000, 2.5, 4.5}}});
-    registry.add("hMass2KPi", "2-prong pairs;inv. mass (K#pi) (GeV/#it{c}^{2});entries", {HistType::kTH1D, {{1200, 0.8, 2.0}}});
-    registry.add("hMass2PiK", "2-prong pairs;inv. mass (#pi K) (GeV/#it{c}^{2});entries", {HistType::kTH1D, {{1200, 0.8, 2.0}}});
-    registry.add("hCovPVXX", "3-prong candidates;XX element of cov. matrix of prim. vtx. position (cm^{2});entries", {HistType::kTH1F, {{100, 0., 1.e-4}}});
-    registry.add("hCovSVXX", "3-prong candidates;XX element of cov. matrix of sec. vtx. position (cm^{2});entries", {HistType::kTH1F, {{100, 0., 0.2}}});
-    registry.add("hCovPVYY", "3-prong candidates;YY element of cov. matrix of prim. vtx. position (cm^{2});entries", {HistType::kTH1F, {{100, 0., 1.e-4}}});
-    registry.add("hCovSVYY", "3-prong candidates;YY element of cov. matrix of sec. vtx. position (cm^{2});entries", {HistType::kTH1F, {{100, 0., 0.2}}});
-    registry.add("hCovPVXZ", "3-prong candidates;XZ element of cov. matrix of prim. vtx. position (cm^{2});entries", {HistType::kTH1F, {{100, -1.e-4, 1.e-4}}});
-    registry.add("hCovSVXZ", "3-prong candidates;XZ element of cov. matrix of sec. vtx. position (cm^{2});entries", {HistType::kTH1F, {{100, -1.e-4, 0.2}}});
-    registry.add("hCovPVZZ", "3-prong candidates;ZZ element of cov. matrix of prim. vtx. position (cm^{2});entries", {HistType::kTH1F, {{100, 0., 1.e-4}}});
-    registry.add("hCovSVZZ", "3-prong candidates;ZZ element of cov. matrix of sec. vtx. position (cm^{2});entries", {HistType::kTH1F, {{100, 0., 0.2}}});
-    registry.add("hDcaXYProngs", "DCAxy of 3-prong candidate daughters;#it{p}_{T} (GeV/#it{c};#it{d}_{xy}) (#mum);entries", {HistType::kTH2F, {{100, 0., 20.}, {200, -500., 500.}}});
-    registry.add("hDcaZProngs", "DCAz of 3-prong candidate daughters;#it{p}_{T} (GeV/#it{c};#it{d}_{z}) (#mum);entries", {HistType::kTH2F, {{100, 0., 20.}, {200, -500., 500.}}});
+    if (fillHistograms) {
+      registry.add("hMass3PKPi", "3-prong candidates;inv. mass (pK#pi) (GeV/#it{c}^{2});entries", {HistType::kTH1D, {{1200, 1.8, 3.0}}});
+      registry.add("hMass3PiKP", "3-prong candidates;inv. mass (#pi Kp) (GeV/#it{c}^{2});entries", {HistType::kTH1D, {{1200, 1.8, 3.0}}});
+      registry.add("hMass3PiKPi", "3-prong candidates;inv. mass (#pi K#pi) (GeV/#it{c}^{2});entries", {HistType::kTH1D, {{600, 1.6, 2.2}}});
+      registry.add("hMass3KKPi", "3-prong candidates;inv. mass (KK #pi) (GeV/#it{c}^{2});entries", {HistType::kTH1D, {{600, 1.7, 2.3}}});
+      registry.add("hMass3PiKK", "3-prong candidates;inv. mass (#pi KK) (GeV/#it{c}^{2});entries", {HistType::kTH1D, {{600, 1.7, 2.3}}});
+      registry.add("hMass3DeKPi", "3-prong candidates;inv. mass (deK#pi) (GeV/#it{c}^{2});entries", {HistType::kTH1D, {{2000, 2.5, 4.5}}});
+      registry.add("hMass3PiKDe", "3-prong candidates;inv. mass (#pi Kde) (GeV/#it{c}^{2});entries", {HistType::kTH1D, {{2000, 2.5, 4.5}}});
+      registry.add("hMass2KPi", "2-prong pairs;inv. mass (K#pi) (GeV/#it{c}^{2});entries", {HistType::kTH1D, {{1200, 0.8, 2.0}}});
+      registry.add("hMass2PiK", "2-prong pairs;inv. mass (#pi K) (GeV/#it{c}^{2});entries", {HistType::kTH1D, {{1200, 0.8, 2.0}}});
+      registry.add("hCovPVXX", "3-prong candidates;XX element of cov. matrix of prim. vtx. position (cm^{2});entries", {HistType::kTH1F, {{100, 0., 1.e-4}}});
+      registry.add("hCovSVXX", "3-prong candidates;XX element of cov. matrix of sec. vtx. position (cm^{2});entries", {HistType::kTH1F, {{100, 0., 0.2}}});
+      registry.add("hCovPVYY", "3-prong candidates;YY element of cov. matrix of prim. vtx. position (cm^{2});entries", {HistType::kTH1F, {{100, 0., 1.e-4}}});
+      registry.add("hCovSVYY", "3-prong candidates;YY element of cov. matrix of sec. vtx. position (cm^{2});entries", {HistType::kTH1F, {{100, 0., 0.2}}});
+      registry.add("hCovPVXZ", "3-prong candidates;XZ element of cov. matrix of prim. vtx. position (cm^{2});entries", {HistType::kTH1F, {{100, -1.e-4, 1.e-4}}});
+      registry.add("hCovSVXZ", "3-prong candidates;XZ element of cov. matrix of sec. vtx. position (cm^{2});entries", {HistType::kTH1F, {{100, -1.e-4, 0.2}}});
+      registry.add("hCovPVZZ", "3-prong candidates;ZZ element of cov. matrix of prim. vtx. position (cm^{2});entries", {HistType::kTH1F, {{100, 0., 1.e-4}}});
+      registry.add("hCovSVZZ", "3-prong candidates;ZZ element of cov. matrix of sec. vtx. position (cm^{2});entries", {HistType::kTH1F, {{100, 0., 0.2}}});
+      registry.add("hDcaXYProngs", "DCAxy of 3-prong candidate daughters;#it{p}_{T} (GeV/#it{c};#it{d}_{xy}) (#mum);entries", {HistType::kTH2F, {{100, 0., 20.}, {200, -500., 500.}}});
+      registry.add("hDcaZProngs", "DCAz of 3-prong candidate daughters;#it{p}_{T} (GeV/#it{c};#it{d}_{z}) (#mum);entries", {HistType::kTH2F, {{100, 0., 20.}, {200, -500., 500.}}});
+    }
     hCandidates = registry.add<TH1>("hCandidates", "candidates counter", {HistType::kTH1D, {axisCands}});
 
     // init HF event selection helper
@@ -355,10 +357,12 @@ struct HfCandidateCreator3Prong {
       const auto& secondaryVertex = df.getPCACandidate();
       auto chi2PCA = df.getChi2AtPCACandidate();
       auto covMatrixPCA = df.calcPCACovMatrixFlat();
-      registry.fill(HIST("hCovSVXX"), covMatrixPCA[0]); // FIXME: Calculation of errorDecayLength(XY) gives wrong values without this line.
-      registry.fill(HIST("hCovSVYY"), covMatrixPCA[2]);
-      registry.fill(HIST("hCovSVXZ"), covMatrixPCA[3]);
-      registry.fill(HIST("hCovSVZZ"), covMatrixPCA[5]);
+      if (fillHistograms) {
+        registry.fill(HIST("hCovSVXX"), covMatrixPCA[0]); // FIXME: Calculation of errorDecayLength(XY) gives wrong values without this line.
+        registry.fill(HIST("hCovSVYY"), covMatrixPCA[2]);
+        registry.fill(HIST("hCovSVXZ"), covMatrixPCA[3]);
+        registry.fill(HIST("hCovSVZZ"), covMatrixPCA[5]);
+      }
       trackParVar0 = df.getTrack(0);
       trackParVar1 = df.getTrack(1);
       trackParVar2 = df.getTrack(2);
@@ -391,22 +395,26 @@ struct HfCandidateCreator3Prong {
         primaryVertex.setSigmaZ2(rowTrackIndexProng3.pvRefitSigmaZ2());
         covMatrixPV = primaryVertex.getCov();
       }
-      registry.fill(HIST("hCovPVXX"), covMatrixPV[0]);
-      registry.fill(HIST("hCovPVYY"), covMatrixPV[2]);
-      registry.fill(HIST("hCovPVXZ"), covMatrixPV[3]);
-      registry.fill(HIST("hCovPVZZ"), covMatrixPV[5]);
+      if (fillHistograms) {
+        registry.fill(HIST("hCovPVXX"), covMatrixPV[0]);
+        registry.fill(HIST("hCovPVYY"), covMatrixPV[2]);
+        registry.fill(HIST("hCovPVXZ"), covMatrixPV[3]);
+        registry.fill(HIST("hCovPVZZ"), covMatrixPV[5]);
+      }
       o2::dataformats::DCA impactParameter0;
       o2::dataformats::DCA impactParameter1;
       o2::dataformats::DCA impactParameter2;
       trackParVar0.propagateToDCA(primaryVertex, bz, &impactParameter0);
       trackParVar1.propagateToDCA(primaryVertex, bz, &impactParameter1);
       trackParVar2.propagateToDCA(primaryVertex, bz, &impactParameter2);
-      registry.fill(HIST("hDcaXYProngs"), track0.pt(), impactParameter0.getY() * CentiToMicro);
-      registry.fill(HIST("hDcaXYProngs"), track1.pt(), impactParameter1.getY() * CentiToMicro);
-      registry.fill(HIST("hDcaXYProngs"), track2.pt(), impactParameter2.getY() * CentiToMicro);
-      registry.fill(HIST("hDcaZProngs"), track0.pt(), impactParameter0.getZ() * CentiToMicro);
-      registry.fill(HIST("hDcaZProngs"), track1.pt(), impactParameter1.getZ() * CentiToMicro);
-      registry.fill(HIST("hDcaZProngs"), track2.pt(), impactParameter2.getZ() * CentiToMicro);
+      if (fillHistograms) {
+        registry.fill(HIST("hDcaXYProngs"), track0.pt(), impactParameter0.getY() * CentiToMicro);
+        registry.fill(HIST("hDcaXYProngs"), track1.pt(), impactParameter1.getY() * CentiToMicro);
+        registry.fill(HIST("hDcaXYProngs"), track2.pt(), impactParameter2.getY() * CentiToMicro);
+        registry.fill(HIST("hDcaZProngs"), track0.pt(), impactParameter0.getZ() * CentiToMicro);
+        registry.fill(HIST("hDcaZProngs"), track1.pt(), impactParameter1.getZ() * CentiToMicro);
+        registry.fill(HIST("hDcaZProngs"), track2.pt(), impactParameter2.getZ() * CentiToMicro);
+      }
 
       // get uncertainty of the decay length
       double phi{}, theta{};
@@ -526,10 +534,12 @@ struct HfCandidateCreator3Prong {
       }
       kfpVertex.GetCovarianceMatrix(covMatrixPV);
       const KFParticle kfpV(kfpVertex);
-      registry.fill(HIST("hCovPVXX"), covMatrixPV[0]);
-      registry.fill(HIST("hCovPVYY"), covMatrixPV[2]);
-      registry.fill(HIST("hCovPVXZ"), covMatrixPV[3]);
-      registry.fill(HIST("hCovPVZZ"), covMatrixPV[5]);
+      if (fillHistograms) {
+        registry.fill(HIST("hCovPVXX"), covMatrixPV[0]);
+        registry.fill(HIST("hCovPVYY"), covMatrixPV[2]);
+        registry.fill(HIST("hCovPVXZ"), covMatrixPV[3]);
+        registry.fill(HIST("hCovPVZZ"), covMatrixPV[5]);
+      }
 
       KFPTrack const kfpTrack0 = createKFPTrackFromTrack(track0);
       KFPTrack const kfpTrack1 = createKFPTrackFromTrack(track1);
@@ -544,29 +554,35 @@ struct HfCandidateCreator3Prong {
       KFParticle const kfThirdKaon(kfpTrack2, kKPlus);
 
       float impactParameter0XY = 0., errImpactParameter0XY = 0., impactParameter1XY = 0., errImpactParameter1XY = 0., impactParameter2XY = 0., errImpactParameter2XY = 0.;
-      if (!kfFirstProton.GetDistanceFromVertexXY(kfpV, impactParameter0XY, errImpactParameter0XY)) {
-        registry.fill(HIST("hDcaXYProngs"), track0.pt(), impactParameter0XY * CentiToMicro);
-        const auto distanceFromVertex = kfFirstProton.GetDistanceFromVertex(kfpV);
-        registry.fill(HIST("hDcaZProngs"), track0.pt(), std::sqrt(distanceFromVertex * distanceFromVertex - impactParameter0XY * impactParameter0XY) * CentiToMicro);
-      } else {
-        registry.fill(HIST("hDcaXYProngs"), track0.pt(), UndefValueFloat);
-        registry.fill(HIST("hDcaZProngs"), track0.pt(), UndefValueFloat);
-      }
-      if (!kfSecondKaon.GetDistanceFromVertexXY(kfpV, impactParameter1XY, errImpactParameter1XY)) {
-        registry.fill(HIST("hDcaXYProngs"), track1.pt(), impactParameter1XY * CentiToMicro);
-        const auto distanceFromVertex = kfSecondKaon.GetDistanceFromVertex(kfpV);
-        registry.fill(HIST("hDcaZProngs"), track1.pt(), std::sqrt(distanceFromVertex * distanceFromVertex - impactParameter1XY * impactParameter1XY) * CentiToMicro);
-      } else {
-        registry.fill(HIST("hDcaXYProngs"), track1.pt(), UndefValueFloat);
-        registry.fill(HIST("hDcaZProngs"), track1.pt(), UndefValueFloat);
-      }
-      if (!kfThirdProton.GetDistanceFromVertexXY(kfpV, impactParameter2XY, errImpactParameter2XY)) {
-        registry.fill(HIST("hDcaXYProngs"), track2.pt(), impactParameter2XY * CentiToMicro);
-        const auto distanceFromVertex = kfThirdProton.GetDistanceFromVertex(kfpV);
-        registry.fill(HIST("hDcaZProngs"), track2.pt(), std::sqrt(distanceFromVertex * distanceFromVertex - impactParameter2XY * impactParameter2XY) * CentiToMicro);
-      } else {
-        registry.fill(HIST("hDcaXYProngs"), track2.pt(), UndefValueFloat);
-        registry.fill(HIST("hDcaZProngs"), track2.pt(), UndefValueFloat);
+      const bool isFirstProngSuccess = !kfFirstProton.GetDistanceFromVertexXY(kfpV, impactParameter0XY, errImpactParameter0XY);
+      const bool isSecondProngSuccess = !kfSecondKaon.GetDistanceFromVertexXY(kfpV, impactParameter1XY, errImpactParameter1XY);
+      const bool isThirdProngSuccess = !kfThirdProton.GetDistanceFromVertexXY(kfpV, impactParameter2XY, errImpactParameter2XY);
+
+      if (fillHistograms) {
+        if (isFirstProngSuccess) {
+          registry.fill(HIST("hDcaXYProngs"), track0.pt(), impactParameter0XY * CentiToMicro);
+          const auto distanceFromVertex = kfFirstProton.GetDistanceFromVertex(kfpV);
+          registry.fill(HIST("hDcaZProngs"), track0.pt(), std::sqrt(distanceFromVertex * distanceFromVertex - impactParameter0XY * impactParameter0XY) * CentiToMicro);
+        } else {
+          registry.fill(HIST("hDcaXYProngs"), track0.pt(), UndefValueFloat);
+          registry.fill(HIST("hDcaZProngs"), track0.pt(), UndefValueFloat);
+        }
+        if (isSecondProngSuccess) {
+          registry.fill(HIST("hDcaXYProngs"), track1.pt(), impactParameter1XY * CentiToMicro);
+          const auto distanceFromVertex = kfSecondKaon.GetDistanceFromVertex(kfpV);
+          registry.fill(HIST("hDcaZProngs"), track1.pt(), std::sqrt(distanceFromVertex * distanceFromVertex - impactParameter1XY * impactParameter1XY) * CentiToMicro);
+        } else {
+          registry.fill(HIST("hDcaXYProngs"), track1.pt(), UndefValueFloat);
+          registry.fill(HIST("hDcaZProngs"), track1.pt(), UndefValueFloat);
+        }
+        if (isThirdProngSuccess) {
+          registry.fill(HIST("hDcaXYProngs"), track2.pt(), impactParameter2XY * CentiToMicro);
+          const auto distanceFromVertex = kfThirdProton.GetDistanceFromVertex(kfpV);
+          registry.fill(HIST("hDcaZProngs"), track2.pt(), std::sqrt(distanceFromVertex * distanceFromVertex - impactParameter2XY * impactParameter2XY) * CentiToMicro);
+        } else {
+          registry.fill(HIST("hDcaXYProngs"), track2.pt(), UndefValueFloat);
+          registry.fill(HIST("hDcaZProngs"), track2.pt(), UndefValueFloat);
+        }
       }
 
       const auto [impactParameter0Z, errImpactParameter0Z] = kfCalculateImpactParameterZ(kfFirstProton, kfpV);
@@ -677,10 +693,12 @@ struct HfCandidateCreator3Prong {
       const std::array<float, 3> pProng1 = kfCalculateProngMomentumInSecondaryVertex(kfSecondKaon, *kfCandGeneric);
       const std::array<float, 3> pProng2 = kfCalculateProngMomentumInSecondaryVertex(kfThirdPion, *kfCandGeneric);
 
-      registry.fill(HIST("hCovSVXX"), kfCandGeneric->GetCovariance(0, 0));
-      registry.fill(HIST("hCovSVYY"), kfCandGeneric->GetCovariance(1, 1));
-      registry.fill(HIST("hCovSVXZ"), kfCandGeneric->GetCovariance(2, 0));
-      registry.fill(HIST("hCovSVZZ"), kfCandGeneric->GetCovariance(2, 2));
+      if (fillHistograms) {
+        registry.fill(HIST("hCovSVXX"), kfCandGeneric->GetCovariance(0, 0));
+        registry.fill(HIST("hCovSVYY"), kfCandGeneric->GetCovariance(1, 1));
+        registry.fill(HIST("hCovSVXZ"), kfCandGeneric->GetCovariance(2, 0));
+        registry.fill(HIST("hCovSVZZ"), kfCandGeneric->GetCovariance(2, 2));
+      }
 
       const auto* const covMatrixSV = kfCandGeneric->CovarianceMatrix();
       double phi{}, theta{};
