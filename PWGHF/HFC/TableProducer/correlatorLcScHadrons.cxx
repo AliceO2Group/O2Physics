@@ -60,7 +60,8 @@
 #include <TPDGCode.h>
 #include <TRandom3.h>
 
-#include <array>
+#include <Rtypes.h>
+
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -112,7 +113,7 @@ struct HfCorrelatorLcScHadronsSelection {
   using CandidatesLcMcGen = soa::Join<aod::McParticles, aod::HfCand3ProngMcGen>;
   using CandidatesScMcGen = soa::Join<aod::McParticles, aod::HfCandScMcGen>;
   // filter on selection of Lc and decay channel Lc->PKPi
-  Filter lcFilter = ((o2::aod::hf_track_index::hfflag & static_cast<uint8_t>(1 << aod::hf_cand_3prong::DecayType::LcToPKPi)) != static_cast<uint8_t>(0)) && (aod::hf_sel_candidate_lc::isSelLcToPKPi >= selectionFlagLc || aod::hf_sel_candidate_lc::isSelLcToPiKP >= selectionFlagLc);
+  Filter lcFilter = ((o2::aod::hf_track_index::hfflag & static_cast<uint8_t>(BIT(aod::hf_cand_3prong::DecayType::LcToPKPi))) != static_cast<uint8_t>(0)) && (aod::hf_sel_candidate_lc::isSelLcToPKPi >= selectionFlagLc || aod::hf_sel_candidate_lc::isSelLcToPiKP >= selectionFlagLc);
 
   template <bool IsMc, bool IsCandSc, typename CollType, typename CandType>
   void selectionCollision(CollType const& collision, CandType const& candidates)
@@ -398,7 +399,7 @@ struct HfCorrelatorLcScHadrons {
 
   // Filters for ME
   Filter collisionFilter = aod::hf_selection_lc_collision::lcSel == true;
-  Filter lcFilter = ((o2::aod::hf_track_index::hfflag & static_cast<uint8_t>(1 << aod::hf_cand_3prong::DecayType::LcToPKPi)) != static_cast<uint8_t>(0)) && (aod::hf_sel_candidate_lc::isSelLcToPKPi >= cfgCharmCand.selectionFlagLc || aod::hf_sel_candidate_lc::isSelLcToPiKP >= cfgCharmCand.selectionFlagLc);
+  Filter lcFilter = ((o2::aod::hf_track_index::hfflag & static_cast<uint8_t>(BIT(aod::hf_cand_3prong::DecayType::LcToPKPi))) != static_cast<uint8_t>(0)) && (aod::hf_sel_candidate_lc::isSelLcToPKPi >= cfgCharmCand.selectionFlagLc || aod::hf_sel_candidate_lc::isSelLcToPiKP >= cfgCharmCand.selectionFlagLc);
   Filter trackFilter = (nabs(aod::track::eta) < cfgCharmCand.etaTrackMax) && (nabs(aod::track::pt) > cfgCharmCand.ptTrackMin) && (nabs(aod::track::dcaXY) < cfgCharmCand.dcaXYTrackMax) && (nabs(aod::track::dcaZ) < cfgCharmCand.dcaZTrackMax);
 
   Preslice<aod::McParticles> perTrueCollision = o2::aod::mcparticle::mcCollisionId;
@@ -591,9 +592,9 @@ struct HfCorrelatorLcScHadrons {
   }
 
   template <typename PartType, typename ParticleT, typename TriggerT>
-  bool isDecayProductOfTrigger(PartType const& mcParticles, ParticleT const& particle, TriggerT const& trigger)
+  bool isDecayProductOfTrigger(PartType const& mcParticles, ParticleT const& assoc, TriggerT const& trigger)
   {
-    return RecoDecay::getMother(mcParticles, particle, trigger.pdgCode(), false, nullptr, -1, false) == trigger.globalIndex();
+    return RecoDecay::getMother(mcParticles, assoc, trigger.pdgCode(), false, nullptr, -1, false) == trigger.globalIndex();
   }
 
   template <typename TCollision, typename V0>
