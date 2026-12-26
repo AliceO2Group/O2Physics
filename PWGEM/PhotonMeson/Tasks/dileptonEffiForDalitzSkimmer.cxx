@@ -219,7 +219,7 @@ struct DileptonEffiForDalitzSkimmer {
   bool isDalitzMeson(const MCParticle& particle, const MCParticles& mcParticles)
   {
     if (particle.daughtersIds().size() > 2) { // o2-linter: disable=magic-number (debug check on daughter range)
-      LOG(info) << "particle.daughtersIds().size() " << particle.daughtersIds().size();
+      LOG(debug) << "particle.daughtersIds().size() " << particle.daughtersIds().size();
     }
     if ((particle.pdgCode() != PDG_t::kPi0 && particle.pdgCode() != o2::constants::physics::Pdg::kEta) || !particle.has_daughters()) {
       return false;
@@ -276,11 +276,12 @@ struct DileptonEffiForDalitzSkimmer {
 
   void processReco(aod::PMEvents const& collisions, MyEMPrimaryElectrons const& emprimaryelectrons, aod::EMMCParticles_001 const& emmcparticle) // aod::EMEvents_005, aod::EMMCParticles_001
   {
-    LOG(info) << "started process";
+    LOG(debug) << "started process";
+
     if (emprimaryelectrons.size() <= 0 || emmcparticle.size() <= 0) {
       return;
     }
-    LOG(info) << "size emprimaryelectrons: " << emprimaryelectrons.size();
+    LOG(debug) << "size emprimaryelectrons: " << emprimaryelectrons.size();
 
     const int pdgEp = PDG_t::kPositron;
     const int pdgEm = PDG_t::kElectron;
@@ -338,7 +339,7 @@ struct DileptonEffiForDalitzSkimmer {
     if (tracks.size() <= 0 || mcParticles.size() <= 0) {
       return;
     }
-    LOG(info) << "size tracks: " << tracks.size();
+    LOG(debug) << "size tracks: " << tracks.size();
 
     ////**Analysing tracks **/
     const int pdgEp = PDG_t::kPositron;
@@ -445,11 +446,13 @@ struct DileptonEffiForDalitzSkimmer {
   using FilteredMyCollisionsMC = soa::Filtered<MyCollisionsMC>;
   void processGens(aod::McCollisions const& mcCollisions, aod::McParticles const& mcParticles, soa::Join<aod::PMEvents, aod::EMMCEventLabels> const& pmcollisions, aod::EMMCEvents const& emmcevents)
   {
-    LOG(info) << "started process MC";
+    LOG(debug) << "started process MC";
+
     if (mcParticles.size() <= 0) {
       return;
     }
-    LOG(info) << " size mcParticles: " << mcParticles.size();
+    LOG(debug) << " size mcParticles: " << mcParticles.size();
+
     auto iterChild = mcParticles.begin();
     auto iterMom = mcParticles.begin();
 
@@ -821,7 +824,6 @@ struct DileptonEffiForDalitzSkimmer {
   void processCheckAssociation(MyEMPrimaryElectrons const& emprimaryelectrons, MyTracksMC const& tracks)
   {
     auto iterTrack = tracks.begin();
-    LOG(info) << "start process Association";
     for (const auto& ePrimary : emprimaryelectrons) {
       int idEm = ePrimary.emmcparticleId();
       iterTrack.setCursor(ePrimary.trackId());
