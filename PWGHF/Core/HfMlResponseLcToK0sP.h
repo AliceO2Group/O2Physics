@@ -20,12 +20,14 @@
 #include "PWGHF/Core/HfHelper.h"
 #include "PWGHF/Core/HfMlResponse.h"
 
+#include "Common/Core/RecoDecay.h"
 #include "Common/DataModel/PIDResponseITS.h"
 #include "Tools/ML/MlResponse.h"
 
 #include <Framework/Logger.h>
 #include <ReconstructionDataFormats/PID.h>
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -99,7 +101,8 @@ enum class InputFeaturesLcToK0sP : uint8_t {
   cpaXY,
   ct,
   nSigmaItsPr0,
-  maxNormalisedDeltaIP
+  maxNormalisedDeltaIP,
+  normalisedDeltaIPProton
 };
 
 template <typename TypeOutputScore = float>
@@ -201,12 +204,16 @@ class HfMlResponseLcToK0sP : public HfMlResponse<TypeOutputScore>
         CHECK_AND_FILL_VEC_LC(cpaXY);
         CHECK_AND_FILL_VEC_LC_HFHELPER(candidate, ct, ctLc);
         CHECK_AND_FILL_VEC_LC(maxNormalisedDeltaIP);
-        // TPC PID variables
-        CHECK_AND_FILL_VEC_LC_FULL(bach, nSigmaTpcPr0, tpcNSigmaPr);
-        // TOF PID variables
-        CHECK_AND_FILL_VEC_LC_FULL(bach, nSigmaTofPr0, tofNSigmaPr);
-        // Combined nSigma variable
-        CHECK_AND_FILL_VEC_LC_FULL(bach, nSigmaTpcTofPr0, tpcTofNSigmaPr);
+        case static_cast<uint8_t>(InputFeaturesLcToK0sP::normalisedDeltaIPProton): {
+          inputFeatures.emplace_back(RecoDecay::normImpParMeasMinusExpProng(candidate.decayLengthXY(), candidate.errorDecayLengthXY(), std::array{candidate.px(), candidate.py()}, candidate.impactParameter0(), candidate.errorImpactParameter0(), std::array{candidate.pxProng0(), candidate.pyProng0()}));
+          break;
+        }
+          // TPC PID variables
+          CHECK_AND_FILL_VEC_LC_FULL(bach, nSigmaTpcPr0, tpcNSigmaPr);
+          // TOF PID variables
+          CHECK_AND_FILL_VEC_LC_FULL(bach, nSigmaTofPr0, tofNSigmaPr);
+          // Combined nSigma variable
+          CHECK_AND_FILL_VEC_LC_FULL(bach, nSigmaTpcTofPr0, tpcTofNSigmaPr);
           // ITS proton PID variable
         case static_cast<uint8_t>(InputFeaturesLcToK0sP::nSigmaItsPr0): {
           if constexpr (requires {
@@ -270,8 +277,9 @@ class HfMlResponseLcToK0sP : public HfMlResponse<TypeOutputScore>
       FILL_MAP_LC(nSigmaTpcTofPr0),
       // ITS PID variable
       FILL_MAP_LC(nSigmaItsPr0),
-      // MaxnormDeltaIP
-      FILL_MAP_LC(maxNormalisedDeltaIP)};
+      // NormDeltaIP
+      FILL_MAP_LC(maxNormalisedDeltaIP),
+      FILL_MAP_LC(normalisedDeltaIPProton)};
   }
 };
 
