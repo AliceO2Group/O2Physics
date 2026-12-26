@@ -295,7 +295,9 @@ struct Lambda1520Analysispo {
     Rotated,
     Mixed,
     LikeSignMixed,
-    TruthMatched
+    TruthMatched,
+    McAllPairs,
+    McMixed
   };
 
   SpeciesPIDSettings mProtonPIDCuts;
@@ -675,6 +677,8 @@ struct Lambda1520Analysispo {
       histos.add("InvMass/MCReco/MassResolution/hAntiLambda1520", "(M_{reco} - M_{gen}) truth-matched #bar{#Lambda}(1520)", kTHnSparseF, {massResolutionAxis, ptAxis, centAxis});
 
       if (isSpinAlignmentActive()) {
+        histos.add("CosThetaStar/MCReco/AllPairs/hLambda1520", "cos#theta* #Lambda(1520) MC reconstructed (pre-truth-matching)", kTHnSparseF, {massAxis, ptAxis, centAxis, cosThetaAxis});
+        histos.add("CosThetaStar/MCReco/AllPairs/hAntiLambda1520", "cos#theta* #bar{#Lambda}(1520) MC reconstructed (pre-truth-matching)", kTHnSparseF, {massAxis, ptAxis, centAxis, cosThetaAxis});
         histos.add("CosThetaStar/MCReco/TruthMatched/hLambda1520", "cos#theta* truth-matched #Lambda(1520)", kTHnSparseF, {massAxis, ptAxis, centAxis, cosThetaAxis});
         histos.add("CosThetaStar/MCReco/TruthMatched/hAntiLambda1520", "cos#theta* truth-matched #bar{#Lambda}(1520)", kTHnSparseF, {massAxis, ptAxis, centAxis, cosThetaAxis});
         histos.add("CosThetaStar/MCReco/MassResolution/hLambda1520", "(M_{reco} - M_{gen}) vs cos#theta* #Lambda(1520)", kTHnSparseF, {massResolutionAxis, ptAxis, centAxis, cosThetaAxis});
@@ -687,6 +691,10 @@ struct Lambda1520Analysispo {
       histos.add("InvMass/MCReco/MixedEvent/hAntiLambda1520", "THnSparse #bar{#Lambda}(1520) MC reconstructed event mixing", kTHnSparseF, {massAxis, ptAxis, centAxis, rapAxis});
       histos.add("MixingQA/MCReco/hCollisionPairs", "Number of MC mixed-event collision pairs processed", kTH1F, {{1, 0.5f, 1.5f}});
       histos.add("MixingQA/MCReco/hCollisionPairsVsCentrality", "MC mixed-event collision pairs vs centrality", kTH1F, {centAxis});
+      if (isSpinAlignmentActive() && spinAlignment.fillMixedEventCosThetaStar) {
+        histos.add("CosThetaStar/MCReco/MixedEvent/hLambda1520", "cos#theta* #Lambda(1520) MC reconstructed event mixing", kTHnSparseF, {massAxis, ptAxis, centAxis, cosThetaAxis});
+        histos.add("CosThetaStar/MCReco/MixedEvent/hAntiLambda1520", "cos#theta* #bar{#Lambda}(1520) MC reconstructed event mixing", kTHnSparseF, {massAxis, ptAxis, centAxis, cosThetaAxis});
+      }
     }
 
     if (doprocessMCGen) {
@@ -1361,10 +1369,10 @@ struct Lambda1520Analysispo {
   }
 
   template <CosThetaStarSample Sample>
-  void fillCosThetaStarHistograms(float candidateMass, float candidatePt, DecayKinematics const& decay, float centrality, bool isParticle)
+  float fillCosThetaStarHistograms(float candidateMass, float candidatePt, DecayKinematics const& decay, float centrality, bool isParticle)
   {
     if (!isSpinAlignmentActive()) {
-      return;
+      return 0.f;
     }
 
     const float cosTheta = computeCosThetaStar(decay);
@@ -1405,7 +1413,20 @@ struct Lambda1520Analysispo {
       } else {
         histos.fill(HIST("CosThetaStar/MCReco/TruthMatched/hAntiLambda1520"), candidateMass, candidatePt, centrality, cosTheta);
       }
+    } else if constexpr (Sample == CosThetaStarSample::McAllPairs) {
+      if (isParticle) {
+        histos.fill(HIST("CosThetaStar/MCReco/AllPairs/hLambda1520"), candidateMass, candidatePt, centrality, cosTheta);
+      } else {
+        histos.fill(HIST("CosThetaStar/MCReco/AllPairs/hAntiLambda1520"), candidateMass, candidatePt, centrality, cosTheta);
+      }
+    } else if constexpr (Sample == CosThetaStarSample::McMixed) {
+      if (isParticle) {
+        histos.fill(HIST("CosThetaStar/MCReco/MixedEvent/hLambda1520"), candidateMass, candidatePt, centrality, cosTheta);
+      } else {
+        histos.fill(HIST("CosThetaStar/MCReco/MixedEvent/hAntiLambda1520"), candidateMass, candidatePt, centrality, cosTheta);
+      }
     }
+    return cosTheta;
   }
 
   void fillInvariantMassSameEvent(int protonSign, int kaonSign, float pairPt, float pairMass, float centrality, float rapidity)
@@ -1573,6 +1594,10 @@ struct Lambda1520Analysispo {
         if constexpr (IsMixed) {
           if constexpr (IsMC) {
             fillInvariantMassMCRecoMixedEvent(pr.sign, ka.sign, pairPt, pairMass, centrality, pairY);
+
+            if (isSpinAlignmentActive() && spinAlignment.fillMixedEventCosThetaStar && pr.sign * ka.sign < 0) {
+              fillCosThetaStarHistograms<CosThetaStarSample::McMixed>(pairMass, pairPt, makeDecayKinematics(pr, ka), centrality, pr.sign > 0);
+            }
           } else {
             fillInvariantMassMixedEvent(pr.sign, ka.sign, pairPt, pairMass, centrality, pairY);
 
@@ -2190,6 +2215,9 @@ struct Lambda1520Analysispo {
           }
 
           fillInvariantMassMCRecoAllPairs(pr.sign, pairPt, pairMass, centrality, pairY);
+          if (isSpinAlignmentActive()) {
+            fillCosThetaStarHistograms<CosThetaStarSample::McAllPairs>(pairMass, pairPt, makeDecayKinematics(pr, ka), centrality, pr.sign > 0);
+          }
 
           histos.fill(HIST("CutFlow/MCReco/hTruthMatching"), 0.f);
           if (pr.hasMcLabel) {
@@ -2233,9 +2261,7 @@ struct Lambda1520Analysispo {
 
           if (isSpinAlignmentActive()) {
             const DecayKinematics decay = makeDecayKinematics(pr, ka);
-            fillCosThetaStarHistograms<CosThetaStarSample::TruthMatched>(pairMass, pairPt, decay, centrality, motherIsParticle);
-
-            const float cosTheta = computeCosThetaStar(decay);
+            const float cosTheta = fillCosThetaStarHistograms<CosThetaStarSample::TruthMatched>(pairMass, pairPt, decay, centrality, motherIsParticle);
             if (motherIsParticle) {
               histos.fill(HIST("CosThetaStar/MCReco/MassResolution/hLambda1520"), massResolution, pairPt, centrality, cosTheta);
             } else {
