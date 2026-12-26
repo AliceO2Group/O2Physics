@@ -186,8 +186,9 @@ struct NeutronSkinTask {
   // ==========================================================================
   // Run3 types
   using CollisionCandidates = soa::Join<aod::Collisions, aod::EvSels, aod::CentFT0Ms, aod::CentFT0Cs, aod::CentFT0As>;
-  using TrackCandidates = soa::Join<aod::FullTracks, aod::TracksExtra, aod::TracksDCA, aod::TrackSelection, aod::TrackSelectionExtension, aod::TracksCov>;
-  using TrackCandidatesPID = soa::Join<TrackCandidates, aod::pidTPCPi>;
+  using TrackCandidates = soa::Join<aod::FullTracks, aod::TracksExtra, aod::TracksDCA, aod::TrackSelection, aod::TrackSelectionExtension>;
+  using TrackCandidatesCov = soa::Join<TrackCandidates, aod::TracksCov>;
+  using TrackCandidatesPID = soa::Join<TrackCandidatesCov, aod::pidTPCPi>;
 
   // Run2 types
   using CollisionRun2Candidates = soa::Join<aod::Collisions, aod::EvSels, aod::CentRun2V0Ms>;
@@ -195,7 +196,7 @@ struct NeutronSkinTask {
 
   // MC types
   using MCCollisionCandidates = soa::Join<CollisionCandidates, aod::McCollisionLabel>;
-  using MCTrackCandidates = soa::Join<TrackCandidates, aod::McTrackLabel>;
+  using MCTrackCandidates = soa::Join<TrackCandidatesCov, aod::McTrackLabel>;
   using MCTrackCandidatesPID = soa::Join<MCTrackCandidates, aod::pidTPCPi>;
   using MCRun2CollisionCandidates = soa::Join<CollisionRun2Candidates, aod::McCollisionLabel>;
 
@@ -227,6 +228,9 @@ struct NeutronSkinTask {
   {
     if (debugMode) {
       LOGF(info, "Initializing NeutronSkinTask");
+    }
+    if (doprocessDataPtUncertainty && !doprocessData) {
+      LOGF(fatal, "processDataPtUncertainty can only be used together with processData");
     }
 
     // Initialize collision cuts
@@ -409,9 +413,9 @@ struct NeutronSkinTask {
 
   /// Common event selection function for Run3
   template <typename CollisionType>
-  bool selectEvent(const CollisionType& collision, float& centrality)
+  bool selectEvent(const CollisionType& collision, float& centrality, const bool fillQA = true)
   {
-    if (!colCuts.isSelected(collision)) {
+    if (!colCuts.isSelected(collision, fillQA)) {
       return false;
     }
 
@@ -419,7 +423,9 @@ struct NeutronSkinTask {
       return false;
     }
 
-    colCuts.fillQA(collision);
+    if (fillQA) {
+      colCuts.fillQA(collision);
+    }
     centrality = collision.centFT0C();
 
     if (centrality < EventCuts.cfgCentMin || centrality > EventCuts.cfgCentMax) {
@@ -461,7 +467,15 @@ struct NeutronSkinTask {
     // Fill eta histogram separately (continuous eta values)
     registry.fill(HIST("hEtaRec"), track.eta(), centrality);
 
-    // pT uncertainty histograms (unchanged)
+    if constexpr (requires { track.c1Pt21Pt2(); }) {
+      fillPtUncertaintyHistograms(track, centrality);
+    }
+  }
+
+  /// Fill pT uncertainty histograms (requires TracksCov)
+  template <typename TrackType>
+  void fillPtUncertaintyHistograms(const TrackType& track, float centrality)
+  {
     auto ptUncertaintySigma = track.c1Pt21Pt2() * track.pt() * track.pt();
     auto ptUncertainty = std::sqrt(ptUncertaintySigma);
     registry.fill(HIST("hPtUncertainty"), track.pt(), centrality, ptUncertainty);
@@ -553,6 +567,21 @@ struct NeutronSkinTask {
     }
   }
 
+  void processDataPtUncertainty(CollisionCandidates::iterator const& collision, soa::Filtered<TrackCandidatesCov> const& tracks)
+  {
+    float centrality = NAN;
+    if (!selectEvent(collision, centrality, false)) {
+      return;
+    }
+
+    for (const auto& track : tracks) {
+      if (!trackCut(track)) {
+        continue;
+      }
+      fillPtUncertaintyHistograms(track, centrality);
+    }
+  }
+
   void processDataPID(CollisionCandidates::iterator const& collision, soa::Filtered<TrackCandidatesPID> const& tracks)
   {
     float centrality = NAN;
@@ -573,7 +602,7 @@ struct NeutronSkinTask {
     }
   }
 
-  void processDataRun2(CollisionRun2Candidates::iterator const& collision, soa::Filtered<TrackCandidates> const& tracks, BCsWithRun2Info const&)
+  void processDataRun2(CollisionRun2Candidates::iterator const& collision, soa::Filtered<TrackCandidatesCov> const& tracks, BCsWithRun2Info const&)
   {
     float centrality = NAN;
     if (!selectEventRun2(collision, centrality)) {
@@ -854,6 +883,7 @@ struct NeutronSkinTask {
   PROCESS_SWITCH(NeutronSkinTask, processMCPID, "Process MC with PID only", false);
   PROCESS_SWITCH(NeutronSkinTask, processMCRun2, "Process Run2 MC only", false);
   PROCESS_SWITCH(NeutronSkinTask, processData, "Process data only", false);
+  PROCESS_SWITCH(NeutronSkinTask, processDataPtUncertainty, "Fill pT uncertainty histograms in addition to processData (requests TracksCov)", false);
   PROCESS_SWITCH(NeutronSkinTask, processDataPID, "Process data with PID only", false);
   PROCESS_SWITCH(NeutronSkinTask, processDataRun2, "Process Run2 data only", false);
 };
