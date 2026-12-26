@@ -54,7 +54,6 @@
 #include <Rtypes.h>
 
 #include <array>
-#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <experimental/type_traits>
@@ -705,9 +704,9 @@ struct HfCorrelatorXicHadrons {
   }
 
   template <typename PartType, typename ParticleT, typename TriggerT>
-  bool isDecayProductOfTrigger(PartType const& mcParticles, ParticleT const& particle, TriggerT const& trigger)
+  bool isDecayProductOfTrigger(PartType const& mcParticles, ParticleT const& assoc, TriggerT const& trigger)
   {
-    return RecoDecay::getMother(mcParticles, particle, trigger.pdgCode(), false, nullptr, -1, false) == trigger.globalIndex();
+    return RecoDecay::getMother(mcParticles, assoc, trigger.pdgCode(), false, nullptr, -1, false) == trigger.globalIndex();
   }
 
   /// one entry per entryTrkPID entry, so that HadronPdg can be joined with LcHadronTrkPID
