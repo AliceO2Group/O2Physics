@@ -54,6 +54,7 @@
 #include <cstdlib>
 #include <deque>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <unordered_map>
 #include <utility>
@@ -78,6 +79,7 @@ struct Kstarpbpb {
 
   Configurable<float> cfgCutVertex{"cfgCutVertex", 10.0f, "Accepted z-vertex range"};
   Configurable<float> cfgCutCentrality{"cfgCutCentrality", 80.0f, "Accepted maximum Centrality"};
+  Configurable<int> cfgCentEstimator{"cfgCentEstimator", 0, "Centrality estimator: 0 = FT0C, 1 = FT0M, 2 = FV0A (AO2D only, not in the derived tables). The moment method always uses FT0C"};
   Configurable<float> cfgCutCharge{"cfgCutCharge", 0.0, "cut on Charge"};
   Configurable<float> cfgCutPT{"cfgCutPT", 0.2, "PT cut on daughter track"};
   Configurable<float> cfgCutEta{"cfgCutEta", 0.8, "Eta cut on daughter track"};
@@ -92,6 +94,9 @@ struct Kstarpbpb {
   Configurable<int> cfgITScluster{"cfgITScluster", 0, "Number of ITS cluster"};
   Configurable<int> cfgTPCcluster{"cfgTPCcluster", 70, "Number of TPC cluster"};
   Configurable<double> confRapidity{"confRapidity", 0.5, "Rapidity cut"};
+  Configurable<bool> cfgUseRapidityWindow{"cfgUseRapidityWindow", false, "K* and phi: false = |y| < confRapidity, true = cfgRapidityMin < y < cfgRapidityMax (lab rapidity, asymmetric systems such as pO). The moment method always uses |y| < confRapidity"};
+  Configurable<double> cfgRapidityMin{"cfgRapidityMin", -0.35, "Lower edge of the rapidity window (cfgUseRapidityWindow)"};
+  Configurable<double> cfgRapidityMax{"cfgRapidityMax", 0.15, "Upper edge of the rapidity window (cfgUseRapidityWindow)"};
   ConfigurableAxis configThnAxisInvMass{"configThnAxisInvMass", {180, 0.6, 1.5}, "#it{M} (GeV/#it{c}^{2})"};
   ConfigurableAxis configThnAxisPt{"configThnAxisPt", {100, 0.0, 10.}, "#it{p}_{T} (GeV/#it{c})"};
   ConfigurableAxis configThnAxisCentrality{"configThnAxisCentrality", {8, 0., 80}, "Centrality"};
@@ -110,7 +115,8 @@ struct Kstarpbpb {
   Configurable<bool> fillSA{"fillSA", true, "same event SA"};
   Configurable<bool> fillLikeSignSA{"fillLikeSignSA", false, "fill the same-event like-sign SA sparse (needs fillSA)"};
   Configurable<bool> useSP{"useSP", false, "use SP"};
-  Configurable<int> cfgSAFrame{"cfgSAFrame", 0, "SA quantization axis: 0 = event plane (FT0C), 1 = production plane, 2 = random event plane (random direction in the transverse plane), 3 = random 3D direction (isotropic, per candidate)"};
+  Configurable<int> cfgSAFrame{"cfgSAFrame", 0, "SA quantization axis: 0 = event plane (estimator: cfgEPEstimator), 1 = production plane, 2 = random event plane (random direction in the transverse plane), 3 = random 3D direction (isotropic, per candidate)"};
+  Configurable<int> cfgEPEstimator{"cfgEPEstimator", 0, "Event plane estimator for v2, SA and mixing: 0 = FT0C, 1 = FT0M (sum of the calibrated FT0C and FT0A Q-vectors). The moment method always uses FT0C"};
   Configurable<int> cfgRndSeed{"cfgRndSeed", 0, "Seed for random event plane (0 = unique seed per job)"};
   Configurable<bool> cfgPhiVeto{"cfgPhiVeto", false, "Reject K pi pairs whose KK mass (pion candidate given the kaon mass) is near the phi(1020) mass"};
   Configurable<float> cfgPhiVetoWindow{"cfgPhiVetoWindow", 0.010f, "Half-width of the phi(1020) veto window (GeV/c^2)"};
@@ -176,6 +182,8 @@ struct Kstarpbpb {
     Configurable<int> psiSource{"psiSource", 1, "Psi of the EP-frame MC efficiency: 0 = fixed Psi = 0 (old: axis -y for K*, in-plane x for phi), 1 = Psi2 from generated charged primaries in [etaMin, etaMax] (thesis), 2 = MC true event plane (mcCollision.eventPlaneAngle())"};
     Configurable<float> etaMin{"etaMin", -3.3f, "eta min of the generated-track Q2 vector (FT0C acceptance)"};
     Configurable<float> etaMax{"etaMax", -2.1f, "eta max of the generated-track Q2 vector (FT0C acceptance)"};
+    Configurable<float> etaMinFT0A{"etaMinFT0A", 3.5f, "eta min of the FT0A side of the generated-track Q2 vector (only for cfgEPEstimator = 1, FT0M)"};
+    Configurable<float> etaMaxFT0A{"etaMaxFT0A", 4.9f, "eta max of the FT0A side of the generated-track Q2 vector (only for cfgEPEstimator = 1, FT0M)"};
     Configurable<bool> fillPhiVMinusPsi{"fillPhiVMinusPsi", false, "Fill gen/rec Acc x Eff maps vs pT, cos theta* and phi_V - Psi (thesis Fig. B.69 / Table B.1 check)"};
     ConfigurableAxis axisPhiVMinusPsi{"axisPhiVMinusPsi", {6, 0.0, o2::constants::math::PI}, "#varphi_{V} - #Psi"};
   } mcEffEP;
@@ -212,12 +220,58 @@ struct Kstarpbpb {
   struct : ConfigurableGroup {
     std::string prefix = "v2derived";
     ConfigurableAxis axisPt{"axisPt", {100, 0.0, 10.0}, "#it{p}_{T} (GeV/#it{c})"};
-    ConfigurableAxis axisCentrality{"axisCentrality", {16, 0.0, 80.0}, "FT0C centrality (%): analysis bins and mixing classes (5% in the paper)"};
+    ConfigurableAxis axisCentrality{"axisCentrality", {16, 0.0, 80.0}, "Centrality (%), estimator cfgCentEstimator: analysis bins and mixing classes (5% in the paper)"};
     ConfigurableAxis axisUQ{"axisUQ", {400, -16.0, 16.0}, "u2 Q2* and mixed-event background term"};
     ConfigurableAxis axisResSP{"axisResSP", {6000, -30.0, 30.0}, "Q_a Q_b* of the SP resolution"};
     ConfigurableAxis mixAxisVertex{"mixAxisVertex", {10, -10.0, 10.0}, "vz classes of the mixing pools"};
     Configurable<int> nMixedEvents{"nMixedEvents", 5, "Number of previous events of the same vz and centrality class each event is mixed with"};
   } v2Derived;
+
+  struct : ConfigurableGroup {
+    std::string prefix = "eventQA";
+    ConfigurableAxis axisCentrality{"axisCentrality", {110, 0.0, 110.0}, "Centrality (%), estimator cfgCentEstimator"};
+    ConfigurableAxis axisPVContrib{"axisPVContrib", {200, 0.0, 10000.0}, "Number of PV contributors (reduce the range for small systems)"};
+    ConfigurableAxis axisGlobalTracks{"axisGlobalTracks", {200, 0.0, 6000.0}, "Number of global tracks (reduce the range for small systems)"};
+  } eventQA;
+
+  enum EventQAStage : int {
+    kBeforeEvSel = 0,
+    kAfterEvSel = 1,
+    kNEventQAStages = 2
+  };
+  static constexpr std::string_view EventQADir[kNEventQAStages] = {"eventQA/before/", "eventQA/after/"};
+
+  struct : ConfigurableGroup {
+    std::string prefix = "threeAxes";
+    Configurable<bool> fill{"fill", false, "Fill cos(theta*) along the three perpendicular axes of the event plane for the same K* and phi candidates (check: the three rho00 add up to 1). Uses the event plane of the analysis, keep cfgSAFrame = 0"};
+    ConfigurableAxis axisCosThetaStar{"axisCosThetaStar", {20, -1.0, 1.0}, "cos(#vartheta*)"};
+  } threeAxes;
+
+  enum ThreeAxesDirection : int {
+    kInPlane = 0,     // x: Q vector, (cos Psi, sin Psi, 0)
+    kPlaneNormal = 1, // y: event-plane normal along L, (sin Psi, -cos Psi, 0), axis of cfgSAFrame = 0
+    kBeam = 2,        // z: beam, (0, 0, 1)
+    kNDirections = 3
+  };
+
+  enum ThreeAxesSet : int {
+    kAxesKstarSE = 0,
+    kAxesKstarSELike = 1,
+    kAxesKstarRot = 2,
+    kAxesKstarME = 3,
+    kAxesKstarMCGen = 4,
+    kAxesKstarMCRec = 5,
+    kAxesPhiSE = 6,
+    kAxesPhiSELike = 7,
+    kAxesPhiRot = 8,
+    kAxesPhiME = 9,
+    kAxesPhiMCGen = 10,
+    kAxesPhiMCRec = 11,
+    kNThreeAxesSets = 12
+  };
+  static constexpr std::string_view ThreeAxesHist[kNThreeAxesSets] = {
+    "threeAxes/kstar/hSparseSE", "threeAxes/kstar/hSparseSELike", "threeAxes/kstar/hSparseRot", "threeAxes/kstar/hSparseME", "threeAxes/kstar/hSparseMCGen", "threeAxes/kstar/hSparseMCRec",
+    "threeAxes/phi/hSparseSE", "threeAxes/phi/hSparseSELike", "threeAxes/phi/hSparseRot", "threeAxes/phi/hSparseME", "threeAxes/phi/hSparseMCGen", "threeAxes/phi/hSparseMCRec"};
 
   enum MomentSample : int {
     kMomSEUnlike = 0,
@@ -244,24 +298,155 @@ struct Kstarpbpb {
   Configurable<bool> additionalEvSel4{"additionalEvSel4", true, "Additional evsel4"};
 
   Filter collisionFilter = nabs(aod::collision::posZ) < cfgCutVertex;
-  Filter centralityFilter = nabs(aod::cent::centFT0C) < cfgCutCentrality;
+  // FT0M and FV0A: the cut is applied in the code (selectionCentrality), so that the moment method keeps its FT0C cut
+  Filter centralityFilter = ((cfgCentEstimator.node() == 0) && (nabs(aod::cent::centFT0C) < cfgCutCentrality)) || (cfgCentEstimator.node() == 1) || (cfgCentEstimator.node() == 2);
   Filter acceptanceFilter = (nabs(aod::track::eta) < cfgCutEta && nabs(aod::track::pt) > cfgCutPT);
   Filter dcacutFilter = (nabs(aod::track::dcaXY) < cfgCutDCAxy) && (nabs(aod::track::dcaZ) < cfgCutDCAz);
 
-  using EventCandidates = soa::Filtered<soa::Join<aod::Collisions, aod::EvSels, aod::FT0Mults, aod::FV0Mults, aod::TPCMults, aod::CentFV0As, aod::CentFT0Ms, aod::CentFT0Cs, aod::CentFT0As, aod::EPCalibrationTables, aod::Mults>>;
+  using EventCandidatesNoFilter = soa::Join<aod::Collisions, aod::EvSels, aod::FT0Mults, aod::FV0Mults, aod::TPCMults, aod::CentFV0As, aod::CentFT0Ms, aod::CentFT0Cs, aod::CentFT0As, aod::EPCalibrationTables, aod::Mults>;
+  using EventCandidates = soa::Filtered<EventCandidatesNoFilter>;
+  using TracksEventQA = soa::Join<aod::Tracks, aod::TrackSelection>;
   using TrackCandidates = soa::Filtered<soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::TrackSelection, aod::pidTOFbeta, aod::pidTPCFullKa, aod::pidTOFFullKa, aod::pidTPCFullPi, aod::pidTOFFullPi>>;
 
   using CollisionMCTrueTable = aod::McCollisions;
   using McCollisionMults = soa::Join<aod::McCollisions, aod::MultMCExtras>;
   using TrackMCTrueTable = aod::McParticles;
-  using CollisionMCRecTableCentFT0C = soa::SmallGroups<soa::Join<aod::McCollisionLabels, aod::Collisions, aod::CentFT0Cs, aod::EvSels>>;
+  using CollisionMCRecTableCentFT0C = soa::SmallGroups<soa::Join<aod::McCollisionLabels, aod::Collisions, aod::CentFT0Cs, aod::CentFT0Ms, aod::CentFV0As, aod::EvSels>>;
   using TrackMCRecTable = soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::McTrackLabels, aod::TrackSelection, aod::pidTOFbeta, aod::pidTPCFullKa, aod::pidTOFFullKa, aod::pidTPCFullPi, aod::pidTOFFullPi>;
   using FilTrackMCRecTable = soa::Filtered<TrackMCRecTable>;
 
   Preslice<TrackMCRecTable> perCollision = aod::track::collisionId;
-  using CollisionMCRecTableClosure = soa::SmallGroups<soa::Join<aod::McCollisionLabels, aod::Collisions, aod::CentFT0Cs, aod::EvSels, aod::EPCalibrationTables>>;
-  using CollisionMCRecMixTableRecoEP = soa::Filtered<soa::Join<aod::Collisions, aod::McCollisionLabels, aod::CentFT0Cs, aod::EvSels, aod::EPCalibrationTables>>;
-  using BinningTypeMCClosureRecoEP = ColumnBinningPolicy<aod::collision::PosZ, aod::cent::CentFT0C, aod::epcalibrationtable::PsiFT0C>;
+  using CollisionMCRecTableClosure = soa::SmallGroups<soa::Join<aod::McCollisionLabels, aod::Collisions, aod::CentFT0Cs, aod::CentFT0Ms, aod::CentFV0As, aod::EvSels, aod::EPCalibrationTables>>;
+  using CollisionMCRecMixTableRecoEP = soa::Filtered<soa::Join<aod::Collisions, aod::McCollisionLabels, aod::CentFT0Cs, aod::CentFT0Ms, aod::CentFV0As, aod::EvSels, aod::EPCalibrationTables>>;
+
+  enum EPEstimator : int {
+    kEPFT0C = 0,
+    kEPFT0M = 1
+  };
+
+  struct EventPlane {
+    double psi;
+    double q;
+  };
+
+  // Event plane of the selected estimator. FT0M is the sum of the calibrated FT0C and FT0A Q2 vectors, rebuilt from their stored psi and |q|.
+  // Events rejected in the event-plane calibration have psi = -99 and q = 0: they keep psi = -99, otherwise the sum would give psi = 0.
+  template <typename TEvent>
+  static EventPlane calcEventPlane(const TEvent& event, int estimator)
+  {
+    static constexpr float MinValidPsi = -90.f;
+    if (estimator != kEPFT0M || event.psiFT0C() < MinValidPsi || event.psiFT0A() < MinValidPsi) {
+      return {.psi = event.psiFT0C(), .q = event.qFT0C()};
+    }
+    const double qx = event.qFT0C() * std::cos(2.0 * event.psiFT0C()) + event.qFT0A() * std::cos(2.0 * event.psiFT0A());
+    const double qy = event.qFT0C() * std::sin(2.0 * event.psiFT0C()) + event.qFT0A() * std::sin(2.0 * event.psiFT0A());
+    return {.psi = 0.5 * std::atan2(qy, qx), .q = std::hypot(qx, qy)};
+  }
+
+  template <typename TEvent>
+  EventPlane getEventPlane(const TEvent& event) const
+  {
+    return calcEventPlane(event, cfgEPEstimator.value);
+  }
+
+  bool isEPFT0M() const
+  {
+    return cfgEPEstimator.value == kEPFT0M;
+  }
+
+  // Rapidity window of asymmetric systems, inside |y| < confRapidity (checked in init)
+  bool inRapidityWindow(double rapidity) const
+  {
+    return !cfgUseRapidityWindow.value || (rapidity > cfgRapidityMin.value && rapidity < cfgRapidityMax.value);
+  }
+
+  // Rapidity selection of the mother
+  template <bool IsPhi>
+  bool passRapidity(double rapidity) const
+  {
+    const double maxRapidity = IsPhi ? phiSA.confRapidity.value : confRapidity.value;
+    return std::abs(rapidity) <= maxRapidity && inRapidityWindow(rapidity);
+  }
+
+  enum CentEstimator : int {
+    kCentFT0C = 0,
+    kCentFT0M = 1,
+    kCentFV0A = 2
+  };
+
+  template <typename TEvent>
+  static float calcCentrality(const TEvent& event, int estimator)
+  {
+    if (estimator == kCentFT0M) {
+      return event.centFT0M();
+    }
+    if constexpr (requires { event.centFV0A(); }) {
+      if (estimator == kCentFV0A) {
+        return event.centFV0A();
+      }
+    }
+    return event.centFT0C();
+  }
+
+  template <typename TEvent>
+  float getCentrality(const TEvent& event) const
+  {
+    return calcCentrality(event, cfgCentEstimator.value);
+  }
+
+  template <typename TEvent>
+  bool selectionCentrality(const TEvent& event) const
+  {
+    return std::abs(getCentrality(event)) < cfgCutCentrality.value;
+  }
+
+  // Number of reconstructed collisions inside the centrality cut of the given estimator (all of them for FT0C, which is cut by the filter)
+  template <typename TCollisions>
+  int countRecoInCentrality(const TCollisions& collisions, int estimator) const
+  {
+    int nReco = 0;
+    for (const auto& collision : collisions) {
+      if (std::abs(calcCentrality(collision, estimator)) < cfgCutCentrality.value) {
+        nReco++;
+      }
+    }
+    return nReco;
+  }
+
+  // Centrality of the mixing classes, same estimator as the analysis; events outside the cut go to the underflow, which is not mixed
+  struct MixingCentrality {
+    int estimator;
+    float maxCentrality;
+
+    template <typename TEvent>
+    float operator()(const TEvent& event) const
+    {
+      const float centrality = calcCentrality(event, estimator);
+      return std::abs(centrality) < maxCentrality ? centrality : -999.f;
+    }
+  };
+
+  // Event-plane angle of the mixing classes, same estimator as the analysis
+  struct MixingPsi {
+    int estimator;
+
+    template <typename TEvent>
+    float operator()(const TEvent& event) const
+    {
+      return static_cast<float>(calcEventPlane(event, estimator).psi);
+    }
+  };
+  using BinningTypeEP = FlexibleBinningPolicy<std::tuple<MixingCentrality, MixingPsi>, aod::collision::PosZ, MixingCentrality, MixingPsi>;
+
+  // Folders of the FT0M histograms (cfgEPEstimator = 1)
+  enum FT0MSet : int {
+    kFT0MKstar = 0,
+    kFT0MPhi = 1,
+    kFT0MClosureKstar = 2,
+    kFT0MClosurePhi = 3,
+    kNFT0MSets = 4
+  };
+  static constexpr std::string_view FT0MDir[kNFT0MSets] = {"epFT0M/", "phi/epFT0M/", "closureKstarRecoEP/epFT0M/", "closurePhiRecoEP/epFT0M/"};
 
   SliceCache cache;
 
@@ -285,6 +470,24 @@ struct Kstarpbpb {
     if (cfgSAFrame.value < kEventPlane || cfgSAFrame.value > kRandom3D) {
       LOGF(fatal, "cfgSAFrame = %d not supported (0 = event plane, 1 = production plane, 2 = random event plane, 3 = random 3D direction)", cfgSAFrame.value);
     }
+    if (cfgEPEstimator.value != kEPFT0C && cfgEPEstimator.value != kEPFT0M) {
+      LOGF(fatal, "cfgEPEstimator = %d not supported (0 = FT0C, 1 = FT0M)", cfgEPEstimator.value);
+    }
+    if (cfgUseRapidityWindow) {
+      const double maxRapidity = std::min(confRapidity.value, phiSA.confRapidity.value);
+      if (cfgRapidityMin.value >= cfgRapidityMax.value || cfgRapidityMin.value < -maxRapidity || cfgRapidityMax.value > maxRapidity) {
+        LOGF(fatal, "Rapidity window (%f, %f) must be ordered and inside |y| < %f (confRapidity, phiSA.confRapidity)", cfgRapidityMin.value, cfgRapidityMax.value, maxRapidity);
+      }
+    }
+    if (cfgCentEstimator.value < kCentFT0C || cfgCentEstimator.value > kCentFV0A) {
+      LOGF(fatal, "cfgCentEstimator = %d not supported (0 = FT0C, 1 = FT0M, 2 = FV0A)", cfgCentEstimator.value);
+    }
+    if (cfgCentEstimator.value == kCentFV0A && (doprocessV2DerivedSE || doprocessV2DerivedME)) {
+      LOGF(fatal, "cfgCentEstimator = 2 (FV0A) is not possible with the derived v2 processes: the derived tables have only FT0C and FT0M centrality");
+    }
+    if (isEPFT0M() && (doprocessV2DerivedSE || doprocessV2DerivedME)) {
+      LOGF(warning, "cfgEPEstimator = 1 (FT0M): the derived tables have no TPCL/TPCR planes, take the FT0M resolution from the AO2D processes (epFT0M/)");
+    }
     rndGen.SetSeed(cfgRndSeed);
 
     AxisSpec phiAxis = {500, -6.28, 6.28, "phi"};
@@ -292,6 +495,73 @@ struct Kstarpbpb {
     AxisSpec centAxis = {8, 0, 80, "V0M (%)"};
     AxisSpec vzAxis = {400, -20.0, 20.0, "Z_{vtx} (cm)"};
     AxisSpec qvecAxis = {200, 0, 20, "q"};
+    if (isEPFT0M()) {
+      const auto addFT0MHistos = [&](FT0MSet set) {
+        const std::string dir{FT0MDir[set]};
+        histos.add((dir + "hPsiFT0M").c_str(), "PsiFT0M", kTH2F, {centAxis, phiAxis});
+        histos.add((dir + "hQFT0MvsCent").c_str(), "q_{FT0M} vs centrality", kTH2F, {centAxis, qvecAxis});
+        histos.add((dir + "ResFT0MTPCL").c_str(), "ResFT0MTPCL", kTH2F, {centAxis, resAxis});
+        histos.add((dir + "ResFT0MTPCR").c_str(), "ResFT0MTPCR", kTH2F, {centAxis, resAxis});
+        histos.add((dir + "ResTPCLTPCR").c_str(), "ResTPCLTPCR", kTH2F, {centAxis, resAxis});
+        histos.add((dir + "ResFT0MTPCLSP").c_str(), "ResFT0MTPCLSP", kTH2F, {centAxis, resAxis});
+        histos.add((dir + "ResFT0MTPCRSP").c_str(), "ResFT0MTPCRSP", kTH2F, {centAxis, resAxis});
+        histos.add((dir + "ResTPCLTPCRSP").c_str(), "ResTPCLTPCRSP", kTH2F, {centAxis, resAxis});
+      };
+      if (doprocessSE) {
+        addFT0MHistos(kFT0MKstar);
+        if (additionalQAplots1) {
+          histos.add("epFT0M/ResTrackSPFT0MTPCL", "ResTrackSPFT0MTPCL", kTH2F, {centAxis, resAxis});
+          histos.add("epFT0M/ResTrackSPFT0MTPCR", "ResTrackSPFT0MTPCR", kTH2F, {centAxis, resAxis});
+          histos.add("epFT0M/ResTrackSPTPCLTPCR", "ResTrackSPTPCLTPCR", kTH2F, {centAxis, resAxis});
+        }
+      }
+      if (doprocessSEPhi) {
+        addFT0MHistos(kFT0MPhi);
+      }
+      if (doprocessMCClosureRecoEP) {
+        addFT0MHistos(kFT0MClosureKstar);
+        histos.add("closureKstarRecoEP/epFT0M/ResTrueFT0M", "ResTrueFT0M", kTH2F, {centAxis, resAxis});
+      }
+      if (doprocessMCClosureRecoEPPhi) {
+        addFT0MHistos(kFT0MClosurePhi);
+        histos.add("closurePhiRecoEP/epFT0M/ResTrueFT0M", "ResTrueFT0M", kTH2F, {centAxis, resAxis});
+      }
+    }
+    if (threeAxes.fill) {
+      const AxisSpec cosAxis{threeAxes.axisCosThetaStar, "cos(#theta*)"};
+      const AxisSpec directionAxis{kNDirections, -0.5, kNDirections - 0.5, "Axis: 0 = in-plane (Q vector), 1 = event-plane normal (L), 2 = beam"};
+      auto addThreeAxes = [&](int set, bool enabled, const ConfigurableAxis& mass, const ConfigurableAxis& pt, const ConfigurableAxis& cent) {
+        if (enabled) {
+          const std::string name{ThreeAxesHist[set]};
+          histos.add(name.c_str(), "cos(#theta*) along three perpendicular axes: mass, p_{T}, cos#theta*, centrality, axis", HistType::kTHnSparseF, {mass, pt, cosAxis, cent, directionAxis});
+        }
+      };
+      auto addKstar = [&](int set, bool enabled) { addThreeAxes(set, enabled, configThnAxisInvMass, configThnAxisPt, configThnAxisCentrality); };
+      auto addPhi = [&](int set, bool enabled) { addThreeAxes(set, enabled, phiSA.configThnAxisInvMass, phiSA.configThnAxisPt, phiSA.configThnAxisCentrality); };
+      addKstar(kAxesKstarSE, doprocessSE);
+      addKstar(kAxesKstarSELike, doprocessSE && fillLikeSignSA);
+      addKstar(kAxesKstarRot, doprocessSE && fillRotation);
+      addKstar(kAxesKstarME, doprocessMixedEvent);
+      addKstar(kAxesKstarMCGen, doprocessMC);
+      addKstar(kAxesKstarMCRec, doprocessMC);
+      addPhi(kAxesPhiSE, doprocessSEPhi);
+      addPhi(kAxesPhiSELike, doprocessSEPhi && phiSA.fillLikeSign);
+      addPhi(kAxesPhiRot, doprocessSEPhi && phiSA.fillRotation);
+      addPhi(kAxesPhiME, doprocessMEPhi);
+      addPhi(kAxesPhiMCGen, doprocessMCPhi);
+      addPhi(kAxesPhiMCRec, doprocessMCPhi);
+    }
+    if (doprocessEventQA) {
+      const std::array<std::string, 3> centName{"FT0C", "FT0M", "FV0A"};
+      const AxisSpec centQAAxis{eventQA.axisCentrality, "Centrality " + centName[cfgCentEstimator.value] + " (%)"};
+      const AxisSpec pvContribAxis{eventQA.axisPVContrib, "Number of PV contributors"};
+      const AxisSpec globalTracksAxis{eventQA.axisGlobalTracks, "Number of global tracks"};
+      for (const auto& stage : EventQADir) {
+        const std::string dir{stage};
+        histos.add((dir + "hCentVsPVContrib").c_str(), "Centrality vs number of PV contributors", kTH2F, {centQAAxis, pvContribAxis});
+        histos.add((dir + "hPVContribVsGlobalTracks").c_str(), "Number of PV contributors vs number of global tracks", kTH2F, {pvContribAxis, globalTracksAxis});
+      }
+    }
     if (doprocessSE) {
       histos.add("hEvtSelInfo", "hEvtSelInfo", kTH1F, {{10, 0, 10.0}});
       if (!fillSA) {
@@ -457,7 +727,7 @@ struct Kstarpbpb {
       const AxisSpec v2MassKstarAxis{candCfg.axisMassKstar, "#it{M}_{K#pi} (GeV/#it{c}^{2})"};
       const AxisSpec v2MassPhiAxis{candCfg.axisMassPhi, "#it{M}_{KK} (GeV/#it{c}^{2})"};
       const AxisSpec v2PtAxis{v2Derived.axisPt, "#it{p}_{T} (GeV/#it{c})"};
-      const AxisSpec v2CentAxis{v2Derived.axisCentrality, "FT0C centrality (%)"};
+      const AxisSpec v2CentAxis{v2Derived.axisCentrality, "Centrality (%)"};
       if (doprocessV2DerivedSE) {
         const AxisSpec v2UQAxis{v2Derived.axisUQ, "#it{u}_{2}#it{Q}_{2}^{FT0C*}"};
         const AxisSpec v2ResAxis{v2Derived.axisResSP, "#it{Q}_{a}#it{Q}_{b}^{*}"};
@@ -479,7 +749,7 @@ struct Kstarpbpb {
         histos.add("v2derived/phi/hMEUnlike", "#phi mixed event, unlike sign: N^{mix}(M) and Eq. 5 numerator", HistType::kTHnSparseF, {v2MassPhiAxis, v2PtAxis, v2BkgAxis, v2CentAxis});
         histos.add("v2derived/phi/hMELikePP", "K^{+}K^{+} mixed event", kTH3F, {v2MassPhiAxis, v2PtAxis, v2CentAxis});
         histos.add("v2derived/phi/hMELikeNN", "K^{-}K^{-} mixed event", kTH3F, {v2MassPhiAxis, v2PtAxis, v2CentAxis});
-        histos.add("v2derived/hMixedEventPairs", "Mixed event pairs;FT0C centrality (%);Pairs", kTH1F, {v2CentAxis});
+        histos.add("v2derived/hMixedEventPairs", "Mixed event pairs;Centrality (%);Pairs", kTH1F, {v2CentAxis});
       }
     }
 
@@ -566,7 +836,7 @@ struct Kstarpbpb {
     if (doprocessEvtLossSigLossMC) {
       const AxisSpec impactParAxis{evtSigLoss.axisImpactPar, "Impact parameter (fm)"};
       const AxisSpec multMCAxis{evtSigLoss.axisMultMC, "N_{ch}^{gen} (|#eta| < 0.5)"};
-      const AxisSpec centLossAxis{100, 0.0, 100.0, "Centrality FT0C (%)"};
+      const AxisSpec centLossAxis{100, 0.0, 100.0, "Centrality (%)"};
       const AxisSpec ptKstarAxis{configThnAxisPt, "#it{p}_{T} (GeV/#it{c})"};
       const AxisSpec ptPhiAxis{phiSA.configThnAxisPt, "#it{p}_{T} (GeV/#it{c})"};
       const AxisSpec cosLossAxis{evtSigLoss.axisCosThetaStar, "cos(#vartheta*)"};
@@ -788,6 +1058,31 @@ struct Kstarpbpb {
     return {sinTheta * std::cos(phi), sinTheta * std::sin(phi), cosTheta};
   }
 
+  // FT0M contains both FT0 sides, so its resolution needs two TPC sub-events: TPCL (eta < 0) and TPCR (eta > 0)
+  template <FT0MSet Set, typename TCollision>
+  void fillFT0MResolution(const TCollision& collision, double centrality)
+  {
+    if (!isEPFT0M()) {
+      return;
+    }
+    const auto [psiFT0M, qFT0M] = getEventPlane(collision);
+    const double psiTPCL = collision.psiTPCL();
+    const double psiTPCR = collision.psiTPCR();
+    const double qTPCL = collision.qTPCL();
+    const double qTPCR = collision.qTPCR();
+    const double cosML = std::cos(2.0 * (psiFT0M - psiTPCL));
+    const double cosMR = std::cos(2.0 * (psiFT0M - psiTPCR));
+    const double cosLR = std::cos(2.0 * (psiTPCL - psiTPCR));
+    histos.fill(HIST(FT0MDir[Set]) + HIST("hPsiFT0M"), centrality, psiFT0M);
+    histos.fill(HIST(FT0MDir[Set]) + HIST("hQFT0MvsCent"), centrality, qFT0M);
+    histos.fill(HIST(FT0MDir[Set]) + HIST("ResFT0MTPCL"), centrality, cosML);
+    histos.fill(HIST(FT0MDir[Set]) + HIST("ResFT0MTPCR"), centrality, cosMR);
+    histos.fill(HIST(FT0MDir[Set]) + HIST("ResTPCLTPCR"), centrality, cosLR);
+    histos.fill(HIST(FT0MDir[Set]) + HIST("ResFT0MTPCLSP"), centrality, qFT0M * qTPCL * cosML);
+    histos.fill(HIST(FT0MDir[Set]) + HIST("ResFT0MTPCRSP"), centrality, qFT0M * qTPCR * cosMR);
+    histos.fill(HIST(FT0MDir[Set]) + HIST("ResTPCLTPCRSP"), centrality, qTPCL * qTPCR * cosLR);
+  }
+
   double getSAEventAngle(double psiEP)
   {
     if (isRandomFrame()) {
@@ -884,7 +1179,7 @@ struct Kstarpbpb {
   template <typename TCollision>
   bool selectionEventCuts(const TCollision& collision)
   {
-    return collision.sel8() && collision.triggereventep() && selectionEventBits(collision);
+    return collision.sel8() && collision.triggereventep() && selectionCentrality(collision) && selectionEventBits(collision);
   }
 
   template <typename TCollision>
@@ -958,7 +1253,9 @@ struct Kstarpbpb {
   {
     double qx = 0., qy = 0.;
     for (const auto& particle : particles) {
-      if (!particle.isPhysicalPrimary() || particle.eta() < mcEffEP.etaMin || particle.eta() > mcEffEP.etaMax) {
+      const bool inFT0C = particle.eta() >= mcEffEP.etaMin && particle.eta() <= mcEffEP.etaMax;
+      const bool inFT0A = isEPFT0M() && particle.eta() >= mcEffEP.etaMinFT0A && particle.eta() <= mcEffEP.etaMaxFT0A;
+      if (!particle.isPhysicalPrimary() || (!inFT0C && !inFT0A)) {
         continue;
       }
       const int absPdg = std::abs(particle.pdgCode());
@@ -990,7 +1287,47 @@ struct Kstarpbpb {
                                {6, -HalfPI, HalfPI},
                                "event plane angle"};
 
-  using BinningTypeVertexContributor = ColumnBinningPolicy<aod::collision::PosZ, aod::cent::CentFT0C, aod::epcalibrationtable::PsiFT0C>;
+  // cos(theta*) of one candidate along the in-plane axis, the event-plane normal and the beam; the three cos^2 add up to 1
+  template <int Set>
+  void fillThreeAxes(const ROOT::Math::PxPyPzMVector& mother, const ROOT::Math::PxPyPzMVector& daughter, double psi, double centrality)
+  {
+    if (!threeAxes.fill) {
+      return;
+    }
+    ROOT::Math::Boost boost{mother.BoostToCM()};
+    const auto direction = boost(daughter).Vect().Unit();
+    std::array<ROOT::Math::XYZVector, kNDirections> axes;
+    axes[kInPlane] = ROOT::Math::XYZVector(std::cos(psi), std::sin(psi), 0.);
+    axes[kPlaneNormal] = getEPAxis(psi);
+    axes[kBeam] = ROOT::Math::XYZVector(0., 0., 1.);
+    for (int i = 0; i < kNDirections; i++) {
+      histos.fill(HIST(ThreeAxesHist[Set]), mother.M(), mother.Pt(), axes[i].Dot(direction), centrality, i);
+    }
+  }
+
+  template <int Stage>
+  void fillEventQA(double centrality, int nPVContrib, int nGlobalTracks)
+  {
+    histos.fill(HIST(EventQADir[Stage]) + HIST("hCentVsPVContrib"), centrality, nPVContrib);
+    histos.fill(HIST(EventQADir[Stage]) + HIST("hPVContribVsGlobalTracks"), nPVContrib, nGlobalTracks);
+  }
+
+  // Collisions and tracks are not filtered here: "before" has no vz, centrality or event-selection cut, "after" has the full selection of the analysis
+  void processEventQA(EventCandidatesNoFilter::iterator const& collision, TracksEventQA const& tracks)
+  {
+    int nGlobalTracks = 0;
+    for (const auto& track : tracks) {
+      if (track.isGlobalTrack()) {
+        nGlobalTracks++;
+      }
+    }
+    const double centrality = getCentrality(collision);
+    fillEventQA<kBeforeEvSel>(centrality, collision.numContrib(), nGlobalTracks);
+    if (std::abs(collision.posZ()) < cfgCutVertex && selectionEvent(collision)) {
+      fillEventQA<kAfterEvSel>(centrality, collision.numContrib(), nGlobalTracks);
+    }
+  }
+  PROCESS_SWITCH(Kstarpbpb, processEventQA, "K* and phi AO2D: event QA before and after the event selection (centrality, PV contributors, global tracks)", false);
 
   void processSE(EventCandidates::iterator const& collision, TrackCandidates const& tracks)
   {
@@ -1010,7 +1347,7 @@ struct Kstarpbpb {
       return;
     }
     histos.fill(HIST("hEvtSelInfo"), 2.5);
-    auto centrality = collision.centFT0C();
+    auto centrality = getCentrality(collision);
     auto multTPC = collision.multNTracksPV();
     auto psiFT0C = collision.psiFT0C();
     auto psiFT0A = collision.psiFT0A();
@@ -1018,7 +1355,9 @@ struct Kstarpbpb {
     auto qFT0C = collision.qFT0C();
     auto qFT0A = collision.qFT0A();
     auto qTPC = collision.qTPC();
+    const auto [psiEP, qEP] = getEventPlane(collision);
     histos.fill(HIST("hEvtSelInfo"), 3.5);
+    fillFT0MResolution<kFT0MKstar>(collision, centrality);
     if (additionalQAplots1) {
       histos.fill(HIST("hFTOCvsTPCSelected"), centrality, multTPC);
       histos.fill(HIST("hPsiFT0C"), centrality, psiFT0C);
@@ -1039,7 +1378,7 @@ struct Kstarpbpb {
       histos.fill(HIST("hQTPCvsCent"), centrality, qTPC);
       histos.fill(HIST("hQTPCvsVz"), collision.posZ(), qTPC);
     }
-    auto psiSA = getSAEventAngle(psiFT0C);
+    auto psiSA = getSAEventAngle(psiEP);
     if (fillSA && isRandomFrame()) {
       histos.fill(HIST("hPsiRandom"), centrality, psiSA);
     }
@@ -1081,16 +1420,16 @@ struct Kstarpbpb {
         daughter1 = ROOT::Math::PxPyPzMVector(track1.px(), track1.py(), track1.pz(), MassKa);
         daughter2 = ROOT::Math::PxPyPzMVector(track2.px(), track2.py(), track2.pz(), MassPi);
         kstarMother = daughter1 + daughter2;
-        if (std::abs(kstarMother.Rapidity()) > confRapidity) {
+        if (!passRapidity<false>(kstarMother.Rapidity())) {
           continue;
         }
         if (isPhiReflection(daughter1, daughter2)) {
           continue;
         }
-        auto phiMinusPsi = getPhiInRange(kstarMother.Phi() - psiFT0C);
+        auto phiMinusPsi = getPhiInRange(kstarMother.Phi() - psiEP);
 
         if (useSP) {
-          v2 = std::cos(2.0 * phiMinusPsi) * qFT0C;
+          v2 = std::cos(2.0 * phiMinusPsi) * qEP;
         }
         if (!useSP) {
           v2 = std::cos(2.0 * phiMinusPsi);
@@ -1099,6 +1438,11 @@ struct Kstarpbpb {
           histos.fill(HIST("ResTrackSPFT0CTPC"), centrality, qFT0C * qTPC * std::cos(2.0 * (psiFT0C - psiTPC)));
           histos.fill(HIST("ResTrackSPFT0CFT0A"), centrality, qFT0C * qFT0A * std::cos(2.0 * (psiFT0C - psiFT0A)));
           histos.fill(HIST("ResTrackSPFT0ATPC"), centrality, qTPC * qFT0A * std::cos(2.0 * (psiTPC - psiFT0A)));
+          if (isEPFT0M()) {
+            histos.fill(HIST("epFT0M/ResTrackSPFT0MTPCL"), centrality, qEP * collision.qTPCL() * std::cos(2.0 * (psiEP - collision.psiTPCL())));
+            histos.fill(HIST("epFT0M/ResTrackSPFT0MTPCR"), centrality, qEP * collision.qTPCR() * std::cos(2.0 * (psiEP - collision.psiTPCR())));
+            histos.fill(HIST("epFT0M/ResTrackSPTPCLTPCR"), centrality, collision.qTPCL() * collision.qTPCR() * std::cos(2.0 * (collision.psiTPCL() - collision.psiTPCR())));
+          }
         }
         if (!fillSA) {
           histos.fill(HIST("hSparseV2SASameEvent_V2"), kstarMother.M(), kstarMother.Pt(), v2, centrality);
@@ -1139,6 +1483,11 @@ struct Kstarpbpb {
             }
           }
         }
+        if (track1Sign * track2Sign < 0) {
+          fillThreeAxes<kAxesKstarSE>(kstarMother, daughter1, psiSA, centrality);
+        } else if (fillLikeSignSA && track1Sign * track2Sign > 0) {
+          fillThreeAxes<kAxesKstarSELike>(kstarMother, daughter1, psiSA, centrality);
+        }
         if (fillRotation) {
           for (int nrotbkg = 0; nrotbkg < nBkgRotations; nrotbkg++) {
             auto anglestart = confMinRot;
@@ -1152,22 +1501,25 @@ struct Kstarpbpb {
             auto rotkaonPy = track1.px() * std::sin(rotangle) + track1.py() * std::cos(rotangle);
             kaonrot = ROOT::Math::PxPyPzMVector(rotkaonPx, rotkaonPy, track1.pz(), MassKa);
             kstarrot = kaonrot + daughter2;
-            if (std::abs(kstarrot.Rapidity()) > confRapidity) {
+            if (!passRapidity<false>(kstarrot.Rapidity())) {
               continue;
             }
             if (isPhiReflection(kaonrot, daughter2)) {
               continue;
             }
-            auto phiMinusPsiRot = getPhiInRange(kstarrot.Phi() - psiFT0C);
+            auto phiMinusPsiRot = getPhiInRange(kstarrot.Phi() - psiEP);
 
             if (useSP) {
-              v2Rot = std::cos(2.0 * phiMinusPsiRot) * qFT0C;
+              v2Rot = std::cos(2.0 * phiMinusPsiRot) * qEP;
             }
             if (!useSP) {
               v2Rot = std::cos(2.0 * phiMinusPsiRot);
             }
             if (!fillSA) {
               histos.fill(HIST("hSparseV2SASameEventRotational_V2"), kstarrot.M(), kstarrot.Pt(), v2Rot, centrality);
+            }
+            if (track1Sign * track2Sign < 0) {
+              fillThreeAxes<kAxesKstarRot>(kstarrot, kaonrot, psiSA, centrality);
             }
             if (fillSA) {
               if (track1Sign * track2Sign < 0) {
@@ -1200,18 +1552,16 @@ struct Kstarpbpb {
     double v2 = 0.;
 
     auto tracksTuple = std::make_tuple(tracks);
-    BinningTypeVertexContributor binningOnPositions{{axisVertex, axisMultiplicityClass, axisEPAngle}};
-    SameKindPair<EventCandidates, TrackCandidates, BinningTypeVertexContributor> pair{binningOnPositions, cfgNoMixedEvents, -1, collisions, tracksTuple, &cache};
+    BinningTypeEP binningOnPositions{{MixingCentrality{cfgCentEstimator.value, cfgCutCentrality.value}, MixingPsi{cfgEPEstimator.value}}, {axisVertex, axisMultiplicityClass, axisEPAngle}};
+    SameKindPair<EventCandidates, TrackCandidates, BinningTypeEP> pair{binningOnPositions, cfgNoMixedEvents, -1, collisions, tracksTuple, &cache};
     for (const auto& [collision1, tracks1, collision2, tracks2] : pair) {
       if (!selectionEventPairME(collision1, collision2)) {
         continue;
       }
-      auto centrality = collision1.centFT0C();
-      auto psiFT0C1 = collision1.psiFT0C();
-      auto qFT0C1 = collision1.qFT0C();
-      auto psiFT0C2 = collision2.psiFT0C();
-      auto qFT0C2 = collision2.qFT0C();
-      auto psiSA1 = getSAEventAngle(psiFT0C1);
+      auto centrality = getCentrality(collision1);
+      const auto [psiEP1, qEP1] = getEventPlane(collision1);
+      const auto [psiEP2, qEP2] = getEventPlane(collision2);
+      auto psiSA1 = getSAEventAngle(psiEP1);
 
       for (const auto& [track1, track2] : o2::soa::combinations(o2::soa::CombinationsFullIndexPolicy(tracks1, tracks2))) {
 
@@ -1229,7 +1579,7 @@ struct Kstarpbpb {
         daughter2 = ROOT::Math::PxPyPzMVector(track2.px(), track2.py(), track2.pz(), MassPi);
 
         kstarMother = daughter1 + daughter2;
-        if (std::abs(kstarMother.Rapidity()) > confRapidity) {
+        if (!passRapidity<false>(kstarMother.Rapidity())) {
           continue;
         }
         if (isPhiReflection(daughter1, daughter2)) {
@@ -1245,8 +1595,8 @@ struct Kstarpbpb {
           auto phi2 = track2.phi();
           auto phiKstar = kstarMother.Phi();
 
-          double term1 = qFT0C1 * std::cos(2.0 * getPhiInRange(phi1 - psiFT0C1)) * std::cos(2.0 * getPhiInRange(phi1 - phiKstar));
-          double term2 = qFT0C2 * std::cos(2.0 * getPhiInRange(phi2 - psiFT0C2)) * std::cos(2.0 * getPhiInRange(phi2 - phiKstar));
+          double term1 = qEP1 * std::cos(2.0 * getPhiInRange(phi1 - psiEP1)) * std::cos(2.0 * getPhiInRange(phi1 - phiKstar));
+          double term2 = qEP2 * std::cos(2.0 * getPhiInRange(phi2 - psiEP2)) * std::cos(2.0 * getPhiInRange(phi2 - phiKstar));
 
           v2 = term1 + term2;
 
@@ -1254,6 +1604,7 @@ struct Kstarpbpb {
             histos.fill(HIST("hSparseV2SAMixedEvent_V2"), kstarMother.M(), kstarMother.Pt(), v2, centrality);
           }
           histos.fill(HIST("hMassMixedEventUnlike"), kstarMother.M(), centrality);
+          fillThreeAxes<kAxesKstarME>(kstarMother, daughter1, psiSA1, centrality);
 
           if (fillSA) {
             ROOT::Math::Boost boost{kstarMother.BoostToCM()};
@@ -1288,17 +1639,21 @@ struct Kstarpbpb {
     ROOT::Math::PxPyPzMVector kstarMother, kaonPlus, pionMinus;
     double v2 = 0.;
 
+    const int nReco = countRecoInCentrality(RecCollisions, cfgCentEstimator.value);
     histos.fill(HIST("hMC"), 0);
-    if (RecCollisions.size() == 0) {
+    if (nReco == 0) {
       histos.fill(HIST("hMC"), 1);
       return;
     }
-    if (RecCollisions.size() > 1) {
+    if (nReco > 1) {
       histos.fill(HIST("hMC"), 2);
       return;
     }
     for (const auto& RecCollision : RecCollisions) {
-      auto psiFT0C = getMCEffPsi(TrueCollision, GenParticles);
+      if (!selectionCentrality(RecCollision)) {
+        continue;
+      }
+      auto psiEP = getMCEffPsi(TrueCollision, GenParticles);
       histos.fill(HIST("hMC"), 3);
       if (!RecCollision.sel8()) {
         histos.fill(HIST("hMC"), 4);
@@ -1313,9 +1668,9 @@ struct Kstarpbpb {
         continue;
       }
       histos.fill(HIST("hMC"), 7);
-      auto centrality = RecCollision.centFT0C();
+      auto centrality = getCentrality(RecCollision);
       histos.fill(HIST("CentPercentileMCRecHist"), centrality);
-      auto psiSA = getSAEventAngle(psiFT0C);
+      auto psiSA = getSAEventAngle(psiEP);
       histos.fill(HIST("hMCEffPsi"), centrality, psiSA);
       auto oldindex = -999;
       auto rectrackspart = RecTracks.sliceBy(perCollision, RecCollision.globalIndex());
@@ -1368,7 +1723,7 @@ struct Kstarpbpb {
               if (mothertrack1 != mothertrack2) {
                 continue;
               }
-              if (std::abs(mothertrack1.y()) > confRapidity) {
+              if (!passRapidity<false>(mothertrack1.y())) {
                 continue;
               }
               if (pdgcheck && std::abs(mothertrack1.pdgCode()) != o2::constants::physics::kK0Star892) {
@@ -1384,19 +1739,20 @@ struct Kstarpbpb {
               kaonPlus = ROOT::Math::PxPyPzMVector(track1.px(), track1.py(), track1.pz(), MassKa);
               pionMinus = ROOT::Math::PxPyPzMVector(track2.px(), track2.py(), track2.pz(), MassPi);
               kstarMother = kaonPlus + pionMinus;
-              if (std::abs(kstarMother.Rapidity()) > confRapidity) {
+              if (!passRapidity<false>(kstarMother.Rapidity())) {
                 continue;
               }
               if (isPhiReflection(kaonPlus, pionMinus)) {
                 continue;
               }
-              auto phiMinusPsi = getPhiInRange(kstarMother.Phi() - psiFT0C);
+              auto phiMinusPsi = getPhiInRange(kstarMother.Phi() - psiEP);
 
               v2 = std::cos(2.0 * phiMinusPsi);
 
               histos.fill(HIST("hSparseV2SARec_V2"), kstarMother.M(), kstarMother.Pt(), v2, centrality);
               histos.fill(HIST("h2PhiRec2"), kstarMother.pt(), centrality);
               histos.fill(HIST("hpt"), kstarMother.Pt());
+              fillThreeAxes<kAxesKstarMCRec>(kstarMother, kaonPlus, psiSA, centrality);
 
               {
                 ROOT::Math::Boost boost{kstarMother.BoostToCM()};
@@ -1418,7 +1774,7 @@ struct Kstarpbpb {
         }
       }
       for (const auto& mcParticle : GenParticles) {
-        if (std::abs(mcParticle.y()) > confRapidity) {
+        if (!passRapidity<false>(mcParticle.y())) {
           continue;
         }
         if (pdgcheck && std::abs(mcParticle.pdgCode()) != o2::constants::physics::kK0Star892) {
@@ -1456,15 +1812,16 @@ struct Kstarpbpb {
         }
         if (daughtp && daughtm) {
           kstarMother = kaonPlus + pionMinus;
-          if (std::abs(kstarMother.Rapidity()) > confRapidity) {
+          if (!passRapidity<false>(kstarMother.Rapidity())) {
             continue;
           }
-          auto phiMinusPsi = getPhiInRange(kstarMother.Phi() - psiFT0C);
+          auto phiMinusPsi = getPhiInRange(kstarMother.Phi() - psiEP);
 
           v2 = std::cos(2.0 * phiMinusPsi);
 
           histos.fill(HIST("hSparseV2SAGen_V2"), kstarMother.M(), kstarMother.Pt(), v2, centrality);
           histos.fill(HIST("h2PhiGen2"), kstarMother.pt(), centrality);
+          fillThreeAxes<kAxesKstarMCGen>(kstarMother, kaonPlus, psiSA, centrality);
 
           {
             ROOT::Math::Boost boost{kstarMother.BoostToCM()};
@@ -1506,14 +1863,15 @@ struct Kstarpbpb {
     if (!selectionEvent(collision)) {
       return;
     }
-    auto centrality = collision.centFT0C();
-    auto psiSA = getSAEventAngle(collision.psiFT0C());
+    auto centrality = getCentrality(collision);
+    auto psiSA = getSAEventAngle(getEventPlane(collision).psi);
     if (isRandomFrame()) {
       histos.fill(HIST("phi/hPsiRandom"), centrality, psiSA);
     }
     histos.fill(HIST("phi/ResFT0CTPC"), centrality, std::cos(2.0 * (collision.psiFT0C() - collision.psiTPC())));
     histos.fill(HIST("phi/ResFT0CFT0A"), centrality, std::cos(2.0 * (collision.psiFT0C() - collision.psiFT0A())));
     histos.fill(HIST("phi/ResFT0ATPC"), centrality, std::cos(2.0 * (collision.psiTPC() - collision.psiFT0A())));
+    fillFT0MResolution<kFT0MPhi>(collision, centrality);
 
     ROOT::Math::PxPyPzMVector kaonPlusPhi, kaonMinusPhi, phiMother, kaonPlusRot, phiRot;
     for (const auto& track1 : tracks) {
@@ -1540,12 +1898,13 @@ struct Kstarpbpb {
         kaonMinusPhi = ROOT::Math::PxPyPzMVector(track2.px(), track2.py(), track2.pz(), MassKa);
         phiMother = kaonPlusPhi + kaonMinusPhi;
         auto absRapidity = std::abs(phiMother.Rapidity());
-        if (absRapidity > phiSA.confRapidity) {
+        if (!passRapidity<true>(phiMother.Rapidity())) {
           continue;
         }
         auto [cosThetaStar, sa] = getSAValuesPhi(phiMother, kaonMinusPhi, getSAAxis(phiMother, psiSA), psiSA);
         histos.fill(HIST("phi/hSparseV2SameEventSA"), phiMother.M(), phiMother.Pt(), sa, absRapidity, centrality);
         histos.fill(HIST("phi/hSparseV2SameEventCosThetaStar"), phiMother.M(), phiMother.Pt(), cosThetaStar, absRapidity, centrality);
+        fillThreeAxes<kAxesPhiSE>(phiMother, kaonMinusPhi, psiSA, centrality);
         if (phiSA.fillRotation && nBkgRotations.value > 1) {
           const double angleStart = confMinRot.value;
           const double angleStep = (confMaxRot.value - angleStart) / (nBkgRotations.value - 1.0);
@@ -1554,12 +1913,13 @@ struct Kstarpbpb {
             kaonPlusRot = ROOT::Math::PxPyPzMVector(track1.px() * std::cos(rotAngle) - track1.py() * std::sin(rotAngle), track1.px() * std::sin(rotAngle) + track1.py() * std::cos(rotAngle), track1.pz(), MassKa);
             phiRot = kaonPlusRot + kaonMinusPhi;
             auto absRapidityRot = std::abs(phiRot.Rapidity());
-            if (absRapidityRot > phiSA.confRapidity) {
+            if (!passRapidity<true>(phiRot.Rapidity())) {
               continue;
             }
             auto [cosThetaStarRot, saRot] = getSAValuesPhi(phiRot, kaonMinusPhi, getSAAxis(phiRot, psiSA), psiSA);
             histos.fill(HIST("phi/hSparseV2RotationSA"), phiRot.M(), phiRot.Pt(), saRot, absRapidityRot, centrality);
             histos.fill(HIST("phi/hSparseV2RotationCosThetaStar"), phiRot.M(), phiRot.Pt(), cosThetaStarRot, absRapidityRot, centrality);
+            fillThreeAxes<kAxesPhiRot>(phiRot, kaonMinusPhi, psiSA, centrality);
           }
         }
       }
@@ -1591,12 +1951,13 @@ struct Kstarpbpb {
           kaonLike2 = ROOT::Math::PxPyPzMVector(track2.px(), track2.py(), track2.pz(), MassKa);
           pairLike = kaonLike1 + kaonLike2;
           auto absRapidityLike = std::abs(pairLike.Rapidity());
-          if (absRapidityLike > phiSA.confRapidity) {
+          if (!passRapidity<true>(pairLike.Rapidity())) {
             continue;
           }
           auto [cosThetaStarLike, saLike] = getSAValuesPhi(pairLike, kaonLike1, getSAAxis(pairLike, psiSA), psiSA);
           histos.fill(HIST("phi/hSparseV2SameEventLikeSA"), pairLike.M(), pairLike.Pt(), saLike, absRapidityLike, centrality);
           histos.fill(HIST("phi/hSparseV2SameEventLikeCosThetaStar"), pairLike.M(), pairLike.Pt(), cosThetaStarLike, absRapidityLike, centrality);
+          fillThreeAxes<kAxesPhiSELike>(pairLike, kaonLike1, psiSA, centrality);
           if (track1.sign() > 0) {
             histos.fill(HIST("phi/hMassSameEventLikePP"), pairLike.M(), centrality);
           } else {
@@ -1611,15 +1972,15 @@ struct Kstarpbpb {
   void processMEPhi(EventCandidates const& collisions, TrackCandidates const& tracks)
   {
     auto tracksTuple = std::make_tuple(tracks);
-    BinningTypeVertexContributor binningOnPositions{{axisVertex, axisMultiplicityClass, axisEPAngle}};
-    SameKindPair<EventCandidates, TrackCandidates, BinningTypeVertexContributor> pair{binningOnPositions, cfgNoMixedEvents, -1, collisions, tracksTuple, &cache};
+    BinningTypeEP binningOnPositions{{MixingCentrality{cfgCentEstimator.value, cfgCutCentrality.value}, MixingPsi{cfgEPEstimator.value}}, {axisVertex, axisMultiplicityClass, axisEPAngle}};
+    SameKindPair<EventCandidates, TrackCandidates, BinningTypeEP> pair{binningOnPositions, cfgNoMixedEvents, -1, collisions, tracksTuple, &cache};
     ROOT::Math::PxPyPzMVector kaonPlusPhi, kaonMinusPhi, phiMother;
     for (const auto& [collision1, tracks1, collision2, tracks2] : pair) {
       if (!selectionEventPairME(collision1, collision2)) {
         continue;
       }
-      auto centrality = collision1.centFT0C();
-      auto psiSA = getSAEventAngle(collision1.psiFT0C());
+      auto centrality = getCentrality(collision1);
+      auto psiSA = getSAEventAngle(getEventPlane(collision1).psi);
       for (const auto& [track1, track2] : o2::soa::combinations(o2::soa::CombinationsFullIndexPolicy(tracks1, tracks2))) {
         if (track1.sign() * track2.sign() > 0) {
           continue;
@@ -1645,12 +2006,13 @@ struct Kstarpbpb {
         }
         phiMother = kaonPlusPhi + kaonMinusPhi;
         auto absRapidity = std::abs(phiMother.Rapidity());
-        if (absRapidity > phiSA.confRapidity) {
+        if (!passRapidity<true>(phiMother.Rapidity())) {
           continue;
         }
         auto [cosThetaStar, sa] = getSAValuesPhi(phiMother, kaonMinusPhi, getSAAxis(phiMother, psiSA), psiSA);
         histos.fill(HIST("phi/hSparseV2MixedEventSA"), phiMother.M(), phiMother.Pt(), sa, absRapidity, centrality);
         histos.fill(HIST("phi/hSparseV2MixedEventCosThetaStar"), phiMother.M(), phiMother.Pt(), cosThetaStar, absRapidity, centrality);
+        fillThreeAxes<kAxesPhiME>(phiMother, kaonMinusPhi, psiSA, centrality);
       }
     }
   }
@@ -1658,18 +2020,22 @@ struct Kstarpbpb {
 
   void processMCPhi(CollisionMCTrueTable::iterator const& TrueCollision, CollisionMCRecTableCentFT0C const& RecCollisions, TrackMCTrueTable const& GenParticles, FilTrackMCRecTable const& RecTracks)
   {
+    const int nReco = countRecoInCentrality(RecCollisions, cfgCentEstimator.value);
     histos.fill(HIST("phi/hMC"), 0);
-    if (RecCollisions.size() == 0) {
+    if (nReco == 0) {
       histos.fill(HIST("phi/hMC"), 1);
       return;
     }
-    if (RecCollisions.size() > 1) {
+    if (nReco > 1) {
       histos.fill(HIST("phi/hMC"), 2);
       return;
     }
     ROOT::Math::PxPyPzMVector kaonPlusPhi, kaonMinusPhi, phiMother;
     for (const auto& RecCollision : RecCollisions) {
-      auto psiFT0C = getMCEffPsi(TrueCollision, GenParticles);
+      if (!selectionCentrality(RecCollision)) {
+        continue;
+      }
+      auto psiEP = getMCEffPsi(TrueCollision, GenParticles);
       histos.fill(HIST("phi/hMC"), 3);
       if (!RecCollision.sel8()) {
         histos.fill(HIST("phi/hMC"), 4);
@@ -1684,9 +2050,9 @@ struct Kstarpbpb {
         continue;
       }
       histos.fill(HIST("phi/hMC"), 7);
-      auto centrality = RecCollision.centFT0C();
+      auto centrality = getCentrality(RecCollision);
       histos.fill(HIST("phi/CentPercentileMCRecHist"), centrality);
-      auto psiSA = getSAEventAngle(psiFT0C);
+      auto psiSA = getSAEventAngle(psiEP);
       histos.fill(HIST("phi/hMCEffPsi"), centrality, psiSA);
       auto oldindex = -999;
       auto rectrackspart = RecTracks.sliceBy(perCollision, RecCollision.globalIndex());
@@ -1737,7 +2103,7 @@ struct Kstarpbpb {
               if (mothertrack1 != mothertrack2) {
                 continue;
               }
-              if (std::abs(mothertrack1.y()) > phiSA.confRapidity) {
+              if (!passRapidity<true>(mothertrack1.y())) {
                 continue;
               }
               if (std::abs(mothertrack1.pdgCode()) != o2::constants::physics::kPhi) {
@@ -1756,11 +2122,12 @@ struct Kstarpbpb {
                 kaonPlusPhi = ROOT::Math::PxPyPzMVector(track2.px(), track2.py(), track2.pz(), MassKa);
               }
               phiMother = kaonPlusPhi + kaonMinusPhi;
-              if (std::abs(phiMother.Rapidity()) > phiSA.confRapidity) {
+              if (!passRapidity<true>(phiMother.Rapidity())) {
                 continue;
               }
               auto [cosThetaStar, sa] = getSAValuesPhi(phiMother, kaonMinusPhi, getSAAxisPhiMC(phiMother, psiSA), psiSA);
               histos.fill(HIST("phi/hSparseV2MCRecCosThetaStar_effy"), phiMother.M(), phiMother.Pt(), cosThetaStar, std::abs(phiMother.Rapidity()), centrality);
+              fillThreeAxes<kAxesPhiMCRec>(phiMother, kaonMinusPhi, psiSA, centrality);
               if (mcEffEP.fillPhiVMinusPsi) {
                 histos.fill(HIST("phi/hSparseV2MCRecCosThetaStarPhiVPsi"), phiMother.Pt(), cosThetaStar, getPhiInRange(phiMother.Phi() - psiSA), centrality);
               }
@@ -1770,7 +2137,7 @@ struct Kstarpbpb {
         }
       }
       for (const auto& mcParticle : GenParticles) {
-        if (std::abs(mcParticle.y()) > phiSA.confRapidity) {
+        if (!passRapidity<true>(mcParticle.y())) {
           continue;
         }
         if (mcParticle.pdgCode() != o2::constants::physics::kPhi) {
@@ -1800,6 +2167,7 @@ struct Kstarpbpb {
           phiMother = kaonPlusPhi + kaonMinusPhi;
           auto [cosThetaStar, sa] = getSAValuesPhi(phiMother, kaonMinusPhi, getSAAxisPhiMC(phiMother, psiSA), psiSA);
           histos.fill(HIST("phi/hSparseV2MCGenCosThetaStar_effy"), phiMother.M(), phiMother.Pt(), cosThetaStar, std::abs(phiMother.Rapidity()), centrality);
+          fillThreeAxes<kAxesPhiMCGen>(phiMother, kaonMinusPhi, psiSA, centrality);
           if (mcEffEP.fillPhiVMinusPsi) {
             histos.fill(HIST("phi/hSparseV2MCGenCosThetaStarPhiVPsi"), phiMother.Pt(), cosThetaStar, getPhiInRange(phiMother.Phi() - psiSA), centrality);
           }
@@ -1827,24 +2195,25 @@ struct Kstarpbpb {
     histos.fill(HIST("evtSigLoss/MCEventHist"), 1);
     histos.fill(HIST("evtSigLoss/hImpactParameterGen"), impactPar);
     histos.fill(HIST("evtSigLoss/hMultEta05Gen"), multMC);
-    if (RecCollisions.size() == 0) {
+    const int nReco = countRecoInCentrality(RecCollisions, cfgCentEstimator.value);
+    if (nReco == 0) {
       histos.fill(HIST("evtSigLoss/MCEventHist"), 3);
       histos.fill(HIST("evtSigLoss/hImpactParameterGenNoReco"), impactPar);
       histos.fill(HIST("evtSigLoss/hMultEta05GenNoReco"), multMC);
     }
-    if (RecCollisions.size() > 1) {
+    if (nReco > 1) {
       histos.fill(HIST("evtSigLoss/MCEventHist"), 4);
     }
 
     bool selected = false;
     float centrality = -999.f;
-    if (!evtSigLoss.requireSingleReco || RecCollisions.size() == 1) {
+    if (!evtSigLoss.requireSingleReco || nReco == 1) {
       for (const auto& RecCollision : RecCollisions) {
-        if (!RecCollision.sel8() || !selectionEventBits(RecCollision) || std::abs(RecCollision.posZ()) > cfgCutVertex) {
+        if (!selectionCentrality(RecCollision) || !RecCollision.sel8() || !selectionEventBits(RecCollision) || std::abs(RecCollision.posZ()) > cfgCutVertex) {
           continue;
         }
         selected = true;
-        centrality = RecCollision.centFT0C();
+        centrality = getCentrality(RecCollision);
       }
     }
     if (selected) {
@@ -1863,7 +2232,7 @@ struct Kstarpbpb {
         continue;
       }
       const bool isKstar = (pdgMother == o2::constants::physics::kK0Star892);
-      if (std::abs(mcParticle.y()) > (isKstar ? confRapidity.value : phiSA.confRapidity.value)) {
+      if (!(isKstar ? passRapidity<false>(mcParticle.y()) : passRapidity<true>(mcParticle.y()))) {
         continue;
       }
       auto daughters = mcParticle.daughters_as<aod::McParticles>();
@@ -1984,6 +2353,9 @@ struct Kstarpbpb {
     if (!selectionEventMCRecoEP(collision1) || !selectionEventMCRecoEP(collision2) || collision1.bcId() == collision2.bcId()) {
       return false;
     }
+    if (!selectionCentrality(collision1) || !selectionCentrality(collision2)) {
+      return false;
+    }
     if (!collision1.has_mcCollision() || !collision2.has_mcCollision()) {
       return false;
     }
@@ -2063,12 +2435,13 @@ struct Kstarpbpb {
     ROOT::Math::PxPyPzMVector kaon, pion, kstar, kaonRot, kstarRot, kaonGen, pionGen, kstarGen;
     static constexpr std::size_t NumberOfDaughters = 2;
 
+    const int nReco = countRecoInCentrality(recCollisions, kCentFT0C);
     histos.fill(HIST("closureKstarRecoEP/hMC"), 0.5);
-    if (recCollisions.size() == 0) {
+    if (nReco == 0) {
       histos.fill(HIST("closureKstarRecoEP/hMC"), 1.5);
       return;
     }
-    if (recCollisions.size() > 1) {
+    if (nReco > 1) {
       histos.fill(HIST("closureKstarRecoEP/hMC"), 2.5);
       return;
     }
@@ -2079,28 +2452,39 @@ struct Kstarpbpb {
       if (!selectionEventMCRecoEP(recCollision)) {
         continue;
       }
-      if (isEffSample) {
+      // Closure histograms: centrality of cfgCentEstimator. The moment fills keep FT0C (centrality)
+      const auto centClosure = getCentrality(recCollision);
+      const bool inCentClosure = selectionCentrality(recCollision);
+      if (isEffSample && inCentClosure) {
         histos.fill(HIST("closureKstarRecoEP/hMC"), 3.5);
       }
-      if (isTestSample) {
+      if (isTestSample && inCentClosure) {
         histos.fill(HIST("closureKstarRecoEP/hMC"), 4.5);
       }
       const auto centrality = recCollision.centFT0C();
       const double recoPsiFT0C = recCollision.psiFT0C();
       const double psi = getSAEventAngle(recoPsiFT0C);
+      const double recoPsiEP = getEventPlane(recCollision).psi;
+      const double psiEP = isEPFT0M() ? getSAEventAngle(recoPsiEP) : psi; // plane of the closure, the moment fills keep psi (FT0C)
       {
         const double psiTPC = recCollision.psiTPC();
         const double psiFT0A = recCollision.psiFT0A();
         const double qFT0C = recCollision.qFT0C();
         const double qTPC = recCollision.qTPC();
         const double qFT0A = recCollision.qFT0A();
-        histos.fill(HIST("closureKstarRecoEP/ResFT0CTPCSP"), centrality, qFT0C * qTPC * std::cos(2.0 * (recoPsiFT0C - psiTPC)));
-        histos.fill(HIST("closureKstarRecoEP/ResFT0CFT0ASP"), centrality, qFT0C * qFT0A * std::cos(2.0 * (recoPsiFT0C - psiFT0A)));
-        histos.fill(HIST("closureKstarRecoEP/ResFT0ATPCSP"), centrality, qTPC * qFT0A * std::cos(2.0 * (psiTPC - psiFT0A)));
-        histos.fill(HIST("closureKstarRecoEP/ResFT0CTPC"), centrality, std::cos(2.0 * (recoPsiFT0C - psiTPC)));
-        histos.fill(HIST("closureKstarRecoEP/ResFT0CFT0A"), centrality, std::cos(2.0 * (recoPsiFT0C - psiFT0A)));
-        histos.fill(HIST("closureKstarRecoEP/ResFT0ATPC"), centrality, std::cos(2.0 * (psiTPC - psiFT0A)));
-        histos.fill(HIST("closureKstarRecoEP/ResTrueFT0C"), centrality, std::cos(2.0 * (recoPsiFT0C - trueCollision.eventPlaneAngle())));
+        if (inCentClosure) {
+          histos.fill(HIST("closureKstarRecoEP/ResFT0CTPCSP"), centClosure, qFT0C * qTPC * std::cos(2.0 * (recoPsiFT0C - psiTPC)));
+          histos.fill(HIST("closureKstarRecoEP/ResFT0CFT0ASP"), centClosure, qFT0C * qFT0A * std::cos(2.0 * (recoPsiFT0C - psiFT0A)));
+          histos.fill(HIST("closureKstarRecoEP/ResFT0ATPCSP"), centClosure, qTPC * qFT0A * std::cos(2.0 * (psiTPC - psiFT0A)));
+          histos.fill(HIST("closureKstarRecoEP/ResFT0CTPC"), centClosure, std::cos(2.0 * (recoPsiFT0C - psiTPC)));
+          histos.fill(HIST("closureKstarRecoEP/ResFT0CFT0A"), centClosure, std::cos(2.0 * (recoPsiFT0C - psiFT0A)));
+          histos.fill(HIST("closureKstarRecoEP/ResFT0ATPC"), centClosure, std::cos(2.0 * (psiTPC - psiFT0A)));
+          histos.fill(HIST("closureKstarRecoEP/ResTrueFT0C"), centClosure, std::cos(2.0 * (recoPsiFT0C - trueCollision.eventPlaneAngle())));
+          fillFT0MResolution<kFT0MClosureKstar>(recCollision, centClosure);
+          if (isEPFT0M()) {
+            histos.fill(HIST("closureKstarRecoEP/epFT0M/ResTrueFT0M"), centClosure, std::cos(2.0 * (recoPsiEP - trueCollision.eventPlaneAngle())));
+          }
+        }
         if (moment.mcClosure) {
           if (isEffSample) {
             histos.fill(HIST("moment/hResMCTrueRef"), centrality, std::cos(2.0 * (psi - psiTrue)));
@@ -2146,6 +2530,8 @@ struct Kstarpbpb {
             continue;
           }
           const double cosRec = getCosThetaStar(kstar, kaon, getSAAxis(kstar, psi));
+          const double cosRecEP = isEPFT0M() ? getCosThetaStar(kstar, kaon, getSAAxis(kstar, psiEP)) : cosRec;
+          const bool fillClosure = inCentClosure && inRapidityWindow(kstar.Rapidity()); // the moment fills keep |y| < confRapidity
 
           double weight = 1.0;
           if (isTrueKstarPair(track1, track2)) {
@@ -2156,47 +2542,57 @@ struct Kstarpbpb {
             kstarGen = kaonGen + pionGen;
             const double cosGen = getCosThetaStar(kstarGen, kaonGen, getSAAxis(kstarGen, psiTrue));
             weight = getInjectionWeight(cosGen);
+            const bool fillClosureTrue = fillClosure && inRapidityWindow(kstarGen.Rapidity());
             if (isEffSample) {
-              histos.fill(HIST("closureKstarRecoEP/hSparseRecTrueEff"), kstar.M(), kstar.Pt(), cosRec, centrality, 1.0);
+              if (fillClosureTrue) {
+                histos.fill(HIST("closureKstarRecoEP/hSparseRecTrueEff"), kstar.M(), kstar.Pt(), cosRecEP, centClosure, 1.0);
+              }
               if (moment.mcClosure && passCandWindow<false>(kstar)) {
                 fillMoments<false>(kstar.M(), kstar.Pt(), centrality, kMomMCRef, momSubsample, cosRec, getRho00Weight(cosGen, moment.mcRefRho00.value));
               }
             }
             if (isTestSample) {
-              histos.fill(HIST("closureKstarRecoEP/hSparseRecTrue"), kstar.M(), kstar.Pt(), cosRec, centrality, weight);
-              histos.fill(HIST("closureKstarRecoEP/hCosThetaStarGenVsRec"), cosGen, cosRec);
+              if (fillClosureTrue) {
+                histos.fill(HIST("closureKstarRecoEP/hSparseRecTrue"), kstar.M(), kstar.Pt(), cosRecEP, centClosure, weight);
+                histos.fill(HIST("closureKstarRecoEP/hCosThetaStarGenVsRec"), cosGen, cosRecEP);
+              }
             }
           }
           if (!isTestSample) {
             continue;
           }
-          histos.fill(HIST("closureKstarRecoEP/hSparseSE"), kstar.M(), kstar.Pt(), cosRec, centrality, weight);
+          if (fillClosure) {
+            histos.fill(HIST("closureKstarRecoEP/hSparseSE"), kstar.M(), kstar.Pt(), cosRecEP, centClosure, weight);
+          }
           if (moment.mcClosure && passCandWindow<false>(kstar)) {
             fillMoments<false>(kstar.M(), kstar.Pt(), centrality, kMomSEUnlike, momSubsample, cosRec, weight);
           }
 
-          if (closure.fillRotBkg && nBkgRotations.value > 1) {
+          if (fillClosure && closure.fillRotBkg && nBkgRotations.value > 1) {
             const double angleStart = confMinRot.value;
             const double angleStep = (confMaxRot.value - angleStart) / (nBkgRotations.value - 1.0);
             for (int irot = 0; irot < nBkgRotations.value; irot++) {
               const double rotAngle = angleStart + irot * angleStep;
               kaonRot = ROOT::Math::PxPyPzMVector(track1.px() * std::cos(rotAngle) - track1.py() * std::sin(rotAngle), track1.px() * std::sin(rotAngle) + track1.py() * std::cos(rotAngle), track1.pz(), MassKa);
               kstarRot = kaonRot + pion;
-              if (std::abs(kstarRot.Rapidity()) > confRapidity) {
+              if (!passRapidity<false>(kstarRot.Rapidity())) {
                 continue;
               }
               if (isPhiReflection(kaonRot, pion)) {
                 continue;
               }
-              const double cosRot = getCosThetaStar(kstarRot, kaonRot, getSAAxis(kstarRot, psi));
-              histos.fill(HIST("closureKstarRecoEP/hSparseRot"), kstarRot.M(), kstarRot.Pt(), cosRot, centrality);
+              const double cosRot = getCosThetaStar(kstarRot, kaonRot, getSAAxis(kstarRot, psiEP));
+              histos.fill(HIST("closureKstarRecoEP/hSparseRot"), kstarRot.M(), kstarRot.Pt(), cosRot, centClosure);
             }
           }
         }
       }
 
+      if (!inCentClosure) {
+        continue;
+      }
       for (const auto& mcParticle : genParticles) {
-        if (std::abs(mcParticle.y()) > confRapidity) {
+        if (!passRapidity<false>(mcParticle.y())) {
           continue;
         }
         if (std::abs(mcParticle.pdgCode()) != o2::constants::physics::kK0Star892) {
@@ -2225,35 +2621,35 @@ struct Kstarpbpb {
           continue;
         }
         kstarGen = kaonGen + pionGen;
-        if (std::abs(kstarGen.Rapidity()) > confRapidity) {
+        if (!passRapidity<false>(kstarGen.Rapidity())) {
           continue;
         }
         const double cosGen = getCosThetaStar(kstarGen, kaonGen, getSAAxis(kstarGen, psiTrue));
         if (isEffSample) {
-          histos.fill(HIST("closureKstarRecoEP/hSparseGenEff"), kstarGen.M(), kstarGen.Pt(), cosGen, centrality, 1.0);
+          histos.fill(HIST("closureKstarRecoEP/hSparseGenEff"), kstarGen.M(), kstarGen.Pt(), cosGen, centClosure, 1.0);
         }
         if (isTestSample) {
           const double weight = getInjectionWeight(cosGen);
-          histos.fill(HIST("closureKstarRecoEP/hSparseGen"), kstarGen.M(), kstarGen.Pt(), cosGen, centrality, weight);
+          histos.fill(HIST("closureKstarRecoEP/hSparseGen"), kstarGen.M(), kstarGen.Pt(), cosGen, centClosure, weight);
         }
       }
     }
   }
-  PROCESS_SWITCH(Kstarpbpb, processMCClosureRecoEP, "Process MC closure of cos(theta*) for K*, reconstructed Psi_FT0C: SE, true rec, gen", false);
+  PROCESS_SWITCH(Kstarpbpb, processMCClosureRecoEP, "Process MC closure of cos(theta*) for K*, reconstructed event plane (cfgEPEstimator): SE, true rec, gen", false);
 
   void processMCClosureMERecoEP(CollisionMCRecMixTableRecoEP const& collisions, FilTrackMCRecTable const& tracks, aod::McCollisions const& mcCollisions, aod::McCollisionLabels const& mcLabels, aod::McParticles const&)
   {
     ROOT::Math::PxPyPzMVector kaon, pion, kstar;
     const auto nRecPerMc = countRecoPerMcCollision(mcLabels, mcCollisions.size());
     auto tracksTuple = std::make_tuple(tracks);
-    BinningTypeMCClosureRecoEP binningOnPositions{{axisVertex, axisMultiplicityClass, axisEPAngle}};
-    SameKindPair<CollisionMCRecMixTableRecoEP, FilTrackMCRecTable, BinningTypeMCClosureRecoEP> pair{binningOnPositions, cfgNoMixedEvents, -1, collisions, tracksTuple, &cache};
+    BinningTypeEP binningOnPositions{{MixingCentrality{cfgCentEstimator.value, cfgCutCentrality.value}, MixingPsi{cfgEPEstimator.value}}, {axisVertex, axisMultiplicityClass, axisEPAngle}};
+    SameKindPair<CollisionMCRecMixTableRecoEP, FilTrackMCRecTable, BinningTypeEP> pair{binningOnPositions, cfgNoMixedEvents, -1, collisions, tracksTuple, &cache};
     for (const auto& [collision1, tracks1, collision2, tracks2] : pair) {
       if (!selectionClosurePairMERecoEP(collision1, collision2, nRecPerMc)) {
         continue;
       }
-      const auto centrality = collision1.centFT0C();
-      const double psi = getSAEventAngle(collision1.psiFT0C());
+      const auto centrality = getCentrality(collision1);
+      const double psi = getSAEventAngle(getEventPlane(collision1).psi);
       for (const auto& [track1, track2] : o2::soa::combinations(o2::soa::CombinationsFullIndexPolicy(tracks1, tracks2))) {
         if (track1.sign() * track2.sign() > 0) {
           continue;
@@ -2270,7 +2666,7 @@ struct Kstarpbpb {
         kaon = ROOT::Math::PxPyPzMVector(track1.px(), track1.py(), track1.pz(), MassKa);
         pion = ROOT::Math::PxPyPzMVector(track2.px(), track2.py(), track2.pz(), MassPi);
         kstar = kaon + pion;
-        if (std::abs(kstar.Rapidity()) > confRapidity) {
+        if (!passRapidity<false>(kstar.Rapidity())) {
           continue;
         }
         if (isPhiReflection(kaon, pion)) {
@@ -2281,7 +2677,7 @@ struct Kstarpbpb {
       }
     }
   }
-  PROCESS_SWITCH(Kstarpbpb, processMCClosureMERecoEP, "Process MC closure of cos(theta*) for K*, reconstructed Psi_FT0C: mixed event", false);
+  PROCESS_SWITCH(Kstarpbpb, processMCClosureMERecoEP, "Process MC closure of cos(theta*) for K*, reconstructed event plane (cfgEPEstimator): mixed event", false);
 
   // Hadron: not a quark, gluon, string or diquark (tens digit 0), which are the mothers of the primary hadrons in the event record
   static bool isHadronPdg(int pdgCode)
@@ -2301,7 +2697,10 @@ struct Kstarpbpb {
       return kNTmplCategories;
     }
     if (isTrueKstarPair(trackKaon, trackPion)) {
-      return kTmplTrueKstar;
+      const auto genKaon = trackKaon.mcParticle();
+      const auto genPion = trackPion.mcParticle();
+      const auto genKstar = ROOT::Math::PxPyPzMVector(genKaon.px(), genKaon.py(), genKaon.pz(), MassKa) + ROOT::Math::PxPyPzMVector(genPion.px(), genPion.py(), genPion.pz(), MassPi);
+      return inRapidityWindow(genKstar.Rapidity()) ? kTmplTrueKstar : kTmplTrueKstarOutside;
     }
     const auto mcKaon = trackKaon.mcParticle();
     const auto mcPion = trackPion.mcParticle();
@@ -2327,26 +2726,27 @@ struct Kstarpbpb {
   }
 
   // Input of the MC reflection template of the K* signal extraction, T = SE - norm * Rot - true K*, in bins of cos(theta*).
-  // Pairs are selected and rotated as in processSE; no MC matching is required for hSparseSE and hSparseRot. cos(theta*) uses the reconstructed Psi_FT0C, as in data.
+  // Pairs are selected and rotated as in processSE; no MC matching is required for hSparseSE and hSparseRot. cos(theta*) uses the reconstructed event plane (cfgEPEstimator), as in data.
   void processMCTemplate(CollisionMCTrueTable::iterator const&, CollisionMCRecTableClosure const& recCollisions, TrackMCTrueTable const&, FilTrackMCRecTable const& recTracks)
   {
     ROOT::Math::PxPyPzMVector kaon, pion, kstar, kaonRot, kstarRot;
 
+    const int nReco = countRecoInCentrality(recCollisions, cfgCentEstimator.value);
     histos.fill(HIST("mcTemplate/hEvents"), 0);
-    if (recCollisions.size() == 0) {
+    if (nReco == 0) {
       histos.fill(HIST("mcTemplate/hEvents"), 1);
       return;
     }
-    if (recCollisions.size() > 1) {
+    if (nReco > 1) {
       histos.fill(HIST("mcTemplate/hEvents"), 2);
       return;
     }
     for (const auto& recCollision : recCollisions) {
-      if (!selectionEventMCRecoEP(recCollision)) {
+      if (!selectionEventMCRecoEP(recCollision) || !selectionCentrality(recCollision)) {
         continue;
       }
-      const auto centrality = recCollision.centFT0C();
-      const double psi = getSAEventAngle(recCollision.psiFT0C());
+      const auto centrality = getCentrality(recCollision);
+      const double psi = getSAEventAngle(getEventPlane(recCollision).psi);
       histos.fill(HIST("mcTemplate/hEvents"), 3);
       histos.fill(HIST("mcTemplate/hCentrality"), centrality);
       auto recTracksThisColl = recTracks.sliceBy(perCollision, recCollision.globalIndex());
@@ -2365,7 +2765,7 @@ struct Kstarpbpb {
           kaon = ROOT::Math::PxPyPzMVector(track1.px(), track1.py(), track1.pz(), MassKa);
           pion = ROOT::Math::PxPyPzMVector(track2.px(), track2.py(), track2.pz(), MassPi);
           kstar = kaon + pion;
-          if (std::abs(kstar.Rapidity()) > confRapidity || isPhiReflection(kaon, pion)) {
+          if (!passRapidity<false>(kstar.Rapidity()) || isPhiReflection(kaon, pion)) {
             continue;
           }
           const double cosRec = getCosThetaStar(kstar, kaon, getSAAxis(kstar, psi));
@@ -2385,7 +2785,7 @@ struct Kstarpbpb {
             const double rotAngle = angleStart + irot * angleStep;
             kaonRot = ROOT::Math::PxPyPzMVector(track1.px() * std::cos(rotAngle) - track1.py() * std::sin(rotAngle), track1.px() * std::sin(rotAngle) + track1.py() * std::cos(rotAngle), track1.pz(), MassKa);
             kstarRot = kaonRot + pion;
-            if (std::abs(kstarRot.Rapidity()) > confRapidity || isPhiReflection(kaonRot, pion)) {
+            if (!passRapidity<false>(kstarRot.Rapidity()) || isPhiReflection(kaonRot, pion)) {
               continue;
             }
             const double cosRot = getCosThetaStar(kstarRot, kaonRot, getSAAxis(kstarRot, psi));
@@ -2402,12 +2802,13 @@ struct Kstarpbpb {
     ROOT::Math::PxPyPzMVector kaonPlus, kaonMinus, phi, kaonPlusRot, phiRot, kaonPlusGen, kaonMinusGen, phiGen;
     static constexpr std::size_t NumberOfDaughters = 2;
 
+    const int nReco = countRecoInCentrality(recCollisions, kCentFT0C);
     histos.fill(HIST("closurePhiRecoEP/hMC"), 0.5);
-    if (recCollisions.size() == 0) {
+    if (nReco == 0) {
       histos.fill(HIST("closurePhiRecoEP/hMC"), 1.5);
       return;
     }
-    if (recCollisions.size() > 1) {
+    if (nReco > 1) {
       histos.fill(HIST("closurePhiRecoEP/hMC"), 2.5);
       return;
     }
@@ -2418,28 +2819,39 @@ struct Kstarpbpb {
       if (!selectionEventMCRecoEP(recCollision)) {
         continue;
       }
-      if (isEffSample) {
+      // Closure histograms: centrality of cfgCentEstimator. The moment fills keep FT0C (centrality)
+      const auto centClosure = getCentrality(recCollision);
+      const bool inCentClosure = selectionCentrality(recCollision);
+      if (isEffSample && inCentClosure) {
         histos.fill(HIST("closurePhiRecoEP/hMC"), 3.5);
       }
-      if (isTestSample) {
+      if (isTestSample && inCentClosure) {
         histos.fill(HIST("closurePhiRecoEP/hMC"), 4.5);
       }
       const auto centrality = recCollision.centFT0C();
       const double recoPsiFT0C = recCollision.psiFT0C();
       const double psi = getSAEventAngle(recoPsiFT0C);
+      const double recoPsiEP = getEventPlane(recCollision).psi;
+      const double psiEP = isEPFT0M() ? getSAEventAngle(recoPsiEP) : psi; // plane of the closure, the moment fills keep psi (FT0C)
       {
         const double psiTPC = recCollision.psiTPC();
         const double psiFT0A = recCollision.psiFT0A();
         const double qFT0C = recCollision.qFT0C();
         const double qTPC = recCollision.qTPC();
         const double qFT0A = recCollision.qFT0A();
-        histos.fill(HIST("closurePhiRecoEP/ResFT0CTPCSP"), centrality, qFT0C * qTPC * std::cos(2.0 * (recoPsiFT0C - psiTPC)));
-        histos.fill(HIST("closurePhiRecoEP/ResFT0CFT0ASP"), centrality, qFT0C * qFT0A * std::cos(2.0 * (recoPsiFT0C - psiFT0A)));
-        histos.fill(HIST("closurePhiRecoEP/ResFT0ATPCSP"), centrality, qTPC * qFT0A * std::cos(2.0 * (psiTPC - psiFT0A)));
-        histos.fill(HIST("closurePhiRecoEP/ResFT0CTPC"), centrality, std::cos(2.0 * (recoPsiFT0C - psiTPC)));
-        histos.fill(HIST("closurePhiRecoEP/ResFT0CFT0A"), centrality, std::cos(2.0 * (recoPsiFT0C - psiFT0A)));
-        histos.fill(HIST("closurePhiRecoEP/ResFT0ATPC"), centrality, std::cos(2.0 * (psiTPC - psiFT0A)));
-        histos.fill(HIST("closurePhiRecoEP/ResTrueFT0C"), centrality, std::cos(2.0 * (recoPsiFT0C - trueCollision.eventPlaneAngle())));
+        if (inCentClosure) {
+          histos.fill(HIST("closurePhiRecoEP/ResFT0CTPCSP"), centClosure, qFT0C * qTPC * std::cos(2.0 * (recoPsiFT0C - psiTPC)));
+          histos.fill(HIST("closurePhiRecoEP/ResFT0CFT0ASP"), centClosure, qFT0C * qFT0A * std::cos(2.0 * (recoPsiFT0C - psiFT0A)));
+          histos.fill(HIST("closurePhiRecoEP/ResFT0ATPCSP"), centClosure, qTPC * qFT0A * std::cos(2.0 * (psiTPC - psiFT0A)));
+          histos.fill(HIST("closurePhiRecoEP/ResFT0CTPC"), centClosure, std::cos(2.0 * (recoPsiFT0C - psiTPC)));
+          histos.fill(HIST("closurePhiRecoEP/ResFT0CFT0A"), centClosure, std::cos(2.0 * (recoPsiFT0C - psiFT0A)));
+          histos.fill(HIST("closurePhiRecoEP/ResFT0ATPC"), centClosure, std::cos(2.0 * (psiTPC - psiFT0A)));
+          histos.fill(HIST("closurePhiRecoEP/ResTrueFT0C"), centClosure, std::cos(2.0 * (recoPsiFT0C - trueCollision.eventPlaneAngle())));
+          fillFT0MResolution<kFT0MClosurePhi>(recCollision, centClosure);
+          if (isEPFT0M()) {
+            histos.fill(HIST("closurePhiRecoEP/epFT0M/ResTrueFT0M"), centClosure, std::cos(2.0 * (recoPsiEP - trueCollision.eventPlaneAngle())));
+          }
+        }
         if (moment.mcClosure && !doprocessMCClosureRecoEP) {
           if (isEffSample) {
             histos.fill(HIST("moment/hResMCTrueRef"), centrality, std::cos(2.0 * (psi - psiTrue)));
@@ -2482,6 +2894,8 @@ struct Kstarpbpb {
             continue;
           }
           const double cosRec = getCosThetaStar(phi, kaonMinus, getSAAxis(phi, psi));
+          const double cosRecEP = isEPFT0M() ? getCosThetaStar(phi, kaonMinus, getSAAxis(phi, psiEP)) : cosRec;
+          const bool fillClosure = inCentClosure && inRapidityWindow(phi.Rapidity()); // the moment fills keep |y| < phiSA.confRapidity
 
           double weight = 1.0;
           if (isTruePhiPair(track1, track2)) {
@@ -2492,44 +2906,54 @@ struct Kstarpbpb {
             phiGen = kaonPlusGen + kaonMinusGen;
             const double cosGen = getCosThetaStar(phiGen, kaonMinusGen, getSAAxis(phiGen, psiTrue));
             weight = getInjectionWeight(cosGen);
+            const bool fillClosureTrue = fillClosure && inRapidityWindow(phiGen.Rapidity());
             if (isEffSample) {
-              histos.fill(HIST("closurePhiRecoEP/hSparseRecTrueEff"), phi.M(), phi.Pt(), cosRec, centrality, 1.0);
+              if (fillClosureTrue) {
+                histos.fill(HIST("closurePhiRecoEP/hSparseRecTrueEff"), phi.M(), phi.Pt(), cosRecEP, centClosure, 1.0);
+              }
               if (moment.mcClosure && passCandWindow<true>(phi)) {
                 fillMoments<true>(phi.M(), phi.Pt(), centrality, kMomMCRef, momSubsample, cosRec, getRho00Weight(cosGen, moment.mcRefRho00.value));
               }
             }
             if (isTestSample) {
-              histos.fill(HIST("closurePhiRecoEP/hSparseRecTrue"), phi.M(), phi.Pt(), cosRec, centrality, weight);
-              histos.fill(HIST("closurePhiRecoEP/hCosThetaStarGenVsRec"), cosGen, cosRec);
+              if (fillClosureTrue) {
+                histos.fill(HIST("closurePhiRecoEP/hSparseRecTrue"), phi.M(), phi.Pt(), cosRecEP, centClosure, weight);
+                histos.fill(HIST("closurePhiRecoEP/hCosThetaStarGenVsRec"), cosGen, cosRecEP);
+              }
             }
           }
           if (!isTestSample) {
             continue;
           }
-          histos.fill(HIST("closurePhiRecoEP/hSparseSE"), phi.M(), phi.Pt(), cosRec, centrality, weight);
+          if (fillClosure) {
+            histos.fill(HIST("closurePhiRecoEP/hSparseSE"), phi.M(), phi.Pt(), cosRecEP, centClosure, weight);
+          }
           if (moment.mcClosure && passCandWindow<true>(phi)) {
             fillMoments<true>(phi.M(), phi.Pt(), centrality, kMomSEUnlike, momSubsample, cosRec, weight);
           }
 
-          if (closure.fillRotBkg && nBkgRotations.value > 1) {
+          if (fillClosure && closure.fillRotBkg && nBkgRotations.value > 1) {
             const double angleStart = confMinRot.value;
             const double angleStep = (confMaxRot.value - angleStart) / (nBkgRotations.value - 1.0);
             for (int irot = 0; irot < nBkgRotations.value; irot++) {
               const double rotAngle = angleStart + irot * angleStep;
               kaonPlusRot = ROOT::Math::PxPyPzMVector(track1.px() * std::cos(rotAngle) - track1.py() * std::sin(rotAngle), track1.px() * std::sin(rotAngle) + track1.py() * std::cos(rotAngle), track1.pz(), MassKa);
               phiRot = kaonPlusRot + kaonMinus;
-              if (std::abs(phiRot.Rapidity()) > phiSA.confRapidity) {
+              if (!passRapidity<true>(phiRot.Rapidity())) {
                 continue;
               }
-              const double cosRot = getCosThetaStar(phiRot, kaonMinus, getSAAxis(phiRot, psi));
-              histos.fill(HIST("closurePhiRecoEP/hSparseRot"), phiRot.M(), phiRot.Pt(), cosRot, centrality);
+              const double cosRot = getCosThetaStar(phiRot, kaonMinus, getSAAxis(phiRot, psiEP));
+              histos.fill(HIST("closurePhiRecoEP/hSparseRot"), phiRot.M(), phiRot.Pt(), cosRot, centClosure);
             }
           }
         }
       }
 
+      if (!inCentClosure) {
+        continue;
+      }
       for (const auto& mcParticle : genParticles) {
-        if (std::abs(mcParticle.y()) > phiSA.confRapidity) {
+        if (!passRapidity<true>(mcParticle.y())) {
           continue;
         }
         if (mcParticle.pdgCode() != o2::constants::physics::kPhi) {
@@ -2560,30 +2984,30 @@ struct Kstarpbpb {
         phiGen = kaonPlusGen + kaonMinusGen;
         const double cosGen = getCosThetaStar(phiGen, kaonMinusGen, getSAAxis(phiGen, psiTrue));
         if (isEffSample) {
-          histos.fill(HIST("closurePhiRecoEP/hSparseGenEff"), phiGen.M(), phiGen.Pt(), cosGen, centrality, 1.0);
+          histos.fill(HIST("closurePhiRecoEP/hSparseGenEff"), phiGen.M(), phiGen.Pt(), cosGen, centClosure, 1.0);
         }
         if (isTestSample) {
           const double weight = getInjectionWeight(cosGen);
-          histos.fill(HIST("closurePhiRecoEP/hSparseGen"), phiGen.M(), phiGen.Pt(), cosGen, centrality, weight);
+          histos.fill(HIST("closurePhiRecoEP/hSparseGen"), phiGen.M(), phiGen.Pt(), cosGen, centClosure, weight);
         }
       }
     }
   }
-  PROCESS_SWITCH(Kstarpbpb, processMCClosureRecoEPPhi, "Process MC closure of cos(theta*) for phi(1020), reconstructed Psi_FT0C: SE, true rec, gen", false);
+  PROCESS_SWITCH(Kstarpbpb, processMCClosureRecoEPPhi, "Process MC closure of cos(theta*) for phi(1020), reconstructed event plane (cfgEPEstimator): SE, true rec, gen", false);
 
   void processMCClosureMERecoEPPhi(CollisionMCRecMixTableRecoEP const& collisions, FilTrackMCRecTable const& tracks, aod::McCollisions const& mcCollisions, aod::McCollisionLabels const& mcLabels, aod::McParticles const&)
   {
     ROOT::Math::PxPyPzMVector kaonPlus, kaonMinus, phi;
     const auto nRecPerMc = countRecoPerMcCollision(mcLabels, mcCollisions.size());
     auto tracksTuple = std::make_tuple(tracks);
-    BinningTypeMCClosureRecoEP binningOnPositions{{axisVertex, axisMultiplicityClass, axisEPAngle}};
-    SameKindPair<CollisionMCRecMixTableRecoEP, FilTrackMCRecTable, BinningTypeMCClosureRecoEP> pair{binningOnPositions, cfgNoMixedEvents, -1, collisions, tracksTuple, &cache};
+    BinningTypeEP binningOnPositions{{MixingCentrality{cfgCentEstimator.value, cfgCutCentrality.value}, MixingPsi{cfgEPEstimator.value}}, {axisVertex, axisMultiplicityClass, axisEPAngle}};
+    SameKindPair<CollisionMCRecMixTableRecoEP, FilTrackMCRecTable, BinningTypeEP> pair{binningOnPositions, cfgNoMixedEvents, -1, collisions, tracksTuple, &cache};
     for (const auto& [collision1, tracks1, collision2, tracks2] : pair) {
       if (!selectionClosurePairMERecoEP(collision1, collision2, nRecPerMc)) {
         continue;
       }
-      const auto centrality = collision1.centFT0C();
-      const double psi = getSAEventAngle(collision1.psiFT0C());
+      const auto centrality = getCentrality(collision1);
+      const double psi = getSAEventAngle(getEventPlane(collision1).psi);
       for (const auto& [track1, track2] : o2::soa::combinations(o2::soa::CombinationsFullIndexPolicy(tracks1, tracks2))) {
         if (track1.sign() * track2.sign() > 0) {
           continue;
@@ -2611,7 +3035,7 @@ struct Kstarpbpb {
           kaonPlus = ROOT::Math::PxPyPzMVector(track2.px(), track2.py(), track2.pz(), MassKa);
         }
         phi = kaonPlus + kaonMinus;
-        if (std::abs(phi.Rapidity()) > phiSA.confRapidity) {
+        if (!passRapidity<true>(phi.Rapidity())) {
           continue;
         }
         const double cosRec = getCosThetaStar(phi, kaonMinus, getSAAxis(phi, psi));
@@ -2619,7 +3043,7 @@ struct Kstarpbpb {
       }
     }
   }
-  PROCESS_SWITCH(Kstarpbpb, processMCClosureMERecoEPPhi, "Process MC closure of cos(theta*) for phi(1020), reconstructed Psi_FT0C: mixed event", false);
+  PROCESS_SWITCH(Kstarpbpb, processMCClosureMERecoEPPhi, "Process MC closure of cos(theta*) for phi(1020), reconstructed event plane (cfgEPEstimator): mixed event", false);
 
   struct MomDaughter {
     float px;
@@ -3035,9 +3459,10 @@ struct Kstarpbpb {
   {
     V2Event v2Event;
     v2Event.index = event.globalIndex();
-    v2Event.psi = event.psiFT0C();
-    v2Event.q = event.qFT0C();
-    v2Event.centrality = event.centFT0C();
+    const auto [psiEP, qEP] = getEventPlane(event);
+    v2Event.psi = psiEP;
+    v2Event.q = qEP;
+    v2Event.centrality = getCentrality(event);
     for (const auto& track : tracks) {
       const bool kaon = track.isKaon() && passDerivedPID(MomDaughter{track.px(), track.py(), track.pz(), track.tpcNSigmaKa(), track.tofNSigmaKa(), track.hasTOF()});
       const bool pion = track.isPion() && passDerivedPID(MomDaughter{track.px(), track.py(), track.pz(), track.tpcNSigmaPi(), track.tofNSigmaPi(), track.hasTOF()});
@@ -3049,6 +3474,13 @@ struct Kstarpbpb {
     return v2Event;
   }
 
+  // Pair of the v2 method: common candidate cuts and the rapidity selection
+  template <bool IsPhi>
+  bool makeV2Pair(float px1, float py1, float pz1, float px2, float py2, float pz2, ROOT::Math::PxPyPzMVector& mother)
+  {
+    return makeCandPair<IsPhi>(px1, py1, pz1, px2, py2, pz2, mother) && inRapidityWindow(mother.Rapidity());
+  }
+
   void fillV2LikeSignSE(const V2Event& event)
   {
     ROOT::Math::PxPyPzMVector mother;
@@ -3058,14 +3490,14 @@ struct Kstarpbpb {
         if (i == j || tracks[i].sign != tracks[j].sign) {
           continue;
         }
-        if (tracks[i].isKaon && tracks[j].isPion && makeCandPair<false>(tracks[i].px, tracks[i].py, tracks[i].pz, tracks[j].px, tracks[j].py, tracks[j].pz, mother)) {
+        if (tracks[i].isKaon && tracks[j].isPion && makeV2Pair<false>(tracks[i].px, tracks[i].py, tracks[i].pz, tracks[j].px, tracks[j].py, tracks[j].pz, mother)) {
           if (tracks[i].sign > 0) {
             histos.fill(HIST("v2derived/kstar/hSELikePP"), mother.M(), mother.Pt(), event.centrality);
           } else {
             histos.fill(HIST("v2derived/kstar/hSELikeNN"), mother.M(), mother.Pt(), event.centrality);
           }
         }
-        if (j > i && tracks[i].isKaon && tracks[j].isKaon && makeCandPair<true>(tracks[i].px, tracks[i].py, tracks[i].pz, tracks[j].px, tracks[j].py, tracks[j].pz, mother)) {
+        if (j > i && tracks[i].isKaon && tracks[j].isKaon && makeV2Pair<true>(tracks[i].px, tracks[i].py, tracks[i].pz, tracks[j].px, tracks[j].py, tracks[j].pz, mother)) {
           if (tracks[i].sign > 0) {
             histos.fill(HIST("v2derived/phi/hSELikePP"), mother.M(), mother.Pt(), event.centrality);
           } else {
@@ -3089,7 +3521,7 @@ struct Kstarpbpb {
         continue;
       }
       for (const auto& pion : b.tracks) {
-        if (!pion.isPion || !makeCandPair<false>(kaon.px, kaon.py, kaon.pz, pion.px, pion.py, pion.pz, mother)) {
+        if (!pion.isPion || !makeV2Pair<false>(kaon.px, kaon.py, kaon.pz, pion.px, pion.py, pion.pz, mother)) {
           continue;
         }
         if (kaon.sign != pion.sign) {
@@ -3112,7 +3544,7 @@ struct Kstarpbpb {
         continue;
       }
       for (const auto& kaonB : b.tracks) {
-        if (!kaonB.isKaon || !makeCandPair<true>(kaonA.px, kaonA.py, kaonA.pz, kaonB.px, kaonB.py, kaonB.pz, mother)) {
+        if (!kaonB.isKaon || !makeV2Pair<true>(kaonA.px, kaonA.py, kaonA.pz, kaonB.px, kaonB.py, kaonB.pz, mother)) {
           continue;
         }
         if (kaonA.sign != kaonB.sign) {
@@ -3129,18 +3561,25 @@ struct Kstarpbpb {
 
   void processV2DerivedSE(aod::SpinAlignEvent const& event, aod::SAVMTracks const& tracks)
   {
-    const double centrality = event.centFT0C();
-    const double psi = event.psiFT0C();
-    const double q = event.qFT0C();
+    const double centrality = getCentrality(event);
+    const auto ep = getEventPlane(event);
+    const double psi = ep.psi;
+    const double q = ep.q;
     histos.fill(HIST("v2derived/ResFT0CTPCSP"), centrality, event.qFT0C() * event.qTPC() * std::cos(2.0 * (event.psiFT0C() - event.psiTPC())));
     histos.fill(HIST("v2derived/ResFT0CFT0ASP"), centrality, event.qFT0C() * event.qFT0A() * std::cos(2.0 * (event.psiFT0C() - event.psiFT0A())));
     histos.fill(HIST("v2derived/ResFT0ATPCSP"), centrality, event.qFT0A() * event.qTPC() * std::cos(2.0 * (event.psiFT0A() - event.psiTPC())));
 
     const auto split = splitDerivedTracks(tracks);
     forEachDerivedCand<false>(split, [&](const auto& mother, const auto&) {
+      if (!inRapidityWindow(mother.Rapidity())) {
+        return;
+      }
       histos.fill(HIST("v2derived/kstar/hSEUnlike"), mother.M(), mother.Pt(), q * std::cos(2.0 * (mother.Phi() - psi)), centrality);
     });
     forEachDerivedCand<true>(split, [&](const auto& mother, const auto&) {
+      if (!inRapidityWindow(mother.Rapidity())) {
+        return;
+      }
       histos.fill(HIST("v2derived/phi/hSEUnlike"), mother.M(), mother.Pt(), q * std::cos(2.0 * (mother.Phi() - psi)), centrality);
     });
 
@@ -3153,7 +3592,7 @@ struct Kstarpbpb {
     BinningTypeV2Derived binning{{v2Derived.mixAxisVertex, v2Derived.axisCentrality}, true};
     std::vector<std::deque<V2Event>> pools(binning.getAllBinsCount());
     for (const auto& event : events) {
-      const int bin = binning.getBin(std::make_tuple(event.posZ(), event.centFT0C()));
+      const int bin = binning.getBin(std::make_tuple(event.posZ(), getCentrality(event)));
       if (bin < 0) {
         continue;
       }
