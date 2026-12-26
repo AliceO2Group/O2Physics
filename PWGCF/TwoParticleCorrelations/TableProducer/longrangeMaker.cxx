@@ -87,8 +87,6 @@ auto static constexpr MinFt0cDeadChannelOuter = 176;
 auto static constexpr MinFt0cMirrorChannelOuter = 144;
 auto static constexpr MaxFt0cMirrorChannelOuter = 147;
 auto static constexpr MinFt0cOuterRing = 144;
-
-const AxisSpec axisEvent{20, 0.5, 20.5, "#Event", "EventAxis"};
 auto static constexpr KminCharge = 3.0f;
 
 enum KindOfV0 {
@@ -188,6 +186,9 @@ struct LongrangeMaker {
     Configurable<float> maxLambdaLifeTime{"maxLambdaLifeTime", 30.0f, "Maximum Lambda lifetime (in cm)"};
 
     Configurable<float> rejK0sMassWindow{"rejK0sMassWindow", 0.012f, "K0s mass rejection window for Lambda (12 MeV/c^2)"};
+    Configurable<float> rejLambdaMassWindow{"rejLambdaMassWindow", 0.005f, "Lambda/Anti-Lambda mass rejection window for K0s (5 MeV/c^2)"};
+    Configurable<float> minqtArmenterosForLambda{"minqtArmenterosForLambda", 0.02f, "Min Armenteros qT for Lambda to reject photon conversions (GeV/c)"};
+    Configurable<bool> requireV0OOBPileup{"requireV0OOBPileup", true, "Require at least one V0 daughter to have ITS or TOF (OOB pileup rejection)"};
     Configurable<int> cfgQAV0Mask{"cfgQAV0Mask", 7, "Bitmask for V0 QA: 1=K0s, 2=Lambda, 4=ALambda, 7=All"};
   } cfgv0trksel;
 
@@ -247,7 +248,7 @@ struct LongrangeMaker {
 
   // corrections
   TH3D* hTrkEff = nullptr;
-  bool fLoadTrkEffCorr = false;
+  int lastEffRun = -1;
 
   void init(InitContext&)
   {
@@ -258,9 +259,22 @@ struct LongrangeMaker {
     ccdb->setCreatedNotAfter(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count());
     LOGF(info, "Getting alignment offsets from the CCDB...");
     offsetFT0 = ccdb->getForTimeStamp<std::vector<o2::detectors::AlignParam>>("FT0/Calib/Align", cfgCcdbParam.noLaterThan.value);
+    if (!offsetFT0 || offsetFT0->size() < 2) {
+      LOGF(fatal, "Could not load valid FT0 alignment offsets (FT0/Calib/Align) from CCDB");
+    }
     LOGF(info, "Offset for FT0A: x = %.3f y = %.3f z = %.3f\n", (*offsetFT0)[0].getX(), (*offsetFT0)[0].getY(), (*offsetFT0)[0].getZ());
     LOGF(info, "Offset for FT0C: x = %.3f y = %.3f z = %.3f\n", (*offsetFT0)[1].getX(), (*offsetFT0)[1].getY(), (*offsetFT0)[1].getZ());
+    ft0Det.calculateChannelCenter();
 
+    const int nCentEst = static_cast<int>(cfgevtsel.isApplyMultNTracksPV) +
+                         static_cast<int>(cfgevtsel.isApplyCentFT0C) +
+                         static_cast<int>(cfgevtsel.isApplyCentFV0A) +
+                         static_cast<int>(cfgevtsel.isApplyCentFT0M);
+    if (nCentEst > 1) {
+      LOGF(fatal, "Multiple centrality/multiplicity estimators enabled (%d); enable at most one.", nCentEst);
+    }
+
+    const AxisSpec axisEvent{20, 0.5, 20.5, "#Event", "EventAxis"};
     histos.add("EventHist", "EventHist", kTH1D, {axisEvent}, false);
     auto hstat = histos.get<TH1>(HIST("EventHist"));
     auto* x = hstat->GetXaxis();
@@ -360,6 +374,28 @@ struct LongrangeMaker {
   using BCs = soa::Join<aod::BCsWithTimestamps, aod::BcSels, aod::Run3MatchedToBCSparse>;
 
   std::vector<float> ft0gainvalues;
+  int lastFt0GainRun = -1;
+
+  void loadFt0GainCalib(int runNumber, uint64_t timestamp)
+  {
+    if (runNumber == lastFt0GainRun && !ft0gainvalues.empty()) {
+      return;
+    }
+    ft0gainvalues.assign(TotFt0Channels, 1.f);
+    if (cfgfittrksel.useGainCalib) {
+      if (cfgfittrksel.confGainPath.value.empty()) {
+        LOGF(fatal, "FT0 gain calibration is enabled but confGainPath is empty");
+      }
+      const auto ft0GainObj = ccdb->getForTimeStamp<std::vector<float>>(cfgfittrksel.confGainPath, timestamp);
+      if (!ft0GainObj || ft0GainObj->size() < TotFt0Channels) {
+        LOGF(warning, "FT0 gain calibration missing or incomplete at %s for run %d; falling back to unity gains", cfgfittrksel.confGainPath.value.c_str(), runNumber);
+      } else {
+        ft0gainvalues = *(ft0GainObj);
+      }
+    }
+    lastFt0GainRun = runNumber;
+  }
+
   void processData(CollTable::iterator const& col,
                    TrksTable const& tracks,
                    aod::FT0s const&,
@@ -369,24 +405,8 @@ struct LongrangeMaker {
       return;
     }
     auto bc = col.bc_as<aod::BCsWithTimestamps>();
-    loadEffCorrection(bc.timestamp());
-    // retrieve FT0 gain info from CCDB
-    ft0gainvalues.clear();
-    ft0gainvalues = {};
-    if (cfgfittrksel.useGainCalib) {
-      const auto ft0GainObj = ccdb->getForTimeStamp<std::vector<float>>(cfgfittrksel.confGainPath, bc.timestamp());
-      if (!ft0GainObj) {
-        for (auto i{0u}; i < TotFt0Channels; i++) {
-          ft0gainvalues.push_back(1.);
-        }
-      } else {
-        ft0gainvalues = *(ft0GainObj);
-      }
-    } else {
-      for (auto i{0u}; i < TotFt0Channels; i++) {
-        ft0gainvalues.push_back(1.);
-      }
-    }
+    loadEffCorrection(bc.runNumber(), bc.timestamp());
+    loadFt0GainCalib(bc.runNumber(), bc.timestamp());
     float multiplicity = countNTracks(tracks, col.posZ());
     float centrality = selColCent(col);
     histos.fill(HIST("Nch_vs_Centrality"), col.centFT0C(), multiplicity);
@@ -416,7 +436,7 @@ struct LongrangeMaker {
                   track.dcaZ(),
                   aod::lrcorrtrktable::kSpCharge);
 
-      if (pid != aod::lrcorrtrktable::kSpCharge) {
+      if (pid != aod::lrcorrtrktable::kNoPid) {
         lrmidtracks(lrcollision.lastIndex(),
                     track.tpcNClsFound(),
                     track.tpcNClsCrossedRows(),
@@ -436,11 +456,14 @@ struct LongrangeMaker {
       for (std::size_t iCh = 0; iCh < ft0.channelA().size(); iCh++) {
         auto chanelid = ft0.channelA()[iCh];
         float ampl = ft0.amplitudeA()[iCh];
+        if (ampl <= 0.f || chanelid >= ft0gainvalues.size() || ft0gainvalues[chanelid] <= 0.f) {
+          continue;
+        }
         auto phi = getPhiFT0(chanelid, 0);
         auto eta = getEtaFT0(chanelid, 0);
         auto gainampl = ampl / ft0gainvalues[chanelid];
         if (cfgfittrksel.cfgVerbosity > 0) {
-          LOGF(info, "FT0A info: Channel = %d | indexchannel = %d | %f | %f", chanelid, iCh, ft0gainvalues[chanelid], ft0gainvalues[iCh]);
+          LOGF(info, "FT0A info: Channel = %d | indexchannel = %zu | gain = %f", chanelid, iCh, ft0gainvalues[chanelid]);
         }
         if (eta > cfgfittrksel.cfgFt0aEtaMax || eta < cfgfittrksel.cfgFt0aEtaMin) {
           continue;
@@ -472,11 +495,14 @@ struct LongrangeMaker {
       for (std::size_t iCh = 0; iCh < ft0.channelC().size(); iCh++) {
         auto chanelid = ft0.channelC()[iCh] + KminFt0cCell;
         float ampl = ft0.amplitudeC()[iCh];
+        if (ampl <= 0.f || chanelid < 0 || static_cast<std::size_t>(chanelid) >= ft0gainvalues.size() || ft0gainvalues[chanelid] <= 0.f) {
+          continue;
+        }
         auto phi = getPhiFT0(chanelid, 1);
         auto eta = getEtaFT0(chanelid, 1);
         auto gainampl = ampl / ft0gainvalues[chanelid];
         if (cfgfittrksel.cfgVerbosity > 0) {
-          LOGF(info, "FT0C info: Channel = %d | indexchannel = %d | %f | %f", chanelid, iCh, ft0gainvalues[chanelid], ft0gainvalues[iCh]);
+          LOGF(info, "FT0C info: Channel = %d | indexchannel = %zu | gain = %f", chanelid, iCh, ft0gainvalues[chanelid]);
         }
         if (eta > cfgfittrksel.cfgFt0cEtaMax || eta < cfgfittrksel.cfgFt0cEtaMin) {
           continue;
@@ -532,7 +558,10 @@ struct LongrangeMaker {
       bool lambdaTag = isSelectLambda<KindOfV0::kLambda>(col, v0);
       bool antilambdaTag = isSelectLambda<KindOfV0::kAntiLambda>(col, v0);
 
-      // Note: candidate compatible with Lambda and Anti-Lambda hypothesis are counted twice (once for each hypothesis)
+      // Reject ambiguous candidates passing both Lambda and Anti-Lambda hypotheses
+      if (lambdaTag && antilambdaTag) {
+        continue;
+      }
       if (lambdaTag) { // candidate is Lambda
         massV0 = v0.mLambda();
         lrv0tracks(lrcollision.lastIndex(),
@@ -572,7 +601,7 @@ struct LongrangeMaker {
     }
 
     auto bc = col.template foundBC_as<BCs>();
-    loadEffCorrection(bc.timestamp());
+    loadEffCorrection(bc.runNumber(), bc.timestamp());
     auto newbc = bc;
     // obtain slice of compatible BCs
     auto bcRange = udhelpers::compatibleBCs(col, cfgSgCuts.NDtcoll(), bcs, cfgSgCuts.minNBCs());
@@ -618,7 +647,7 @@ struct LongrangeMaker {
                        track.dcaZ(),
                        aod::lrcorrtrktable::kSpCharge);
 
-        if (pid != aod::lrcorrtrktable::kSpCharge) {
+        if (pid != aod::lrcorrtrktable::kNoPid) {
           upclrmidtracks(upclrcollision.lastIndex(),
                          track.tpcNClsFound(),
                          track.tpcNClsCrossedRows(),
@@ -691,7 +720,10 @@ struct LongrangeMaker {
         bool lambdaTag = isSelectLambda<KindOfV0::kLambda>(col, v0);
         bool antilambdaTag = isSelectLambda<KindOfV0::kAntiLambda>(col, v0);
 
-        // Note: candidate compatible with Lambda and Anti-Lambda hypothesis are counted twice (once for each hypothesis)
+        // Reject ambiguous candidates passing both Lambda and Anti-Lambda hypotheses
+        if (lambdaTag && antilambdaTag) {
+          continue;
+        }
         if (lambdaTag) { // candidate is Lambda
           massV0 = v0.mLambda();
           upclrv0tracks(upclrcollision.lastIndex(),
@@ -739,6 +771,23 @@ struct LongrangeMaker {
     }
     lrmccollision(mcCollision.posZ(), multiplicity, mcCollision.multMCFT0A(), mcCollision.multMCFT0C());
 
+    for (const auto& particle : mcparticles) {
+      if (!isGenPartSelected(particle)) {
+        continue;
+      }
+      // Fill midrapidity tracks
+      if (std::abs(particle.eta()) < cfgtrksel.cfgEtaCut && particle.pt() > cfgtrksel.cfgPtCutMin && particle.pt() < cfgtrksel.cfgPtCutMax) {
+        lrmidmctracks(lrmccollision.lastIndex(), particle.pt(), particle.eta(), particle.phi(), particle.pdgCode(), particle.flags());
+      }
+      // Fill FT0 tracks
+      if (cfgfittrksel.cfgFt0aEtaMin < particle.eta() && particle.eta() < cfgfittrksel.cfgFt0aEtaMax) {
+        lrft0amctracks(lrmccollision.lastIndex(), particle.pt(), particle.eta(), particle.phi());
+      }
+      if (cfgfittrksel.cfgFt0cEtaMin < particle.eta() && particle.eta() < cfgfittrksel.cfgFt0cEtaMax) {
+        lrft0cmctracks(lrmccollision.lastIndex(), particle.pt(), particle.eta(), particle.phi());
+      }
+    }
+
     for (const auto& RecCol : RecCols) {
       if (!isEventSelected(RecCol)) {
         continue;
@@ -747,28 +796,13 @@ struct LongrangeMaker {
         continue;
       }
       auto bc = RecCol.bc_as<aod::BCsWithTimestamps>();
-      loadEffCorrection(bc.timestamp());
-      ft0gainvalues.clear();
-      ft0gainvalues = {};
-      if (cfgfittrksel.useGainCalib) {
-        const auto ft0GainObj = ccdb->getForTimeStamp<std::vector<float>>(cfgfittrksel.confGainPath, bc.timestamp());
-        if (!ft0GainObj) {
-          for (auto i{0u}; i < TotFt0Channels; i++) {
-            ft0gainvalues.push_back(1.);
-          }
-        } else {
-          ft0gainvalues = *(ft0GainObj);
-        }
-      } else {
-        for (auto i{0u}; i < TotFt0Channels; i++) {
-          ft0gainvalues.push_back(1.);
-        }
-      }
+      loadEffCorrection(bc.runNumber(), bc.timestamp());
+      loadFt0GainCalib(bc.runNumber(), bc.timestamp());
       auto recTracksPart = RecTracks.sliceBy(perColMidtrack, RecCol.globalIndex());
       float recMultiplicity = countNTracks(recTracksPart, RecCol.posZ());
       float centrality = selColCent(RecCol);
       lrcollision(bc.runNumber(), RecCol.posZ(), recMultiplicity, centrality, bc.timestamp());
-      lrcollisionMcLabel(RecCol.mcCollisionId());
+      lrcollisionMcLabel(lrmccollision.lastIndex());
 
       // track loop
       for (const auto& track : recTracksPart) {
@@ -796,7 +830,7 @@ struct LongrangeMaker {
                     track.dcaZ(),
                     aod::lrcorrtrktable::kSpCharge);
 
-        if (pid != aod::lrcorrtrktable::kSpCharge) {
+        if (pid != aod::lrcorrtrktable::kNoPid) {
           lrmidtracks(lrcollision.lastIndex(),
                       track.tpcNClsFound(),
                       track.tpcNClsCrossedRows(),
@@ -816,6 +850,9 @@ struct LongrangeMaker {
         for (std::size_t iCh = 0; iCh < ft0.channelA().size(); iCh++) {
           auto chanelid = ft0.channelA()[iCh];
           float ampl = ft0.amplitudeA()[iCh];
+          if (ampl <= 0.f || chanelid >= ft0gainvalues.size() || ft0gainvalues[chanelid] <= 0.f) {
+            continue;
+          }
           auto phi = getPhiFT0(chanelid, 0);
           auto eta = getEtaFT0(chanelid, 0);
           auto gainampl = ampl / ft0gainvalues[chanelid];
@@ -843,12 +880,15 @@ struct LongrangeMaker {
           histos.fill(HIST("FT0A_Channel_vs_Amp"), chanelid, ampl);
           histos.fill(HIST("FT0A_Amp_gaincorrected"), gainampl);
           histos.fill(HIST("FT0A_Channel_vs_Amp_gaincorrected"), chanelid, gainampl);
-          histos.fill(HIST("FT0A_Channel_vs_eta"), chanelid, eta);
-          histos.fill(HIST("FT0A_Channel_vs_phi"), chanelid, phi);
+          histos.fill(HIST("FT0A_Channel_vs_eta"), eta, chanelid);
+          histos.fill(HIST("FT0A_Channel_vs_phi"), phi, chanelid);
         }
         for (std::size_t iCh = 0; iCh < ft0.channelC().size(); iCh++) {
           auto chanelid = ft0.channelC()[iCh] + KminFt0cCell;
           float ampl = ft0.amplitudeC()[iCh];
+          if (ampl <= 0.f || chanelid < 0 || static_cast<std::size_t>(chanelid) >= ft0gainvalues.size() || ft0gainvalues[chanelid] <= 0.f) {
+            continue;
+          }
           auto phi = getPhiFT0(chanelid, 1);
           auto eta = getEtaFT0(chanelid, 1);
           auto gainampl = ampl / ft0gainvalues[chanelid];
@@ -876,25 +916,8 @@ struct LongrangeMaker {
           histos.fill(HIST("FT0C_Channel_vs_Amp"), chanelid, ampl);
           histos.fill(HIST("FT0C_Amp_gaincorrected"), gainampl);
           histos.fill(HIST("FT0C_Channel_vs_Amp_gaincorrected"), chanelid, gainampl);
-          histos.fill(HIST("FT0C_Channel_vs_eta"), chanelid, eta);
-          histos.fill(HIST("FT0C_Channel_vs_phi"), chanelid, phi);
-        }
-      }
-
-      for (const auto& particle : mcparticles) {
-        if (!isGenPartSelected(particle)) {
-          continue;
-        }
-        // Fill midrapidity tracks
-        if (std::abs(particle.eta()) < cfgtrksel.cfgEtaCut && particle.pt() > cfgtrksel.cfgPtCutMin && particle.pt() < cfgtrksel.cfgPtCutMax) {
-          lrmidmctracks(lrmccollision.lastIndex(), particle.pt(), particle.eta(), particle.phi(), particle.pdgCode(), particle.flags());
-        }
-        // Fill FT0 tracks
-        if (cfgfittrksel.cfgFt0aEtaMin < particle.eta() && particle.eta() < cfgfittrksel.cfgFt0aEtaMax) {
-          lrft0amctracks(lrmccollision.lastIndex(), particle.pt(), particle.eta(), particle.phi());
-        }
-        if (cfgfittrksel.cfgFt0cEtaMin < particle.eta() && particle.eta() < cfgfittrksel.cfgFt0cEtaMax) {
-          lrft0cmctracks(lrmccollision.lastIndex(), particle.pt(), particle.eta(), particle.phi());
+          histos.fill(HIST("FT0C_Channel_vs_eta"), eta, chanelid);
+          histos.fill(HIST("FT0C_Channel_vs_phi"), phi, chanelid);
         }
       }
     }
@@ -939,11 +962,13 @@ struct LongrangeMaker {
     }
   }
 
-  void processV0QA(CollTable::iterator const& col, aod::V0Datas const& V0s, TrksTable const& tracks)
+  void processV0QA(CollTable::iterator const& col, aod::V0Datas const& V0s, TrksTable const& tracks, aod::BCsWithTimestamps const&)
   {
-    if (!isEventSelected(col)) {
+    if (!isEventSelected<false>(col)) {
       return;
     }
+    auto bc = col.bc_as<aod::BCsWithTimestamps>();
+    loadEffCorrection(bc.runNumber(), bc.timestamp());
 
     float multiplicity = selColCent(col);
     if (multiplicity == -1) {
@@ -977,6 +1002,10 @@ struct LongrangeMaker {
       bool isK0sTag = checkK0s && isSelectK0s(col, v0, true);
       bool lambdaTag = checkLam && isSelectLambda<KindOfV0::kLambda>(col, v0, true);
       bool antilambdaTag = checkALam && isSelectLambda<KindOfV0::kAntiLambda>(col, v0, true);
+      if (lambdaTag && antilambdaTag) {
+        lambdaTag = false;
+        antilambdaTag = false;
+      }
 
       // ---------------- K0s ----------------
       if (isK0sTopoOnly) {
@@ -1038,66 +1067,71 @@ struct LongrangeMaker {
     return true;
   }
 
-  template <typename CheckCol>
+  template <bool fillHist = true, typename CheckCol>
   bool isEventSelected(CheckCol const& col)
   {
-    histos.fill(HIST("EventHist"), 1);
+    auto fillEvHist = [&](double bin) {
+      if constexpr (fillHist) {
+        histos.fill(HIST("EventHist"), bin);
+      }
+    };
+    fillEvHist(1);
     if (cfgevtsel.isApplyTrigTvx && !col.selection_bit(o2::aod::evsel::kIsTriggerTVX)) {
       return false;
     }
-    histos.fill(HIST("EventHist"), 2);
+    fillEvHist(2);
     if (cfgevtsel.isApplyTfborder && !col.selection_bit(o2::aod::evsel::kNoTimeFrameBorder)) {
       return false;
     }
-    histos.fill(HIST("EventHist"), 3);
+    fillEvHist(3);
     if (cfgevtsel.isApplyItsRofborder && !col.selection_bit(o2::aod::evsel::kNoITSROFrameBorder)) {
       return false;
     }
-    histos.fill(HIST("EventHist"), 4);
+    fillEvHist(4);
     if (cfgevtsel.isApplySameBunchPileup && !col.selection_bit(o2::aod::evsel::kNoSameBunchPileup)) {
       return false;
     }
-    histos.fill(HIST("EventHist"), 5);
+    fillEvHist(5);
     if (cfgevtsel.isApplyGoodZvtxFT0vsPV && !col.selection_bit(o2::aod::evsel::kIsGoodZvtxFT0vsPV)) {
       return false;
     }
-    histos.fill(HIST("EventHist"), 6);
+    fillEvHist(6);
     if (cfgevtsel.isApplyGoodITSLayersAll && !col.selection_bit(o2::aod::evsel::kIsGoodITSLayersAll)) {
       return false;
     }
-    histos.fill(HIST("EventHist"), 7);
+    fillEvHist(7);
     if (cfgevtsel.isApplyExtraCorrCut && col.multNTracksPV() > cfgevtsel.npvTracksCut && col.multFT0C() < (10 * col.multNTracksPV() - cfgevtsel.ft0cCut)) {
       return false;
     }
-    histos.fill(HIST("EventHist"), 8);
+    fillEvHist(8);
     if (cfgevtsel.isApplyNoCollInRofStandard && !col.selection_bit(o2::aod::evsel::kNoCollInRofStandard)) {
       return false;
     }
-    histos.fill(HIST("EventHist"), 9);
+    fillEvHist(9);
     if (cfgevtsel.isApplyNoCollInRofStrict && !col.selection_bit(o2::aod::evsel::kNoCollInRofStrict)) {
       return false;
     }
-    histos.fill(HIST("EventHist"), 10);
+    fillEvHist(10);
     if (cfgevtsel.isApplyNoCollInTimeRangeStandard && !col.selection_bit(o2::aod::evsel::kNoCollInTimeRangeStandard)) {
       return false;
     }
-    histos.fill(HIST("EventHist"), 11);
+    fillEvHist(11);
     if (cfgevtsel.isApplyNoCollInTimeRangeStrict && !col.selection_bit(o2::aod::evsel::kNoCollInTimeRangeStrict)) {
       return false;
     }
-    histos.fill(HIST("EventHist"), 12);
+    fillEvHist(12);
     if (cfgevtsel.isApplyNoHighMultCollInPrevRof && !col.selection_bit(o2::aod::evsel::kNoHighMultCollInPrevRof)) {
       return false;
     }
-    histos.fill(HIST("EventHist"), 13);
+    fillEvHist(13);
     if (cfgevtsel.isApplyOccuSelection && (col.trackOccupancyInTimeRange() > cfgevtsel.cfgOccuCut)) {
       return false;
     }
-    histos.fill(HIST("EventHist"), 14);
+    fillEvHist(14);
     if (std::abs(col.posZ()) >= cfgevtsel.cfgVtxCut) {
       return false;
     }
-    histos.fill(HIST("EventHist"), 15);
+    fillEvHist(15);
     return true;
   }
 
@@ -1213,14 +1247,12 @@ struct LongrangeMaker {
 
   double getPhiFT0(uint chno, int i)
   {
-    ft0Det.calculateChannelCenter();
     auto chPos = ft0Det.getChannelCenter(chno);
     return RecoDecay::phi(chPos.X() + (*offsetFT0)[i].getX(), chPos.Y() + (*offsetFT0)[i].getY());
   }
 
   double getEtaFT0(uint chno, int i)
   {
-    ft0Det.calculateChannelCenter();
     auto chPos = ft0Det.getChannelCenter(chno);
     auto x = chPos.X() + (*offsetFT0)[i].getX();
     auto y = chPos.Y() + (*offsetFT0)[i].getY();
@@ -1240,6 +1272,10 @@ struct LongrangeMaker {
     const auto& negTrack = v0.template negTrack_as<TrksTable>();
 
     if (!posTrack.hasTPC() || !negTrack.hasTPC()) {
+      return false;
+    }
+    if (cfgv0trksel.requireV0OOBPileup &&
+        !(posTrack.hasITS() || posTrack.hasTOF() || negTrack.hasITS() || negTrack.hasTOF())) {
       return false;
     }
     if (posTrack.tpcNClsCrossedRows() < cfgv0trksel.minTPCcrossedrows || negTrack.tpcNClsCrossedRows() < cfgv0trksel.minTPCcrossedrows) {
@@ -1266,6 +1302,11 @@ struct LongrangeMaker {
     float ctauK0s = v0.distovertotmom(col.posX(), col.posY(), col.posZ()) * o2::constants::physics::MassK0;
 
     if (v0.mK0Short() < cfgv0trksel.minK0sMass || v0.mK0Short() > cfgv0trksel.maxK0sMass) {
+      return false;
+    }
+    if (cfgv0trksel.rejLambdaMassWindow > 0.f &&
+        (std::abs(v0.mLambda() - o2::constants::physics::MassLambda) < cfgv0trksel.rejLambdaMassWindow ||
+         std::abs(v0.mAntiLambda() - o2::constants::physics::MassLambda) < cfgv0trksel.rejLambdaMassWindow)) {
       return false;
     }
     if (v0.qtarm() < (cfgv0trksel.minqtArmenterosForK0s * std::abs(v0.alpha()))) {
@@ -1316,6 +1357,9 @@ struct LongrangeMaker {
     if (std::abs(v0.mK0Short() - o2::constants::physics::MassK0) < cfgv0trksel.rejK0sMassWindow) {
       return false;
     }
+    if (cfgv0trksel.minqtArmenterosForLambda > 0.f && v0.qtarm() < cfgv0trksel.minqtArmenterosForLambda) {
+      return false;
+    }
 
     if (v0.v0radius() > cfgv0trksel.maxLambdaRadius || v0.v0radius() < cfgv0trksel.minLambdaRadius) {
       return false;
@@ -1356,34 +1400,40 @@ struct LongrangeMaker {
     return true;
   }
 
-  void loadEffCorrection(uint64_t timestamp)
+  void loadEffCorrection(int runNumber, uint64_t timestamp)
   {
-    if (fLoadTrkEffCorr) {
+    if (!cfgtrksel.applyEffCorr || runNumber == lastEffRun) {
       return;
     }
-    if (!cfgtrksel.cfgEffccdbPath.value.empty()) {
-      hTrkEff = ccdb->getForTimeStamp<TH3D>(cfgtrksel.cfgEffccdbPath, timestamp);
-      if (hTrkEff == nullptr) {
-        LOGF(fatal, "Could not load efficiency histogram for trigger particles from %s", cfgtrksel.cfgEffccdbPath.value.c_str());
-      }
-      LOGF(info, "Loaded efficiency histogram from %s (%p)", cfgtrksel.cfgEffccdbPath.value.c_str(), static_cast<void*>(hTrkEff));
+    if (cfgtrksel.cfgEffccdbPath.value.empty()) {
+      LOGF(fatal, "Efficiency correction is enabled but cfgEffccdbPath is empty");
     }
-    fLoadTrkEffCorr = true;
+    hTrkEff = ccdb->getForTimeStamp<TH3D>(cfgtrksel.cfgEffccdbPath, timestamp);
+    if (hTrkEff == nullptr) {
+      LOGF(fatal, "Could not load efficiency histogram for trigger particles from %s (run %d)", cfgtrksel.cfgEffccdbPath.value.c_str(), runNumber);
+    }
+    LOGF(info, "Loaded efficiency histogram from %s for run %d (%p)", cfgtrksel.cfgEffccdbPath.value.c_str(), runNumber, static_cast<void*>(hTrkEff));
+    lastEffRun = runNumber;
   }
 
   float getTrkEffCorr(float posZ, float eta, float pt)
   {
     if (!cfgtrksel.applyEffCorr || !hTrkEff) {
-      return 1.0;
+      return 1.0f;
     }
-    int zBin = hTrkEff->GetXaxis()->FindBin(posZ);
-    int etaBin = hTrkEff->GetYaxis()->FindBin(eta);
-    int ptBin = hTrkEff->GetZaxis()->FindBin(pt);
-    float effweight = 1.0 / hTrkEff->GetBinContent(zBin, etaBin, ptBin);
-    if (!std::isfinite(effweight) || effweight <= 0) {
-      return 1.0;
+    const int zBin = hTrkEff->GetXaxis()->FindBin(posZ);
+    const int etaBin = hTrkEff->GetYaxis()->FindBin(eta);
+    const int ptBin = hTrkEff->GetZaxis()->FindBin(pt);
+    if (zBin < 1 || zBin > hTrkEff->GetNbinsX() ||
+        etaBin < 1 || etaBin > hTrkEff->GetNbinsY() ||
+        ptBin < 1 || ptBin > hTrkEff->GetNbinsZ()) {
+      return 1.0f;
     }
-    return effweight;
+    const double eff = hTrkEff->GetBinContent(zBin, etaBin, ptBin);
+    if (!std::isfinite(eff) || eff <= 0.0) {
+      return 1.0f;
+    }
+    return static_cast<float>(1.0 / eff);
   }
 
   PROCESS_SWITCH(LongrangeMaker, processData, "process All collisions", false);

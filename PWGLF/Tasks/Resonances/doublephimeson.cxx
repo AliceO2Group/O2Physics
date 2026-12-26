@@ -39,10 +39,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <iterator>
+#include <stdexcept>
 #include <string>
-#include <utility>
 #include <vector>
 
 using namespace o2;
@@ -77,11 +78,15 @@ struct doublephimeson {
   Configurable<bool> useCrossPairRejection{"useCrossPairRejection", true, "Use cross pair phi signal compatibilaty"};
   Configurable<bool> cfgFillDataDrivenPhiResolution{
     "cfgFillDataDrivenPhiResolution", true,
-    "Fill the single-phi daughter-kinematics sparse used for data-driven X resolution and inter-dataset momentum-scale calibration"};
+    "Fill compact raw single-phi mass versus pT for momentum-response calibration"};
+  Configurable<float> cfgCalibrationYMax{"cfgCalibrationYMax", 0.8f, "Maximum absolute phi rapidity for compact calibration"};
+  Configurable<float> cfgCalibrationMinKaonPt{"cfgCalibrationMinKaonPt", 0.15f, "Minimum daughter pT for calibration"};
+  Configurable<float> cfgCalibrationTrackEtaMax{"cfgCalibrationTrackEtaMax", 0.8f, "Maximum absolute daughter eta for calibration"};
+  Configurable<int> cfgCalibrationPIDStrategy{"cfgCalibrationPIDStrategy", 2003, "PID strategy for calibration only (match MC PIDStrategy)"};
 
   Configurable<bool> cfgFillSelectedXResolutionSparse{
-    "cfgFillSelectedXResolutionSparse", true,
-    "Fill compact selected-X candidate sparse for data-driven X mass-resolution study"};
+    "cfgFillSelectedXResolutionSparse", false,
+    "Fill optional compact per-phi projections of selected X candidates"};
   Configurable<float> cfgSelectedXResolutionMassLow{
     "cfgSelectedXResolutionMassLow", 2.63f,
     "Lower M(phi-phi) edge for selected-X resolution sparse (GeV/c^2)"};
@@ -91,6 +96,24 @@ struct doublephimeson {
   Configurable<float> cfgSelectedXResolutionPtMin{
     "cfgSelectedXResolutionPtMin", 9.0f,
     "Minimum pT(phi-phi) for selected-X resolution sparse (GeV/c)"};
+
+  struct : ConfigurableGroup {
+    Configurable<bool> cfgFillPDGResponse{"cfgFillPDGResponse", false, "Fill separate PDG-calibrated phi and double-phi spectra in opti5"};
+    Configurable<double> cfgPDGA{"cfgPDGA", 0., "Total relative curvature bias"};
+    Configurable<double> cfgPDGB{"cfgPDGB", 0., "Total curvature offset (c/GeV)"};
+    Configurable<double> cfgPDGC{"cfgPDGC", 0., "Total low momentum relative curvature bias"};
+    Configurable<double> cfgPDGD{"cfgPDGD", 0., "Total curvature turnover (c/GeV)^2"};
+    Configurable<double> cfgLowPtScale{"cfgLowPtScale", 0.6, "Low momentum transition scale (GeV/c)"};
+    Configurable<float> cfgResponseMassLow{"cfgResponseMassLow", 2.42f, "Minimum reconstructed parent mass (GeV/c^2)"};
+    Configurable<float> cfgResponseMassHigh{"cfgResponseMassHigh", 2.90f, "Maximum reconstructed parent mass (GeV/c^2)"};
+    Configurable<float> cfgResponsePtMin{"cfgResponsePtMin", 9.f, "Minimum reconstructed parent pT (GeV/c)"};
+    Configurable<float> cfgResponsePtMax{"cfgResponsePtMax", 50.f, "Maximum reconstructed parent pT (GeV/c)"};
+    Configurable<float> cfgResponseYMax{"cfgResponseYMax", -1.f, "Maximum absolute parent rapidity; negative disables cut"};
+    Configurable<double> cfgResponseDeltaMass{"cfgResponseDeltaMass", 0.005, "Radius of circular two-phi mass selection (GeV/c^2)"};
+    Configurable<double> cfgResponsePhiMassCenter{"cfgResponsePhiMassCenter", static_cast<double>(o2::constants::physics::MassPhi), "Centre of circular two-phi mass selection (GeV/c^2)"};
+    Configurable<float> cfgResponseSkimMassLow{"cfgResponseSkimMassLow", 1.00f, "Raw upstream phi mass lower edge (GeV/c^2)"};
+    Configurable<float> cfgResponseSkimMassHigh{"cfgResponseSkimMassHigh", 1.04f, "Raw upstream phi mass upper edge (GeV/c^2)"};
+  } pdg;
 
   // Optional 2025 -> 2026 kaon momentum-scale correction used only in
   // processopti5. The selected calibration model is a sigmoid plus a quadratic
@@ -281,6 +304,21 @@ struct doublephimeson {
   // Initialize the ananlysis task
   void init(o2::framework::InitContext&)
   {
+    if (pdg.cfgFillPDGResponse.value) {
+      if (!std::isfinite(pdg.cfgPDGA.value) || !std::isfinite(pdg.cfgPDGB.value) ||
+          !std::isfinite(pdg.cfgPDGC.value) || !std::isfinite(pdg.cfgPDGD.value) || pdg.cfgPDGD.value < 0. ||
+          !std::isfinite(pdg.cfgLowPtScale.value) || !(pdg.cfgLowPtScale.value > 0.) ||
+          !(1. + pdg.cfgPDGA.value > 0.) || !(1. + pdg.cfgPDGA.value + pdg.cfgPDGC.value > 0.) ||
+          !(pdg.cfgResponseMassLow.value < pdg.cfgResponseMassHigh.value) ||
+          !(pdg.cfgResponsePtMin.value < pdg.cfgResponsePtMax.value) ||
+          !(pdg.cfgResponseDeltaMass.value > 0.) ||
+          !(pdg.cfgResponseSkimMassLow.value < pdg.cfgResponseSkimMassHigh.value)) {
+        throw std::invalid_argument("Invalid PDG response configuration");
+      }
+      if (cfgApplyKaonMomentumCorrection.value) {
+        throw std::invalid_argument("Disable the legacy kaon correction when using cfgFillPDGResponse");
+      }
+    }
     // register histograms
     histos.add("hnsigmaTPCKaonPlusBefore", "hnsigmaTPCKaonPlusBefore", kTH2F, {{1000, -3.0, 3.0f}, {100, 0.0f, 10.0f}});
     histos.add("hnsigmaTPCKaonMinusBefore", "hnsigmaTPCKaonMinusBefore", kTH2F, {{1000, -3.0, 3.0f}, {100, 0.0f, 10.0f}});
@@ -318,10 +356,7 @@ struct doublephimeson {
     const AxisSpec thnAxisFitChi2Ndf{configThnAxisFitChi2Ndf, "#chi^{2}/NDF"};
     const AxisSpec thnAxisRmsDcaSig{configThnAxisRmsDcaSig, "RMS DCA significance"};
 
-    const AxisSpec ddPhiMassAxis{cfgDDPhiMassAxis, "m_{K^{+}K^{-}} (GeV/c^{2})"};
     const AxisSpec ddCalibKaonPtAxis{cfgDDCalibKaonPtAxis, "p_{T,K} (GeV/c)"};
-    const AxisSpec ddCalibKaonEtaAxis{cfgDDCalibKaonEtaAxis, "#eta_{K}"};
-    const AxisSpec ddCalibDeltaPhiAxis{cfgDDCalibDeltaPhiAxis, "#Delta#varphi_{K^{+}K^{-}}"};
     const AxisSpec ddPhiPtAxis{cfgDDPhiPtAxis, "p_{T,#phi} (GeV/c)"};
 
     const AxisSpec ddSelectedXPtAxis{cfgDDSelectedXPtAxis, "p_{T,X} (GeV/c)"};
@@ -352,8 +387,7 @@ struct doublephimeson {
                 thnAxisInvMassPhi,      // m(phi1)
                 thnAxisInvMassPhi,      // m(phi2)
                 thnAxisInvMassDeltaPhi, // DeltaM_phi
-                thnAxisPtCorr,
-                thnAxisNumPhi}); // pT correlation variable
+                thnAxisPtCorr});
 
     histos.add("SEMassDoublePhi", "SEMassDoublePhi", HistType::kTHnSparseF,
                {thnAxisInvMass, // M(phi-phi)
@@ -368,46 +402,39 @@ struct doublephimeson {
 
     histos.add("SEMassUnlike_VertexVars", "SEMassUnlike_VertexVars", HistType::kTHnSparseF, {thnAxisInvMass, thnAxisPt, thnAxisInvMassDeltaPhi, thnAxisInvMassPhi, thnAxisInvMassPhi, thnAxisDecayLength, thnAxisFitChi2Ndf, thnAxisRmsDcaSig});
 
-    // Single-phi calibration input. Axis order:
-    //   0 m(KK), 1 pT(K+), 2 pT(K-), 3 eta(K+), 4 eta(K-),
-    //   5 DeltaPhi(K+,K-), 6 pT(phi).
-    // It is intentionally filled BEFORE minPhiMass/maxPhiMass are applied.
-    histos.add("PhiMassResolutionDataDriven", "PhiMassResolutionDataDriven",
-               HistType::kTHnSparseF,
-               {ddPhiMassAxis, ddCalibKaonPtAxis, ddCalibKaonPtAxis,
-                ddCalibKaonEtaAxis, ddCalibKaonEtaAxis,
-                ddCalibDeltaPhiAxis, ddPhiPtAxis});
-
-    // Selected-X candidate-level resolution sparse.  Filled only for
-    //   cfgSelectedXResolutionMassLow < M(phi-phi) < cfgSelectedXResolutionMassHigh
-    //   pT(phi-phi) > cfgSelectedXResolutionPtMin.
-    //
-    // Axis order:
-    //   0 pT(X)
-    //   1 m(phi1)
-    //   2 m(phi2)
-    //   3 pT(phi1)
-    //   4 pT(phi2)
-    //   5 pT(K+ from phi1)
-    //   6 pT(K- from phi1)
-    //   7 pT(K+ from phi2)
-    //   8 pT(K- from phi2)
-    //
-    // No eta axes and no M(phi-phi) axis are stored.
-    histos.add("SelectedXResolutionDataDriven", "SelectedXResolutionDataDriven",
-               HistType::kTHnSparseF,
-               {ddSelectedXPtAxis,
-                ddPhiMassAxis, ddPhiMassAxis,
-                ddPhiPtAxis, ddPhiPtAxis,
-                ddCalibKaonPtAxis, ddCalibKaonPtAxis,
-                ddCalibKaonPtAxis, ddCalibKaonPtAxis});
+    if (cfgFillDataDrivenPhiResolution.value) {
+      const AxisSpec calibMass{480, 0.98, 1.10, "m_{KK} (GeV/c^{2})"};
+      const AxisSpec calibPt{std::vector<double>{0., 0.5, 1., 1.5, 2., 3., 4., 5., 7., 9., 12., 16., 24., 50., 100.}, "p_{T,#phi} (GeV/c)"};
+      histos.add("Calibration/hPhiMassVsPt", "Raw unlike-sign phi candidates;M_rec;pT_rec", HistType::kTH2D, {calibMass, calibPt});
+    }
+    if (pdg.cfgFillPDGResponse.value) {
+      const AxisSpec calibMass{480, 0.98, 1.10, "m_{KK} (GeV/c^{2})"};
+      const AxisSpec calibPt{std::vector<double>{0., 0.5, 1., 1.5, 2., 3., 4., 5., 7., 9., 12., 16., 24., 50., 100.}, "p_{T,#phi} (GeV/c)"};
+      const AxisSpec parentMass{156, 2.18, 3.428, "4K mass (GeV/c^2)"};
+      const AxisSpec parentPt{std::vector<double>{0., 1., 2., 3., 4., 5., 6., 7., 8., 9., 10., 12., 15., 20., 25., 30., 40., 50., 75., 100., 200.}, "Parent pT (GeV/c)"};
+      const AxisSpec phiMass{80, 1.00, 1.04, "KK mass (GeV/c^2)"};
+      histos.add("Calibration/hPhiMassRawForPDG", "Raw unlike-sign phi mass in the correction sample", HistType::kTH2D, {calibMass, calibPt});
+      histos.add("Calibration/hPhiMassCorrectedVsPt", "Corrected unlike-sign phi mass", HistType::kTH2D, {calibMass, calibPt});
+      histos.add("Calibration/PDG/Raw/hMassVsPt", "Raw selected 4K mass and pT", HistType::kTH2D, {parentMass, parentPt});
+      histos.add("Calibration/PDG/Corrected/hMassVsPt", "Corrected selected 4K mass and pT", HistType::kTH2D, {parentMass, parentPt});
+      histos.add("Calibration/PDG/Raw/hPhiMassCorrelation", "Raw parent mass, pT and two KK masses before circular cut", HistType::kTHnSparseF, {parentMass, parentPt, phiMass, phiMass});
+      histos.add("Calibration/PDG/Corrected/hPhiMassCorrelation", "Corrected parent mass, pT and two KK masses before circular cut", HistType::kTHnSparseF, {parentMass, parentPt, phiMass, phiMass});
+      histos.add("Calibration/PDG/hCorrectionQA", "Correction status (0 attempted, 1 success, 2 failure)", HistType::kTH1D, {{3, -0.5, 2.5}});
+    }
+    if (cfgFillSelectedXResolutionSparse.value) {
+      // Separate per-phi projections: NOT a joint four-kaon response table.
+      histos.add("Calibration/hSelectedXPhi1", "X pT, phi pT, K+ pT, K- pT", HistType::kTHnSparseF,
+                 {ddSelectedXPtAxis, ddPhiPtAxis, ddCalibKaonPtAxis, ddCalibKaonPtAxis});
+      histos.add("Calibration/hSelectedXPhi2", "X pT, phi pT, K+ pT, K- pT", HistType::kTHnSparseF,
+                 {ddSelectedXPtAxis, ddPhiPtAxis, ddCalibKaonPtAxis, ddCalibKaonPtAxis});
+    }
   }
 
   // get kstar
-  TLorentzVector trackSum, PartOneCMS, PartTwoCMS, trackRelK;
   float getkstar(const TLorentzVector& part1,
                  const TLorentzVector& part2)
   {
+    TLorentzVector trackSum, PartOneCMS, PartTwoCMS, trackRelK;
     // const TLorentzVector trackSum = part1 + part2;
     trackSum = part1 + part2;
     const float beta = trackSum.Beta();
@@ -453,11 +480,11 @@ struct doublephimeson {
   }
 
   // get cosTheta
-  TLorentzVector daughterCMS;
-  ROOT::Math::XYZVector threeVecDauCM, threeVecMother;
   float getCosTheta(const TLorentzVector& mother,
                     const TLorentzVector& daughter)
   {
+    TLorentzVector daughterCMS;
+    ROOT::Math::XYZVector threeVecDauCM, threeVecMother;
     threeVecMother = mother.Vect();
     const float beta = mother.Beta();
     const float betax = beta * std::cos(mother.Phi()) * std::sin(mother.Theta());
@@ -481,52 +508,50 @@ struct doublephimeson {
         // TPC-only branch
         if (ptcand < 0.5f) {
           return std::abs(nsigmaTPC) < cutNsigmaTPC;
-        } else {
-          return nsigmaTPC > -2.0f &&
-                 nsigmaTPC < cutNsigmaTPC;
         }
-
-      } else {
-        // TPC+TOF branch
-        const float radius2 =
-          nsigmaTPC * nsigmaTPC +
-          nsigmaTOF * nsigmaTOF;
-
-        if (radius2 >= radius2Max) {
-          return false;
-        }
-
-        // Circle only below 2 GeV/c
-        if (ptcand < 2.0f) {
-          return true;
-        }
-
-        float slope = 0.0f;
-        float intercept = 0.0f;
-
-        if (ptcand < 2.5f) {
-          slope = 1.29f;
-          intercept = 3.34f;
-        } else if (ptcand < 3.0f) {
-          slope = 0.94f;
-          intercept = 2.45f;
-        } else if (ptcand < 4.0f) {
-          slope = 0.62f;
-          intercept = 1.55f;
-        } else if (ptcand < 5.0f) {
-          slope = 0.32f;
-          intercept = 1.45f;
-        } else if (ptcand < 7.0f) {
-          slope = 0.22f;
-          intercept = 1.35f;
-        } else {
-          slope = 0.10f;
-          intercept = 1.25f;
-        }
-
-        return nsigmaTPC <
-               slope * nsigmaTOF + intercept;
+        return nsigmaTPC > -2.0f &&
+               nsigmaTPC < cutNsigmaTPC;
       }
+
+      // TPC+TOF branch
+      const float radius2 =
+        nsigmaTPC * nsigmaTPC +
+        nsigmaTOF * nsigmaTOF;
+
+      if (radius2 >= radius2Max) {
+        return false;
+      }
+
+      // Circle only below 2 GeV/c
+      if (ptcand < 2.0f) {
+        return true;
+      }
+
+      float slope = 0.0f;
+      float intercept = 0.0f;
+
+      if (ptcand < 2.5f) {
+        slope = 1.29f;
+        intercept = 3.34f;
+      } else if (ptcand < 3.0f) {
+        slope = 0.94f;
+        intercept = 2.45f;
+      } else if (ptcand < 4.0f) {
+        slope = 0.62f;
+        intercept = 1.55f;
+      } else if (ptcand < 5.0f) {
+        slope = 0.32f;
+        intercept = 1.45f;
+      } else if (ptcand < 7.0f) {
+        slope = 0.22f;
+        intercept = 1.35f;
+      } else {
+        slope = 0.10f;
+        intercept = 1.25f;
+      }
+
+      return nsigmaTPC <
+             slope * nsigmaTOF + intercept;
     }
 
     if (PIDStrategy == 2004) {
@@ -536,39 +561,38 @@ struct doublephimeson {
       if (!hasTOF) {
         // No TOF hit
         return std::abs(nsigmaTPC) < 2.0f;
-
-      } else {
-        // TOF hit present
-
-        if (ptcand < 2.0f) {
-          // No TPC or TOF PID cut
-          return true;
-        }
-
-        if (ptcand < 2.5f) {
-          return !(nsigmaTPC > 1.5f &&
-                   nsigmaTOF < -1.6f);
-        }
-
-        if (ptcand < 3.0f) {
-          return !(nsigmaTPC > 1.0f &&
-                   nsigmaTOF < -1.0f);
-        }
-
-        if (ptcand < 3.5f) {
-          return !(nsigmaTPC > 1.0f &&
-                   nsigmaTOF < -0.8f);
-        }
-
-        if (ptcand < 4.5f) {
-          return !(nsigmaTPC > 1.0f &&
-                   nsigmaTOF < -0.5f);
-        }
-
-        // pT >= 4.5 GeV/c
-        return !(nsigmaTPC > 1.0f &&
-                 nsigmaTOF < 1.0f);
       }
+
+      // TOF hit present
+
+      if (ptcand < 2.0f) {
+        // No TPC or TOF PID cut
+        return true;
+      }
+
+      if (ptcand < 2.5f) {
+        const bool rejectedByPID = nsigmaTPC > 1.5f && nsigmaTOF < -1.6f;
+        return !rejectedByPID;
+      }
+
+      if (ptcand < 3.0f) {
+        const bool rejectedByPID = nsigmaTPC > 1.0f && nsigmaTOF < -1.0f;
+        return !rejectedByPID;
+      }
+
+      if (ptcand < 3.5f) {
+        const bool rejectedByPID = nsigmaTPC > 1.0f && nsigmaTOF < -0.8f;
+        return !rejectedByPID;
+      }
+
+      if (ptcand < 4.5f) {
+        const bool rejectedByPID = nsigmaTPC > 1.0f && nsigmaTOF < -0.5f;
+        return !rejectedByPID;
+      }
+
+      // pT >= 4.5 GeV/c
+      const bool rejectedByPID = nsigmaTPC > 1.0f && nsigmaTOF < 1.0f;
+      return !rejectedByPID;
     }
 
     if (PIDStrategy == 1000) {
@@ -675,7 +699,8 @@ struct doublephimeson {
       if (ptcand < 1.2) {
         if (TOFHit == 1 && std::sqrt(nsigmaTOF * nsigmaTOF + nsigmaTPC * nsigmaTPC) < 2.5) {
           return true;
-        } else if (TOFHit != 1) {
+        }
+        if (TOFHit != 1) {
           if (ptcand < 0.5 && nsigmaTPC > -2.0 && nsigmaTPC < 2.5) {
             return true;
           }
@@ -715,21 +740,27 @@ struct doublephimeson {
         hasTOF && std::sqrt(nsigmaTOF * nsigmaTOF + nsigmaTPC * nsigmaTPC) < 2.5;
 
       if (ptcand < 0.5) {
-        if (passTPC_low)
+        if (passTPC_low) {
           return true;
+        }
       } else if (ptcand < 0.7) {
-        if (hasTOF && passTPC_TOF)
+        if (hasTOF && passTPC_TOF) {
           return true;
-        if (!hasTOF && passTPC_midNoTOF)
+        }
+        if (!hasTOF && passTPC_midNoTOF) {
           return true;
+        }
       } else if (ptcand < 1.1) {
-        if (passTPC_TOF)
+        if (passTPC_TOF) {
           return true;
+        }
       } else {
-        if (hasTOF && passTPC_TOF)
+        if (hasTOF && passTPC_TOF) {
           return true;
-        if (!hasTOF && passTPC_highNoTOF)
+        }
+        if (!hasTOF && passTPC_highNoTOF) {
           return true;
+        }
       }
     }
 
@@ -737,7 +768,8 @@ struct doublephimeson {
       if (ptcand < 1.2) {
         if (TOFHit == 1 && std::sqrt(nsigmaTOF * nsigmaTOF + nsigmaTPC * nsigmaTPC) < 2.5) {
           return true;
-        } else if (TOFHit != 1) {
+        }
+        if (TOFHit != 1) {
           if (ptcand < 0.5 && nsigmaTPC > -2.0 && nsigmaTPC < 2.5) {
             return true;
           }
@@ -769,7 +801,8 @@ struct doublephimeson {
       if (ptcand < 1.0) {
         if (TOFHit == 1 && std::sqrt(nsigmaTOF * nsigmaTOF + nsigmaTPC * nsigmaTPC) < 2.5) {
           return true;
-        } else if (TOFHit != 1) {
+        }
+        if (TOFHit != 1) {
           if (ptcand < 0.5 && nsigmaTPC > -2.0 && nsigmaTPC < 2.5) {
             return true;
           }
@@ -941,54 +974,66 @@ struct doublephimeson {
       // pT <= 0.5 GeV/c (TPC-only)
       if (ptcand <= 0.5f) {
         if (ptcand < 0.4f) {
-          if (nsigmaTPC > -2.7f && nsigmaTPC < 2.3f)
+          if (nsigmaTPC > -2.7f && nsigmaTPC < 2.3f) {
             return true;
+          }
         } else {
-          if (nsigmaTPC > -2.5f && nsigmaTPC < 2.5f)
+          if (nsigmaTPC > -2.5f && nsigmaTPC < 2.5f) {
             return true;
+          }
         }
       } else if (ptcand > 0.5f && ptcand < 1.0f) {
         // 0.5 < pT < 1.0 GeV/c
         if (TOFHit == 1) {
-          if (TMath::Sqrt(nsigmaTPC * nsigmaTPC + nsigmaTOF * nsigmaTOF) < 2.5f)
+          if (TMath::Sqrt(nsigmaTPC * nsigmaTPC + nsigmaTOF * nsigmaTOF) < 2.5f) {
             return true;
+          }
         } else {
           if (ptcand >= 0.5f && ptcand < 0.6f) {
-            if (nsigmaTPC > -1.5f && nsigmaTPC < 2.5f)
+            if (nsigmaTPC > -1.5f && nsigmaTPC < 2.5f) {
               return true;
+            }
           } else if (ptcand >= 0.6f && ptcand < 0.7f) {
-            if (nsigmaTPC > -0.75f && nsigmaTPC < 2.5f)
+            if (nsigmaTPC > -0.75f && nsigmaTPC < 2.5f) {
               return true;
+            }
           } else if (ptcand >= 0.7f && ptcand < 0.8f) {
-            if (nsigmaTPC > -0.3f && nsigmaTPC < 2.5f)
+            if (nsigmaTPC > -0.3f && nsigmaTPC < 2.5f) {
               return true;
+            }
           } else { // 0.8 - 1.0
-            if (nsigmaTPC > 0.0f && nsigmaTPC < 2.5f)
+            if (nsigmaTPC > 0.0f && nsigmaTPC < 2.5f) {
               return true;
+            }
           }
         }
       } else if (ptcand >= 1.0f && ptcand < 1.8f) {
         // 1.0 <= pT < 1.8 GeV/c
         if (TOFHit == 1) {
-          if (TMath::Sqrt(nsigmaTPC * nsigmaTPC + nsigmaTOF * nsigmaTOF) < 2.5f)
+          if (TMath::Sqrt(nsigmaTPC * nsigmaTPC + nsigmaTOF * nsigmaTOF) < 2.5f) {
             return true;
+          }
         } else {
-          if (nsigmaTPC > -2.0f && nsigmaTPC < 0.0f)
+          if (nsigmaTPC > -2.0f && nsigmaTPC < 0.0f) {
             return true;
+          }
         }
       } else if (ptcand >= 1.8f && ptcand < 5.0f) {
         // 1.8 < pT < 5.0 GeV/c
         if (TOFHit == 1) {
-          if (TMath::Sqrt(nsigmaTPC * nsigmaTPC + nsigmaTOF * nsigmaTOF) < 2.0f)
+          if (TMath::Sqrt(nsigmaTPC * nsigmaTPC + nsigmaTOF * nsigmaTOF) < 2.0f) {
             return true;
+          }
         } else {
-          if (nsigmaTPC > -2.5f && nsigmaTPC < 1.0f)
+          if (nsigmaTPC > -2.5f && nsigmaTPC < 1.0f) {
             return true;
+          }
         }
       } else {
         // pT >= 5.0 GeV/c (TPC-only, low stats)
-        if (nsigmaTPC > -2.5f && nsigmaTPC < 1.5f)
+        if (nsigmaTPC > -2.5f && nsigmaTPC < 1.5f) {
           return true;
+        }
       }
     }
     return false;
@@ -1332,7 +1377,7 @@ struct doublephimeson {
         kaonminus2.push_back(temp7);
       }
     }
-    if (exoticresonance.size() == 0) {
+    if (exoticresonance.empty()) {
       return;
     }
     // LOGF(info, "Total number of exotic: %d", exoticresonance.size());
@@ -1429,8 +1474,9 @@ struct doublephimeson {
 
   void processopti3(aod::RedPhiEvents::iterator const& collision, aod::PhiTracks const& phitracks)
   {
-    if (additionalEvsel && (collision.numPos() < 2 || collision.numNeg() < 2))
+    if (additionalEvsel && (collision.numPos() < 2 || collision.numNeg() < 2)) {
       return;
+    }
 
     // --- φ multiplicity with PID ---
     int phimult = 0;
@@ -1441,14 +1487,18 @@ struct doublephimeson {
       histos.fill(HIST("hnsigmaTPCTOFKaonBefore"), t.phid1TPC(), t.phid1TOF(), kpluspt);
       histos.fill(HIST("hnsigmaTPCKaonPlusBefore"), t.phid1TPC(), kpluspt);
       histos.fill(HIST("hnsigmaTPCKaonMinusBefore"), t.phid2TPC(), kminuspt);
-      if (t.phiMass() < minPhiMass1 || t.phiMass() > maxPhiMass1)
+      if (t.phiMass() < minPhiMass1 || t.phiMass() > maxPhiMass1) {
         continue;
-      if (kpluspt > maxKaonPt || kminuspt > maxKaonPt)
+      }
+      if (kpluspt > maxKaonPt || kminuspt > maxKaonPt) {
         continue;
-      if (!selectionPID(t.phid1TPC(), t.phid1TOF(), t.phid1TOFHit(), strategyPID1, kpluspt))
+      }
+      if (!selectionPID(t.phid1TPC(), t.phid1TOF(), t.phid1TOFHit(), strategyPID1, kpluspt)) {
         continue;
-      if (!selectionPID(t.phid2TPC(), t.phid2TOF(), t.phid2TOFHit(), strategyPID2, kminuspt))
+      }
+      if (!selectionPID(t.phid2TPC(), t.phid2TOF(), t.phid2TOFHit(), strategyPID2, kminuspt)) {
         continue;
+      }
       // PID QA after
       histos.fill(HIST("hnsigmaTPCTOFKaon"), t.phid1TPC(), t.phid1TOF(), kpluspt);
       histos.fill(HIST("hnsigmaTPCKaonPlus"), t.phid1TPC(), kpluspt);
@@ -1456,8 +1506,9 @@ struct doublephimeson {
 
       ++phimult;
     }
-    if (phimult < 2)
+    if (phimult < 2) {
       return;
+    }
 
     // --- helpers ---
     constexpr double mPhiPDG = 1.019461; // GeV/c^2
@@ -1506,12 +1557,15 @@ struct doublephimeson {
       const double kplus1pt = std::hypot(t1.phid1Px(), t1.phid1Py());
       const double kminus1pt = std::hypot(t1.phid2Px(), t1.phid2Py());
 
-      if (kplus1pt > maxKaonPt || kminus1pt > maxKaonPt)
+      if (kplus1pt > maxKaonPt || kminus1pt > maxKaonPt) {
         continue;
-      if (!selectionPID(t1.phid1TPC(), t1.phid1TOF(), t1.phid1TOFHit(), strategyPID1, kplus1pt))
+      }
+      if (!selectionPID(t1.phid1TPC(), t1.phid1TOF(), t1.phid1TOFHit(), strategyPID1, kplus1pt)) {
         continue;
-      if (!selectionPID(t1.phid2TPC(), t1.phid2TOF(), t1.phid2TOFHit(), strategyPID2, kminus1pt))
+      }
+      if (!selectionPID(t1.phid2TPC(), t1.phid2TOF(), t1.phid2TOFHit(), strategyPID2, kminus1pt)) {
         continue;
+      }
 
       TLorentzVector phi1, k1p, k1m;
       phi1.SetXYZM(t1.phiPx(), t1.phiPy(), t1.phiPz(), t1.phiMass());
@@ -1519,47 +1573,58 @@ struct doublephimeson {
       k1m.SetXYZM(t1.phid2Px(), t1.phid2Py(), t1.phid2Pz(), 0.493);
 
       // φ mass windows
-      if (t1.phiMass() < minPhiMass1 || t1.phiMass() > maxPhiMass1)
+      if (t1.phiMass() < minPhiMass1 || t1.phiMass() > maxPhiMass1) {
         continue;
-      if (phi1.Pt() < minPhiPt || phi1.Pt() > maxPhiPt)
+      }
+      if (phi1.Pt() < minPhiPt || phi1.Pt() > maxPhiPt) {
         continue;
+      }
 
       const auto id1 = t1.index();
 
       for (auto const& t2 : phitracks) {
         const auto id2 = t2.index();
-        if (id2 <= id1)
+        if (id2 <= id1) {
           continue;
+        }
 
         const double kplus2pt = std::hypot(t2.phid1Px(), t2.phid1Py());
         const double kminus2pt = std::hypot(t2.phid2Px(), t2.phid2Py());
-        if (kplus2pt > maxKaonPt || kminus2pt > maxKaonPt)
+        if (kplus2pt > maxKaonPt || kminus2pt > maxKaonPt) {
           continue;
-        if (!selectionPID(t2.phid1TPC(), t2.phid1TOF(), t2.phid1TOFHit(), strategyPID1, kplus2pt))
+        }
+        if (!selectionPID(t2.phid1TPC(), t2.phid1TOF(), t2.phid1TOFHit(), strategyPID1, kplus2pt)) {
           continue;
-        if (!selectionPID(t2.phid2TPC(), t2.phid2TOF(), t2.phid2TOFHit(), strategyPID2, kminus2pt))
+        }
+        if (!selectionPID(t2.phid2TPC(), t2.phid2TOF(), t2.phid2TOFHit(), strategyPID2, kminus2pt)) {
           continue;
+        }
 
         // block shared same-sign daughters
-        if ((t1.phid1Index() == t2.phid1Index()) || (t1.phid2Index() == t2.phid2Index()))
+        if ((t1.phid1Index() == t2.phid1Index()) || (t1.phid2Index() == t2.phid2Index())) {
           continue;
+        }
 
         TLorentzVector phi2, k2p, k2m;
         phi2.SetXYZM(t2.phiPx(), t2.phiPy(), t2.phiPz(), t2.phiMass());
         k2p.SetXYZM(t2.phid1Px(), t2.phid1Py(), t2.phid1Pz(), 0.493);
         k2m.SetXYZM(t2.phid2Px(), t2.phid2Py(), t2.phid2Pz(), 0.493);
-        if (t2.phiMass() < minPhiMass2 || t2.phiMass() > maxPhiMass2)
+        if (t2.phiMass() < minPhiMass2 || t2.phiMass() > maxPhiMass2) {
           continue;
-        if (phi1.Pt() < minPhiPt || phi1.Pt() > maxPhiPt)
+        }
+        if (phi1.Pt() < minPhiPt || phi1.Pt() > maxPhiPt) {
           continue;
+        }
         // Δm cut (configurable)
         const double dM = deltaMPhi(phi1.M(), phi2.M());
-        if (dM > maxDeltaMPhi)
+        if (dM > maxDeltaMPhi) {
           continue;
+        }
 
         TLorentzVector pair = phi1 + phi2;
-        if (pair.M() < minExoticMass || pair.M() > maxExoticMass)
+        if (pair.M() < minExoticMass || pair.M() > maxExoticMass) {
           continue;
+        }
         histos.fill(HIST("hPhiMass"), phi1.M(), phi2.M(), pair.Pt());
         // daughter ΔR QA and minΔR (NO CUT anymore)
         ROOT::Math::PtEtaPhiMVector k1pV(k1p.Pt(), k1p.Eta(), k1p.Phi(), 0.493);
@@ -1580,8 +1645,9 @@ struct doublephimeson {
       }
     }
 
-    if (pairV.empty())
+    if (pairV.empty()) {
       return;
+    }
 
     // --- fill the single THnSparse ---
     for (size_t i = 0; i < pairV.size(); ++i) {
@@ -1610,8 +1676,9 @@ struct doublephimeson {
 
   void processopti4(aod::RedPhiEvents::iterator const& collision, aod::PhiTracks const& phitracks)
   {
-    if (additionalEvsel && (collision.numPos() < 2 || collision.numNeg() < 2))
+    if (additionalEvsel && (collision.numPos() < 2 || collision.numNeg() < 2)) {
       return;
+    }
 
     // --- φ multiplicity with PID ---
     int phimult = 0;
@@ -1624,14 +1691,18 @@ struct doublephimeson {
       histos.fill(HIST("hnsigmaTPCKaonPlusBefore"), t.phid1TPC(), kpluspt);
       histos.fill(HIST("hnsigmaTPCKaonMinusBefore"), t.phid2TPC(), kminuspt);
 
-      if (t.phiMass() < minPhiMass1 || t.phiMass() > maxPhiMass1)
+      if (t.phiMass() < minPhiMass1 || t.phiMass() > maxPhiMass1) {
         continue;
-      if (kpluspt > maxKaonPt || kminuspt > maxKaonPt)
+      }
+      if (kpluspt > maxKaonPt || kminuspt > maxKaonPt) {
         continue;
-      if (!selectionPID(t.phid1TPC(), t.phid1TOF(), t.phid1TOFHit(), strategyPID1, kpluspt))
+      }
+      if (!selectionPID(t.phid1TPC(), t.phid1TOF(), t.phid1TOFHit(), strategyPID1, kpluspt)) {
         continue;
-      if (!selectionPID(t.phid2TPC(), t.phid2TOF(), t.phid2TOFHit(), strategyPID2, kminuspt))
+      }
+      if (!selectionPID(t.phid2TPC(), t.phid2TOF(), t.phid2TOFHit(), strategyPID2, kminuspt)) {
         continue;
+      }
 
       // PID QA after
       histos.fill(HIST("hnsigmaTPCTOFKaon"), t.phid1TPC(), t.phid1TOF(), kpluspt);
@@ -1640,8 +1711,9 @@ struct doublephimeson {
 
       ++phimult;
     }
-    if (phimult < 2)
+    if (phimult < 2) {
       return;
+    }
 
     // --- helpers ---
     constexpr double mPhiPDG = o2::constants::physics::MassPhi; // GeV/c^2
@@ -1696,12 +1768,15 @@ struct doublephimeson {
       const double kplus1pt = std::hypot(t1.phid1Px(), t1.phid1Py());
       const double kminus1pt = std::hypot(t1.phid2Px(), t1.phid2Py());
 
-      if (kplus1pt > maxKaonPt || kminus1pt > maxKaonPt)
+      if (kplus1pt > maxKaonPt || kminus1pt > maxKaonPt) {
         continue;
-      if (!selectionPID(t1.phid1TPC(), t1.phid1TOF(), t1.phid1TOFHit(), strategyPID1, kplus1pt))
+      }
+      if (!selectionPID(t1.phid1TPC(), t1.phid1TOF(), t1.phid1TOFHit(), strategyPID1, kplus1pt)) {
         continue;
-      if (!selectionPID(t1.phid2TPC(), t1.phid2TOF(), t1.phid2TOFHit(), strategyPID2, kminus1pt))
+      }
+      if (!selectionPID(t1.phid2TPC(), t1.phid2TOF(), t1.phid2TOFHit(), strategyPID2, kminus1pt)) {
         continue;
+      }
 
       TLorentzVector phi1, k1p, k1m;
       phi1.SetXYZM(t1.phiPx(), t1.phiPy(), t1.phiPz(), t1.phiMass());
@@ -1709,31 +1784,38 @@ struct doublephimeson {
       k1m.SetXYZM(t1.phid2Px(), t1.phid2Py(), t1.phid2Pz(), mKPDG);
 
       // φ1 mass window + φ1 pT
-      if (t1.phiMass() < minPhiMass1 || t1.phiMass() > maxPhiMass1)
+      if (t1.phiMass() < minPhiMass1 || t1.phiMass() > maxPhiMass1) {
         continue;
-      if (phi1.Pt() < minPhiPt || phi1.Pt() > maxPhiPt)
+      }
+      if (phi1.Pt() < minPhiPt || phi1.Pt() > maxPhiPt) {
         continue;
+      }
 
       const auto id1 = t1.index();
 
       for (auto const& t2 : phitracks) {
         const auto id2 = t2.index();
-        if (id2 <= id1)
+        if (id2 <= id1) {
           continue;
+        }
 
         const double kplus2pt = std::hypot(t2.phid1Px(), t2.phid1Py());
         const double kminus2pt = std::hypot(t2.phid2Px(), t2.phid2Py());
-        if (kplus2pt > maxKaonPt || kminus2pt > maxKaonPt)
+        if (kplus2pt > maxKaonPt || kminus2pt > maxKaonPt) {
           continue;
-        if (!selectionPID(t2.phid1TPC(), t2.phid1TOF(), t2.phid1TOFHit(), strategyPID1, kplus2pt))
+        }
+        if (!selectionPID(t2.phid1TPC(), t2.phid1TOF(), t2.phid1TOFHit(), strategyPID1, kplus2pt)) {
           continue;
-        if (!selectionPID(t2.phid2TPC(), t2.phid2TOF(), t2.phid2TOFHit(), strategyPID2, kminus2pt))
+        }
+        if (!selectionPID(t2.phid2TPC(), t2.phid2TOF(), t2.phid2TOFHit(), strategyPID2, kminus2pt)) {
           continue;
+        }
 
         // FIX + robust: block ANY shared daughter (4-way)
         if (t1.phid1Index() == t2.phid1Index() || t1.phid1Index() == t2.phid2Index() ||
-            t1.phid2Index() == t2.phid1Index() || t1.phid2Index() == t2.phid2Index())
+            t1.phid2Index() == t2.phid1Index() || t1.phid2Index() == t2.phid2Index()) {
           continue;
+        }
 
         TLorentzVector phi2, k2p, k2m;
         phi2.SetXYZM(t2.phiPx(), t2.phiPy(), t2.phiPz(), t2.phiMass());
@@ -1741,10 +1823,12 @@ struct doublephimeson {
         k2m.SetXYZM(t2.phid2Px(), t2.phid2Py(), t2.phid2Pz(), mKPDG);
 
         // φ2 mass window + FIX: apply pT cut to phi2 (not phi1)
-        if (t2.phiMass() < minPhiMass2 || t2.phiMass() > maxPhiMass2)
+        if (t2.phiMass() < minPhiMass2 || t2.phiMass() > maxPhiMass2) {
           continue;
-        if (phi2.Pt() < minPhiPt || phi2.Pt() > maxPhiPt)
+        }
+        if (phi2.Pt() < minPhiPt || phi2.Pt() > maxPhiPt) {
           continue;
+        }
 
         // NEW: cross (swapped) K+K- mass veto
         // veto if either cross-pair lands in φ window (tune to be looser/tighter)
@@ -1757,12 +1841,14 @@ struct doublephimeson {
 
         // Δm cut (configurable)
         const double dM = deltaMPhi(phi1.M(), phi2.M());
-        if (dM > maxDeltaMPhi)
+        if (dM > maxDeltaMPhi) {
           continue;
+        }
 
         TLorentzVector pair = phi1 + phi2;
-        if (pair.M() < minExoticMass || pair.M() > maxExoticMass)
+        if (pair.M() < minExoticMass || pair.M() > maxExoticMass) {
           continue;
+        }
 
         histos.fill(HIST("hPhiMass"), phi1.M(), phi2.M(), pair.Pt());
 
@@ -1781,8 +1867,9 @@ struct doublephimeson {
       }
     }
 
-    if (pairV.empty())
+    if (pairV.empty()) {
       return;
+    }
 
     // --- fill the single THnSparse ---
     for (size_t i = 0; i < pairV.size(); ++i) {
@@ -1816,8 +1903,9 @@ struct doublephimeson {
       const double pt1 = p1.Pt();
       const double pt2 = p2.Pt();
       const double ptsum = pt1 + pt2;
-      if (ptsum <= 0.0)
+      if (ptsum <= 0.0) {
         continue;
+      }
       const double z = pt1 / ptsum;
       const double A = std::abs(pt1 - pt2) / ptsum;
       // --- Fill NEW THnSparse (no cuts) ---
@@ -1827,10 +1915,174 @@ struct doublephimeson {
   PROCESS_SWITCH(doublephimeson, processopti4, "Process Optimized same event", true);
   double dMNominal = 100.0;
 
+  static double inverseCurvatureFactor(double pt, double a, double b, double c, double d, double lowPtScale)
+  {
+    if (!(pt > 0.) || !std::isfinite(pt)) {
+      return 0.;
+    }
+    if (c == 0. && d == 0.) {
+      const double denom = 1. - b * pt;
+      return denom > 0. ? (1. + a) / denom : 0.;
+    }
+    // Solve the deterministic response in generated pT, without smearing.
+    const double k = 1. / pt;
+    const auto residual = [=](double p) {
+      const double u = p / lowPtScale;
+      return k * p - (1. + a + c / (1. + u * u)) - b * p / (1. + d * p * p);
+    };
+    double lo = 0.;
+    double hi = pt;
+    for (int i = 0; i < 32 && residual(hi) < 0.; ++i) {
+      hi *= 2.;
+    }
+    if (!(residual(hi) >= 0.)) {
+      return 0.;
+    }
+    for (int i = 0; i < 40; ++i) {
+      const double mid = 0.5 * (lo + hi);
+      if (residual(mid) < 0.) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    return 0.5 * (lo + hi) / pt;
+  }
+
+  // Invert the calibrated mean curvature response, without smearing.
+  bool correctedMomentum(double px, double py, double pz, double& cx, double& cy, double& cz) const
+  {
+    const double pt = std::hypot(px, py);
+    const double factor = inverseCurvatureFactor(pt, pdg.cfgPDGA.value, pdg.cfgPDGB.value, pdg.cfgPDGC.value, pdg.cfgPDGD.value, pdg.cfgLowPtScale.value);
+    cx = factor * px;
+    cy = factor * py;
+    cz = factor * pz;
+    return factor > 0. && std::isfinite(cx) && std::isfinite(cy) && std::isfinite(cz);
+  }
+
+  struct PDGPhiCandidate {
+    std::int64_t positiveId;
+    std::int64_t negativeId;
+    TLorentzVector positive;
+    TLorentzVector negative;
+    TLorentzVector phi;
+  };
+
+  bool passesPDGTrack(const TLorentzVector& kaon) const
+  {
+    return kaon.Pt() >= cfgCalibrationMinKaonPt.value && kaon.Pt() <= maxKaonPt.value &&
+           std::abs(kaon.Eta()) < cfgCalibrationTrackEtaMax.value;
+  }
+
+  bool passesPDGPhi(const TLorentzVector& phi) const
+  {
+    return phi.Pt() >= minPhiPt.value && phi.Pt() <= maxPhiPt.value &&
+           phi.M() >= minPhiMass1.value && phi.M() <= maxPhiMass1.value;
+  }
+
+  void fillPDGResponse(const aod::PhiTracks& phitracks)
+  {
+    constexpr double mK = o2::constants::physics::MassKPlus;
+    std::vector<PDGPhiCandidate> rawCandidates;
+    std::vector<PDGPhiCandidate> correctedCandidates;
+    for (const auto& t : phitracks) {
+      TLorentzVector kp, km;
+      kp.SetXYZM(t.phid1Px(), t.phid1Py(), t.phid1Pz(), mK);
+      km.SetXYZM(t.phid2Px(), t.phid2Py(), t.phid2Pz(), mK);
+      const auto raw = kp + km;
+      if (raw.M() < pdg.cfgResponseSkimMassLow.value || raw.M() > pdg.cfgResponseSkimMassHigh.value ||
+          !passesPDGTrack(kp) || !passesPDGTrack(km)) {
+        continue;
+      }
+      const bool physicsPID = selectionPID(t.phid1TPC(), t.phid1TOF(), t.phid1TOFHit(), strategyPID1, kp.Pt()) &&
+                              selectionPID(t.phid2TPC(), t.phid2TOF(), t.phid2TOFHit(), strategyPID2, km.Pt());
+      const bool calibrationPID = selectionPID(t.phid1TPC(), t.phid1TOF(), t.phid1TOFHit(), cfgCalibrationPIDStrategy.value, kp.Pt()) &&
+                                  selectionPID(t.phid2TPC(), t.phid2TOF(), t.phid2TOFHit(), cfgCalibrationPIDStrategy.value, km.Pt());
+      if (!physicsPID && !calibrationPID) {
+        continue;
+      }
+      if (calibrationPID && raw.M() >= 0.98 && raw.M() < 1.10 &&
+          raw.Pt() >= minPhiPt.value && raw.Pt() <= maxPhiPt.value &&
+          std::abs(raw.Rapidity()) < cfgCalibrationYMax.value) {
+        histos.fill(HIST("Calibration/hPhiMassRawForPDG"), raw.M(), raw.Pt());
+      }
+      if (physicsPID && passesPDGPhi(raw)) {
+        rawCandidates.push_back({.positiveId = static_cast<std::int64_t>(t.phid1Index()), .negativeId = static_cast<std::int64_t>(t.phid2Index()), .positive = kp, .negative = km, .phi = raw});
+      }
+      histos.fill(HIST("Calibration/PDG/hCorrectionQA"), 0);
+      double px1 = 0., py1 = 0., pz1 = 0., px2 = 0., py2 = 0., pz2 = 0.;
+      if (!correctedMomentum(kp.Px(), kp.Py(), kp.Pz(), px1, py1, pz1) ||
+          !correctedMomentum(km.Px(), km.Py(), km.Pz(), px2, py2, pz2)) {
+        histos.fill(HIST("Calibration/PDG/hCorrectionQA"), 2);
+        continue;
+      }
+      histos.fill(HIST("Calibration/PDG/hCorrectionQA"), 1);
+      kp.SetXYZM(px1, py1, pz1, mK);
+      km.SetXYZM(px2, py2, pz2, mK);
+      if (!passesPDGTrack(kp) || !passesPDGTrack(km)) {
+        continue;
+      }
+      const auto corr = kp + km;
+      if (calibrationPID && corr.M() >= 0.98 && corr.M() < 1.10 &&
+          corr.Pt() >= minPhiPt.value && corr.Pt() <= maxPhiPt.value &&
+          std::abs(corr.Rapidity()) < cfgCalibrationYMax.value) {
+        histos.fill(HIST("Calibration/hPhiMassCorrectedVsPt"), corr.M(), corr.Pt());
+      }
+      if (physicsPID && passesPDGPhi(corr)) {
+        correctedCandidates.push_back({.positiveId = static_cast<std::int64_t>(t.phid1Index()), .negativeId = static_cast<std::int64_t>(t.phid2Index()), .positive = kp, .negative = km, .phi = corr});
+      }
+    }
+    for (int state = 0; state < 2; ++state) {
+      const auto& candidates = state == 0 ? rawCandidates : correctedCandidates;
+      for (std::size_t i = 0; i < candidates.size(); ++i) {
+        const auto& p1 = candidates[i];
+        for (std::size_t j = i + 1; j < candidates.size(); ++j) {
+          const auto& p2 = candidates[j];
+          if (p1.positiveId == p2.positiveId || p1.positiveId == p2.negativeId ||
+              p1.negativeId == p2.positiveId || p1.negativeId == p2.negativeId) {
+            continue;
+          }
+          const auto parent = p1.phi + p2.phi;
+          if (parent.Pt() <= pdg.cfgResponsePtMin.value || parent.Pt() > pdg.cfgResponsePtMax.value ||
+              parent.M() < pdg.cfgResponseMassLow.value || parent.M() > pdg.cfgResponseMassHigh.value ||
+              (pdg.cfgResponseYMax.value > 0. && std::abs(parent.Rapidity()) >= pdg.cfgResponseYMax.value)) {
+            continue;
+          }
+          const double m1 = p1.phi.M();
+          const double m2 = p2.phi.M();
+          if (useCrossPairRejection.value) {
+            const double cross1 = (p1.positive + p2.negative).M();
+            const double cross2 = (p2.positive + p1.negative).M();
+            if (cross1 > cfgCrossPhiLow.value && cross1 < cfgCrossPhiHigh.value && cross2 > cfgCrossPhiLow.value && cross2 < cfgCrossPhiHigh.value &&
+                std::hypot(cross1 - o2::constants::physics::MassPhi, cross2 - o2::constants::physics::MassPhi) <
+                  std::hypot(m1 - o2::constants::physics::MassPhi, m2 - o2::constants::physics::MassPhi)) {
+              continue;
+            }
+          }
+          const double delta = std::hypot(m1 - pdg.cfgResponsePhiMassCenter.value, m2 - pdg.cfgResponsePhiMassCenter.value);
+          if (state == 0) {
+            histos.fill(HIST("Calibration/PDG/Raw/hPhiMassCorrelation"), parent.M(), parent.Pt(), m1, m2);
+            if (delta < pdg.cfgResponseDeltaMass.value) {
+              histos.fill(HIST("Calibration/PDG/Raw/hMassVsPt"), parent.M(), parent.Pt());
+            }
+          } else {
+            histos.fill(HIST("Calibration/PDG/Corrected/hPhiMassCorrelation"), parent.M(), parent.Pt(), m1, m2);
+            if (delta < pdg.cfgResponseDeltaMass.value) {
+              histos.fill(HIST("Calibration/PDG/Corrected/hMassVsPt"), parent.M(), parent.Pt());
+            }
+          }
+        }
+      }
+    }
+  }
+
   void processopti5(aod::RedPhiEvents::iterator const& collision, aod::PhiTracks const& phitracks)
   {
     if (additionalEvsel && (collision.numPos() < 2 || collision.numNeg() < 2)) {
       return;
+    }
+    if (pdg.cfgFillPDGResponse.value) {
+      fillPDGResponse(phitracks);
     }
 
     constexpr double mPhiPDG = o2::constants::physics::MassPhi; // GeV/c^2
@@ -1907,38 +2159,34 @@ struct doublephimeson {
       buildPhiAndKaons(t, phi1, kplus, kminus);
       const double phi1Mass = cfgApplyKaonMomentumCorrection ? phi1.M() : t.phiMass();
 
-      // Apply the same daughter/PID requirements before filling the calibration
-      // sparse.  The phi-pT requirement for that sparse is evaluated below from
-      // the RAW daughters, so it remains independent of any optional correction.
+      // Common upper kaon pT cut. The calibration PID is configured independently
+      // of the physics PID below, so MC and data can use the same calibration cuts.
       if (kpluspt > maxKaonPt || kminuspt > maxKaonPt) {
         continue;
       }
-      if (!selectionPID(t.phid1TPC(), t.phid1TOF(), t.phid1TOFHit(), strategyPID1, kpluspt)) {
-        continue;
-      }
-      if (!selectionPID(t.phid2TPC(), t.phid2TOF(), t.phid2TOFHit(), strategyPID2, kminuspt)) {
-        continue;
-      }
-
-      if (cfgFillDataDrivenPhiResolution) {
-        // IMPORTANT: always store the RAW reconstructed daughter momenta here,
-        // independent of cfgApplyKaonMomentumCorrection.  This keeps the
-        // resolution calibration data-driven and also allows two data sets to
-        // be compared later to infer their relative momentum-scale shift
-        // without circularly applying a pre-existing correction first.
+      if (cfgFillDataDrivenPhiResolution.value &&
+          selectionPID(t.phid1TPC(), t.phid1TOF(), t.phid1TOFHit(), cfgCalibrationPIDStrategy.value, kpluspt) &&
+          selectionPID(t.phid2TPC(), t.phid2TOF(), t.phid2TOFHit(), cfgCalibrationPIDStrategy.value, kminuspt)) {
+        // Raw daughter kinematics, independent of any optional momentum correction.
         TLorentzVector kplusRaw;
         TLorentzVector kminusRaw;
         kplusRaw.SetXYZM(t.phid1Px(), t.phid1Py(), t.phid1Pz(), mKPDG);
         kminusRaw.SetXYZM(t.phid2Px(), t.phid2Py(), t.phid2Pz(), mKPDG);
         const TLorentzVector phiForResolution = kplusRaw + kminusRaw;
-        const double dPhiKK = TVector2::Phi_mpi_pi(kplusRaw.Phi() - kminusRaw.Phi());
-        if (phiForResolution.Pt() >= minPhiPt && phiForResolution.Pt() <= maxPhiPt) {
-          histos.fill(HIST("PhiMassResolutionDataDriven"),
-                      phiForResolution.M(),
-                      kplusRaw.Pt(), kminusRaw.Pt(),
-                      kplusRaw.Eta(), kminusRaw.Eta(),
-                      dPhiKK, phiForResolution.Pt());
+        if (phiForResolution.M() >= 0.98 && phiForResolution.M() < 1.10 &&
+            std::abs(phiForResolution.Rapidity()) < cfgCalibrationYMax.value &&
+            phiForResolution.Pt() >= minPhiPt && phiForResolution.Pt() <= maxPhiPt &&
+            kplusRaw.Pt() >= cfgCalibrationMinKaonPt.value && kminusRaw.Pt() >= cfgCalibrationMinKaonPt.value &&
+            std::abs(kplusRaw.Eta()) < cfgCalibrationTrackEtaMax.value && std::abs(kminusRaw.Eta()) < cfgCalibrationTrackEtaMax.value) {
+          histos.fill(HIST("Calibration/hPhiMassVsPt"), phiForResolution.M(), phiForResolution.Pt());
         }
+      }
+
+      if (!selectionPID(t.phid1TPC(), t.phid1TOF(), t.phid1TOFHit(), strategyPID1, kpluspt)) {
+        continue;
+      }
+      if (!selectionPID(t.phid2TPC(), t.phid2TOF(), t.phid2TOFHit(), strategyPID2, kminuspt)) {
+        continue;
       }
 
       // From here onward keep the original signal-phi definition unchanged.
@@ -2141,7 +2389,6 @@ struct doublephimeson {
             t1.phid1Index() == t2.phid2Index() ||
             t1.phid2Index() == t2.phid1Index() ||
             t1.phid2Index() == t2.phid2Index()) {
-          LOGF(info, "track share %d %d %d %d", t1.phid1Index(), t1.phid2Index(), t2.phid1Index(), t2.phid2Index());
           continue;
         }
 
@@ -2152,7 +2399,6 @@ struct doublephimeson {
           float scoreOriginal = deltaMPhiNominal(phi1.M(), phi2.M());
           float scoreCross = deltaMPhiNominal(cross12.M(), cross21.M());
           if (useCrossPairRejection && (scoreCross < scoreOriginal)) {
-            LOGF(info, "Best-pairing rejected: original score = %3.4f, cross scoremPhi2 = %3.4f", scoreOriginal, scoreCross);
             continue; // another pairing of these four tracks is better
           }
         }
@@ -2167,19 +2413,15 @@ struct doublephimeson {
         //   - cross-pairing rejection.
         //
         // Use the same four-vectors that define the selected candidate.  Thus,
-        // if cfgApplyKaonMomentumCorrection is enabled, the sparse consistently
-        // stores the corrected candidate kinematics; otherwise it stores raw
+        // if cfgApplyKaonMomentumCorrection is enabled, the projections consistently
+        // store the corrected candidate kinematics; otherwise it stores raw
         // reconstructed kinematics.
         if (cfgFillSelectedXResolutionSparse &&
             pair.Pt() > cfgSelectedXResolutionPtMin &&
             pair.M() > cfgSelectedXResolutionMassLow &&
             pair.M() < cfgSelectedXResolutionMassHigh) {
-          histos.fill(HIST("SelectedXResolutionDataDriven"),
-                      pair.Pt(),
-                      phi1.M(), phi2.M(),
-                      phi1.Pt(), phi2.Pt(),
-                      k1p.Pt(), k1m.Pt(),
-                      k2p.Pt(), k2m.Pt());
+          histos.fill(HIST("Calibration/hSelectedXPhi1"), pair.Pt(), phi1.Pt(), k1p.Pt(), k1m.Pt());
+          histos.fill(HIST("Calibration/hSelectedXPhi2"), pair.Pt(), phi2.Pt(), k2p.Pt(), k2m.Pt());
         }
 
         histos.fill(HIST("hPhiMass"), phi1.M(), phi2.M(), pair.Pt());
@@ -2444,7 +2686,7 @@ struct doublephimeson {
         cand.kplus = ROOT::Math::PtEtaPhiMVector(k1p.Pt(), k1p.Eta(), k1p.Phi(), mKPDG);
         cand.kminus = ROOT::Math::PtEtaPhiMVector(k1m.Pt(), k1m.Eta(), k1m.Phi(), mKPDG);
 
-        cands1.emplace_back(std::move(cand));
+        cands1.emplace_back(cand);
       }
 
       // ======================================================
@@ -2489,7 +2731,7 @@ struct doublephimeson {
         cand.kplus = ROOT::Math::PtEtaPhiMVector(k2p.Pt(), k2p.Eta(), k2p.Phi(), mKPDG);
         cand.kminus = ROOT::Math::PtEtaPhiMVector(k2m.Pt(), k2m.Eta(), k2m.Phi(), mKPDG);
 
-        cands2.emplace_back(std::move(cand));
+        cands2.emplace_back(cand);
       }
 
       if (cands1.empty() || cands2.empty()) {
@@ -2667,29 +2909,34 @@ struct doublephimeson {
         const double kplus1pt = std::hypot(t1.phid1Px(), t1.phid1Py());
         const double kminus1pt = std::hypot(t1.phid2Px(), t1.phid2Py());
 
-        if (kplus1pt > maxKaonPt || kminus1pt > maxKaonPt)
+        if (kplus1pt > maxKaonPt || kminus1pt > maxKaonPt) {
           continue;
-        if (!selectionPID(t1.phid1TPC(), t1.phid1TOF(), t1.phid1TOFHit(), strategyPID1, kplus1pt))
+        }
+        if (!selectionPID(t1.phid1TPC(), t1.phid1TOF(), t1.phid1TOFHit(), strategyPID1, kplus1pt)) {
           continue;
-        if (!selectionPID(t1.phid2TPC(), t1.phid2TOF(), t1.phid2TOFHit(), strategyPID2, kminus1pt))
+        }
+        if (!selectionPID(t1.phid2TPC(), t1.phid2TOF(), t1.phid2TOFHit(), strategyPID2, kminus1pt)) {
           continue;
+        }
 
         TLorentzVector phi1, k1p, k1m;
         phi1.SetXYZM(t1.phiPx(), t1.phiPy(), t1.phiPz(), t1.phiMass());
         k1p.SetXYZM(t1.phid1Px(), t1.phid1Py(), t1.phid1Pz(), 0.493);
         k1m.SetXYZM(t1.phid2Px(), t1.phid2Py(), t1.phid2Pz(), 0.493);
 
-        if (t1.phiMass() < minPhiMass1 || t1.phiMass() > maxPhiMass1)
+        if (t1.phiMass() < minPhiMass1 || t1.phiMass() > maxPhiMass1) {
           continue;
-        if (phi1.Pt() < minPhiPt || phi1.Pt() > maxPhiPt)
+        }
+        if (phi1.Pt() < minPhiPt || phi1.Pt() > maxPhiPt) {
           continue;
+        }
 
         PhiCand cand;
         cand.phi = ROOT::Math::PtEtaPhiMVector(phi1.Pt(), phi1.Eta(), phi1.Phi(), phi1.M());
         cand.kplus = ROOT::Math::PtEtaPhiMVector(k1p.Pt(), k1p.Eta(), k1p.Phi(), 0.493);
         cand.kminus = ROOT::Math::PtEtaPhiMVector(k1m.Pt(), k1m.Eta(), k1m.Phi(), 0.493);
 
-        cands1.emplace_back(std::move(cand));
+        cands1.emplace_back(cand);
       }
 
       // --- build φ candidates for event 2 (φ2) ---
@@ -2697,29 +2944,34 @@ struct doublephimeson {
         const double kplus2pt = std::hypot(t2.phid1Px(), t2.phid1Py());
         const double kminus2pt = std::hypot(t2.phid2Px(), t2.phid2Py());
 
-        if (kplus2pt > maxKaonPt || kminus2pt > maxKaonPt)
+        if (kplus2pt > maxKaonPt || kminus2pt > maxKaonPt) {
           continue;
-        if (!selectionPID(t2.phid1TPC(), t2.phid1TOF(), t2.phid1TOFHit(), strategyPID1, kplus2pt))
+        }
+        if (!selectionPID(t2.phid1TPC(), t2.phid1TOF(), t2.phid1TOFHit(), strategyPID1, kplus2pt)) {
           continue;
-        if (!selectionPID(t2.phid2TPC(), t2.phid2TOF(), t2.phid2TOFHit(), strategyPID2, kminus2pt))
+        }
+        if (!selectionPID(t2.phid2TPC(), t2.phid2TOF(), t2.phid2TOFHit(), strategyPID2, kminus2pt)) {
           continue;
+        }
 
         TLorentzVector phi2, k2p, k2m;
         phi2.SetXYZM(t2.phiPx(), t2.phiPy(), t2.phiPz(), t2.phiMass());
         k2p.SetXYZM(t2.phid1Px(), t2.phid1Py(), t2.phid1Pz(), 0.493);
         k2m.SetXYZM(t2.phid2Px(), t2.phid2Py(), t2.phid2Pz(), 0.493);
 
-        if (t2.phiMass() < minPhiMass2 || t2.phiMass() > maxPhiMass2)
+        if (t2.phiMass() < minPhiMass2 || t2.phiMass() > maxPhiMass2) {
           continue;
-        if (phi2.Pt() < minPhiPt || phi2.Pt() > maxPhiPt)
+        }
+        if (phi2.Pt() < minPhiPt || phi2.Pt() > maxPhiPt) {
           continue;
+        }
 
         PhiCand cand;
         cand.phi = ROOT::Math::PtEtaPhiMVector(phi2.Pt(), phi2.Eta(), phi2.Phi(), phi2.M());
         cand.kplus = ROOT::Math::PtEtaPhiMVector(k2p.Pt(), k2p.Eta(), k2p.Phi(), 0.493);
         cand.kminus = ROOT::Math::PtEtaPhiMVector(k2m.Pt(), k2m.Eta(), k2m.Phi(), 0.493);
 
-        cands2.emplace_back(std::move(cand));
+        cands2.emplace_back(cand);
       }
 
       if (cands1.empty() || cands2.empty()) {
@@ -2736,12 +2988,14 @@ struct doublephimeson {
           phi2.SetPtEtaPhiM(c2.phi.Pt(), c2.phi.Eta(), c2.phi.Phi(), c2.phi.M());
 
           const double dM = deltaMPhi(phi1.M(), phi2.M());
-          if (dM > maxDeltaMPhi)
+          if (dM > maxDeltaMPhi) {
             continue;
+          }
 
           TLorentzVector pairPhiPhi = phi1 + phi2;
-          if (pairPhiPhi.M() < minExoticMass || pairPhiPhi.M() > maxExoticMass)
+          if (pairPhiPhi.M() < minExoticMass || pairPhiPhi.M() > maxExoticMass) {
             continue;
+          }
 
           const double minDR = minKaonDeltaR(c1.kplus, c2.kplus, c1.kminus, c2.kminus);
           const double dR = deltaR(phi1.Phi(), phi1.Eta(), phi2.Phi(), phi2.Eta());
@@ -2763,8 +3017,9 @@ struct doublephimeson {
           const double pt1 = phi1.Pt();
           const double pt2 = phi2.Pt();
           const double ptsum = pt1 + pt2;
-          if (ptsum <= 0.0)
+          if (ptsum <= 0.0) {
             continue;
+          }
           const double z = pt1 / ptsum;
           const double A = std::abs(pt1 - pt2) / ptsum;
           // --- Fill NEW THnSparse (no cuts) ---
@@ -2777,4 +3032,4 @@ struct doublephimeson {
                  "Process EventMixing for combinatorial background", false);
 };
 
-WorkflowSpec defineDataProcessing(ConfigContext const& cfgc) { return WorkflowSpec{adaptAnalysisTask<doublephimeson>(cfgc)}; }
+WorkflowSpec defineDataProcessing(ConfigContext const& context) { return WorkflowSpec{adaptAnalysisTask<doublephimeson>(context)}; }

@@ -177,7 +177,7 @@ struct FlattenicityTask {
     double start;
     double step;
   };
-  static constexpr PtSegment PtSegments[] = {{20, 0.0, 0.05}, {20, 1.0, 0.1}, {14, 3.0, 0.5}, {20, 10.0, 2.0}};
+  static constexpr PtSegment PtSegments[] = {{.nBins = 20, .start = 0.0, .step = 0.05}, {.nBins = 20, .start = 1.0, .step = 0.1}, {.nBins = 14, .start = 3.0, .step = 0.5}, {.nBins = 20, .start = 10.0, .step = 2.0}};
   static constexpr double PtMax = 50.0;
   // pT vs flattenicity (flattenicity on x, finely binned; pT on y). The flattenicity
   // class (e.g. 0-1%) is NOT fixed here: it is extracted offline from the event

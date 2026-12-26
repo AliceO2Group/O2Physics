@@ -549,6 +549,8 @@ struct FlowPbpbPikp {
       histos.add("hNAllPositives", "hNAllPositives", {HistType::kTHnSparseD, {axisEventClass, axisPtForCorr, axisPIDParticles}});   // Fraction of particles identified as the given PID particle
       histos.add("hNAllTrues", "hNAllTrues", {HistType::kTHnSparseD, {axisEventClass, axisPtForCorr, axisPIDParticles}});           // All true PID particles from MC
 
+      histos.add("hNSpeciesMatrix", "hNSpeciesMatrix", {HistType::kTHnSparseD, {axisEventClass, axisPtForCorr, axisPIDParticles, axisPIDParticles}}); // 3rd axis = pidIndex, 4th axis = pdgIndex
+
       histos.add("TpcdEdx_AllTrues_physprim", "", {HistType::kTHnSparseD, {{axisTpcSignal, axisTofBeta, axisPtForCorr, axisPIDParticles}}});
       histos.add("TpcdEdx_AllPositives_physprim", "", {HistType::kTHnSparseD, {{axisTpcSignal, axisTofBeta, axisPtForCorr, axisPIDParticles}}});
     }
@@ -1515,6 +1517,8 @@ struct FlowPbpbPikp {
           histos.fill(HIST("hNTruePositives"), eventClass, track.pt(), pidIndex);
         }
       }
+
+      histos.fill(HIST("hNSpeciesMatrix"), eventClass, track.pt(), pidIndex, pdgIndex);
 
       if (track.mcParticle().isPhysicalPrimary()) {
         histos.fill(HIST("TpcdEdx_AllPositives_physprim"), track.tpcSignal(), track.beta(), track.pt(), pidIndex);

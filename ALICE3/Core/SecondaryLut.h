@@ -26,6 +26,9 @@
 #include <cstddef>
 #include <vector>
 
+// Feature test for separately built LUT producers supporting older O2Physics releases.
+#define O2PHYSICS_SECONDARYLUT_HAS_HIT_STATS 1
+
 class TH1D;
 class TTree;
 
@@ -53,9 +56,20 @@ struct SecondaryLutAxis {
   ClassDefNV(SecondaryLutAxis, 1);
 };
 
-/// Payload of one bin. Plain floats only for compact and fast I/O.
+/// Simulated hit multiplicity before reconstruction, shared by all hit bins
+/// at the same (nch, production radius, eta, pt).
+struct SecondaryLutHitStats {
+  double mean = 0.;
+  double sigma = 0.;   ///< Population standard deviation
+  ULong64_t count = 0; ///< Number of truth particles, including unmatched particles
+
+  ClassDefNV(SecondaryLutHitStats, 1);
+};
+
+/// Efficiency and smearing payload of one hit-dependent bin.
 struct SecondaryLutEntry {
   bool valid = false;
+  bool hasTruth = false; ///< A measured efficiency can exist without a valid covariance
   float eff = 0.f;
   float eff2 = 0.f;
   float itof = 0.f;
@@ -65,7 +79,7 @@ struct SecondaryLutEntry {
   std::array<float, 25> eigvec{}; // row-major 5x5
   std::array<float, 25> eiginv{}; // row-major 5x5
 
-  ClassDefNV(SecondaryLutEntry, 1);
+  ClassDefNV(SecondaryLutEntry, 2);
 };
 
 /// LUT for secondary particles. Entries are stored in one contiguous vector with
@@ -119,6 +133,16 @@ class SecondaryLut : public TNamed
   /// Returns nullptr if the LUT is not initialised.
   [[nodiscard]] const SecondaryLutEntry* lookup(float nch, float rad, float eta, float pt, float nHits) const;
 
+  /// Fill once per truth particle, including those without a reconstructed track.
+  /// Use the actual count before clamping to the efficiency axis.
+  void fillNHits(float nch, float rad, float eta, float pt, int nHits);
+  /// Merge the truth count and sums of the original, unclamped hit multiplicities
+  /// from a binned producer. The coordinates follow the Dim enumeration.
+  void addHitStats(const std::array<int, kNDims>& bins, ULong64_t count, double sum, double sumSquares);
+  [[nodiscard]] bool hasHitStats() const { return !mHitStats.empty(); }
+  /// Returns nullptr for a missing or empty bin, including legacy LUTs.
+  [[nodiscard]] const SecondaryLutHitStats* getHitStats(float nch, float rad, float eta, float pt) const;
+
   [[nodiscard]] const std::vector<SecondaryLutEntry>& entries() const { return mEntries; }
 
   /// Write to a ROOT file (object stored under its own name)
@@ -137,14 +161,16 @@ class SecondaryLut : public TNamed
 
  private:
   void unravel(std::size_t idx, std::array<int, kNDims>& bins) const;
+  [[nodiscard]] std::size_t hitStatsIndex(int nch, int rad, int eta, int pt) const;
 
   int mPdg = 0;
   float mMass = 0.f;
   float mField = 0.f;
   std::array<SecondaryLutAxis, kNDims> mAxes;
   std::vector<SecondaryLutEntry> mEntries;
+  std::vector<SecondaryLutHitStats> mHitStats; ///< Optional [nch,rad,eta,pt] payload
 
-  ClassDefOverride(SecondaryLut, 1);
+  ClassDefOverride(SecondaryLut, 3);
 };
 
 } // namespace o2::fastsim

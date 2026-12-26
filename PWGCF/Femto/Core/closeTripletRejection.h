@@ -27,52 +27,59 @@
 
 namespace o2::analysis::femto::closetripletrejection
 {
-constexpr const char PrefixCtrTrackTrackTrack[] = "CtrTrackTrackTrack";
-constexpr const char PrefixCtrTrackTrackV0[] = "CtrTrackTrackV0";
-constexpr const char PrefixCtrTrackTrackCascade[] = "CtrTrackTrackCascade";
-constexpr const char PrefixCtrMcParticleMcParticleMcParticle[] = "CtrMcParticleMcParticleMcParticle";
+inline constexpr const char PrefixCtrTrackTrackTrack[] = "CtrTrackTrackTrack";
+inline constexpr const char PrefixCtrTrackTrackV0[] = "CtrTrackTrackV0";
+inline constexpr const char PrefixCtrTrackTrackCascade[] = "CtrTrackTrackCascade";
+inline constexpr const char PrefixCtrTrackTrackSigma0[] = "CtrTrackTrackSigma0";
+inline constexpr const char PrefixCtrMcParticleMcParticleMcParticle[] = "CtrMcParticleMcParticleMcParticle";
 
 // Q3 (not kstar) is the natural kinematic variable for triplets, so it is the default here
 using ConfCtrTrackTrackTrack = closepairrejection::ConfCpr<PrefixCtrTrackTrackTrack, true, modes::KinematicVariable::kQ3>;
 using ConfCtrTrackTrackV0 = closepairrejection::ConfCpr<PrefixCtrTrackTrackV0, true, modes::KinematicVariable::kQ3>;
 using ConfCtrTrackTrackCascade = closepairrejection::ConfCpr<PrefixCtrTrackTrackCascade, true, modes::KinematicVariable::kQ3>;
+using ConfCtrTrackTrackSigma0 = closepairrejection::ConfCpr<PrefixCtrTrackTrackSigma0, true, modes::KinematicVariable::kQ3>;
 // generated particles, no cut by default (close triplet rejection corrects a detector effect)
 using ConfCtrMcParticleMcParticleMcParticle = closepairrejection::ConfCpr<PrefixCtrMcParticleMcParticleMcParticle, false, modes::KinematicVariable::kQ3>;
 
 // directory names
-constexpr char PrefixTrack1Track2Se[] = "CPR_Track1Track2/SE/";
-constexpr char PrefixTrack2Track3Se[] = "CPR_Track2Track3/SE/";
-constexpr char PrefixTrack1Track3Se[] = "CPR_Track1Track3/SE/";
-constexpr char PrefixTrack1Track2Me[] = "CPR_Track1Track2/ME/";
-constexpr char PrefixTrack2Track3Me[] = "CPR_Track2Track3/ME/";
-constexpr char PrefixTrack1Track3Me[] = "CPR_Track1Track3/ME/";
+inline constexpr char PrefixTrack1Track2Se[] = "CPR_Track1Track2/SE/";
+inline constexpr char PrefixTrack2Track3Se[] = "CPR_Track2Track3/SE/";
+inline constexpr char PrefixTrack1Track3Se[] = "CPR_Track1Track3/SE/";
+inline constexpr char PrefixTrack1Track2Me[] = "CPR_Track1Track2/ME/";
+inline constexpr char PrefixTrack2Track3Me[] = "CPR_Track2Track3/ME/";
+inline constexpr char PrefixTrack1Track3Me[] = "CPR_Track1Track3/ME/";
 
-constexpr char PrefixMcParticle1McParticle2Se[] = "CPR_McParticle1McParticle2/SE/";
-constexpr char PrefixMcParticle2McParticle3Se[] = "CPR_McParticle2McParticle3/SE/";
-constexpr char PrefixMcParticle1McParticle3Se[] = "CPR_McParticle1McParticle3/SE/";
-constexpr char PrefixMcParticle1McParticle2Me[] = "CPR_McParticle1McParticle2/ME/";
-constexpr char PrefixMcParticle2McParticle3Me[] = "CPR_McParticle2McParticle3/ME/";
-constexpr char PrefixMcParticle1McParticle3Me[] = "CPR_McParticle1McParticle3/ME/";
+inline constexpr char PrefixMcParticle1McParticle2Se[] = "CPR_McParticle1McParticle2/SE/";
+inline constexpr char PrefixMcParticle2McParticle3Se[] = "CPR_McParticle2McParticle3/SE/";
+inline constexpr char PrefixMcParticle1McParticle3Se[] = "CPR_McParticle1McParticle3/SE/";
+inline constexpr char PrefixMcParticle1McParticle2Me[] = "CPR_McParticle1McParticle2/ME/";
+inline constexpr char PrefixMcParticle2McParticle3Me[] = "CPR_McParticle2McParticle3/ME/";
+inline constexpr char PrefixMcParticle1McParticle3Me[] = "CPR_McParticle1McParticle3/ME/";
 
-constexpr char PrefixTrack1V0Se[] = "CPR_Track1V0/SE/";
-constexpr char PrefixTrack2V0Se[] = "CPR_Track2V0/SE/";
-constexpr char PrefixTrack1V0Me[] = "CPR_Track1V0/ME/";
-constexpr char PrefixTrack2V0Me[] = "CPR_Track2V0/ME/";
+inline constexpr char PrefixTrack1V0Se[] = "CPR_Track1V0/SE/";
+inline constexpr char PrefixTrack2V0Se[] = "CPR_Track2V0/SE/";
+inline constexpr char PrefixTrack1V0Me[] = "CPR_Track1V0/ME/";
+inline constexpr char PrefixTrack2V0Me[] = "CPR_Track2V0/ME/";
 
-constexpr char PrefixTrack1CascadeSe[] = "CPR_Track1Cascade/SE/";
-constexpr char PrefixTrack2CascadeSe[] = "CPR_Track2Cascade/SE/";
-constexpr char PrefixTrack1CascadeMe[] = "CPR_Track1Cascade/ME/";
-constexpr char PrefixTrack2CascadeMe[] = "CPR_Track2Cascade/ME/";
+inline constexpr char PrefixTrack1CascadeSe[] = "CPR_Track1Cascade/SE/";
+inline constexpr char PrefixTrack2CascadeSe[] = "CPR_Track2Cascade/SE/";
+inline constexpr char PrefixTrack1CascadeMe[] = "CPR_Track1Cascade/ME/";
+inline constexpr char PrefixTrack2CascadeMe[] = "CPR_Track2Cascade/ME/";
 
-constexpr char PrefixTrack1V0DaughterSe[] = "CPR_Track1V0Dau/SE/";
-constexpr char PrefixTrack2V0DaughterSe[] = "CPR_Track2V0Dau/SE/";
-constexpr char PrefixTrack1V0DaughterMe[] = "CPR_Track1V0Dau/ME/";
-constexpr char PrefixTrack2V0DaughterMe[] = "CPR_Track2V0Dau/ME/";
+inline constexpr char PrefixTrack1V0DaughterSe[] = "CPR_Track1V0Dau/SE/";
+inline constexpr char PrefixTrack2V0DaughterSe[] = "CPR_Track2V0Dau/SE/";
+inline constexpr char PrefixTrack1V0DaughterMe[] = "CPR_Track1V0Dau/ME/";
+inline constexpr char PrefixTrack2V0DaughterMe[] = "CPR_Track2V0Dau/ME/";
 
-constexpr char PrefixTrack1CascadeBachelorSe[] = "CPR_Track1CascadeBachelor/SE/";
-constexpr char PrefixTrack2CascadeBachelorSe[] = "CPR_Track2CascadeBachelor/SE/";
-constexpr char PrefixTrack1CascadeBachelorMe[] = "CPR_Track1CascadeBachelor/ME/";
-constexpr char PrefixTrack2CascadeBachelorMe[] = "CPR_Track2CascadeBachelor/ME/";
+inline constexpr char PrefixTrack1CascadeBachelorSe[] = "CPR_Track1CascadeBachelor/SE/";
+inline constexpr char PrefixTrack2CascadeBachelorSe[] = "CPR_Track2CascadeBachelor/SE/";
+inline constexpr char PrefixTrack1CascadeBachelorMe[] = "CPR_Track1CascadeBachelor/ME/";
+inline constexpr char PrefixTrack2CascadeBachelorMe[] = "CPR_Track2CascadeBachelor/ME/";
+
+inline constexpr char PrefixTrack1Sigma0Se[] = "CPR_Track1Sigma0/SE/";
+inline constexpr char PrefixTrack2Sigma0Se[] = "CPR_Track2Sigma0/SE/";
+inline constexpr char PrefixTrack1Sigma0Me[] = "CPR_Track1Sigma0/ME/";
+inline constexpr char PrefixTrack2Sigma0Me[] = "CPR_Track2Sigma0/ME/";
 
 template <auto& prefixTrack1Track2,
           auto& prefixTrack2Track3,
@@ -172,7 +179,8 @@ template <auto& prefixTrack1Track2,
           auto& prefixTrack1Bachelor,
           auto& prefixTrack1V0Daughter,
           auto& prefixTrack2Bachelor,
-          auto& prefixTrack2V0Daughter>
+          auto& prefixTrack2V0Daughter,
+          modes::Cascade cascadeType>
 class CloseTripletRejectionTrackTrackCascade
 {
  public:
@@ -216,8 +224,51 @@ class CloseTripletRejectionTrackTrackCascade
 
  private:
   closepairrejection::ClosePairRejectionTrackTrack<prefixTrack1Track2> mCtrTrack12;
-  closepairrejection::ClosePairRejectionTrackCascade<prefixTrack1Bachelor, prefixTrack1V0Daughter> mCtrTrack1Cascade;
-  closepairrejection::ClosePairRejectionTrackCascade<prefixTrack2Bachelor, prefixTrack2V0Daughter> mCtrTrack2Cascade;
+  closepairrejection::ClosePairRejectionTrackCascade<prefixTrack1Bachelor, prefixTrack1V0Daughter, cascadeType> mCtrTrack1Cascade;
+  closepairrejection::ClosePairRejectionTrackCascade<prefixTrack2Bachelor, prefixTrack2V0Daughter, cascadeType> mCtrTrack2Cascade;
+};
+
+template <auto& prefixTrack1Track2, auto& prefixTrack1Sigma0, auto& prefixTrack2Sigma0>
+class CloseTripletRejectionTrackTrackSigma0
+{
+ public:
+  CloseTripletRejectionTrackTrackSigma0() = default;
+  ~CloseTripletRejectionTrackTrackSigma0() = default;
+
+  template <typename T1>
+  void init(o2::framework::HistogramRegistry* registry,
+            std::map<closepairrejection::CprHist, std::vector<o2::framework::AxisSpec>> const& specs,
+            T1 const& confCpr,
+            int absChargeTrack1,
+            int absChargeTrack2)
+  {
+    mCtrTrack12.init(registry, specs, confCpr, absChargeTrack1, absChargeTrack2);
+    mCtrTrack1Sigma0.init(registry, specs, confCpr, absChargeTrack1);
+    mCtrTrack2Sigma0.init(registry, specs, confCpr, absChargeTrack2);
+  }
+
+  void setMagField(float magField)
+  {
+    mCtrTrack12.setMagField(magField);
+    mCtrTrack1Sigma0.setMagField(magField);
+    mCtrTrack2Sigma0.setMagField(magField);
+  }
+
+  // checks track1-track2, track1-v0 and track2-v0 (from sigma0); fills the deta-dphi/kinematic
+  // histograms of each pair internally and returns whether the triplet is rejected.
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
+  [[nodiscard]] bool isCloseTriplet(T1 const& track1, T2 const& track2, T3 const& sigma0, T4 const& lambdaTable, T5 const& trackTable, T6 const& tripletHistManager)
+  {
+    bool isClose12 = mCtrTrack12.isClosePair(track1, track2, tripletHistManager);
+    bool isClose1Sigma0 = mCtrTrack1Sigma0.isClosePair(track1, sigma0, lambdaTable, trackTable, tripletHistManager);
+    bool isClose2Sigma0 = mCtrTrack2Sigma0.isClosePair(track2, sigma0, lambdaTable, trackTable, tripletHistManager);
+    return isClose12 || isClose1Sigma0 || isClose2Sigma0;
+  }
+
+ private:
+  closepairrejection::ClosePairRejectionTrackTrack<prefixTrack1Track2> mCtrTrack12;
+  closepairrejection::ClosePairRejectionTrackSigma0<prefixTrack1Sigma0> mCtrTrack1Sigma0;
+  closepairrejection::ClosePairRejectionTrackSigma0<prefixTrack2Sigma0> mCtrTrack2Sigma0;
 };
 
 // close triplet rejection for triplets of generated particles; checks all three constituent pairs
@@ -230,14 +281,18 @@ class CloseTripletRejectionMcParticleMcParticleMcParticle
   CloseTripletRejectionMcParticleMcParticleMcParticle() = default;
   ~CloseTripletRejectionMcParticleMcParticleMcParticle() = default;
 
-  template <typename T1>
+  /// confSelection1/2/3: mc particle selections of the three particles, their chargeSign sets the charges
+  template <typename T1, typename T2, typename T3, typename T4>
   void init(o2::framework::HistogramRegistry* registry,
             std::map<closepairrejection::CprHist, std::vector<o2::framework::AxisSpec>> const& specs,
-            T1 const& confCpr)
+            T1 const& confCpr,
+            T2 const& confSelection1,
+            T3 const& confSelection2,
+            T4 const& confSelection3)
   {
-    mCtr12.init(registry, specs, confCpr);
-    mCtr23.init(registry, specs, confCpr);
-    mCtr13.init(registry, specs, confCpr);
+    mCtr12.init(registry, specs, confCpr, confSelection1, confSelection2);
+    mCtr23.init(registry, specs, confCpr, confSelection2, confSelection3);
+    mCtr13.init(registry, specs, confCpr, confSelection1, confSelection3);
   }
 
   template <typename T1, typename T2, typename T3, typename T4>

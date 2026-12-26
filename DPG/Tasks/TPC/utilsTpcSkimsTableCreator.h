@@ -23,6 +23,7 @@
 #include "tpcSkimsTableCreator.h"
 
 #include "Common/Core/CollisionTypeHelper.h"
+#include "Common/Core/PID/PIDHelpers.h"
 #include "Common/DataModel/OccupancyTables.h"
 
 #include <CCDB/BasicCCDBManager.h>
@@ -97,10 +98,52 @@ double tpcSignalGeneric(const TrkType& track)
   }
 }
 
+/// TPC signal consistent with the one used by the PID task to evaluate nSigma.
+/// In MC with Tune-on-Data the PID task computes nSigma from the tuned signal,
+/// so the expected signal (tpcExpSignalXx) must be evaluated from it as well.
+template <bool IsCorrectedDeDx, bool IsMc, typename TrkType>
+double tpcSignalForPid(const TrkType& track)
+{
+  if constexpr (IsMc) {
+    return track.mcTunedTPCSignal();
+  } else {
+    return tpcSignalGeneric<IsCorrectedDeDx>(track);
+  }
+}
+
+/// MC truth information stored in the MC companion tables
+struct McInfo {
+  float tunedTpcSignal{UndefValueFloat};
+  int pdgCode{0};
+  int motherPdgCode{0};
+  bool isPhysicalPrimary{false};
+  int8_t pidIndex{-1};
+};
+
+/// Collect MC information of a track (requires McTrackLabels and mcTPCTuneOnData joined to the track table)
+template <typename TrkType, typename McPartsType>
+McInfo getMcInfo(const TrkType& track, const McPartsType& mcParticles)
+{
+  McInfo info{};
+  info.tunedTpcSignal = track.mcTunedTPCSignal();
+  if (!track.has_mcParticle()) {
+    return info;
+  }
+  // explicit lookup: robust also for tables built with soa::Attach, which do not carry the index binding
+  const auto mcParticle = mcParticles.rawIteratorAt(track.mcParticleId());
+  info.pdgCode = mcParticle.pdgCode();
+  info.isPhysicalPrimary = mcParticle.isPhysicalPrimary();
+  info.pidIndex = static_cast<int8_t>(o2::aod::pid::getPIDIndex(info.pdgCode, -1)); // -1: not a species handled by o2::track::PID
+  if (mcParticle.has_mothers()) {
+    info.motherPdgCode = mcParticles.rawIteratorAt(mcParticle.mothersIds().front()).pdgCode();
+  }
+  return info;
+}
+
 /// Determine interaction rate source from CCDB
 std::string evaluateIrSource(const o2::framework::Service<o2::ccdb::BasicCCDBManager>& ccdb, const std::string& ccdbPathGrpLhcIf, const uint64_t timestamp)
 {
-  std::string irSource{""};
+  std::string irSource;
   o2::parameters::GRPLHCIFData* genRunParams = ccdb->template getForTimeStamp<o2::parameters::GRPLHCIFData>(ccdbPathGrpLhcIf, timestamp);
   if (genRunParams != nullptr) {
     const auto collSys = CollisionSystemType::getCollisionTypeFromGrp(genRunParams);

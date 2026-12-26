@@ -366,7 +366,8 @@ struct RecoilJets {
 
     // AxisSpec pseudorapITSTPC{10, -1., 1., "#it{#eta}"};
     // AxisSpec phiAngleITSTPC{18, 0.0, constants::math::TwoPI, "#it{#varphi} (rad)"};
-    AxisSpec matchingCategory{2, -0.5, 1.5, "TPC | ITS+TPC"};
+    AxisSpec matchingCategoryTPCITS{2, -0.5, 1.5, "TPC | ITS+TPC"};
+    AxisSpec matchingCategoryITSTPC{2, -0.5, 1.5, "ITS | ITS+TPC"};
     AxisSpec primaryFlag{2, -0.5, 1.5, "Primary selection: 0 = fail, 1 = pass"};
 
     std::string nameFT0Caxis = "FT0C / #LT FT0C #GT";
@@ -1345,17 +1346,25 @@ struct RecoilJets {
 
     // ITS-TPC matching efficiency
     if (doprocessITSTPCMatching) {
+      spectra.add("hTPCITSMatchingData",
+                  "TPC-ITS matching in data",
+                  kTHnSparseF, {{hist.multFT0MThresh, nameFT0Maxis}, dcaXY, dcaZ, {cfgITSTPCMatchingEff.axisPtITSTPCMatching, "#it{p}_{T} (GeV/#it{c})"}, matchingCategoryTPCITS, primaryFlag}, hist.sumw2);
+
       spectra.add("hITSTPCMatchingData",
                   "ITS-TPC matching in data",
-                  kTHnSparseF, {{hist.multFT0MThresh, nameFT0Maxis}, dcaXY, dcaZ, {cfgITSTPCMatchingEff.axisPtITSTPCMatching, "#it{p}_{T} (GeV/#it{c})"}, matchingCategory, primaryFlag}, hist.sumw2);
+                  kTHnSparseF, {{hist.multFT0MThresh, nameFT0Maxis}, dcaXY, dcaZ, {cfgITSTPCMatchingEff.axisPtITSTPCMatching, "#it{p}_{T} (GeV/#it{c})"}, matchingCategoryITSTPC, primaryFlag}, hist.sumw2);
     }
 
     if (doprocessITSTPCMatchingMC || doprocessITSTPCMatchingMCWeighted) {
       AxisSpec origin{3, -0.5, 2.5, "Origin: 0 = primary, 1 = decay secondary, 2 = other secondary"};
 
+      spectra.add("hTPCITSMatchingMC",
+                  "TPC-ITS matching in MC",
+                  kTHnSparseF, {{hist.multFT0MThresh, nameFT0Maxis}, dcaXY, dcaZ, {cfgITSTPCMatchingEff.axisPtITSTPCMatching, "#it{p}_{T} (GeV/#it{c})"}, matchingCategoryTPCITS, primaryFlag, origin}, hist.sumw2);
+
       spectra.add("hITSTPCMatchingMC",
                   "ITS-TPC matching in MC",
-                  kTHnSparseF, {{hist.multFT0MThresh, nameFT0Maxis}, dcaXY, dcaZ, {cfgITSTPCMatchingEff.axisPtITSTPCMatching, "#it{p}_{T} (GeV/#it{c})"}, matchingCategory, primaryFlag, origin}, hist.sumw2);
+                  kTHnSparseF, {{hist.multFT0MThresh, nameFT0Maxis}, dcaXY, dcaZ, {cfgITSTPCMatchingEff.axisPtITSTPCMatching, "#it{p}_{T} (GeV/#it{c})"}, matchingCategoryITSTPC, primaryFlag, origin}, hist.sumw2);
     }
   }
 
@@ -3243,45 +3252,52 @@ struct RecoilJets {
   template <typename Track>
   void fillITSTPCMatchingData(Track const& track, float scaledFT0M)
   {
-    const float kTPC = 0.f;
-    const float kITSTPC = 1.f;
+    constexpr float kTPC = 0.f;
+    constexpr float kITSTPC = 1.f;
 
-    // Require TPC presence and passing TPC quality cuts
-    if (!track.hasTPC() || !track.isQualityTrackTPC()) {
+    const bool passesTPC = track.hasTPC() && track.isQualityTrackTPC();
+    const bool passesITS = track.hasITS() && track.isQualityTrackITS();
+
+    if (!passesTPC && !passesITS) {
       return;
     }
 
     const float trackPt = track.pt();
-    // const float trackEta = track.eta();
-    // const float trackPhi = track.phi();
     const float dcaXY = track.dcaXY();
     const float dcaZ = track.dcaZ();
     const float primaryFlag = track.isPrimaryTrack() ? 1.f : 0.f;
 
-    spectra.fill(HIST("hITSTPCMatchingData"), scaledFT0M, dcaXY, dcaZ, trackPt /*, trackEta, trackPhi*/, kTPC, primaryFlag);
+    if (passesITS) {
+      spectra.fill(HIST("hITSTPCMatchingData"), scaledFT0M, dcaXY, dcaZ, trackPt, kTPC, primaryFlag);
 
-    // Require ITS presence and passing ITS quality cuts for the numerator
-    if (!track.hasITS() || !track.isQualityTrackITS()) {
-      return;
+      if (passesTPC) {
+        spectra.fill(HIST("hITSTPCMatchingData"), scaledFT0M, dcaXY, dcaZ, trackPt, kITSTPC, primaryFlag);
+      }
     }
 
-    spectra.fill(HIST("hITSTPCMatchingData"), scaledFT0M, dcaXY, dcaZ, trackPt /*, trackEta, trackPhi*/, kITSTPC, primaryFlag);
+    if (passesTPC) {
+      spectra.fill(HIST("hTPCITSMatchingData"), scaledFT0M, dcaXY, dcaZ, trackPt, kTPC, primaryFlag);
+
+      if (passesITS) {
+        spectra.fill(HIST("hTPCITSMatchingData"), scaledFT0M, dcaXY, dcaZ, trackPt, kITSTPC, primaryFlag);
+      }
+    }
   }
 
   //____________________
   template <typename Track, typename Particle>
-  void fillITSTPCMatchingMC(Track const& track,
-                            Particle const& particle,
-                            float scaledFT0M,
-                            float weight = 1.)
+  void fillITSTPCMatchingMC(Track const& track, Particle const& particle, float scaledFT0M, float weight = 1.f)
   {
-    const float kTPC = 0.f;
-    const float kITSTPC = 1.f;
-    const float kPrimary = 0.f;
-    const float kDecaySecondary = 1.f;
-    const float kOtherSecondary = 2.f;
+    constexpr float kTPC = 0.f;
+    constexpr float kITSTPC = 1.f;
+    constexpr float kPrimary = 0.f;
+    constexpr float kDecaySecondary = 1.f;
+    constexpr float kOtherSecondary = 2.f;
 
-    if (!track.hasTPC() || !track.isQualityTrackTPC()) {
+    const bool passesTPC = track.hasTPC() && track.isQualityTrackTPC();
+    const bool passesITS = track.hasITS() && track.isQualityTrackITS();
+
+    if (!passesTPC && !passesITS) {
       return;
     }
 
@@ -3293,19 +3309,25 @@ struct RecoilJets {
     }
 
     const float trackPt = track.pt();
-    // const float trackEta = track.eta();
-    // const float trackPhi = track.phi();
     const float dcaXY = track.dcaXY();
     const float dcaZ = track.dcaZ();
     const float primaryFlag = track.isPrimaryTrack() ? 1.f : 0.f;
 
-    spectra.fill(HIST("hITSTPCMatchingMC"), scaledFT0M, dcaXY, dcaZ, trackPt /*, trackEta, trackPhi*/, kTPC, primaryFlag, origin, weight);
+    if (passesITS) {
+      spectra.fill(HIST("hITSTPCMatchingMC"), scaledFT0M, dcaXY, dcaZ, trackPt, kTPC, primaryFlag, origin, weight);
 
-    if (!track.hasITS() || !track.isQualityTrackITS()) {
-      return;
+      if (passesTPC) {
+        spectra.fill(HIST("hITSTPCMatchingMC"), scaledFT0M, dcaXY, dcaZ, trackPt, kITSTPC, primaryFlag, origin, weight);
+      }
     }
 
-    spectra.fill(HIST("hITSTPCMatchingMC"), scaledFT0M, dcaXY, dcaZ, trackPt /*, trackEta, trackPhi*/, kITSTPC, primaryFlag, origin, weight);
+    if (passesTPC) {
+      spectra.fill(HIST("hTPCITSMatchingMC"), scaledFT0M, dcaXY, dcaZ, trackPt, kTPC, primaryFlag, origin, weight);
+
+      if (passesITS) {
+        spectra.fill(HIST("hTPCITSMatchingMC"), scaledFT0M, dcaXY, dcaZ, trackPt, kITSTPC, primaryFlag, origin, weight);
+      }
+    }
   }
 
   //-----------------------------------------------------------------------------

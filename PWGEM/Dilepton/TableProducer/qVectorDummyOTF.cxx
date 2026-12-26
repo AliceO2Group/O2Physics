@@ -31,7 +31,7 @@ struct qVectorDummyOTF {
   Produces<o2::aod::EMEventsQvec> event_qvec;
 
   void init(InitContext&) {}
-  ~qVectorDummyOTF() {}
+  ~qVectorDummyOTF() = default;
 
   void process(aod::EMEvents const& collisions)
   {

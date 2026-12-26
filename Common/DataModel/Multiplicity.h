@@ -64,10 +64,12 @@ DECLARE_SOA_COLUMN(MultMCFT0C, multMCFT0C, int);                       //!
 DECLARE_SOA_COLUMN(MultMCFV0A, multMCFV0A, int);                       //!
 DECLARE_SOA_COLUMN(MultMCFDDA, multMCFDDA, int);                       //!
 DECLARE_SOA_COLUMN(MultMCFDDC, multMCFDDC, int);                       //!
+DECLARE_SOA_COLUMN(MultMCFT0AOuter, multMCFT0AOuter, int);             //!
 DECLARE_SOA_COLUMN(MultMCNParticlesEta10, multMCNParticlesEta10, int); //!
 DECLARE_SOA_COLUMN(MultMCNParticlesEta08, multMCNParticlesEta08, int); //!
 DECLARE_SOA_COLUMN(MultMCNParticlesEta05, multMCNParticlesEta05, int); //!
 DECLARE_SOA_COLUMN(MultMCPVz, multMCPVz, float);                       //!
+DECLARE_SOA_COLUMN(MultMCMFT, multMCMFT, int);                         //!
 
 // complementary / MultsExtra table
 DECLARE_SOA_COLUMN(MultPVTotalContributors, multPVTotalContributors, int); //!
@@ -214,11 +216,28 @@ DECLARE_SOA_TABLE_VERSIONED(MultMCExtras_001, "AOD", "MULTMCEXTRA", 1, //! Table
                             mult::IsInelGt1<mult::MultMCNParticlesEta10>,
                             o2::soa::Marker<1>);
 
-using MultMCExtras = MultMCExtras_001;
+// mc collisions table - indexed to Mult
+DECLARE_SOA_TABLE_VERSIONED(MultMCExtras_002, "AOD", "MULTMCEXTRA", 2, //! Table for MC information
+                            mult::MultMCFT0A,
+                            mult::MultMCFT0C,
+                            mult::MultMCFV0A,
+                            mult::MultMCFDDA,
+                            mult::MultMCFDDC,
+                            mult::MultMCNParticlesEta05,
+                            mult::MultMCNParticlesEta08,
+                            mult::MultMCNParticlesEta10,
+                            mult::MultMCPVz,
+                            mult::MultMCMFT,
+                            mult::MultMCFT0AOuter,
+                            mult::IsInelGt0<mult::MultMCNParticlesEta10>,
+                            mult::IsInelGt1<mult::MultMCNParticlesEta10>,
+                            o2::soa::Marker<1>);
+
+using MultMCExtras = MultMCExtras_002;
 using MultMCExtra = MultMCExtras::iterator;
 using MultsExtraMC = MultMCExtras; // for backwards compatibility with previous naming scheme
 template <aod::is_origin_hash O>
-using MultsExtraMCFrom = MultMCExtras_001From<O>;
+using MultsExtraMCFrom = MultMCExtras_002From<O>;
 
 // crosslinks
 namespace mult

@@ -31,6 +31,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <string>
 #include <string_view>
@@ -51,6 +52,7 @@ enum TrackHist {
   kPTpc,
   kItsCluster,
   kItsClusterIb,
+  kItsLayerHits,
   kTpcCrossedRows,
   kTpcCluster,
   kTpcClusterOverCrossedRows,
@@ -183,54 +185,24 @@ struct ConfTrackBinning : o2::framework::ConfigurableGroup {
   o2::framework::ConfigurableAxis fractionDcaZ{"fractionDcaZ", {{300, -0.3, 0.3}}, "DCA_z (fraction estimation, needs FTrackDcas joined)"};
 };
 
-constexpr const char PrefixTrackBinning1[] = "TrackBinning1";
-constexpr const char PrefixTrackBinning2[] = "TrackBinning2";
-constexpr const char PrefixTrackBinning3[] = "TrackBinning3";
-constexpr const char PrefixV01PosDauBinning[] = "V01PosDauBinning";
-constexpr const char PrefixV01NegDauBinning[] = "V01NegDauBinning";
-constexpr const char PrefixV02PosDauBinning[] = "V02PosDauBinning";
-constexpr const char PrefixV02NegDauBinning[] = "V02NegDauBinning";
-constexpr const char PrefixD01PosDauBinning[] = "D01PosDauBinning";
-constexpr const char PrefixD01NegDauBinning[] = "D01NegDauBinning";
-constexpr const char PrefixD02PosDauBinning[] = "D02PosDauBinning";
-constexpr const char PrefixD02NegDauBinning[] = "D02NegDauBinning";
-constexpr const char PrefixLc1ProtonDauBinning[] = "Lc1ProtonDauBinning";
-constexpr const char PrefixLc1KaonDauBinning[] = "Lc1KaonDauBinning";
-constexpr const char PrefixLc1PionDauBinning[] = "Lc1PionDauBinning";
-constexpr const char PrefixCascadePosDauBinning[] = "CascadePosDauBinning";
-constexpr const char PrefixCascadeNegDauBinning[] = "CascadeNegDauBinning";
-constexpr const char PrefixCascadeBachelorBinning[] = "CascadeBachelorBinning";
-constexpr const char PrefixKinkChaDauBinning[] = "KinkChaDauBinning";
-constexpr const char PrefixResonancePosDauBinning[] = "ResonancePosDauBinning";
-constexpr const char PrefixResonanceNegDauBinning[] = "ResonanceNegDauBinning";
-constexpr const char PrefixPionPlusBinning[] = "PionPlusBinning";
-constexpr const char PrefixPionMinusBinning[] = "PionMinusBinning";
-constexpr const char PrefixKaonPlusBinning[] = "KaonPlusBinning";
-constexpr const char PrefixKaonMinusBinning[] = "KaonMinusBinning";
+inline constexpr const char PrefixTrackBinning1[] = "TrackBinning1";
+inline constexpr const char PrefixTrackBinning2[] = "TrackBinning2";
+inline constexpr const char PrefixTrackBinning3[] = "TrackBinning3";
+inline constexpr const char PrefixResonancePosDauBinning[] = "ResonancePosDauBinning";
+inline constexpr const char PrefixResonanceNegDauBinning[] = "ResonanceNegDauBinning";
+inline constexpr const char PrefixPionPlusBinning[] = "PionPlusBinning";
+inline constexpr const char PrefixPionMinusBinning[] = "PionMinusBinning";
+inline constexpr const char PrefixKaonPlusBinning[] = "KaonPlusBinning";
+inline constexpr const char PrefixKaonMinusBinning[] = "KaonMinusBinning";
 
 using ConfTrackBinning1 = ConfTrackBinning<PrefixTrackBinning1>;
 using ConfTrackBinning2 = ConfTrackBinning<PrefixTrackBinning2>;
 using ConfTrackBinning3 = ConfTrackBinning<PrefixTrackBinning3>;
-using ConfV01PosDauBinning = ConfTrackBinning<PrefixV01PosDauBinning>;
-using ConfV01NegDauBinning = ConfTrackBinning<PrefixV01NegDauBinning>;
-using ConfV02PosDauBinning = ConfTrackBinning<PrefixV02PosDauBinning>;
-using ConfV02NegDauBinning = ConfTrackBinning<PrefixV02NegDauBinning>;
-using ConfD01PosDauBinning = ConfTrackBinning<PrefixD01PosDauBinning>;
-using ConfD01NegDauBinning = ConfTrackBinning<PrefixD01NegDauBinning>;
-using ConfD02PosDauBinning = ConfTrackBinning<PrefixD02PosDauBinning>;
-using ConfD02NegDauBinning = ConfTrackBinning<PrefixD02NegDauBinning>;
-using ConfLc1ProtonDauBinning = ConfTrackBinning<PrefixLc1ProtonDauBinning>;
-using ConfLc1KaonDauBinning = ConfTrackBinning<PrefixLc1KaonDauBinning>;
-using ConfLc1PionDauBinning = ConfTrackBinning<PrefixLc1PionDauBinning>;
-using ConfCascadePosDauBinning = ConfTrackBinning<PrefixCascadePosDauBinning>;
-using ConfCascadeNegDauBinning = ConfTrackBinning<PrefixCascadeNegDauBinning>;
-using ConfCascadeBachelorBinning = ConfTrackBinning<PrefixCascadeBachelorBinning>;
 // for dN/deta tracks
-constexpr const char PrefixDndetaTrackGlobalBinning[] = "DndetaTrackGlobalBinning";
-constexpr const char PrefixDndetaTrackItsOnlyBinning[] = "DndetaTrackItsOnlyBinning";
+inline constexpr const char PrefixDndetaTrackGlobalBinning[] = "DndetaTrackGlobalBinning";
+inline constexpr const char PrefixDndetaTrackItsOnlyBinning[] = "DndetaTrackItsOnlyBinning";
 using ConfDndetaTrackGlobalBinning = ConfTrackBinning<PrefixDndetaTrackGlobalBinning>;
 using ConfDndetaTrackItsOnlyBinning = ConfTrackBinning<PrefixDndetaTrackItsOnlyBinning>;
-using ConfKinkChaDauBinning = ConfTrackBinning<PrefixKinkChaDauBinning>;
 // for resonance daughters
 using ConfResonancePosDauBinning = ConfTrackBinning<PrefixResonancePosDauBinning>;
 using ConfResonanceNegDauBinning = ConfTrackBinning<PrefixResonanceNegDauBinning>;
@@ -307,46 +279,20 @@ struct ConfTrackQaBinning : o2::framework::ConfigurableGroup {
   o2::framework::ConfigurableAxis tpctofHelium{"tpctofHelium", {{300, 0, 3}}, "TPCTOF PID for helium"};
 };
 
-constexpr const char PrefixTrackQaBinning1[] = "TrackQaBinning1";
-constexpr const char PrefixTrackQaBinning2[] = "TrackQaBinning2";
-constexpr const char PrefixResonancePosDauQaBinning[] = "ResonancePosDauQaBinning";
-constexpr const char PrefixResonanceNegDauQaBinning[] = "ResonanceNegDauQaBinning";
-constexpr const char PrefixV01PosDauQaBinning[] = "V01PosDauQaBinning";
-constexpr const char PrefixV01NegDauQaBinning[] = "V01NegDauQaBinning";
-constexpr const char PrefixV02PosDauQaBinning[] = "V02PosDauQaBinning";
-constexpr const char PrefixV02NegDauQaBinning[] = "V02NegDauQaBinning";
-constexpr const char PrefixD01PosDauQaBinning[] = "D01PosDauQaBinning";
-constexpr const char PrefixD01NegDauQaBinning[] = "D01NegDauQaBinning";
-constexpr const char PrefixLc1ProtonDauQaBinning[] = "Lc1ProtonDauQaBinning";
-constexpr const char PrefixLc1KaonDauQaBinning[] = "Lc1KaonDauQaBinning";
-constexpr const char PrefixLc1PionDauQaBinning[] = "Lc1PionDauQaBinning";
-constexpr const char PrefixCascadePosDauQaBinning[] = "CascadePosDauQaBinning";
-constexpr const char PrefixCascadeNegDauQaBinning[] = "CascadeNegDauQaBinning";
-constexpr const char PrefixCascadeBachelorQaBinning[] = "CascadeBachelorQaBinning";
-constexpr const char PrefixKinkChaDauQaBinning[] = "KinkChaDauQaBinning";
+inline constexpr const char PrefixTrackQaBinning1[] = "TrackQaBinning1";
+inline constexpr const char PrefixTrackQaBinning2[] = "TrackQaBinning2";
+inline constexpr const char PrefixResonancePosDauQaBinning[] = "ResonancePosDauQaBinning";
+inline constexpr const char PrefixResonanceNegDauQaBinning[] = "ResonanceNegDauQaBinning";
 
 using ConfTrackQaBinning1 = ConfTrackQaBinning<PrefixTrackQaBinning1>;
 using ConfTrackQaBinning2 = ConfTrackQaBinning<PrefixTrackQaBinning2>;
 // for dN/deta tracks
-constexpr const char PrefixDndetaTrackGlobalQaBinning[] = "DndetaTrackGlobalQaBinning";
-constexpr const char PrefixDndetaTrackItsOnlyQaBinning[] = "DndetaTrackItsOnlyQaBinning";
+inline constexpr const char PrefixDndetaTrackGlobalQaBinning[] = "DndetaTrackGlobalQaBinning";
+inline constexpr const char PrefixDndetaTrackItsOnlyQaBinning[] = "DndetaTrackItsOnlyQaBinning";
 using ConfDndetaTrackGlobalQaBinning = ConfTrackQaBinning<PrefixDndetaTrackGlobalQaBinning>;
 using ConfDndetaTrackItsOnlyQaBinning = ConfTrackQaBinning<PrefixDndetaTrackItsOnlyQaBinning>;
 using ConfResonancePosDauQaBinning = ConfTrackQaBinning<PrefixResonancePosDauQaBinning>;
 using ConfResonanceNegDauQaBinning = ConfTrackQaBinning<PrefixResonanceNegDauQaBinning>;
-using ConfV01PosDauQaBinning = ConfTrackQaBinning<PrefixV01PosDauQaBinning>;
-using ConfV01NegDauQaBinning = ConfTrackQaBinning<PrefixV01NegDauQaBinning>;
-using ConfV02PosDauQaBinning = ConfTrackQaBinning<PrefixV02PosDauQaBinning>;
-using ConfV02NegDauQaBinning = ConfTrackQaBinning<PrefixV02NegDauQaBinning>;
-using ConfD01PosDauQaBinning = ConfTrackQaBinning<PrefixD01PosDauQaBinning>;
-using ConfD01NegDauQaBinning = ConfTrackQaBinning<PrefixD01NegDauQaBinning>;
-using ConfLc1ProtonDauQaBinning = ConfTrackQaBinning<PrefixLc1ProtonDauQaBinning>;
-using ConfLc1KaonDauQaBinning = ConfTrackQaBinning<PrefixLc1KaonDauQaBinning>;
-using ConfLc1PionDauQaBinning = ConfTrackQaBinning<PrefixLc1PionDauQaBinning>;
-using ConfCascadePosDauQaBinning = ConfTrackQaBinning<PrefixCascadePosDauQaBinning>;
-using ConfCascadeNegDauQaBinning = ConfTrackQaBinning<PrefixCascadeNegDauQaBinning>;
-using ConfCascadeBachelorQaBinning = ConfTrackQaBinning<PrefixCascadeBachelorQaBinning>;
-using ConfKinkChaDauQaBinning = ConfTrackQaBinning<PrefixKinkChaDauQaBinning>;
 
 // must be in sync with enum TrackVariables
 // the enum gives the correct index in the array
@@ -362,6 +308,7 @@ constexpr std::array<histmanager::HistInfo<TrackHist>, kTrackHistLast>
       {kPTpc, o2::framework::HistType::kTH1F, "hPTpc", "Momentum at inner wall of TPC; p_{TPC}; Entries"},
       {kItsCluster, o2::framework::HistType::kTH1F, "hItsCluster", "ITS cluster; ITS cluster; Entries"},
       {kItsClusterIb, o2::framework::HistType::kTH1F, "hItsClusterIb", "ITS cluster in inner barrel; ITS IB cluster; Entries"},
+      {kItsLayerHits, o2::framework::HistType::kTH1F, "hItsLayerHits", "ITS hits per layer; ITS layer; Entries"},
       {kTpcCrossedRows, o2::framework::HistType::kTH1F, "hTpcCrossedRows", "TPC crossed rows; TPC crossed rows; Entries"},
       {kTpcCluster, o2::framework::HistType::kTH1F, "hTpcCluster", "TPC cluster found; TPC cluster found; Entries"},
       {kTpcClusterOverCrossedRows, o2::framework::HistType::kTH1F, "hTpcClusterOverCrossedRows", "TPC cluster found over TPC crossed rows; TPC cluster found / TPC crossed rows; Entries"},
@@ -426,26 +373,26 @@ constexpr std::array<histmanager::HistInfo<TrackHist>, kTrackHistLast>
       {kTpctofDeuteron, o2::framework::HistType::kTH2F, "hTpctofPidDeuteron", "TPC+TOF PID Deuteron; p (GeV/#it{c}) ; #sqrt{n#sigma_{TPC,de}^{2}+n#sigma_{TOF,de}^{2}}"},
       {kTpctofTriton, o2::framework::HistType::kTH2F, "hTpctofPidTriton", "TPC+TOF PID Triton; p (GeV/#it{c}) ; #sqrt{n#sigma_{TPC,tr}^{2}+n#sigma_{TOF,tr}^{2}}"},
       {kTpctofHelium, o2::framework::HistType::kTH2F, "hTpctofPidHelium", "TPC+TOF PID Helium; p (GeV/#it{c}) ; #sqrt{n#sigma_{TPC,he}^{2}+n#sigma_{TOF,he}^{2}}"},
-      {kTpcVsItsElectron, o2::framework::HistType::kTHnSparseF, "hTpcVsItsPidElectron", "TPC vs ITS PID Electron; p (GeV/#it{c}) ; n#sigma_{TPC,el} ; n#sigma_{ITS,el};"},
-      {kTpcVsItsPion, o2::framework::HistType::kTHnSparseF, "hTpcVsItsPidPion", "TPC vs ITS PID Pion; p (GeV/#it{c}) ; n#sigma_{TPC,pi} ; n#sigma_{ITS,pi};"},
-      {kTpcVsItsKaon, o2::framework::HistType::kTHnSparseF, "hTpcVsItsPidKaon", "TPC vs ITS PID Kaon; p (GeV/#it{c}) ; n#sigma_{TPC,ka} ; n#sigma_{ITS,ka};"},
-      {kTpcVsItsProton, o2::framework::HistType::kTHnSparseF, "hTpcVsItsPidProton", "TPC vs ITS PID Proton; p (GeV/#it{c}) ; n#sigma_{TPC,pr} ; n#sigma_{ITS,pr};"},
-      {kTpcVsItsDeuteron, o2::framework::HistType::kTHnSparseF, "hTpcVsItsPidDeuteron", "TPC vs ITS PID Deuteron; p (GeV/#it{c}) ; n#sigma_{TPC,de} ; n#sigma_{ITS,de};"},
-      {kTpcVsItsTriton, o2::framework::HistType::kTHnSparseF, "hTpcVsItsPidTriton", "TPC vs ITS PID Triton; p (GeV/#it{c}) ; n#sigma_{TPC,tr} ; n#sigma_{ITS,tr};"},
-      {kTpcVsItsHelium, o2::framework::HistType::kTHnSparseF, "hTpcVsItsPidHelium", "TPC vs ITS PID Helium; p (GeV/#it{c}) ; n#sigma_{TPC,he} ; n#sigma_{ITS,he};"},
-      {kTpcVsTofElectron, o2::framework::HistType::kTHnSparseF, "hTpcVsTofPidElectron", "TPC vs TOF PID Electron; p (GeV/#it{c}) ; n#sigma_{TPC,el} ; n#sigma_{TOF,el};"},
-      {kTpcVsTofPion, o2::framework::HistType::kTHnSparseF, "hTpcVsTofPidPion", "TPC vs TOF PID Pion; p (GeV/#it{c}) ; n#sigma_{TPC,pi} ; n#sigma_{TOF,pi};"},
-      {kTpcVsTofKaon, o2::framework::HistType::kTHnSparseF, "hTpcVsTofPidKaon", "TPC vs TOF PID Kaon; p (GeV/#it{c}) ; n#sigma_{TPC,ka} ; n#sigma_{TOF,ka};"},
-      {kTpcVsTofProton, o2::framework::HistType::kTHnSparseF, "hTpcVsTofPidProton", "TPC vs TOF PID Proton; p (GeV/#it{c}) ; n#sigma_{TPC,pr} ; n#sigma_{TOF,pr};"},
-      {kTpcVsTofDeuteron, o2::framework::HistType::kTHnSparseF, "hTpcVsTofPidDeuteron", "TPC vs TOF PID Deuteron; p (GeV/#it{c}) ; n#sigma_{TPC,de} ; n#sigma_{TOF,de};"},
-      {kTpcVsTofTriton, o2::framework::HistType::kTHnSparseF, "hTpcVsTofPidTriton", "TPC vs TOF PID Triton; p (GeV/#it{c}) ; n#sigma_{TPC,tr} ; n#sigma_{TOF,tr};"},
-      {kTpcVsTofHelium, o2::framework::HistType::kTHnSparseF, "hTpcVsTofPidHelium", "TPC vs TOF PID Helium; p (GeV/#it{c}) ; n#sigma_{TPC,he} ; n#sigma_{TOF,he};"},
+      {kTpcVsItsElectron, o2::framework::HistType::kCompactTHnSparseF, "hTpcVsItsPidElectron", "TPC vs ITS PID Electron; p (GeV/#it{c}) ; n#sigma_{TPC,el} ; n#sigma_{ITS,el};"},
+      {kTpcVsItsPion, o2::framework::HistType::kCompactTHnSparseF, "hTpcVsItsPidPion", "TPC vs ITS PID Pion; p (GeV/#it{c}) ; n#sigma_{TPC,pi} ; n#sigma_{ITS,pi};"},
+      {kTpcVsItsKaon, o2::framework::HistType::kCompactTHnSparseF, "hTpcVsItsPidKaon", "TPC vs ITS PID Kaon; p (GeV/#it{c}) ; n#sigma_{TPC,ka} ; n#sigma_{ITS,ka};"},
+      {kTpcVsItsProton, o2::framework::HistType::kCompactTHnSparseF, "hTpcVsItsPidProton", "TPC vs ITS PID Proton; p (GeV/#it{c}) ; n#sigma_{TPC,pr} ; n#sigma_{ITS,pr};"},
+      {kTpcVsItsDeuteron, o2::framework::HistType::kCompactTHnSparseF, "hTpcVsItsPidDeuteron", "TPC vs ITS PID Deuteron; p (GeV/#it{c}) ; n#sigma_{TPC,de} ; n#sigma_{ITS,de};"},
+      {kTpcVsItsTriton, o2::framework::HistType::kCompactTHnSparseF, "hTpcVsItsPidTriton", "TPC vs ITS PID Triton; p (GeV/#it{c}) ; n#sigma_{TPC,tr} ; n#sigma_{ITS,tr};"},
+      {kTpcVsItsHelium, o2::framework::HistType::kCompactTHnSparseF, "hTpcVsItsPidHelium", "TPC vs ITS PID Helium; p (GeV/#it{c}) ; n#sigma_{TPC,he} ; n#sigma_{ITS,he};"},
+      {kTpcVsTofElectron, o2::framework::HistType::kCompactTHnSparseF, "hTpcVsTofPidElectron", "TPC vs TOF PID Electron; p (GeV/#it{c}) ; n#sigma_{TPC,el} ; n#sigma_{TOF,el};"},
+      {kTpcVsTofPion, o2::framework::HistType::kCompactTHnSparseF, "hTpcVsTofPidPion", "TPC vs TOF PID Pion; p (GeV/#it{c}) ; n#sigma_{TPC,pi} ; n#sigma_{TOF,pi};"},
+      {kTpcVsTofKaon, o2::framework::HistType::kCompactTHnSparseF, "hTpcVsTofPidKaon", "TPC vs TOF PID Kaon; p (GeV/#it{c}) ; n#sigma_{TPC,ka} ; n#sigma_{TOF,ka};"},
+      {kTpcVsTofProton, o2::framework::HistType::kCompactTHnSparseF, "hTpcVsTofPidProton", "TPC vs TOF PID Proton; p (GeV/#it{c}) ; n#sigma_{TPC,pr} ; n#sigma_{TOF,pr};"},
+      {kTpcVsTofDeuteron, o2::framework::HistType::kCompactTHnSparseF, "hTpcVsTofPidDeuteron", "TPC vs TOF PID Deuteron; p (GeV/#it{c}) ; n#sigma_{TPC,de} ; n#sigma_{TOF,de};"},
+      {kTpcVsTofTriton, o2::framework::HistType::kCompactTHnSparseF, "hTpcVsTofPidTriton", "TPC vs TOF PID Triton; p (GeV/#it{c}) ; n#sigma_{TPC,tr} ; n#sigma_{TOF,tr};"},
+      {kTpcVsTofHelium, o2::framework::HistType::kCompactTHnSparseF, "hTpcVsTofPidHelium", "TPC vs TOF PID Helium; p (GeV/#it{c}) ; n#sigma_{TPC,he} ; n#sigma_{TOF,he};"},
       {kItsPurity, o2::framework::HistType::kTH2F, "hItsPurity", "ITS purity nSigma (species picked via puritySlotMask); p_{T} (GeV/#it{c}) ; n#sigma_{ITS}"},
       {kTpcPurity, o2::framework::HistType::kTH2F, "hTpcPurity", "TPC purity nSigma (species picked via puritySlotMask); p_{T} (GeV/#it{c}) ; n#sigma_{TPC}"},
       {kTofPurity, o2::framework::HistType::kTH2F, "hTofPurity", "TOF purity nSigma (species picked via puritySlotMask); p_{T} (GeV/#it{c}) ; n#sigma_{TOF}"},
       {kTpcitsPurity, o2::framework::HistType::kTH2F, "hTpcitsPurity", "TPC+ITS combined purity nSigma (species picked via puritySlotMask); p_{T} (GeV/#it{c}) ; #sqrt{n#sigma_{TPC}^{2}+n#sigma_{ITS}^{2}}"},
       {kTpctofPurity, o2::framework::HistType::kTH2F, "hTpctofPurity", "TPC+TOF combined purity nSigma (species picked via puritySlotMask); p_{T} (GeV/#it{c}) ; #sqrt{n#sigma_{TPC}^{2}+n#sigma_{TOF}^{2}}"},
-      {kFractionDca, o2::framework::HistType::kTHnSparseF, "hFractionDca", "DCA for fraction extraction; p_{T} (GeV/#it{c}) ; DCA_{xy} (cm) ; DCA_{z} (cm);"},
+      {kFractionDca, o2::framework::HistType::kCompactTHnSparseF, "hFractionDca", "DCA for fraction extraction; p_{T} (GeV/#it{c}) ; DCA_{xy} (cm) ; DCA_{z} (cm);"},
       {kOrigin, o2::framework::HistType::kTH1F, "hOrigin", "Status Codes (=Origin); Status Code; Entries"},
       {kPdg, o2::framework::HistType::kTH1F, "hPdg", "PDG Codes of selected tracks; PDG Code; Entries"},
       {kPdgMother, o2::framework::HistType::kTH1F, "hPdgMother", "PDG Codes of mother of selected tracks; PDG Code; Entries"},
@@ -453,15 +400,15 @@ constexpr std::array<histmanager::HistInfo<TrackHist>, kTrackHistLast>
       {kTruePtVsPt, o2::framework::HistType::kTH2F, "hTruePtVsPt", "True transverse momentum vs transverse momentum; p_{T,True} (GeV/#it{c}); p_{T} (GeV/#it{c})"},
       {kTrueEtaVsEta, o2::framework::HistType::kTH2F, "hTrueEtaVsEta", "True pseudorapdity vs pseudorapdity; #eta_{True}; #eta"},
       {kTruePhiVsPhi, o2::framework::HistType::kTH2F, "hTruePhiVsPhi", "True azimuthal angle vs azimuthal angle; #varphi_{True}; #varphi"},
-      {kNoMcParticle, o2::framework::HistType::kTHnSparseF, "hNoMcParticle", "Wrongly reconstructed particles; p_{T} (GeV/#it{c}); DCA_{xy} (cm); DCA_{z} (cm);"},
-      {kPrimary, o2::framework::HistType::kTHnSparseF, "hPrimary", "Primary particles; p_{T} (GeV/#it{c}); DCA_{xy} (cm); DCA_{z} (cm);"},
-      {kFromWrongCollision, o2::framework::HistType::kTHnSparseF, "hFromWrongCollision", "Particles associated to wrong collision; p_{T} (GeV/#it{c}); DCA_{xy} (cm); DCA_{z} (cm);"},
-      {kFromMaterial, o2::framework::HistType::kTHnSparseF, "hFromMaterial", "Particles from material; p_{T} (GeV/#it{c}); DCA_{xy} (cm); DCA_{z} (cm);"},
-      {kMissidentified, o2::framework::HistType::kTHnSparseF, "hMissidentified", "Missidentified particles (fake/wrong PDG code); p_{T} (GeV/#it{c}); DCA_{xy} (cm); DCA_{z} (cm);"},
-      {kSecondary1, o2::framework::HistType::kTHnSparseF, "hFromSecondary1", "Particles from secondary decay; p_{T} (GeV/#it{c}); DCA_{xy} (cm); DCA_{z} (cm);"},
-      {kSecondary2, o2::framework::HistType::kTHnSparseF, "hFromSecondary2", "Particles from secondary decay; p_{T} (GeV/#it{c}); DCA_{xy} (cm); DCA_{z} (cm);"},
-      {kSecondary3, o2::framework::HistType::kTHnSparseF, "hFromSecondary3", "Particles from secondary decay; p_{T} (GeV/#it{c}); DCA_{xy} (cm); DCA_{z} (cm);"},
-      {kSecondaryOther, o2::framework::HistType::kTHnSparseF, "hFromSecondaryOther", "Particles from every other secondary decay; p_{T} (GeV/#it{c}); DCA_{xy} (cm); DCA_{z} (cm);"},
+      {kNoMcParticle, o2::framework::HistType::kCompactTHnSparseF, "hNoMcParticle", "Wrongly reconstructed particles; p_{T} (GeV/#it{c}); DCA_{xy} (cm); DCA_{z} (cm);"},
+      {kPrimary, o2::framework::HistType::kCompactTHnSparseF, "hPrimary", "Primary particles; p_{T} (GeV/#it{c}); DCA_{xy} (cm); DCA_{z} (cm);"},
+      {kFromWrongCollision, o2::framework::HistType::kCompactTHnSparseF, "hFromWrongCollision", "Particles associated to wrong collision; p_{T} (GeV/#it{c}); DCA_{xy} (cm); DCA_{z} (cm);"},
+      {kFromMaterial, o2::framework::HistType::kCompactTHnSparseF, "hFromMaterial", "Particles from material; p_{T} (GeV/#it{c}); DCA_{xy} (cm); DCA_{z} (cm);"},
+      {kMissidentified, o2::framework::HistType::kCompactTHnSparseF, "hMissidentified", "Missidentified particles (fake/wrong PDG code); p_{T} (GeV/#it{c}); DCA_{xy} (cm); DCA_{z} (cm);"},
+      {kSecondary1, o2::framework::HistType::kCompactTHnSparseF, "hFromSecondary1", "Particles from secondary decay; p_{T} (GeV/#it{c}); DCA_{xy} (cm); DCA_{z} (cm);"},
+      {kSecondary2, o2::framework::HistType::kCompactTHnSparseF, "hFromSecondary2", "Particles from secondary decay; p_{T} (GeV/#it{c}); DCA_{xy} (cm); DCA_{z} (cm);"},
+      {kSecondary3, o2::framework::HistType::kCompactTHnSparseF, "hFromSecondary3", "Particles from secondary decay; p_{T} (GeV/#it{c}); DCA_{xy} (cm); DCA_{z} (cm);"},
+      {kSecondaryOther, o2::framework::HistType::kCompactTHnSparseF, "hFromSecondaryOther", "Particles from every other secondary decay; p_{T} (GeV/#it{c}); DCA_{xy} (cm); DCA_{z} (cm);"},
     }};
 
 // NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
@@ -484,6 +431,7 @@ constexpr std::array<histmanager::HistInfo<TrackHist>, kTrackHistLast>
     {kPTpc, {(confQa).p}},                                                                     \
     {kItsCluster, {(confQa).itsCluster}},                                                      \
     {kItsClusterIb, {(confQa).itsClusterIb}},                                                  \
+    {kItsLayerHits, {{7, -0.5, 6.5}}},                                                         \
     {kPtVsEta, {(confAnalysis).pt, (confAnalysis).eta}},                                       \
     {kPtVsPhi, {(confAnalysis).pt, (confAnalysis).phi}},                                       \
     {kPhiVsEta, {(confAnalysis).phi, (confAnalysis).eta}},                                     \
@@ -625,74 +573,81 @@ auto makeTrackMcQaHistSpecMap(T1 const& confBinningAnalysis, T2 const& confBinni
 #undef TRACK_HIST_MC_MAP
 #undef TRACK_HIST_FITVARS_MC_MAP
 
-constexpr char PrefixTrackQa[] = "TrackQA/";
+inline constexpr char PrefixTrackQa[] = "TrackQA/";
 // same-event / mixed-event siblings: single-particle histograms for a given track slot, split by
 // whether the particle came from a same-event or mixed-event pair
-constexpr char PrefixTrack1Se[] = "Track1/SE/";
-constexpr char PrefixTrack2Se[] = "Track2/SE/";
-constexpr char PrefixTrack3Se[] = "Track3/SE/";
-constexpr char PrefixTrack1Me[] = "Track1/ME/";
-constexpr char PrefixTrack2Me[] = "Track2/ME/";
-constexpr char PrefixTrack3Me[] = "Track3/ME/";
+inline constexpr char PrefixTrack1Se[] = "Track1/SE/";
+inline constexpr char PrefixTrack2Se[] = "Track2/SE/";
+inline constexpr char PrefixTrack3Se[] = "Track3/SE/";
+inline constexpr char PrefixTrack1Me[] = "Track1/ME/";
+inline constexpr char PrefixTrack2Me[] = "Track2/ME/";
+inline constexpr char PrefixTrack3Me[] = "Track3/ME/";
 // for dN/deta tracks
-constexpr char PrefixDndetaTrackGlobal[] = "DndetaTrackGlobal/";
-constexpr char PrefixDndetaTrackItsOnly[] = "DndetaTrackItsOnly/";
+inline constexpr char PrefixDndetaTrackGlobal[] = "DndetaTrackGlobal/";
+inline constexpr char PrefixDndetaTrackItsOnly[] = "DndetaTrackItsOnly/";
 
 // daughter-track prefixes below: Se/Me siblings for pair-builder single-particle histograms
 // (split by whether the daughter came from a same-event or mixed-event candidate), plus the
 // original, unsplit Qa variants used by standalone QA tasks (left untouched).
-constexpr char PrefixResonancePosDaughterSe[] = "ResonancePosDau/SE/";
-constexpr char PrefixResonanceNegDaughterSe[] = "ResonanceNegDau/SE/";
-constexpr char PrefixResonancePosDaughterMe[] = "ResonancePosDau/ME/";
-constexpr char PrefixResonanceNegDaughterMe[] = "ResonanceNegDau/ME/";
-constexpr char PrefixResonancePosDaughterQa[] = "ResonancePosDauQa/";
-constexpr char PrefixResonanceNegDaughterQa[] = "ResonanceNegDauQa/";
+inline constexpr char PrefixResonancePosDaughterSe[] = "ResonancePosDau/SE/";
+inline constexpr char PrefixResonanceNegDaughterSe[] = "ResonanceNegDau/SE/";
+inline constexpr char PrefixResonancePosDaughterMe[] = "ResonancePosDau/ME/";
+inline constexpr char PrefixResonanceNegDaughterMe[] = "ResonanceNegDau/ME/";
+inline constexpr char PrefixResonancePosDaughterQa[] = "ResonancePosDauQa/";
+inline constexpr char PrefixResonanceNegDaughterQa[] = "ResonanceNegDauQa/";
 
-constexpr char PrefixD01PosDaughterSe[] = "D01PosDau/SE/";
-constexpr char PrefixD01NegDaughterSe[] = "D01NegDau/SE/";
-constexpr char PrefixD02PosDaughterSe[] = "D02PosDau/SE/";
-constexpr char PrefixD02NegDaughterSe[] = "D02NegDau/SE/";
-constexpr char PrefixD01PosDaughterMe[] = "D01PosDau/ME/";
-constexpr char PrefixD01NegDaughterMe[] = "D01NegDau/ME/";
-constexpr char PrefixD02PosDaughterMe[] = "D02PosDau/ME/";
-constexpr char PrefixD02NegDaughterMe[] = "D02NegDau/ME/";
-constexpr char PrefixD01PosDaughterQa[] = "D01PosDauQa/";
-constexpr char PrefixD01NegDaughterQa[] = "D01NegDauQa/";
+inline constexpr char PrefixD01PosDaughterSe[] = "D01PosDau/SE/";
+inline constexpr char PrefixD01NegDaughterSe[] = "D01NegDau/SE/";
+inline constexpr char PrefixD02PosDaughterSe[] = "D02PosDau/SE/";
+inline constexpr char PrefixD02NegDaughterSe[] = "D02NegDau/SE/";
+inline constexpr char PrefixD01PosDaughterMe[] = "D01PosDau/ME/";
+inline constexpr char PrefixD01NegDaughterMe[] = "D01NegDau/ME/";
+inline constexpr char PrefixD02PosDaughterMe[] = "D02PosDau/ME/";
+inline constexpr char PrefixD02NegDaughterMe[] = "D02NegDau/ME/";
+inline constexpr char PrefixD01PosDaughterQa[] = "D01PosDauQa/";
+inline constexpr char PrefixD01NegDaughterQa[] = "D01NegDauQa/";
 
-constexpr char PrefixLc1ProtonDaughterSe[] = "Lc1ProtonDau/SE/";
-constexpr char PrefixLc1KaonDaughterSe[] = "Lc1KaonDau/SE/";
-constexpr char PrefixLc1PionDaughterSe[] = "Lc1PionDau/SE/";
-constexpr char PrefixLc1ProtonDaughterMe[] = "Lc1ProtonDau/ME/";
-constexpr char PrefixLc1KaonDaughterMe[] = "Lc1KaonDau/ME/";
-constexpr char PrefixLc1PionDaughterMe[] = "Lc1PionDau/ME/";
-constexpr char PrefixLc1ProtonDaughterQa[] = "Lc1ProtonDauQa/";
-constexpr char PrefixLc1KaonDaughterQa[] = "Lc1KaonDauQa/";
-constexpr char PrefixLc1PionDaughterQa[] = "Lc1PionDauQa/";
+inline constexpr char PrefixLc1ProtonDaughterSe[] = "Lc1ProtonDau/SE/";
+inline constexpr char PrefixLc1KaonDaughterSe[] = "Lc1KaonDau/SE/";
+inline constexpr char PrefixLc1PionDaughterSe[] = "Lc1PionDau/SE/";
+inline constexpr char PrefixLc1ProtonDaughterMe[] = "Lc1ProtonDau/ME/";
+inline constexpr char PrefixLc1KaonDaughterMe[] = "Lc1KaonDau/ME/";
+inline constexpr char PrefixLc1PionDaughterMe[] = "Lc1PionDau/ME/";
+inline constexpr char PrefixLc1ProtonDaughterQa[] = "Lc1ProtonDauQa/";
+inline constexpr char PrefixLc1KaonDaughterQa[] = "Lc1KaonDauQa/";
+inline constexpr char PrefixLc1PionDaughterQa[] = "Lc1PionDauQa/";
 
-constexpr char PrefixV01PosDaughterSe[] = "V01PosDau/SE/";
-constexpr char PrefixV01NegDaughterSe[] = "V01NegDau/SE/";
-constexpr char PrefixV02PosDaughterSe[] = "V02PosDau/SE/";
-constexpr char PrefixV02NegDaughterSe[] = "V02NegDau/SE/";
-constexpr char PrefixV01PosDaughterMe[] = "V01PosDau/ME/";
-constexpr char PrefixV01NegDaughterMe[] = "V01NegDau/ME/";
-constexpr char PrefixV02PosDaughterMe[] = "V02PosDau/ME/";
-constexpr char PrefixV02NegDaughterMe[] = "V02NegDau/ME/";
-constexpr char PrefixV0PosDaughterQa[] = "V0PosDauQa/";
-constexpr char PrefixV0NegDaughterQa[] = "V0NegDauQa/";
+inline constexpr char PrefixV01PosDaughterSe[] = "V01PosDau/SE/";
+inline constexpr char PrefixV01NegDaughterSe[] = "V01NegDau/SE/";
+inline constexpr char PrefixV02PosDaughterSe[] = "V02PosDau/SE/";
+inline constexpr char PrefixV02NegDaughterSe[] = "V02NegDau/SE/";
+inline constexpr char PrefixV01PosDaughterMe[] = "V01PosDau/ME/";
+inline constexpr char PrefixV01NegDaughterMe[] = "V01NegDau/ME/";
+inline constexpr char PrefixV02PosDaughterMe[] = "V02PosDau/ME/";
+inline constexpr char PrefixV02NegDaughterMe[] = "V02NegDau/ME/";
+inline constexpr char PrefixV0PosDaughterQa[] = "V0PosDauQa/";
+inline constexpr char PrefixV0NegDaughterQa[] = "V0NegDauQa/";
 
-constexpr char PrefixCascadePosDaughterSe[] = "CascadePosDau/SE/";
-constexpr char PrefixCascadeNegDaughterSe[] = "CascadeNegDau/SE/";
-constexpr char PrefixCascadeBachelorSe[] = "CascadeBachelor/SE/";
-constexpr char PrefixCascadePosDaughterMe[] = "CascadePosDau/ME/";
-constexpr char PrefixCascadeNegDaughterMe[] = "CascadeNegDau/ME/";
-constexpr char PrefixCascadeBachelorMe[] = "CascadeBachelor/ME/";
-constexpr char PrefixCascadePosDaughterQa[] = "CascadePosDauQa/";
-constexpr char PrefixCascadeNegDaughterQa[] = "CascadeNegDauQa/";
-constexpr char PrefixCascadeBachelorQa[] = "CascadeBachelorQa/";
+inline constexpr char PrefixCascadePosDaughterSe[] = "CascadePosDau/SE/";
+inline constexpr char PrefixCascadeNegDaughterSe[] = "CascadeNegDau/SE/";
+inline constexpr char PrefixCascadeBachelorSe[] = "CascadeBachelor/SE/";
+inline constexpr char PrefixCascadePosDaughterMe[] = "CascadePosDau/ME/";
+inline constexpr char PrefixCascadeNegDaughterMe[] = "CascadeNegDau/ME/";
+inline constexpr char PrefixCascadeBachelorMe[] = "CascadeBachelor/ME/";
+inline constexpr char PrefixCascadePosDaughterQa[] = "CascadePosDauQa/";
+inline constexpr char PrefixCascadeNegDaughterQa[] = "CascadeNegDauQa/";
+inline constexpr char PrefixCascadeBachelorQa[] = "CascadeBachelorQa/";
 
-constexpr char PrefixKinkChaDaughterSe[] = "KinkChaDau/SE/";
-constexpr char PrefixKinkChaDaughterMe[] = "KinkChaDau/ME/";
-constexpr char PrefixKinkChaDaughterQa[] = "KinkChaDauQa/";
+inline constexpr char PrefixSigma0PosDaughterSe[] = "Sigma0PosDau/SE/";
+inline constexpr char PrefixSigma0NegDaughterSe[] = "Sigma0NegDau/SE/";
+inline constexpr char PrefixSigma0PosDaughterMe[] = "Sigma0PosDau/ME/";
+inline constexpr char PrefixSigma0NegDaughterMe[] = "Sigma0NegDau/ME/";
+inline constexpr char PrefixSigma0PosDaughterQa[] = "Sigma0PosDauQa/";
+inline constexpr char PrefixSigma0NegDaughterQa[] = "Sigma0NegDauQa/";
+
+inline constexpr char PrefixKinkChaDaughterSe[] = "KinkChaDau/SE/";
+inline constexpr char PrefixKinkChaDaughterMe[] = "KinkChaDau/ME/";
+inline constexpr char PrefixKinkChaDaughterQa[] = "KinkChaDauQa/";
 
 constexpr std::string_view AnalysisDir = "Analysis/";
 constexpr std::string_view QaDir = "QA/";
@@ -775,8 +730,8 @@ class TrackHistManager
     }
   }
 
-  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5>
-  void fill(T1 const& track, T2 const& col, T3 const& mcParticles, T4 const& mcMothers, T5 const& mcPartonicMothers)
+  template <modes::Mode mode, typename T1, typename T2, typename T3>
+  void fill(T1 const& track, T2 const& col, T3 const& mcParticles)
   {
     if constexpr (isFlagSet(mode, modes::Mode::kReco)) {
       this->fillAnalysis(track);
@@ -785,7 +740,7 @@ class TrackHistManager
       this->fillQa(track);
     }
     if constexpr (isFlagSet(mode, modes::Mode::kMc)) {
-      this->template fillMc<mode>(track, col, mcParticles, mcMothers, mcPartonicMothers);
+      this->template fillMc<mode>(track, col, mcParticles);
     }
     if constexpr (isFlagSet(mode, modes::Mode::kFitVars)) {
       this->template fillFitVars<mode>(track);
@@ -793,6 +748,10 @@ class TrackHistManager
   }
 
  private:
+  static constexpr int NItsLayers = 7;
+  static constexpr int ItsClusterSizeBits = 4; // ITS cluster size stored with 4 bits per layer
+  static constexpr uint32_t ItsClusterSizeMask = 0xf;
+
   // shared dispatch for all init() overloads above -- the only thing that differs between them
   // is how mAbsCharge/mPdgCode/mPuritySlotMask get computed
   template <modes::Mode mode>
@@ -905,6 +864,7 @@ class TrackHistManager
     mHistogramRegistry->add(qaDir + getHistNameV2(kPTpc, HistTable), getHistDesc(kPTpc, HistTable), getHistType(kPTpc, HistTable), {Specs.at(kPTpc)});
     mHistogramRegistry->add(qaDir + getHistNameV2(kItsCluster, HistTable), getHistDesc(kItsCluster, HistTable), getHistType(kItsCluster, HistTable), {Specs.at(kItsCluster)});
     mHistogramRegistry->add(qaDir + getHistNameV2(kItsClusterIb, HistTable), getHistDesc(kItsClusterIb, HistTable), getHistType(kItsClusterIb, HistTable), {Specs.at(kItsClusterIb)});
+    mHistogramRegistry->add(qaDir + getHistNameV2(kItsLayerHits, HistTable), getHistDesc(kItsLayerHits, HistTable), getHistType(kItsLayerHits, HistTable), {Specs.at(kItsLayerHits)});
     mHistogramRegistry->add(qaDir + getHistNameV2(kTpcCrossedRows, HistTable), getHistDesc(kTpcCrossedRows, HistTable), getHistType(kTpcCrossedRows, HistTable), {Specs.at(kTpcCrossedRows)});
     mHistogramRegistry->add(qaDir + getHistNameV2(kTpcCluster, HistTable), getHistDesc(kTpcCluster, HistTable), getHistType(kTpcCluster, HistTable), {Specs.at(kTpcCluster)});
     mHistogramRegistry->add(qaDir + getHistNameV2(kTpcClusterOverCrossedRows, HistTable), getHistDesc(kTpcClusterOverCrossedRows, HistTable), getHistType(kTpcClusterOverCrossedRows, HistTable), {Specs.at(kTpcClusterOverCrossedRows)});
@@ -1121,6 +1081,12 @@ class TrackHistManager
     mHistogramRegistry->fill(HIST(prefix) + HIST(QaDir) + HIST(getHistName(kPTpc, HistTable)), track.tpcInnerParam());
     mHistogramRegistry->fill(HIST(prefix) + HIST(QaDir) + HIST(getHistName(kItsCluster, HistTable)), static_cast<float>(track.itsNCls()));
     mHistogramRegistry->fill(HIST(prefix) + HIST(QaDir) + HIST(getHistName(kItsClusterIb, HistTable)), static_cast<float>(track.itsNClsInnerBarrel()));
+    // a layer has a hit if its cluster size (4 bits per layer) is non-zero
+    for (int layer = 0; layer < NItsLayers; layer++) {
+      if ((track.itsClusterSizes() >> (ItsClusterSizeBits * layer)) & ItsClusterSizeMask) {
+        mHistogramRegistry->fill(HIST(prefix) + HIST(QaDir) + HIST(getHistName(kItsLayerHits, HistTable)), layer);
+      }
+    }
     mHistogramRegistry->fill(HIST(prefix) + HIST(QaDir) + HIST(getHistName(kTpcCrossedRows, HistTable)), static_cast<float>(track.tpcNClsCrossedRows()));
     mHistogramRegistry->fill(HIST(prefix) + HIST(QaDir) + HIST(getHistName(kTpcCluster, HistTable)), static_cast<float>(track.tpcNClsFound()));
     mHistogramRegistry->fill(HIST(prefix) + HIST(QaDir) + HIST(getHistName(kTpcClusterOverCrossedRows, HistTable)), static_cast<float>(track.tpcNClsFound()) / static_cast<float>(track.tpcNClsCrossedRows()));
@@ -1238,8 +1204,8 @@ class TrackHistManager
     }
   }
 
-  template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5>
-  void fillMc(T1 const& track, T2 const& col, T3 const& /*mcParticles*/, T4 const& /*mcMothers*/, T5 const& /*mcPartonicMothers*/)
+  template <modes::Mode mode, typename T1, typename T2, typename T3>
+  void fillMc(T1 const& track, T2 const& col, T3 const& /*mcParticles*/)
   {
     // No MC Particle
     if (!track.has_fMcParticle()) {
@@ -1278,7 +1244,7 @@ class TrackHistManager
 
     // get mother
     if (mcParticle.has_fMcMother()) {
-      auto mother = mcParticle.template fMcMother_as<T4>();
+      auto mother = mcParticle.template fMcMother_as<T3>();
       mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPdgMother, HistTable)), mother.pdgCode());
     } else {
       mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPdgMother, HistTable)), 0);
@@ -1286,7 +1252,7 @@ class TrackHistManager
 
     // get partonic mother
     if (mcParticle.has_fMcPartMoth()) {
-      auto partonicMother = mcParticle.template fMcPartMoth_as<T5>();
+      auto partonicMother = mcParticle.template fMcPartMoth_as<T3>();
       mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPdgPartonicMother, HistTable)), partonicMother.pdgCode());
     } else {
       mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPdgPartonicMother, HistTable)), 0);
@@ -1311,7 +1277,7 @@ class TrackHistManager
               break;
             case modes::McOrigin::kFromSecondaryDecay:
               if (mcParticle.has_fMcMother()) {
-                auto mother = mcParticle.template fMcMother_as<T4>();
+                auto mother = mcParticle.template fMcMother_as<T3>();
                 int motherPdgCode = std::abs(mother.pdgCode());
                 // Switch on PDG of the mother
                 if (mPlotNSecondaries >= histmanager::kSecondaryPlotLevel1 && motherPdgCode == mPdgCodesSecondaryMother[0]) {

@@ -22,7 +22,6 @@
 #include "PWGEM/PhotonMeson/DataModel/gammaTables.h"
 
 #include "Common/DataModel/Centrality.h"
-#include "Common/DataModel/PIDResponseTPC.h"
 #include "Common/DataModel/TrackSelectionTables.h"
 
 #include <CCDB/BasicCCDBManager.h>
@@ -102,6 +101,7 @@ struct DalitzEEQCMC {
   } eventcuts;
 
   DalitzEECut fDileptonCut;
+  DalitzEECut fTrackCutNoPID;
   struct : ConfigurableGroup {
     std::string prefix = "dileptoncut_group";
     Configurable<float> cfg_min_mass{"cfg_min_mass", 0.0, "min mass"};
@@ -131,6 +131,10 @@ struct DalitzEEQCMC {
     Configurable<float> cfg_max_TPCNsigmaEl{"cfg_max_TPCNsigmaEl", +3.0, "max. TPC n sigma for electron inclusion"};
     Configurable<float> cfg_min_TPCNsigmaPi{"cfg_min_TPCNsigmaPi", -0.0, "min. TPC n sigma for pion exclusion"};
     Configurable<float> cfg_max_TPCNsigmaPi{"cfg_max_TPCNsigmaPi", +0.0, "max. TPC n sigma for pion exclusion"};
+    Configurable<float> cfg_min_TPCNsigmaKa{"cfg_min_TPCNsigmaKa", -2.5, "min. TPC n sigma for kaon exclusion"};
+    Configurable<float> cfg_max_TPCNsigmaKa{"cfg_max_TPCNsigmaKa", +2.5, "max. TPC n sigma for kaon exclusion"};
+    Configurable<float> cfg_min_TPCNsigmaPr{"cfg_min_TPCNsigmaPr", -2.5, "min. TPC n sigma for proton exclusion"};
+    Configurable<float> cfg_max_TPCNsigmaPr{"cfg_max_TPCNsigmaPr", +2.5, "max. TPC n sigma for proton exclusion"};
     Configurable<float> cfg_min_TOFNsigmaEl{"cfg_min_TOFNsigmaEl", -3.0, "min. TOF n sigma for electron inclusion"};
     Configurable<float> cfg_max_TOFNsigmaEl{"cfg_max_TOFNsigmaEl", +3.0, "max. TOF n sigma for electron inclusion"};
   } dileptoncuts;
@@ -210,6 +214,19 @@ struct DalitzEEQCMC {
     fRegistry.add("Track/primary/hPtGen_DeltaEta", "electron #eta resolution;p_{T}^{gen} (GeV/c);#eta^{rec} - #eta^{gen}", kTH2F, {{1000, 0, 10}, {100, -0.5f, 0.5f}}, true);
     fRegistry.add("Track/primary/hPtGen_DeltaPhi", "electron #varphi resolution;p_{T}^{gen} (GeV/c);#varphi^{rec} - #varphi^{gen} (rad.)", kTH2F, {{1000, 0, 10}, {100, -0.5f, 0.5f}}, true);
     fRegistry.addClone("Track/primary/", "Track/secondary/");
+
+    fRegistry.add("PID/before/hTPCNsigmaEl", "TPC n sigma electron;p_{in} (GeV/c);n #sigma_{e}^{TPC}", kTH2F, {{1000, 0, 10}, {100, -5, +5}}, false);
+    fRegistry.add("PID/before/hTPCNsigmaPi", "TPC n sigma pion;p_{in} (GeV/c);n #sigma_{#pi}^{TPC}", kTH2F, {{1000, 0, 10}, {100, -5, +5}}, false);
+    fRegistry.add("PID/before/hTPCNsigmaKa", "TPC n sigma kaon;p_{in} (GeV/c);n #sigma_{K}^{TPC}", kTH2F, {{1000, 0, 10}, {100, -5, +5}}, false);
+    fRegistry.add("PID/before/hTPCNsigmaPr", "TPC n sigma proton;p_{in} (GeV/c);n #sigma_{p}^{TPC}", kTH2F, {{1000, 0, 10}, {100, -5, +5}}, false);
+    fRegistry.add("PID/before/hTOFNsigmaEl", "TOF n sigma electron;p (GeV/c);n #sigma_{e}^{TOF}", kTH2F, {{1000, 0, 10}, {100, -5, +5}}, false);
+    fRegistry.addClone("PID/before/", "PID/after/");
+    fRegistry.addClone("PID/before/", "PID/tofRecovered/");
+    fRegistry.addClone("PID/before/", "PID/tpcAccepted/");
+    fRegistry.addClone("PID/before/", "PID/trueElectron/before/");
+    fRegistry.addClone("PID/before/", "PID/trueElectron/after/");
+    fRegistry.addClone("PID/before/", "PID/trueElectron/tofRecovered/");
+    fRegistry.addClone("PID/before/", "PID/trueElectron/tpcAccepted/");
   }
 
   void init(InitContext&)
@@ -311,7 +328,11 @@ struct DalitzEEQCMC {
     fDileptonCut.SetPIDScheme(dileptoncuts.cfg_pid_scheme);
     fDileptonCut.SetTPCNsigmaElRange(dileptoncuts.cfg_min_TPCNsigmaEl, dileptoncuts.cfg_max_TPCNsigmaEl);
     fDileptonCut.SetTPCNsigmaPiRange(dileptoncuts.cfg_min_TPCNsigmaPi, dileptoncuts.cfg_max_TPCNsigmaPi);
+    fDileptonCut.SetTPCNsigmaKaRange(dileptoncuts.cfg_min_TPCNsigmaKa, dileptoncuts.cfg_max_TPCNsigmaKa);
+    fDileptonCut.SetTPCNsigmaPrRange(dileptoncuts.cfg_min_TPCNsigmaPr, dileptoncuts.cfg_max_TPCNsigmaPr);
     fDileptonCut.SetTOFNsigmaElRange(dileptoncuts.cfg_min_TOFNsigmaEl, dileptoncuts.cfg_max_TOFNsigmaEl);
+    fTrackCutNoPID = fDileptonCut;
+    fTrackCutNoPID.SetPIDScheme(static_cast<int>(DalitzEECut::PIDSchemes::kUnDef));
   }
 
   template <o2::soa::is_iterator TTrack, o2::soa::is_table TMCParticles>
@@ -501,11 +522,58 @@ struct DalitzEEQCMC {
     fRegistry.fill(HIST("Track/") + HIST(track_types[tracktype]) + HIST("hPtGen_DeltaPhi"), mctrack.pt(), track.phi() - mctrack.phi());
   }
 
+  template <int stage, bool isTrueElectron, o2::soa::is_iterator TTrack>
+  void fillPIDHistograms(TTrack const& track)
+  {
+    static constexpr std::array<std::string_view, 4> paths = isTrueElectron ? std::array<std::string_view, 4>{"PID/trueElectron/before/", "PID/trueElectron/after/", "PID/trueElectron/tofRecovered/", "PID/trueElectron/tpcAccepted/"} : std::array<std::string_view, 4>{"PID/before/", "PID/after/", "PID/tofRecovered/", "PID/tpcAccepted/"};
+    fRegistry.fill(HIST(paths[stage]) + HIST("hTPCNsigmaEl"), track.tpcInnerParam(), track.tpcNSigmaEl());
+    fRegistry.fill(HIST(paths[stage]) + HIST("hTPCNsigmaPi"), track.tpcInnerParam(), track.tpcNSigmaPi());
+    if (track.tpcNSigmaKa() != -999.f) {
+      fRegistry.fill(HIST(paths[stage]) + HIST("hTPCNsigmaKa"), track.tpcInnerParam(), track.tpcNSigmaKa());
+    }
+    if (track.tpcNSigmaPr() != -999.f) {
+      fRegistry.fill(HIST(paths[stage]) + HIST("hTPCNsigmaPr"), track.tpcInnerParam(), track.tpcNSigmaPr());
+    }
+    if (track.hasTOF()) {
+      fRegistry.fill(HIST(paths[stage]) + HIST("hTOFNsigmaEl"), track.p(), track.tofNSigmaEl());
+    }
+  }
+
+  template <int stage, o2::soa::is_iterator TTrack>
+  void fillPIDInfo(TTrack const& track, bool isTrueElectron)
+  {
+    fillPIDHistograms<stage, false>(track);
+    if (isTrueElectron) {
+      fillPIDHistograms<stage, true>(track);
+    }
+  }
+
+  template <o2::soa::is_iterator TTrack, o2::soa::is_table TMCParticles>
+  void monitorPID(TTrack const& track, TMCParticles const& mcparticles)
+  {
+    if (!track.hasTPC() || !fTrackCutNoPID.IsSelectedTrack(track)) {
+      return;
+    }
+    const auto mcId = track.emmcparticleId();
+    bool isTrueElectron = track.has_emmcparticle() && mcId >= 0 && mcId < mcparticles.size() && std::abs(mcparticles.iteratorAt(mcId).pdgCode()) == 11;
+    fillPIDInfo<0>(track, isTrueElectron);
+    if (!fDileptonCut.PassPID(track)) {
+      return;
+    }
+    fillPIDInfo<1>(track, isTrueElectron);
+    if (dileptoncuts.cfg_pid_scheme == static_cast<int>(DalitzEECut::PIDSchemes::kTOFif) || dileptoncuts.cfg_pid_scheme == static_cast<int>(DalitzEECut::PIDSchemes::kTPConly)) {
+      if (fDileptonCut.PassTPConly(track)) {
+        fillPIDInfo<3>(track, isTrueElectron);
+      } else if (dileptoncuts.cfg_pid_scheme == static_cast<int>(DalitzEECut::PIDSchemes::kTOFif) && track.hasTOF()) {
+        fillPIDInfo<2>(track, isTrueElectron);
+      }
+    }
+  }
+
   std::vector<int> used_trackIds;
   SliceCache cache;
   Preslice<MyMCTracks> perCollision_track = aod::emprimaryelectronda::pmeventId;
   Filter trackFilter = dileptoncuts.cfg_min_pt_track < o2::aod::track::pt && nabs(o2::aod::track::eta) < dileptoncuts.cfg_max_eta_track && o2::aod::track::tpcChi2NCl < dileptoncuts.cfg_max_chi2tpc && o2::aod::track::itsChi2NCl < dileptoncuts.cfg_max_chi2its && nabs(o2::aod::track::dcaXY) < dileptoncuts.cfg_max_dcaxy && nabs(o2::aod::track::dcaZ) < dileptoncuts.cfg_max_dcaz;
-  Filter pidFilter = dileptoncuts.cfg_min_TPCNsigmaEl < o2::aod::pidtpc::tpcNSigmaEl && o2::aod::pidtpc::tpcNSigmaEl < dileptoncuts.cfg_max_TPCNsigmaEl && (o2::aod::pidtpc::tpcNSigmaPi < dileptoncuts.cfg_min_TPCNsigmaPi || dileptoncuts.cfg_max_TPCNsigmaPi < o2::aod::pidtpc::tpcNSigmaPi);
   using FilteredMyMCTracks = soa::Filtered<MyMCTracks>;
   Partition<FilteredMyMCTracks> posTracks = o2::aod::emprimaryelectron::sign > static_cast<int8_t>(0);
   Partition<FilteredMyMCTracks> negTracks = o2::aod::emprimaryelectron::sign < static_cast<int8_t>(0);
@@ -534,6 +602,12 @@ struct DalitzEEQCMC {
 
       auto posTracks_per_coll = posTracks->sliceByCached(o2::aod::emprimaryelectronda::pmeventId, collision.globalIndex(), cache);
       auto negTracks_per_coll = negTracks->sliceByCached(o2::aod::emprimaryelectronda::pmeventId, collision.globalIndex(), cache);
+      for (const auto& track : posTracks_per_coll) {
+        monitorPID(track, mcparticles);
+      }
+      for (const auto& track : negTracks_per_coll) {
+        monitorPID(track, mcparticles);
+      }
       // LOGF(info, "centrality = %f , posTracks_per_coll.size() = %d, negTracks_per_coll.size() = %d", centralities[cfgCentEstimator], posTracks_per_coll.size(), negTracks_per_coll.size());
 
       for (auto& [pos, ele] : combinations(CombinationsFullIndexPolicy(posTracks_per_coll, negTracks_per_coll))) { // ULS

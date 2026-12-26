@@ -58,7 +58,7 @@ struct RofBorderQaTask {
   int nBCsPerOrbit = 3564;
 
   // bc position correlations
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   int64_t bcSOR = -1; // global bc of the start of the first orbit
   int64_t orbitSOR = -1;

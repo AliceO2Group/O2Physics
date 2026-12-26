@@ -21,10 +21,12 @@
 
 #include <RtypesCore.h>
 
+#include <cmath>
+
 void merger()
 {
   TFile* fin = new TFile("../data/PbPb_NF/AnalysisResults_trees.root", "read");
-  TTree* tadd;
+  TTree* tadd = nullptr;
 
   TFile* fout = new TFile("mergedOutput.root", "recreate");
   TTree* tin = new TTree("EventInfo_merged", "");
@@ -32,15 +34,15 @@ void merger()
   // TList* list = fin->GetListOfKeys(); // FIXME: unused
   TIter next(fin->GetListOfKeys());
 
-  ULong64_t fTimeStamp;
-  double fVertexX;
-  double fVertexY;
-  double fVertexZ;
-  double fVertexXY;
-  double fVertexXX;
-  double fVertexYY;
-  double fVertexChi2;
-  int fNContrib;
+  ULong64_t fTimeStamp = 0;
+  double fVertexX = NAN;
+  double fVertexY = NAN;
+  double fVertexZ = NAN;
+  double fVertexXY = NAN;
+  double fVertexXX = NAN;
+  double fVertexYY = NAN;
+  double fVertexChi2 = NAN;
+  int fNContrib = 0;
 
   tin->Branch("fTimeStamp", &fTimeStamp, "fTimeStamp/l");
   tin->Branch("fVertexX", &fVertexX, "fVertexX/D");

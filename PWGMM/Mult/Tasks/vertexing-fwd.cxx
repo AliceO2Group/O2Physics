@@ -271,7 +271,7 @@ struct vertexingfwd {
       return;
     }
     registry.fill(HIST("AmbiguousTrackStatus"), 1, tracks.size());
-    float dcaXY;
+    float dcaXY = NAN;
     o2::track::TrackParCovFwd bestTrackPar;
 
     for (auto& track : tracks) {

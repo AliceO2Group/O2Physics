@@ -95,7 +95,8 @@ enum class InputFeaturesOmegacToOmegaPiQa : uint8_t {
   chi2TopoOverNdfToPv,
   chi2GeoCascade,
   chi2TopoOverNdfCascadeToCharmHadron,
-  chi2TopoOverNdfCascadeToPv
+  chi2TopoOverNdfCascadeToPv,
+  chi2TopoToPv
 };
 
 template <typename TypeOutputScore = float, aod::hf_cand_casc_lf::ConstructMethod reconstructionType = aod::hf_cand_casc_lf::ConstructMethod::DcaFitter>
@@ -156,6 +157,7 @@ class HfMlResponseOmegacToOmegaPiQa : public HfMlResponse<TypeOutputScore>
           CHECK_AND_FILL_VEC_OMEGAC0(chi2GeoCascade);
           CHECK_AND_FILL_VEC_OMEGAC0(chi2TopoOverNdfCascadeToCharmHadron);
           CHECK_AND_FILL_VEC_OMEGAC0(chi2TopoOverNdfToPv);
+          CHECK_AND_FILL_VEC_OMEGAC0(chi2TopoToPv);
         }
       }
     }
@@ -201,7 +203,8 @@ class HfMlResponseOmegacToOmegaPiQa : public HfMlResponse<TypeOutputScore>
         FILL_MAP_OMEGAC0(chi2TopoOverNdfToPv),
         FILL_MAP_OMEGAC0(chi2GeoCascade),
         FILL_MAP_OMEGAC0(chi2TopoOverNdfCascadeToCharmHadron),
-        FILL_MAP_OMEGAC0(chi2TopoOverNdfCascadeToPv)};
+        FILL_MAP_OMEGAC0(chi2TopoOverNdfCascadeToPv),
+        FILL_MAP_OMEGAC0(chi2TopoToPv)};
 
       MlResponse<TypeOutputScore>::mAvailableInputFeatures.insert(mapKfFeatures.begin(), mapKfFeatures.end());
     }

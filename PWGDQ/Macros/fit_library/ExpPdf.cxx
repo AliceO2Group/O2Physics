@@ -20,17 +20,15 @@
 #include <Rtypes.h>
 #include <RtypesCore.h>
 
-#include <math.h>
-
 ClassImp(ExpPdf);
 
 ExpPdf::ExpPdf(const char* name, const char* title,
                RooAbsReal& _x,
-               RooAbsReal& _A,
-               RooAbsReal& _B) : RooAbsPdf(name, title),
-                                 x("x", "x", this, _x),
-                                 A("A", "A", this, _A),
-                                 B("B", "B", this, _B)
+               RooAbsReal& A,
+               RooAbsReal& B) : RooAbsPdf(name, title),
+                                x("x", "x", this, _x),
+                                A("A", "A", this, A),
+                                B("B", "B", this, B)
 {
 }
 

@@ -351,11 +351,9 @@ struct skimmerPrimaryElectronFromDalitzEE {
               float beta = track.length() / (track.tofSignalInAnotherBC(bcTrack.globalBC(), bcCollision.globalBC()) - mapCollisionTime[collision.globalIndex()]) / (o2::constants::physics::LightSpeedCm2S * 1e-12);
               mapTOFNsigmaReassociated[std::make_pair(collision.globalIndex(), track.globalIndex())] = tofNSigmaEl;
               mapTOFBetaReassociated[std::make_pair(collision.globalIndex(), track.globalIndex())] = beta;
-              emtofs(collision.globalIndex(), track.globalIndex(), mapTOFBetaReassociated[std::make_pair(collision.globalIndex(), track.globalIndex())], mapTOFNsigmaReassociated[std::make_pair(collision.globalIndex(), track.globalIndex())]);
             } else {
               mapTOFNsigmaReassociated[std::make_pair(collision.globalIndex(), track.globalIndex())] = track.tofNSigmaEl();
               mapTOFBetaReassociated[std::make_pair(collision.globalIndex(), track.globalIndex())] = track.beta();
-              emtofs(collision.globalIndex(), track.globalIndex(), mapTOFBetaReassociated[std::make_pair(collision.globalIndex(), track.globalIndex())], mapTOFNsigmaReassociated[std::make_pair(collision.globalIndex(), track.globalIndex())]);
             }
           } // end of track loop
         } // end of collision loop
@@ -368,7 +366,6 @@ struct skimmerPrimaryElectronFromDalitzEE {
             }
             mapTOFNsigmaReassociated[std::make_pair(collision.globalIndex(), track.globalIndex())] = track.tofNSigmaEl();
             mapTOFBetaReassociated[std::make_pair(collision.globalIndex(), track.globalIndex())] = track.beta();
-            emtofs(collision.globalIndex(), track.globalIndex(), mapTOFBetaReassociated[std::make_pair(collision.globalIndex(), track.globalIndex())], mapTOFNsigmaReassociated[std::make_pair(collision.globalIndex(), track.globalIndex())]);
           }
         } // end of track loop
       } // end of collision loop
@@ -383,7 +380,6 @@ struct skimmerPrimaryElectronFromDalitzEE {
             }
             mapTOFNsigmaReassociated[std::make_pair(collision.globalIndex(), track.globalIndex())] = track.tofNSigmaEl();
             mapTOFBetaReassociated[std::make_pair(collision.globalIndex(), track.globalIndex())] = track.beta();
-            emtofs(collision.globalIndex(), track.globalIndex(), mapTOFBetaReassociated[std::make_pair(collision.globalIndex(), track.globalIndex())], mapTOFNsigmaReassociated[std::make_pair(collision.globalIndex(), track.globalIndex())]);
           } // end of track loop
         } // end of collision loop
       } else {
@@ -395,7 +391,6 @@ struct skimmerPrimaryElectronFromDalitzEE {
             }
             mapTOFNsigmaReassociated[std::make_pair(collision.globalIndex(), track.globalIndex())] = track.tofNSigmaEl();
             mapTOFBetaReassociated[std::make_pair(collision.globalIndex(), track.globalIndex())] = track.beta();
-            emtofs(collision.globalIndex(), track.globalIndex(), mapTOFBetaReassociated[std::make_pair(collision.globalIndex(), track.globalIndex())], mapTOFNsigmaReassociated[std::make_pair(collision.globalIndex(), track.globalIndex())]);
           }
         } // end of track loop
       } // end of collision loop
@@ -828,11 +823,17 @@ struct skimmerPrimaryElectronFromDalitzEE {
   void fillTrackTable(TCollision const& collision, TTrack const& track)
   {
     auto parameters = getTrackParametersAtCollision(collision.globalIndex(), track);
+    auto trackKey = std::make_pair(collision.globalIndex(), track.globalIndex());
+    auto tofNSigma = mapTOFNsigmaReassociated.find(trackKey);
+    auto tofBeta = mapTOFBetaReassociated.find(trackKey);
+    if (tofNSigma != mapTOFNsigmaReassociated.end() && tofBeta != mapTOFBetaReassociated.end()) {
+      emtofs(collision.globalIndex(), track.globalIndex(), tofBeta->second, tofNSigma->second);
+    }
     emprimaryelectrons(collision.globalIndex(), track.globalIndex(), track.sign(),
                        parameters.pt, parameters.eta, parameters.phi, parameters.dcaXY, parameters.dcaZ, parameters.sigmaY2, parameters.sigmaZY, parameters.sigmaZ2,
                        track.tpcNClsFindable(), track.tpcNClsFindableMinusFound(), track.tpcNClsFindableMinusCrossedRows(), track.tpcNClsShared(),
                        track.tpcChi2NCl(), track.tpcInnerParam(),
-                       track.tpcSignal(), track.tpcNSigmaEl(), track.tpcNSigmaPi(),
+                       track.tpcSignal(), track.tpcNSigmaEl(), track.tpcNSigmaPi(), track.tpcNSigmaKa(), track.tpcNSigmaPr(),
                        track.beta(), track.tofNSigmaEl(),
                        track.itsClusterSizes(), track.itsChi2NCl(), track.tofChi2(), track.detectorMap());
 

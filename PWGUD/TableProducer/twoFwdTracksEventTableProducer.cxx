@@ -222,11 +222,12 @@ struct TwoFwdTracksEventTableProducer {
 
     histos.add("Truth/hTroubles", "Counter of unwanted issues;;Number of troubles (-)", HistType::kTH1D, {{NTroubles - 1, 0.5, static_cast<double>(NTroubles) - 0.5}});
     auto hTroubles = histos.get<TH1>(HIST("Truth/hTroubles"));
-    hTroubles->GetXaxis()->SetBinLabel(TroubleTooManyMothers + 1, "> 2 mothers");
-    hTroubles->GetXaxis()->SetBinLabel(TroubleTooManyDaughters + 1, "> 2 charged daughters");
-    hTroubles->GetXaxis()->SetBinLabel(TroubleNoTrack + 1, "Daughter without track");
-    hTroubles->GetXaxis()->SetBinLabel(TroubleMoreTracks + 1, "Daughter in > 1 cand.");
-    hTroubles->GetXaxis()->SetBinLabel(TroubleDifferentCandidates + 1, "Daughters in diff. cand.");
+    // troubles start at 1 and the axis starts at 0.5, so the bin number equals the trouble value
+    hTroubles->GetXaxis()->SetBinLabel(TroubleTooManyMothers, "> 2 mothers");
+    hTroubles->GetXaxis()->SetBinLabel(TroubleTooManyDaughters, "> 2 charged daughters");
+    hTroubles->GetXaxis()->SetBinLabel(TroubleNoTrack, "Daughter without track");
+    hTroubles->GetXaxis()->SetBinLabel(TroubleMoreTracks, "Daughter in > 1 cand.");
+    hTroubles->GetXaxis()->SetBinLabel(TroubleDifferentCandidates, "Daughters in diff. cand.");
   } // end init
 
   bool isAcceptedTrackType(uint8_t trackType)
@@ -484,7 +485,7 @@ struct TwoFwdTracksEventTableProducer {
         // check we do not have more than 2 charged daughters in total
         if (static_cast<int>(daughterIds.size()) >= NumTracks) {
           if (verboseInfo)
-            printLargeMessage("Truth collision has more than 2 total charged daughters. Breaking the daughter loop.");
+            printLargeMessage("Truth collision has more than 2 total charged daughters. Skipping the extra daughters.");
           histos.fill(HIST("Truth/hTroubles"), TroubleTooManyDaughters);
           truth.problem = true;
           return false;
@@ -519,17 +520,23 @@ struct TwoFwdTracksEventTableProducer {
         truth.motherPy[countMothers - 1] = particle.py();
         truth.motherPz[countMothers - 1] = particle.pz();
 
+        // daughters from the generator decay only; particles produced by transport (e.g. delta electrons from a muon
+        // in the absorber) are not daughters, a muon with such secondaries is a final-state particle
+        bool hasGeneratorDaughters = false;
         if (particle.has_daughters()) {
           for (const auto& daughter : particle.daughters_as<aod::UDMcParticles>()) {
+            if (!daughter.producedByGenerator())
+              continue;
+            hasGeneratorDaughters = true;
             if (!addTrueDaughter(daughter))
               break;
           }
-        } else {
-          // motherless final-state particle, e.g. muon from gamma gamma -> mu mu, is its own daughter
+        }
+        if (!hasGeneratorDaughters) {
+          // motherless final-state particle, e.g. muon from gamma gamma -> mu mu or from STARlight J/psi, is its own daughter
           addTrueDaughter(particle);
         }
-        if (truth.problem)
-          break;
+        // no break on a daughter problem: the second mother must be stored as well
       } // particles
 
       // get the reconstructed tracks of each daughter (how well the daughter was reconstructed).

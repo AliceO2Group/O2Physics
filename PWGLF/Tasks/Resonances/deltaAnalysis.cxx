@@ -65,6 +65,25 @@ constexpr float MassProton = o2::constants::physics::MassProton;
 constexpr float MassPion = o2::constants::physics::MassPionCharged;
 constexpr float MinAbsCharge = 1e-3f;
 const std::array<float, 2> kProtonPionMasses{MassProton, MassPion};
+constexpr float MinPairMomentum = 1e-6f; // [GeV/c] the pair axis is undefined below this
+
+// Rotation of the vector v by +90 deg about the UNIT vector n (Rodrigues formula, theta = pi/2):
+//   v' = v cos(theta) + (n x v) sin(theta) + n (n.v) (1 - cos(theta))   ->   v' = n x v + n (n.v)
+// |v'| and the component of v along n are preserved.
+inline std::array<float, 3> rotateAboutAxis90(std::array<float, 3> const& v, std::array<float, 3> const& n)
+{
+  const float nDotV = n[0] * v[0] + n[1] * v[1] + n[2] * v[2];
+  return {n[1] * v[2] - n[2] * v[1] + n[0] * nDotV,
+          n[2] * v[0] - n[0] * v[2] + n[1] * nDotV,
+          n[0] * v[1] - n[1] * v[0] + n[2] * nDotV};
+}
+
+// Opening angle between two 3-momenta whose magnitudes are already known.
+inline float openingAngle(std::array<float, 3> const& a, float magA, std::array<float, 3> const& b, float magB)
+{
+  const float cosAngle = std::clamp((a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (magA * magB), -1.f, 1.f);
+  return std::acos(cosAngle);
+}
 } // namespace
 namespace delta_analysis
 {
@@ -195,6 +214,9 @@ struct DeltaAnalysis {
     Configurable<int> numberOfRotations{"numberOfRotations", 5, "Number of pion-phi rotations for background"};
     Configurable<float> rotationAngleWindow{"rotationAngleWindow", 1.f, "Pion rotated by angles within PI +/- PI/rotationAngleWindow"};
     Configurable<bool> applyRotationWeight{"applyRotationWeight", false, "Weight rotated pairs by 1/numberOfRotations"};
+    // Momentum-axis rotational background (independent of the pion-phi rotation above).
+    Configurable<bool> enableMomentumAxisRotation{"enableMomentumAxisRotation", false, "Compute momentum-axis rotational background: both daughters are rotated by 90 deg about the pair momentum and each is paired with a third same-event track of the same charge as the daughter it replaces"};
+    Configurable<bool> applyMomentumRotationWeight{"applyMomentumRotationWeight", false, "Weight momentum-axis rotated pairs by 1/(number of third tracks used for that real pair), so every real pair contributes a total weight of 1"};
   } rotBkg;
 
   struct : ConfigurableGroup {
@@ -370,6 +392,19 @@ struct DeltaAnalysis {
       histos.add("THnSparse/hAntiDeltaZeroRot", "THnSparse #bar{#Delta}^{0} rotational background", kTHnSparseF, {massAxis, ptAxis, centAxis, rapAxis});
     }
 
+    // Momentum-axis rotational background (DATA): kept in its own histograms, separate from the pion-phi rotation.
+    if (rotBkg.enableMomentumAxisRotation) {
+      histos.add("Analysis/hDeltaPlusPlusInvMassRotMom", "#Delta^{++} invariant mass - momentum-axis rotational background", kTH2F, {ptAxis, massAxis});
+      histos.add("Analysis/hAntiDeltaPlusPlusInvMassRotMom", "#bar{#Delta}^{++} invariant mass - momentum-axis rotational background", kTH2F, {ptAxis, massAxis});
+      histos.add("Analysis/hDeltaZeroInvMassRotMom", "#Delta^{0} invariant mass - momentum-axis rotational background", kTH2F, {ptAxis, massAxis});
+      histos.add("Analysis/hAntiDeltaZeroInvMassRotMom", "#bar{#Delta}^{0} invariant mass - momentum-axis rotational background", kTH2F, {ptAxis, massAxis});
+
+      histos.add("THnSparse/hDeltaPlusPlusRotMom", "THnSparse #Delta^{++} momentum-axis rotational background", kTHnSparseF, {massAxis, ptAxis, centAxis, rapAxis});
+      histos.add("THnSparse/hAntiDeltaPlusPlusRotMom", "THnSparse #bar{#Delta}^{++} momentum-axis rotational background", kTHnSparseF, {massAxis, ptAxis, centAxis, rapAxis});
+      histos.add("THnSparse/hDeltaZeroRotMom", "THnSparse #Delta^{0} momentum-axis rotational background", kTHnSparseF, {massAxis, ptAxis, centAxis, rapAxis});
+      histos.add("THnSparse/hAntiDeltaZeroRotMom", "THnSparse #bar{#Delta}^{0} momentum-axis rotational background", kTHnSparseF, {massAxis, ptAxis, centAxis, rapAxis});
+    }
+
     if (doprocessMixedEvent) {
       histos.add("THnSparse/hDeltaPlusPlusEM", "THnSparse #Delta^{++} event mixing", kTHnSparseF, {massAxis, ptAxis, centAxis, rapAxis});
       histos.add("THnSparse/hAntiDeltaPlusPlusEM", "THnSparse #bar{#Delta}^{++} event mixing", kTHnSparseF, {massAxis, ptAxis, centAxis, rapAxis});
@@ -418,6 +453,19 @@ struct DeltaAnalysis {
         histos.add("THnSparseMCReco/hAntiDeltaPlusPlusRot", "THnSparse #bar{#Delta}^{++} MC reconstructed rotational background", kTHnSparseF, {massAxis, ptAxis, centAxis, rapAxis});
         histos.add("THnSparseMCReco/hDeltaZeroRot", "THnSparse #Delta^{0} MC reconstructed rotational background", kTHnSparseF, {massAxis, ptAxis, centAxis, rapAxis});
         histos.add("THnSparseMCReco/hAntiDeltaZeroRot", "THnSparse #bar{#Delta}^{0} MC reconstructed rotational background", kTHnSparseF, {massAxis, ptAxis, centAxis, rapAxis});
+      }
+
+      // Momentum-axis rotational background for MC reconstructed pairs (pre-truth-matching), same recipe as DATA.
+      if (rotBkg.enableMomentumAxisRotation) {
+        histos.add("AnalysisMCReco/hDeltaPlusPlusInvMassRotMom", "#Delta^{++} invariant mass - MC reconstructed momentum-axis rotational background", kTH2F, {ptAxis, massAxis});
+        histos.add("AnalysisMCReco/hAntiDeltaPlusPlusInvMassRotMom", "#bar{#Delta}^{++} invariant mass - MC reconstructed momentum-axis rotational background", kTH2F, {ptAxis, massAxis});
+        histos.add("AnalysisMCReco/hDeltaZeroInvMassRotMom", "#Delta^{0} invariant mass - MC reconstructed momentum-axis rotational background", kTH2F, {ptAxis, massAxis});
+        histos.add("AnalysisMCReco/hAntiDeltaZeroInvMassRotMom", "#bar{#Delta}^{0} invariant mass - MC reconstructed momentum-axis rotational background", kTH2F, {ptAxis, massAxis});
+
+        histos.add("THnSparseMCReco/hDeltaPlusPlusRotMom", "THnSparse #Delta^{++} MC reconstructed momentum-axis rotational background", kTHnSparseF, {massAxis, ptAxis, centAxis, rapAxis});
+        histos.add("THnSparseMCReco/hAntiDeltaPlusPlusRotMom", "THnSparse #bar{#Delta}^{++} MC reconstructed momentum-axis rotational background", kTHnSparseF, {massAxis, ptAxis, centAxis, rapAxis});
+        histos.add("THnSparseMCReco/hDeltaZeroRotMom", "THnSparse #Delta^{0} MC reconstructed momentum-axis rotational background", kTHnSparseF, {massAxis, ptAxis, centAxis, rapAxis});
+        histos.add("THnSparseMCReco/hAntiDeltaZeroRotMom", "THnSparse #bar{#Delta}^{0} MC reconstructed momentum-axis rotational background", kTHnSparseF, {massAxis, ptAxis, centAxis, rapAxis});
       }
 
       histos.add("QAMC/Proton/dcaXYvsPt", "Proton DCA_{xy} vs p_{T} (MC reco, after cuts)", kTH2F, {ptForPIDAxis, dcaXYaxis});
@@ -1213,8 +1261,6 @@ struct DeltaAnalysis {
   }
 
   // Rotational background: rotate the pion phi by PI +/- PI/rotationAngleWindow (numberOfRotations
-  // evenly spaced steps, window ends excluded), keep proton, pion pT and pion pz fixed. Default template argument keeps the DATA call
-  // site (fillInvariantMassHistogramsFromPools) unchanged; processMC calls fillRotationalBackground<true>.
   template <bool isMCReco = false>
   void fillRotationalBackground(int protonSign, int pionSign, float pxProton, float pyProton, float pzProton, float pionPhi, float pionPt, float pzPion, float centrality)
   {
@@ -1329,6 +1375,43 @@ struct DeltaAnalysis {
     uint64_t globalIndex;
   };
 
+  // Copies the quantities needed downstream from a track into a TrackCandidate (mom = |p| is passed in
+  // so it is not recomputed).
+  template <typename TrackType>
+  TrackCandidate makeTrackCandidate(TrackType const& track, float mom)
+  {
+    TrackCandidate cand{};
+    cand.px = track.px();
+    cand.py = track.py();
+    cand.pz = track.pz();
+    cand.pt = track.pt();
+    cand.eta = track.eta();
+    cand.phi = track.phi();
+    cand.dcaXY = track.dcaXY();
+    cand.dcaZ = track.dcaZ();
+    cand.mom = mom;
+    cand.sign = track.sign();
+    cand.hasTOF = track.hasTOF();
+    cand.tpcNSigmaPr = track.tpcNSigmaPr();
+    cand.tpcNSigmaPi = track.tpcNSigmaPi();
+    cand.globalIndex = track.globalIndex();
+    return cand;
+  }
+
+  template <typename TrackType>
+  bool isProtonCandidate(TrackType const& track, float mom)
+  {
+    return passesProtonPID(track, mom) && passesProtonDCASelection(track) &&
+           !(protonPID.requireTOFForProton && !track.hasTOF());
+  }
+
+  template <typename TrackType>
+  bool isPionCandidate(TrackType const& track, float mom)
+  {
+    return passesPionPID(track, mom) && passesPionDCASelection(track) &&
+           !(pionPID.requireTOFForPion && !track.hasTOF());
+  }
+
   template <typename TrackCollection>
   void buildCandidatePools(TrackCollection const& tracks, std::vector<TrackCandidate>& protons, std::vector<TrackCandidate>& pions)
   {
@@ -1339,34 +1422,149 @@ struct DeltaAnalysis {
         continue;
       }
       const float mom = RecoDecay::p(track.px(), track.py(), track.pz());
-      const bool isProton = passesProtonPID(track, mom) && passesProtonDCASelection(track) &&
-                            !(protonPID.requireTOFForProton && !track.hasTOF());
-      const bool isPion = passesPionPID(track, mom) && passesPionDCASelection(track) &&
-                          !(pionPID.requireTOFForPion && !track.hasTOF());
+      const bool isProton = isProtonCandidate(track, mom);
+      const bool isPion = isPionCandidate(track, mom);
       if (!isProton && !isPion) {
         continue;
       }
-      TrackCandidate cand{};
-      cand.px = track.px();
-      cand.py = track.py();
-      cand.pz = track.pz();
-      cand.pt = track.pt();
-      cand.eta = track.eta();
-      cand.phi = track.phi();
-      cand.dcaXY = track.dcaXY();
-      cand.dcaZ = track.dcaZ();
-      cand.mom = mom;
-      cand.sign = track.sign();
-      cand.hasTOF = track.hasTOF();
-      cand.tpcNSigmaPr = track.tpcNSigmaPr();
-      cand.tpcNSigmaPi = track.tpcNSigmaPi();
-      cand.globalIndex = track.globalIndex();
+      const TrackCandidate cand = makeTrackCandidate(track, mom);
       if (isProton) {
         protons.push_back(cand);
       }
       if (isPion) {
         pions.push_back(cand);
       }
+    }
+  }
+
+  // Fills ONE momentum-axis rotated pair into the dedicated RotMom histograms.
+  //   isMCReco = false -> DATA histograms        (Analysis/..RotMom,        THnSparse/..RotMom)
+  //   isMCReco = true  -> MC-reco histograms     (AnalysisMCReco/..RotMom,  THnSparseMCReco/..RotMom)
+  template <bool isMCReco>
+  void fillDeltaHistogramMomRot(int protonSign, int pionSign, float pairPt, float pairMass, float centrality, float rapidity, float weight)
+  {
+    if constexpr (isMCReco) {
+      if (protonSign > 0) {
+        if (pionSign > 0) {
+          histos.fill(HIST("AnalysisMCReco/hDeltaPlusPlusInvMassRotMom"), pairPt, pairMass, weight);
+          histos.fill(HIST("THnSparseMCReco/hDeltaPlusPlusRotMom"), pairMass, pairPt, centrality, rapidity, weight);
+        } else {
+          histos.fill(HIST("AnalysisMCReco/hDeltaZeroInvMassRotMom"), pairPt, pairMass, weight);
+          histos.fill(HIST("THnSparseMCReco/hDeltaZeroRotMom"), pairMass, pairPt, centrality, rapidity, weight);
+        }
+      } else {
+        if (pionSign < 0) {
+          histos.fill(HIST("AnalysisMCReco/hAntiDeltaPlusPlusInvMassRotMom"), pairPt, pairMass, weight);
+          histos.fill(HIST("THnSparseMCReco/hAntiDeltaPlusPlusRotMom"), pairMass, pairPt, centrality, rapidity, weight);
+        } else {
+          histos.fill(HIST("AnalysisMCReco/hAntiDeltaZeroInvMassRotMom"), pairPt, pairMass, weight);
+          histos.fill(HIST("THnSparseMCReco/hAntiDeltaZeroRotMom"), pairMass, pairPt, centrality, rapidity, weight);
+        }
+      }
+    } else {
+      if (protonSign > 0) {
+        if (pionSign > 0) {
+          histos.fill(HIST("Analysis/hDeltaPlusPlusInvMassRotMom"), pairPt, pairMass, weight);
+          histos.fill(HIST("THnSparse/hDeltaPlusPlusRotMom"), pairMass, pairPt, centrality, rapidity, weight);
+        } else {
+          histos.fill(HIST("Analysis/hDeltaZeroInvMassRotMom"), pairPt, pairMass, weight);
+          histos.fill(HIST("THnSparse/hDeltaZeroRotMom"), pairMass, pairPt, centrality, rapidity, weight);
+        }
+      } else {
+        if (pionSign < 0) {
+          histos.fill(HIST("Analysis/hAntiDeltaPlusPlusInvMassRotMom"), pairPt, pairMass, weight);
+          histos.fill(HIST("THnSparse/hAntiDeltaPlusPlusRotMom"), pairMass, pairPt, centrality, rapidity, weight);
+        } else {
+          histos.fill(HIST("Analysis/hAntiDeltaZeroInvMassRotMom"), pairPt, pairMass, weight);
+          histos.fill(HIST("THnSparse/hAntiDeltaZeroRotMom"), pairMass, pairPt, centrality, rapidity, weight);
+        }
+      }
+    }
+  }
+
+  template <bool isMCReco>
+  void fillMomentumRotatedPair(int protonSign, int pionSign,
+                               std::array<float, 3> const& pProton, float magProton,
+                               std::array<float, 3> const& pPion, float magPion,
+                               float centrality, float weight)
+  {
+    if (pairCuts.applyDeepAngleCut &&
+        openingAngle(pProton, magProton, pPion, magPion) < static_cast<float>(pairCuts.deepAngleCutValue)) {
+      return;
+    }
+
+    const std::array<std::array<float, 3>, 2> momenta = {pProton, pPion};
+    const float pairMass = RecoDecay::m(momenta, kProtonPionMasses);
+    const float pairPt = RecoDecay::pt(std::array{pProton[0] + pPion[0], pProton[1] + pPion[1]});
+    const float pairY = RecoDecay::y(std::array{pProton[0] + pPion[0], pProton[1] + pPion[1], pProton[2] + pPion[2]}, pairMass);
+    if (pairY < trackCuts.cfgMinY || pairY > trackCuts.cfgMaxY) {
+      return;
+    }
+
+    fillDeltaHistogramMomRot<isMCReco>(protonSign, pionSign, pairPt, pairMass, centrality, pairY, weight);
+  }
+
+  template <bool isMCReco>
+  void fillMomentumAxisRotation(TrackCandidate const& proton, TrackCandidate const& pion,
+                                std::vector<TrackCandidate> const& protonPool,
+                                std::vector<TrackCandidate> const& pionPool,
+                                float centrality)
+  {
+    const std::array<float, 3> pairMomentum{proton.px + pion.px, proton.py + pion.py, proton.pz + pion.pz};
+    const float pairMag = std::sqrt(pairMomentum[0] * pairMomentum[0] + pairMomentum[1] * pairMomentum[1] + pairMomentum[2] * pairMomentum[2]);
+    if (pairMag < MinPairMomentum) {
+      return;
+    }
+    const std::array<float, 3> axis{pairMomentum[0] / pairMag, pairMomentum[1] / pairMag, pairMomentum[2] / pairMag};
+
+    const std::array<float, 3> protonRot = rotateAboutAxis90({proton.px, proton.py, proton.pz}, axis);
+    const std::array<float, 3> pionRot = rotateAboutAxis90({pion.px, pion.py, pion.pz}, axis);
+
+    // A valid third track: different physical track than both real daughters, same charge as the
+    // daughter it replaces.
+    auto isValidThird = [&](TrackCandidate const& third, int replacedSign) {
+      return third.globalIndex != proton.globalIndex && third.globalIndex != pion.globalIndex && third.sign == replacedSign;
+    };
+
+    float weight = 1.f;
+    if (rotBkg.applyMomentumRotationWeight) {
+      int nThird = 0;
+      for (auto const& third : pionPool) {
+        if (isValidThird(third, pion.sign)) {
+          ++nThird;
+        }
+      }
+      for (auto const& third : protonPool) {
+        if (isValidThird(third, proton.sign)) {
+          ++nThird;
+        }
+      }
+      if (nThird == 0) {
+        return;
+      }
+      weight = 1.f / static_cast<float>(nThird);
+    }
+
+    // (a) rotated proton + third pion
+    for (auto const& third : pionPool) {
+      if (!isValidThird(third, pion.sign)) {
+        continue;
+      }
+      fillMomentumRotatedPair<isMCReco>(proton.sign, third.sign,
+                                        protonRot, proton.mom,
+                                        {third.px, third.py, third.pz}, third.mom,
+                                        centrality, weight);
+    }
+
+    // (b) third proton + rotated pion
+    for (auto const& third : protonPool) {
+      if (!isValidThird(third, proton.sign)) {
+        continue;
+      }
+      fillMomentumRotatedPair<isMCReco>(third.sign, pion.sign,
+                                        {third.px, third.py, third.pz}, third.mom,
+                                        pionRot, pion.mom,
+                                        centrality, weight);
     }
   }
 
@@ -1427,6 +1625,11 @@ struct DeltaAnalysis {
           if (rotBkg.enableRotationalBackground) {
             fillRotationalBackground(protonCand.sign, pionCand.sign,
                                      pxPr, pyPr, pzPr, pionCand.phi, pionCand.pt, pzPi, centrality);
+          }
+          // Momentum-axis rotational background: the real pair has passed the opening-angle and rapidity
+          // cuts above; the third tracks come from the same-event proton / pion pools.
+          if (rotBkg.enableMomentumAxisRotation) {
+            fillMomentumAxisRotation<false>(protonCand, pionCand, protonPool, pionPool, centrality);
           }
         }
       }
@@ -1491,6 +1694,9 @@ struct DeltaAnalysis {
 
   std::vector<TrackCandidate> mProtonPool;
   std::vector<TrackCandidate> mPionPool;
+  // Same-event pools used as third tracks by the MC-reco momentum-axis rotation (processMC).
+  std::vector<TrackCandidate> mMcProtonPool;
+  std::vector<TrackCandidate> mMcPionPool;
 
   void processSameEvent(EventCandidates const& collisions,
                         TrackCandidates const& tracks,
@@ -1841,6 +2047,12 @@ struct DeltaAnalysis {
         }
       }
 
+      // Same-event proton / pion pools = third tracks for the momentum-axis rotation. Built with the same
+      // helpers (isProtonCandidate / isPionCandidate) as the real pairs below and as in DATA.
+      if (rotBkg.enableMomentumAxisRotation) {
+        buildCandidatePools(perColTracks, mMcProtonPool, mMcPionPool);
+      }
+
       for (auto const& [t0, t1] : o2::soa::combinations(o2::soa::CombinationsFullIndexPolicy(perColTracks, perColTracks))) {
         if (t0.globalIndex() == t1.globalIndex()) {
           continue;
@@ -1850,10 +2062,14 @@ struct DeltaAnalysis {
         }
         const float momT0 = RecoDecay::p(t0.px(), t0.py(), t0.pz());
         const float momT1 = RecoDecay::p(t1.px(), t1.py(), t1.pz());
-        if (!passesProtonPID(t0, momT0) || !passesPionPID(t1, momT1)) {
+        // Same single-track candidate selection as in DATA (PID + DCA + optional TOF requirement).
+        if (!isProtonCandidate(t0, momT0) || !isPionCandidate(t1, momT1)) {
           continue;
         }
-        if (!passesProtonDCASelection(t0) || !passesPionDCASelection(t1)) {
+        // Same pair-level opening-angle cut as in DATA (fillInvariantMassHistogramsFromPools). No effect
+        // unless applyDeepAngleCut is enabled.
+        if (pairCuts.applyDeepAngleCut &&
+            openingAngle({t0.px(), t0.py(), t0.pz()}, momT0, {t1.px(), t1.py(), t1.pz()}, momT1) < static_cast<float>(pairCuts.deepAngleCutValue)) {
           continue;
         }
 
@@ -1873,6 +2089,12 @@ struct DeltaAnalysis {
               fillRotationalBackground<true>(t0.sign(), t1.sign(),
                                              t0.px(), t0.py(), t0.pz(),
                                              t1.phi(), t1.pt(), t1.pz(), centrality);
+            }
+            // Momentum-axis rotational background from the same pre-truth-matching pair, same recipe as
+            // DATA, again BEFORE truth matching so that it is built from all pairs.
+            if (rotBkg.enableMomentumAxisRotation) {
+              fillMomentumAxisRotation<true>(makeTrackCandidate(t0, momT0), makeTrackCandidate(t1, momT1),
+                                             mMcProtonPool, mMcPionPool, centrality);
             }
           }
         }

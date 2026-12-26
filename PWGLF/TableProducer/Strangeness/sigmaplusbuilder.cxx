@@ -85,71 +85,347 @@ using TracksFullMC = soa::Join<TracksFull, aod::McTrackLabels>;
 using CollisionsFull = soa::Join<aod::Collisions, aod::EvSels>;
 using CollisionsFullMC = soa::Join<aod::Collisions, aod::McCollisionLabels, aod::EvSels>;
 
+// BDT inputs of the Sigma+ candidates
+enum class SigmaPlusMlFeature : uint8_t {
+  protonDcaXY = 0,
+  protonDcaZ,
+  protonNSigmaTPC,
+  protonNSigmaTOF,
+  protonTpcNCls,
+  protonItsNCls,
+  protonTpcChi2,
+  photonAlpha,
+  photonQt,
+  photonOpeningAngleVtx,
+  photonMass,
+  photonNSigmaEl,
+  photonDeltaTheta,
+  photonConvRadius,
+  photonMinTpcNCls,
+  photonMinItsNCls,
+  kfDcaProtonGamma,
+  antiSigmaPointingAngle,
+  sigmaPt,
+  flightDistance,
+  kfChi2Ndf,
+  photonDcaToPV,
+  photonPointingAngle,
+  kfPhotonChi2Ndf,
+  kfDevProtonGamma,
+  dcaProtonGamma,
+  photonCosPAToPV,
+  photonDcaXYToPV,
+  photonDcaZToPV,
+  candDcaToPV,
+  flightDirTilt,
+  photonPsiPair,
+  photonDcaDau,
+  kfSigmaXYDecVtx,
+  kfSigmaZDecVtx,
+  sigmaFlightDirT,
+  sigmaFlightDirL,
+  photonOpeningAngle,
+  photonLegMinDcaXY,
+  photonLegMinDcaZ,
+  photonMinTpcFoundFrac,
+  photonMaxTpcChi2,
+  protonItsChi2,
+  photonDauMaxAbsEta,
+};
+
+class SigmaPlusMlResponse : public o2::analysis::MlResponse<float>
+{
+ public:
+  SigmaPlusMlResponse() = default;
+  ~SigmaPlusMlResponse() override = default;
+
+  /// input features of a candidate in the order of the configured names, values below -900 (missing, e.g. no TOF) as NaN
+  template <typename TCandidate>
+  std::vector<float> getInputFeatures(const TCandidate& candidate)
+  {
+    std::vector<float> inputFeatures;
+    inputFeatures.reserve(mCachedIndices.size());
+    for (const auto& idx : mCachedIndices) {
+      switch (static_cast<SigmaPlusMlFeature>(idx)) {
+        case SigmaPlusMlFeature::protonDcaXY:
+          inputFeatures.emplace_back(std::abs(candidate.protonDcaXY));
+          break;
+        case SigmaPlusMlFeature::protonDcaZ:
+          inputFeatures.emplace_back(std::abs(candidate.protonDcaZ));
+          break;
+        case SigmaPlusMlFeature::protonNSigmaTPC:
+          inputFeatures.emplace_back(candidate.protonTpcNSigma);
+          break;
+        case SigmaPlusMlFeature::protonNSigmaTOF:
+          inputFeatures.emplace_back(candidate.protonTofNSigma);
+          break;
+        case SigmaPlusMlFeature::protonTpcNCls:
+          inputFeatures.emplace_back(static_cast<float>(candidate.protonTpcNCls));
+          break;
+        case SigmaPlusMlFeature::protonItsNCls:
+          inputFeatures.emplace_back(static_cast<float>(candidate.protonItsNCls));
+          break;
+        case SigmaPlusMlFeature::protonTpcChi2:
+          inputFeatures.emplace_back(candidate.protonTpcChi2NCl * candidate.protonTpcNCls);
+          break;
+        case SigmaPlusMlFeature::photonAlpha:
+          inputFeatures.emplace_back(candidate.photonAlpha);
+          break;
+        case SigmaPlusMlFeature::photonQt:
+          inputFeatures.emplace_back(candidate.photonQt);
+          break;
+        case SigmaPlusMlFeature::photonOpeningAngleVtx:
+          inputFeatures.emplace_back(candidate.photonOpeningAngleVtx);
+          break;
+        case SigmaPlusMlFeature::photonMass:
+          inputFeatures.emplace_back(candidate.photonMass);
+          break;
+        case SigmaPlusMlFeature::photonNSigmaEl:
+          inputFeatures.emplace_back(std::max(std::abs(candidate.posTpcNSigmaEl), std::abs(candidate.negTpcNSigmaEl)));
+          break;
+        case SigmaPlusMlFeature::photonDeltaTheta:
+          inputFeatures.emplace_back(std::abs(candidate.photonDeltaTheta));
+          break;
+        case SigmaPlusMlFeature::photonConvRadius:
+          inputFeatures.emplace_back(candidate.photonRadius);
+          break;
+        case SigmaPlusMlFeature::photonMinTpcNCls:
+          inputFeatures.emplace_back(static_cast<float>(std::min(candidate.posTpcNCls, candidate.negTpcNCls)));
+          break;
+        case SigmaPlusMlFeature::photonMinItsNCls:
+          inputFeatures.emplace_back(static_cast<float>(std::min(candidate.posItsNCls, candidate.negItsNCls)));
+          break;
+        case SigmaPlusMlFeature::kfDcaProtonGamma:
+          inputFeatures.emplace_back(candidate.kfDcaProtonGamma);
+          break;
+        case SigmaPlusMlFeature::antiSigmaPointingAngle:
+          inputFeatures.emplace_back(candidate.antiSigmaPointingAngle);
+          break;
+        case SigmaPlusMlFeature::sigmaPt:
+          inputFeatures.emplace_back(std::hypot(candidate.pProton[0] + candidate.pGamma1[0] + candidate.pGamma2[0], candidate.pProton[1] + candidate.pGamma1[1] + candidate.pGamma2[1]));
+          break;
+        case SigmaPlusMlFeature::flightDistance:
+          inputFeatures.emplace_back(candidate.flightDistance);
+          break;
+        case SigmaPlusMlFeature::kfChi2Ndf:
+          inputFeatures.emplace_back(candidate.kfChi2Ndf);
+          break;
+        case SigmaPlusMlFeature::photonDcaToPV:
+          inputFeatures.emplace_back(candidate.photonDcaToPV);
+          break;
+        case SigmaPlusMlFeature::photonPointingAngle:
+          inputFeatures.emplace_back(candidate.photonPointingAngle);
+          break;
+        case SigmaPlusMlFeature::kfPhotonChi2Ndf:
+          inputFeatures.emplace_back(candidate.kfPhotonChi2Ndf);
+          break;
+        case SigmaPlusMlFeature::kfDevProtonGamma:
+          inputFeatures.emplace_back(candidate.kfDevProtonGamma);
+          break;
+        case SigmaPlusMlFeature::dcaProtonGamma:
+          inputFeatures.emplace_back(candidate.dcaProtonGamma);
+          break;
+        case SigmaPlusMlFeature::photonCosPAToPV:
+          inputFeatures.emplace_back(candidate.photonCosPAToPV);
+          break;
+        case SigmaPlusMlFeature::photonDcaXYToPV:
+          inputFeatures.emplace_back(candidate.photonDcaXYToPV);
+          break;
+        case SigmaPlusMlFeature::photonDcaZToPV:
+          inputFeatures.emplace_back(std::abs(candidate.photonDcaZToPV));
+          break;
+        case SigmaPlusMlFeature::candDcaToPV:
+          inputFeatures.emplace_back(candidate.dcaToPV);
+          break;
+        case SigmaPlusMlFeature::flightDirTilt:
+          inputFeatures.emplace_back(candidate.tiltAngle);
+          break;
+        case SigmaPlusMlFeature::photonPsiPair:
+          inputFeatures.emplace_back(std::abs(candidate.photonPsiPair));
+          break;
+        case SigmaPlusMlFeature::photonDcaDau:
+          inputFeatures.emplace_back(candidate.photonDcaDau);
+          break;
+        case SigmaPlusMlFeature::kfSigmaXYDecVtx:
+          inputFeatures.emplace_back(candidate.kfSigmaXYDecVtx);
+          break;
+        case SigmaPlusMlFeature::kfSigmaZDecVtx:
+          inputFeatures.emplace_back(candidate.kfSigmaZDecVtx);
+          break;
+        case SigmaPlusMlFeature::sigmaFlightDirT:
+          inputFeatures.emplace_back(candidate.sigmaFlightDirT);
+          break;
+        case SigmaPlusMlFeature::sigmaFlightDirL:
+          inputFeatures.emplace_back(candidate.sigmaFlightDirL);
+          break;
+        case SigmaPlusMlFeature::photonOpeningAngle:
+          inputFeatures.emplace_back(candidate.photonOpeningAngle);
+          break;
+        case SigmaPlusMlFeature::photonLegMinDcaXY:
+          inputFeatures.emplace_back(std::min(std::abs(candidate.posDcaXY), std::abs(candidate.negDcaXY)));
+          break;
+        case SigmaPlusMlFeature::photonLegMinDcaZ:
+          inputFeatures.emplace_back(std::min(std::abs(candidate.posDcaZ), std::abs(candidate.negDcaZ)));
+          break;
+        case SigmaPlusMlFeature::photonMinTpcFoundFrac:
+          inputFeatures.emplace_back(std::min(static_cast<float>(candidate.posTpcNCls) / std::max(static_cast<float>(candidate.posTpcNClsFindable), 1.f), static_cast<float>(candidate.negTpcNCls) / std::max(static_cast<float>(candidate.negTpcNClsFindable), 1.f)));
+          break;
+        case SigmaPlusMlFeature::photonMaxTpcChi2:
+          inputFeatures.emplace_back(std::max(candidate.posTpcChi2NCl, candidate.negTpcChi2NCl));
+          break;
+        case SigmaPlusMlFeature::protonItsChi2:
+          inputFeatures.emplace_back(candidate.protonItsChi2NCl);
+          break;
+        case SigmaPlusMlFeature::photonDauMaxAbsEta:
+          inputFeatures.emplace_back(candidate.photonDauMaxAbsEta);
+          break;
+      }
+    }
+    constexpr float MissingValue = -900.f;
+    std::replace_if(inputFeatures.begin(), inputFeatures.end(), [](float value) { return value < MissingValue; }, std::numeric_limits<float>::quiet_NaN());
+    return inputFeatures;
+  }
+
+ protected:
+  void setAvailableInputFeatures() override
+  {
+    mAvailableInputFeatures = {
+      {"protonDcaXY", static_cast<uint8_t>(SigmaPlusMlFeature::protonDcaXY)},
+      {"protonDcaZ", static_cast<uint8_t>(SigmaPlusMlFeature::protonDcaZ)},
+      {"protonNSigmaTPC", static_cast<uint8_t>(SigmaPlusMlFeature::protonNSigmaTPC)},
+      {"protonNSigmaTOF", static_cast<uint8_t>(SigmaPlusMlFeature::protonNSigmaTOF)},
+      {"protonTpcNCls", static_cast<uint8_t>(SigmaPlusMlFeature::protonTpcNCls)},
+      {"protonItsNCls", static_cast<uint8_t>(SigmaPlusMlFeature::protonItsNCls)},
+      {"protonTpcChi2", static_cast<uint8_t>(SigmaPlusMlFeature::protonTpcChi2)},
+      {"photonAlpha", static_cast<uint8_t>(SigmaPlusMlFeature::photonAlpha)},
+      {"photonQt", static_cast<uint8_t>(SigmaPlusMlFeature::photonQt)},
+      {"photonOpeningAngleVtx", static_cast<uint8_t>(SigmaPlusMlFeature::photonOpeningAngleVtx)},
+      {"photonMass", static_cast<uint8_t>(SigmaPlusMlFeature::photonMass)},
+      {"photonNSigmaEl", static_cast<uint8_t>(SigmaPlusMlFeature::photonNSigmaEl)},
+      {"photonDeltaTheta", static_cast<uint8_t>(SigmaPlusMlFeature::photonDeltaTheta)},
+      {"photonConvRadius", static_cast<uint8_t>(SigmaPlusMlFeature::photonConvRadius)},
+      {"photonMinTpcNCls", static_cast<uint8_t>(SigmaPlusMlFeature::photonMinTpcNCls)},
+      {"photonMinItsNCls", static_cast<uint8_t>(SigmaPlusMlFeature::photonMinItsNCls)},
+      {"kfDcaProtonGamma", static_cast<uint8_t>(SigmaPlusMlFeature::kfDcaProtonGamma)},
+      {"antiSigmaPointingAngle", static_cast<uint8_t>(SigmaPlusMlFeature::antiSigmaPointingAngle)},
+      {"sigmaPt", static_cast<uint8_t>(SigmaPlusMlFeature::sigmaPt)},
+      {"flightDistance", static_cast<uint8_t>(SigmaPlusMlFeature::flightDistance)},
+      {"kfChi2Ndf", static_cast<uint8_t>(SigmaPlusMlFeature::kfChi2Ndf)},
+      {"photonDcaToPV", static_cast<uint8_t>(SigmaPlusMlFeature::photonDcaToPV)},
+      {"photonPointingAngle", static_cast<uint8_t>(SigmaPlusMlFeature::photonPointingAngle)},
+      {"kfPhotonChi2Ndf", static_cast<uint8_t>(SigmaPlusMlFeature::kfPhotonChi2Ndf)},
+      {"kfDevProtonGamma", static_cast<uint8_t>(SigmaPlusMlFeature::kfDevProtonGamma)},
+      {"dcaProtonGamma", static_cast<uint8_t>(SigmaPlusMlFeature::dcaProtonGamma)},
+      {"photonCosPAToPV", static_cast<uint8_t>(SigmaPlusMlFeature::photonCosPAToPV)},
+      {"photonDcaXYToPV", static_cast<uint8_t>(SigmaPlusMlFeature::photonDcaXYToPV)},
+      {"photonDcaZToPV", static_cast<uint8_t>(SigmaPlusMlFeature::photonDcaZToPV)},
+      {"candDcaToPV", static_cast<uint8_t>(SigmaPlusMlFeature::candDcaToPV)},
+      {"flightDirTilt", static_cast<uint8_t>(SigmaPlusMlFeature::flightDirTilt)},
+      {"photonPsiPair", static_cast<uint8_t>(SigmaPlusMlFeature::photonPsiPair)},
+      {"photonDcaDau", static_cast<uint8_t>(SigmaPlusMlFeature::photonDcaDau)},
+      {"kfSigmaXYDecVtx", static_cast<uint8_t>(SigmaPlusMlFeature::kfSigmaXYDecVtx)},
+      {"kfSigmaZDecVtx", static_cast<uint8_t>(SigmaPlusMlFeature::kfSigmaZDecVtx)},
+      {"sigmaFlightDirT", static_cast<uint8_t>(SigmaPlusMlFeature::sigmaFlightDirT)},
+      {"sigmaFlightDirL", static_cast<uint8_t>(SigmaPlusMlFeature::sigmaFlightDirL)},
+      {"photonOpeningAngle", static_cast<uint8_t>(SigmaPlusMlFeature::photonOpeningAngle)},
+      {"photonLegMinDcaXY", static_cast<uint8_t>(SigmaPlusMlFeature::photonLegMinDcaXY)},
+      {"photonLegMinDcaZ", static_cast<uint8_t>(SigmaPlusMlFeature::photonLegMinDcaZ)},
+      {"photonMinTpcFoundFrac", static_cast<uint8_t>(SigmaPlusMlFeature::photonMinTpcFoundFrac)},
+      {"photonMaxTpcChi2", static_cast<uint8_t>(SigmaPlusMlFeature::photonMaxTpcChi2)},
+      {"protonItsChi2", static_cast<uint8_t>(SigmaPlusMlFeature::protonItsChi2)},
+      {"photonDauMaxAbsEta", static_cast<uint8_t>(SigmaPlusMlFeature::photonDauMaxAbsEta)}};
+  }
+};
+
 struct Sigmaplusbuilder {
 
-  // event selection
-  Configurable<float> cutZVertex{"cutZVertex", 10.0f, "Accepted z-vertex range (cm)"};
+  // event selection and MC acceptance
+  struct : ConfigurableGroup {
+    Configurable<float> cutZVertex{"cutZVertex", 10.0f, "Accepted z-vertex range (cm)"};
+    Configurable<float> cutRapMotherMC{"cutRapMotherMC", 1.0f, "Rapidity cut for generated mother Sigma+ in MC"};
+    Configurable<float> cutPtGenMC{"cutPtGenMC", 0.5f, "Minimum pT for generated Sigma+ in MC"};
+  } eventOpts;
 
-  // photon (PCM) selection
-  Configurable<float> photonMaxMass{"photonMaxMass", 0.08, "Max photon mass (GeV/c^2)"};
-  Configurable<float> photonMinRapidity{"photonMinRapidity", -2.0, "Min photon rapidity"};
-  Configurable<float> photonMaxRapidity{"photonMaxRapidity", 2.0, "Max photon rapidity"};
-  Configurable<float> photonDauEtaMin{"photonDauEtaMin", -1.2, "Min eta of photon daughter tracks"};
-  Configurable<float> photonDauEtaMax{"photonDauEtaMax", 1.2, "Max eta of photon daughter tracks"};
-  Configurable<float> photonMinRadius{"photonMinRadius", 1.0, "Min photon conversion radius (cm)"};
-  Configurable<float> photonMaxRadius{"photonMaxRadius", 250., "Max photon conversion radius (cm)"};
-  Configurable<float> photonMinV0cospa{"photonMinV0cospa", 0.9, "Min photon cosine of pointing angle to the PV"};
-  Configurable<float> photonMaxDCAV0Dau{"photonMaxDCAV0Dau", 1.5, "Max DCA between photon daughters (cm)"};
-  Configurable<float> photonMaxOpeningAngle{"photonMaxOpeningAngle", 0.4, "Max opening angle between the photon's e+/e- daughter momenta (rad)"};
-  Configurable<float> photonMaxDeltaTheta{"photonMaxDeltaTheta", 0.15, "Max |theta_pos - theta_neg| of the photon's daughter tracks (rad)"};
-  Configurable<float> photonMaxQt{"photonMaxQt", 0.04, "Max Armenteros qT for photons (GeV/c)"};
-  Configurable<float> photonMaxAlpha{"photonMaxAlpha", 1.1, "Max |Armenteros alpha| for photons"};
-  Configurable<float> photonDauMinTPCNSigmaEl{"photonDauMinTPCNSigmaEl", -3., "Min TPC nSigma_el of the photon daughters"};
-  Configurable<float> photonDauMaxTPCNSigmaEl{"photonDauMaxTPCNSigmaEl", 3., "Max TPC nSigma_el of the photon daughters"};
-  Configurable<float> photonDauMaxPt{"photonDauMaxPt", 100., "Max pT of the photon daughters (GeV/c)"};
-  Configurable<float> photonDauMinTpcNCls{"photonDauMinTpcNCls", 20, "Min number of found TPC clusters for the photon daughter tracks"};
-
-  // photon daughters paired by this task instead of taken from V0Datas (V0Datas assumes photons from primary vertex)
-  Configurable<bool> photonSkipAmbiTracks{"photonSkipAmbiTracks", false, "Skip ambiguous tracks when pairing photon daughters"};
-  Configurable<float> photonPoolTimeMarginNS{"photonPoolTimeMarginNS", 800., "Time margin (ns) added to a daughter track's time range when matching it to collisions"};
-  Configurable<float> photonMaxDXYIni{"photonMaxDXYIni", 4., "Max xy distance (cm) between the two daughter tracks at the start of the photon vertex fit"};
-  Configurable<float> photonMaxCircleTouchDist{"photonMaxCircleTouchDist", 4., "Max |circle centre distance - (R1 + R2)| (cm) of the two daughter tracks, applied before the fit"};
-  Configurable<bool> photonPrefitWithoutMatCorr{"photonPrefitWithoutMatCorr", true, "Before the photon vertex fit with material correction, fit without it and reject the pair if that DCA is above photonPrefitMaxDca"};
-  Configurable<float> photonPrefitMaxDca{"photonPrefitMaxDca", 3., "Max daughter DCA (cm) of the fit without material correction (photonPrefitWithoutMatCorr)"};
+  // photon (PCM) selection and pairing of the photon daughters
+  struct : ConfigurableGroup {
+    Configurable<float> photonMaxMass{"photonMaxMass", 0.08, "Max photon mass (GeV/c^2)"};
+    Configurable<float> photonMinRapidity{"photonMinRapidity", -2.0, "Min photon rapidity"};
+    Configurable<float> photonMaxRapidity{"photonMaxRapidity", 2.0, "Max photon rapidity"};
+    Configurable<float> photonDauEtaMin{"photonDauEtaMin", -1.2, "Min eta of photon daughter tracks"};
+    Configurable<float> photonDauEtaMax{"photonDauEtaMax", 1.2, "Max eta of photon daughter tracks"};
+    Configurable<float> photonMinRadius{"photonMinRadius", 1.0, "Min photon conversion radius (cm)"};
+    Configurable<float> photonMaxRadius{"photonMaxRadius", 250., "Max photon conversion radius (cm)"};
+    Configurable<float> photonMinV0cospa{"photonMinV0cospa", 0.9, "Min photon cosine of pointing angle to the PV"};
+    Configurable<float> photonMaxDCAV0Dau{"photonMaxDCAV0Dau", 1.5, "Max DCA between photon daughters (cm)"};
+    Configurable<float> photonMaxOpeningAngle{"photonMaxOpeningAngle", 0.4, "Max opening angle between the photon's e+/e- daughter momenta (rad)"};
+    Configurable<float> photonMaxDeltaTheta{"photonMaxDeltaTheta", 0.15, "Max |theta_pos - theta_neg| of the photon's daughter tracks (rad)"};
+    Configurable<float> photonMaxQt{"photonMaxQt", 0.04, "Max Armenteros qT for photons (GeV/c)"};
+    Configurable<float> photonMaxAlpha{"photonMaxAlpha", 1.1, "Max |Armenteros alpha| for photons"};
+    Configurable<float> photonDauMinTPCNSigmaEl{"photonDauMinTPCNSigmaEl", -3., "Min TPC nSigma_el of the photon daughters"};
+    Configurable<float> photonDauMaxTPCNSigmaEl{"photonDauMaxTPCNSigmaEl", 3., "Max TPC nSigma_el of the photon daughters"};
+    Configurable<float> photonDauMaxPt{"photonDauMaxPt", 100., "Max pT of the photon daughters (GeV/c)"};
+    Configurable<float> photonDauMinTpcNCls{"photonDauMinTpcNCls", 20, "Min number of found TPC clusters for the photon daughter tracks"};
+    Configurable<bool> photonSkipAmbiTracks{"photonSkipAmbiTracks", false, "Skip ambiguous tracks when pairing photon daughters"};
+    Configurable<float> photonPoolTimeMarginNS{"photonPoolTimeMarginNS", 800., "Time margin (ns) added to a daughter track's time range when matching it to collisions"};
+    Configurable<float> photonMaxDXYIni{"photonMaxDXYIni", 4., "Max xy distance (cm) between the two daughter tracks at the start of the photon vertex fit"};
+    Configurable<float> photonMaxCircleTouchDist{"photonMaxCircleTouchDist", 4., "Max |circle centre distance - (R1 + R2)| (cm) of the two daughter tracks, applied before the fit"};
+    Configurable<bool> photonPrefitWithoutMatCorr{"photonPrefitWithoutMatCorr", true, "Before the photon vertex fit with material correction, fit without it and reject the pair if that DCA is above photonPrefitMaxDca"};
+    Configurable<float> photonPrefitMaxDca{"photonPrefitMaxDca", 3., "Max daughter DCA (cm) of the fit without material correction (photonPrefitWithoutMatCorr)"};
+  } photonOpts;
 
   // proton selection
-  Configurable<float> protonMinPt{"protonMinPt", 0.0, "Minimum proton pT (GeV/c)"};
-  Configurable<float> protonMaxPt{"protonMaxPt", 15.0, "Maximum proton pT (GeV/c)"};
-  Configurable<float> protonMaxEta{"protonMaxEta", 1.0, "Maximum |eta| for proton track"};
-  Configurable<float> protonMinTpcNCls{"protonMinTpcNCls", 40, "Min number of found TPC clusters for the proton track"};
-  Configurable<float> protonMaxTPCNSigma{"protonMaxTPCNSigma", 4, "Max |TPC nSigma_pr| for proton"};
-  Configurable<float> protonMaxTOFNSigma{"protonMaxTOFNSigma", 6, "Max |TOF nSigma_pr| for proton, if TOF available"};
-  Configurable<float> protonPtMinRequireTOF{"protonPtMinRequireTOF", 0.9, "Above this momentum, require TOF PID for proton"};
-  Configurable<bool> protonTofUseTpcMomentum{"protonTofUseTpcMomentum", true, "Use the TPC inner-wall momentum instead of pT for protonPtMinRequireTOF"};
-  Configurable<bool> protonRequireTofHit{"protonRequireTofHit", false, "Above protonPtMinRequireTOF, reject a proton with no TOF hit at all"};
-  Configurable<float> protonMinDcaToPV{"protonMinDcaToPV", 0.005, "Min DCAxy of the proton track to the PV (cm)"};
-  Configurable<float> protonMaxDcaToPV{"protonMaxDcaToPV", 5.0, "Max DCAxy of the proton track to the PV (cm)"};
-  Configurable<float> protonMaxDcaZToPV{"protonMaxDcaZToPV", 2., "Max |DCAz| of the proton track to the PV (cm), also applied to recomputed DCAs"};
-  Configurable<bool> protonKeepMissingDca{"protonKeepMissingDca", true, "Proton tracks not propagated to the PV (DCA = 999) pass the DCAxy cuts"};
+  struct : ConfigurableGroup {
+    Configurable<float> protonMinPt{"protonMinPt", 0.0, "Minimum proton pT (GeV/c)"};
+    Configurable<float> protonMaxPt{"protonMaxPt", 15.0, "Maximum proton pT (GeV/c)"};
+    Configurable<float> protonMaxEta{"protonMaxEta", 1.0, "Maximum |eta| for proton track"};
+    Configurable<float> protonMinTpcNCls{"protonMinTpcNCls", 40, "Min number of found TPC clusters for the proton track"};
+    Configurable<float> protonMaxTPCNSigma{"protonMaxTPCNSigma", 4, "Max |TPC nSigma_pr| for proton"};
+    Configurable<float> protonMaxTOFNSigma{"protonMaxTOFNSigma", 6, "Max |TOF nSigma_pr| for proton, if TOF available"};
+    Configurable<float> protonPtMinRequireTOF{"protonPtMinRequireTOF", 0.9, "Above this momentum, require TOF PID for proton"};
+    Configurable<bool> protonTofUseTpcMomentum{"protonTofUseTpcMomentum", true, "Use the TPC inner-wall momentum instead of pT for protonPtMinRequireTOF"};
+    Configurable<bool> protonRequireTofHit{"protonRequireTofHit", false, "Above protonPtMinRequireTOF, reject a proton with no TOF hit at all"};
+    Configurable<float> protonMinDcaToPV{"protonMinDcaToPV", 0.005, "Min DCAxy of the proton track to the PV (cm)"};
+    Configurable<float> protonMaxDcaToPV{"protonMaxDcaToPV", 5.0, "Max DCAxy of the proton track to the PV (cm)"};
+    Configurable<float> protonMaxDcaZToPV{"protonMaxDcaZToPV", 2., "Max |DCAz| of the proton track to the PV (cm), also applied to recomputed DCAs"};
+    Configurable<bool> protonKeepMissingDca{"protonKeepMissingDca", true, "Proton tracks not propagated to the PV (DCA = 999) pass the DCAxy cuts"};
+    Configurable<bool> protonRecomputeMissingDca{"protonRecomputeMissingDca", true, "Compute the DCA to the PV of proton tracks that the track propagation did not propagate (DCA = 999)"};
+    Configurable<bool> protonRejectLambdaV0{"protonRejectLambdaV0", true, "Reject protons that are a daughter of an SVertexer V0 (aod::V0s) with |m(p pi) - M_Lambda| < protonLambdaVetoWindow (custom-vertexer process functions only)"};
+    Configurable<float> protonLambdaVetoWindow{"protonLambdaVetoWindow", 0.02, "Half width of the Lambda mass window of protonRejectLambdaV0 (GeV/c^2)"};
+  } protonOpts;
 
   // proton-photon candidate selection
-  Configurable<float> candVertexProtonWeight{"candVertexProtonWeight", 1.0, "Sigma+ vertex between the proton's (1) and the photon's (0) point of closest approach"};
-  Configurable<float> candMaxDcaProtonGamma{"candMaxDcaProtonGamma", 5.0, "Max DCA between proton and photon at the fitted vertex (cm)"};
-  Configurable<float> candMaxDcaToPV{"candMaxDcaToPV", 1000., "Max DCA of the candidate's total (reconstructed) momentum line to the PV (cm)"};
-  Configurable<bool> candRejectNegRootCenter{"candRejectNegRootCenter", true, "Reject candidates with rootCenter<0"};
-  Configurable<float> candMaxRootCenter{"candMaxRootCenter", 1000, "Max rootCenter=-coefB/(2*coefA) (GeV/c)"};
-  Configurable<float> candMinAntiSigmaPointingAngle{"candMinAntiSigmaPointingAngle", 0.005, "Min AntiSigmaPointingAngle (rad)"};
-  Configurable<float> candMaxAntiSigmaPointingAngle{"candMaxAntiSigmaPointingAngle", 0.6, "Max AntiSigmaPointingAngle (rad)"};
-  Configurable<float> candMaxSigmaMass{"candMaxSigmaMass", 1.35, "Max reconstructed Sigma+ candidate mass (GeV/c^2)"};
-  Configurable<float> candMaxRapidity{"candMaxRapidity", 0.9, "Max |rapidity| of the reconstructed Sigma+ candidate"};
-  Configurable<float> candMinRadius{"candMinRadius", 0.0, "Min candidate decay radius (cm)"};
-  Configurable<float> candMaxRadius{"candMaxRadius", 250., "Max candidate decay radius (cm)"};
-  Configurable<float> candMinFlightDistance{"candMinFlightDistance", 0.5, "Min 3D distance from PV to candidate decay vertex (cm)"};
-  Configurable<float> candMaxFlightDistance{"candMaxFlightDistance", 60.0, "Max 3D distance from PV to candidate decay vertex (cm)"};
-  Configurable<float> candMaxPhotonOpeningAngle{"candMaxPhotonOpeningAngle", 3.15, "Max photon opening angle (rad), recomputed from the daughters' track momenta"};
-  Configurable<float> candMaxPhotonPointingAngle{"candMaxPhotonPointingAngle", 3.15, "Max angle between the photon momentum and the decay-vertex-to-conversion-point line (rad)"};
-  Configurable<float> candMaxPhotonDcaToPV{"candMaxPhotonDcaToPV", 250.0, "Max DCA of the photon's flight line to the PV (cm)"};
-  Configurable<float> candMaxPhotonDcaZToPV{"candMaxPhotonDcaZToPV", 8., "Max |DCAz| of the photon's flight line to the PV at its transverse DCA (cm), applied to the photon before the pairing with the proton"};
+  struct : ConfigurableGroup {
+    Configurable<float> candVertexProtonWeight{"candVertexProtonWeight", 1.0, "Sigma+ vertex between the proton's (1) and the photon's (0) point of closest approach"};
+    Configurable<float> candMaxDcaProtonGamma{"candMaxDcaProtonGamma", 5.0, "Max DCA between proton and photon at the fitted vertex (cm)"};
+    Configurable<float> candMaxDcaToPV{"candMaxDcaToPV", 1000., "Max DCA of the candidate's total (reconstructed) momentum line to the PV (cm)"};
+    Configurable<bool> candRejectNegRootCenter{"candRejectNegRootCenter", true, "Reject candidates with rootCenter<0"};
+    Configurable<float> candMaxRootCenter{"candMaxRootCenter", 1000, "Max rootCenter=-coefB/(2*coefA) (GeV/c)"};
+    Configurable<float> candMinAntiSigmaPointingAngle{"candMinAntiSigmaPointingAngle", 0.005, "Min AntiSigmaPointingAngle (rad)"};
+    Configurable<float> candMaxAntiSigmaPointingAngle{"candMaxAntiSigmaPointingAngle", 0.6, "Max AntiSigmaPointingAngle (rad)"};
+    Configurable<float> candMaxSigmaMass{"candMaxSigmaMass", 1.35, "Max reconstructed Sigma+ candidate mass (GeV/c^2)"};
+    Configurable<float> candMaxRapidity{"candMaxRapidity", 0.9, "Max |rapidity| of the reconstructed Sigma+ candidate"};
+    Configurable<float> candMinRadius{"candMinRadius", 0.0, "Min candidate decay radius (cm)"};
+    Configurable<float> candMaxRadius{"candMaxRadius", 250., "Max candidate decay radius (cm)"};
+    Configurable<float> candMinFlightDistance{"candMinFlightDistance", 0.5, "Min 3D distance from PV to candidate decay vertex (cm)"};
+    Configurable<float> candMaxFlightDistance{"candMaxFlightDistance", 60.0, "Max 3D distance from PV to candidate decay vertex (cm)"};
+    Configurable<float> candMaxPhotonOpeningAngle{"candMaxPhotonOpeningAngle", 3.15, "Max photon opening angle (rad), recomputed from the daughters' track momenta"};
+    Configurable<float> candMaxPhotonPointingAngle{"candMaxPhotonPointingAngle", 3.15, "Max angle between the photon momentum and the decay-vertex-to-conversion-point line (rad)"};
+    Configurable<float> candMaxPhotonDcaToPV{"candMaxPhotonDcaToPV", 250.0, "Max DCA of the photon's flight line to the PV (cm)"};
+    Configurable<float> candMaxPhotonDcaZToPV{"candMaxPhotonDcaZToPV", 8., "Max |DCAz| of the photon's flight line to the PV at its transverse DCA (cm), applied to the photon before the pairing with the proton"};
+  } candOpts;
+
+  // output tables
+  struct : ConfigurableGroup {
+    Configurable<bool> fillUnboundTables{"fillUnboundTables", false, "write the unbound candidate tables (no index columns) instead of the full ones"};
+  } outputOpts;
+
+  // CCDB
+  struct : ConfigurableGroup {
+    Configurable<std::string> ccdbPath{"ccdbPath", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
+    Configurable<std::string> grpmagPath{"grpmagPath", "GLO/Config/GRPMagField", "CCDB path of the GRPMagField object"};
+    Configurable<std::string> lutPath{"lutPath", "GLO/Param/MatLUT", "CCDB path of the material budget LUT"};
+  } ccdbOpts;
+
   // candidates sharing tracks
   struct : ConfigurableGroup {
     Configurable<bool> candDeduplicatePhotons{"candDeduplicatePhotons", false, "Per timeframe, keep only the candidate with the smallest DCA to PV per photon"};
@@ -164,7 +440,6 @@ struct Sigmaplusbuilder {
     Configurable<float> candTiltStep{"candTiltStep", 0.005, "Tilt step between the rings of tried flight directions (rad)"};
     Configurable<int> candTiltNAzimuth{"candTiltNAzimuth", 36, "Flight directions tried per ring"};
     Configurable<bool> candFlightDirAtSv{"candFlightDirAtSv", true, "Use the tangent of the Sigma+ track at the decay vertex as flight direction (otherwise the PV->SV chord)"};
-    Configurable<bool> protonRecomputeMissingDca{"protonRecomputeMissingDca", true, "Compute the DCA to the PV of proton tracks that the track propagation did not propagate (DCA = 999)"};
   } flightDirOpts;
 
   // KFParticle proton-photon vertex
@@ -191,28 +466,18 @@ struct Sigmaplusbuilder {
     Configurable<float> momCorrFallbackBL{"momCorrFallbackBL", 0.0098, "Fallback width: b (rad), other axis"};
   } momCorrOpts;
 
-  // MC
-  Configurable<float> cutRapMotherMC{"cutRapMotherMC", 1.0f, "Rapidity cut for generated mother Sigma+ in MC"};
-  Configurable<float> cutPtGenMC{"cutPtGenMC", 0.5f, "Minimum pT for generated Sigma+ in MC"};
-
-  Configurable<bool> fillSlimTables{"fillSlimTables", false, "write the slim candidate tables instead of the full ones"};
-  Configurable<bool> fillUnboundTables{"fillUnboundTables", false, "write the unbound candidate tables (no index columns) instead of the full/slim ones"};
-
-  // BDT score (MlScore column) of every written candidate, inputs in the order of the training (see computeMlScore)
-  Configurable<bool> applyMl{"applyMl", false, "Compute the BDT score of every written candidate (otherwise MlScore = -1)"};
-  Configurable<bool> mlLoadModelFromCcdb{"mlLoadModelFromCcdb", true, "Load the ONNX model from the CCDB instead of a local file"};
-  Configurable<std::string> mlModelPathCcdb{"mlModelPathCcdb", "Users/h/hfribert/SigmaPlusPcm/BDT_nominalB", "CCDB path of the ONNX model (nominal field: .../BDT_nominalB, low field: .../BDT_lowB)"};
-  Configurable<std::string> mlOnnxFileName{"mlOnnxFileName", "model.onnx", "ONNX file name (local file, or name of the file retrieved from the CCDB)"};
-  Configurable<int64_t> mlTimestampCcdb{"mlTimestampCcdb", -1, "CCDB timestamp of the ONNX model (-1: now)"};
-
-  Configurable<std::string> ccdbPath{"ccdbPath", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
-  Configurable<std::string> grpmagPath{"grpmagPath", "GLO/Config/GRPMagField", "CCDB path of the GRPMagField object"};
-  Configurable<std::string> lutPath{"lutPath", "GLO/Param/MatLUT", "CCDB path of the material budget LUT"};
+  // BDT score (MlScore column) of every written candidate, inputs in the order of the training
+  struct : ConfigurableGroup {
+    Configurable<bool> applyMl{"applyMl", false, "Compute the BDT score of every written candidate (otherwise MlScore = -1)"};
+    Configurable<bool> mlLoadModelFromCcdb{"mlLoadModelFromCcdb", true, "Load the ONNX model from the CCDB instead of a local file"};
+    Configurable<std::string> mlModelPathCcdb{"mlModelPathCcdb", "Users/h/hfribert/SigmaPlusPcm/BDT_XGB_top20", "CCDB path of the ONNX model (inputs: mlInputFeatures)"};
+    Configurable<std::string> mlOnnxFileName{"mlOnnxFileName", "model.onnx", "ONNX file name (local file, or name of the file retrieved from the CCDB)"};
+    Configurable<int64_t> mlTimestampCcdb{"mlTimestampCcdb", -1, "CCDB timestamp of the ONNX model (-1: now)"};
+    Configurable<std::vector<std::string>> mlInputFeatures{"mlInputFeatures", {"protonDcaXY", "flightDirTilt", "protonNSigmaTOF", "protonDcaZ", "kfDevProtonGamma", "protonItsNCls", "photonLegMinDcaXY", "photonDcaZToPV", "photonLegMinDcaZ", "sigmaPt", "kfDcaProtonGamma", "protonNSigmaTPC", "antiSigmaPointingAngle", "kfSigmaXYDecVtx", "photonDcaToPV", "candDcaToPV", "flightDistance", "photonMinItsNCls", "kfSigmaZDecVtx", "protonItsChi2"}, "BDT inputs in the order of the model, names as in SigmaPlusMlFeature (values below -900 are passed as NaN)"};
+  } mlOpts;
 
   Produces<aod::SigmaPlusCands> sigmaPlusCands;
   Produces<aod::SigmaPlusCandsMC> sigmaPlusCandsMC;
-  Produces<aod::SlimSigmaPlusCands> slimSigmaPlusCands;
-  Produces<aod::SlimSigmaPlusCandsMC> slimSigmaPlusCandsMC;
   Produces<aod::SigmaPlusCandsUnbound> sigmaPlusCandsUnbound;
   Produces<aod::SigmaPlusCandsUnboundMC> sigmaPlusCandsUnboundMC;
 
@@ -222,7 +487,7 @@ struct Sigmaplusbuilder {
   float mBz = 0;
   o2::base::MatLayerCylSet* mLut = nullptr;
   o2::aod::common::TPCVDriftManager mVDriftMgr;
-  o2::analysis::MlResponse<float> mlResponse;
+  SigmaPlusMlResponse mlResponse;
   static constexpr unsigned int MomCorrSeed = 20261127u;
   std::mt19937 mMomCorrRng{MomCorrSeed}; // momentum correction
 
@@ -231,6 +496,13 @@ struct Sigmaplusbuilder {
   std::vector<TrackCand> mElectronPool;
   std::vector<TrackCand> mPositronPool;
   std::vector<bool> mGoodCollision; // collisions passing the event selection
+
+  // SVertexer V0s of the timeframe: partner tracks of each track, and the p-pi mass closest to M_Lambda per accepted proton
+  struct LambdaVeto {
+    o2::vertexing::DCAFitterN<2> fitter;
+    std::unordered_map<int64_t, std::vector<int64_t>> partnersOfTrack;
+    std::unordered_map<int64_t, float> protonLambdaMass;
+  } mLambdaVeto;
 
   // values of a candidate, kept until the end of the timeframe and then written to the tables
   struct SigmaPlusCandidate {
@@ -243,7 +515,6 @@ struct Sigmaplusbuilder {
     int photonLegsWithoutIts = 0;
     int matchedSigmaId = -1;
     std::array<float, 3> decVtx{};
-    float radius = 0.f;
     float flightDistance = 0.f;
     float dcaProtonGamma = 0.f;
     float dcaToPV = 0.f;
@@ -310,10 +581,12 @@ struct Sigmaplusbuilder {
     float photonDauMaxAbsEta = -999.f;
     float photonPosPt = -999.f;
     float photonNegPt = -999.f;
+    float protonLambdaMass = -1.f;
     // MC
     bool collisionIdCheck = false;
     int protonPdgMC = 0;
     int protonMotherPdgMC = 0;
+    int protonGrandMotherPdgMC = 0;
     int photonPdgMC = 0;
     int photonMotherPdgMC = 0;
     bool protonIsSignal = false;
@@ -338,7 +611,7 @@ struct Sigmaplusbuilder {
 
   void init(InitContext const&)
   {
-    ccdb->setURL(ccdbPath);
+    ccdb->setURL(ccdbOpts.ccdbPath);
     ccdb->setCaching(true);
     ccdb->setLocalObjectValidityChecking();
 
@@ -351,22 +624,32 @@ struct Sigmaplusbuilder {
     fitter.setMaxChi2(1e9);
     fitter.setUseAbsDCA(true);
 
+    mLambdaVeto.fitter.setPropagateToPCA(true);
+    mLambdaVeto.fitter.setMaxR(200.);
+    mLambdaVeto.fitter.setMinParamChange(1e-3);
+    mLambdaVeto.fitter.setMinRelChi2Change(0.9);
+    mLambdaVeto.fitter.setMaxDZIni(1e9);
+    mLambdaVeto.fitter.setMaxDXYIni(4.);
+    mLambdaVeto.fitter.setMaxChi2(1e9);
+    mLambdaVeto.fitter.setUseAbsDCA(true);
+
     mVDriftMgr.init(&ccdb->instance());
-    if (applyMl) {
+    if (mlOpts.applyMl) {
       // one model with two classes (background, signal) and no cut on the scores
       const std::array<double, 2> noCuts{0., 0.};
       mlResponse.configure({0., 1.e6}, LabeledArray<double>(noCuts.data(), 1, 2), {o2::cuts_ml::CutNot, o2::cuts_ml::CutNot}, 2);
-      if (mlLoadModelFromCcdb) {
+      if (mlOpts.mlLoadModelFromCcdb) {
         o2::ccdb::CcdbApi ccdbApi;
-        ccdbApi.init(ccdbPath.value);
-        mlResponse.setModelPathsCCDB({mlOnnxFileName.value}, ccdbApi, {mlModelPathCcdb.value}, mlTimestampCcdb.value);
+        ccdbApi.init(ccdbOpts.ccdbPath.value);
+        mlResponse.setModelPathsCCDB({mlOpts.mlOnnxFileName.value}, ccdbApi, {mlOpts.mlModelPathCcdb.value}, mlOpts.mlTimestampCcdb.value);
       } else {
-        mlResponse.setModelPathsLocal({mlOnnxFileName.value});
+        mlResponse.setModelPathsLocal({mlOpts.mlOnnxFileName.value});
       }
       mlResponse.init();
+      mlResponse.cacheInputFeaturesIndices(mlOpts.mlInputFeatures.value);
     }
-    svPhotonPoolCreator.setTimeMargin(photonPoolTimeMarginNS);
-    if (photonSkipAmbiTracks) {
+    svPhotonPoolCreator.setTimeMargin(photonOpts.photonPoolTimeMarginNS);
+    if (photonOpts.photonSkipAmbiTracks) {
       svPhotonPoolCreator.setSkipAmbiTracks();
     }
 
@@ -595,43 +878,43 @@ struct Sigmaplusbuilder {
       };
       fillPhotonStep(0);
 
-      if (negTrack.eta() < photonDauEtaMin || negTrack.eta() > photonDauEtaMax) {
+      if (negTrack.eta() < photonOpts.photonDauEtaMin || negTrack.eta() > photonOpts.photonDauEtaMax) {
         continue;
       }
       fillPhotonStep(1);
 
-      if (posTrack.eta() < photonDauEtaMin || posTrack.eta() > photonDauEtaMax) {
+      if (posTrack.eta() < photonOpts.photonDauEtaMin || posTrack.eta() > photonOpts.photonDauEtaMax) {
         continue;
       }
       fillPhotonStep(2);
 
       fillPhotonHist(HIST("h2TPCNClsPosVsPt"), isSignal, posTrack.pt(), posTrack.tpcNClsFound());
       fillPhotonHist(HIST("h2TPCNClsNegVsPt"), isSignal, negTrack.pt(), negTrack.tpcNClsFound());
-      if (posTrack.tpcNClsFound() < photonDauMinTpcNCls || negTrack.tpcNClsFound() < photonDauMinTpcNCls) {
+      if (posTrack.tpcNClsFound() < photonOpts.photonDauMinTpcNCls || negTrack.tpcNClsFound() < photonOpts.photonDauMinTpcNCls) {
         continue;
       }
       fillPhotonStep(3);
 
       fillPhotonHist(HIST("h2TPCNSigmaElPosVsPt"), isSignal, posTrack.pt(), posTrack.tpcNSigmaEl());
       fillPhotonHist(HIST("h2TPCNSigmaElNegVsPt"), isSignal, negTrack.pt(), negTrack.tpcNSigmaEl());
-      if (posTrack.tpcNSigmaEl() < photonDauMinTPCNSigmaEl || posTrack.tpcNSigmaEl() > photonDauMaxTPCNSigmaEl ||
-          negTrack.tpcNSigmaEl() < photonDauMinTPCNSigmaEl || negTrack.tpcNSigmaEl() > photonDauMaxTPCNSigmaEl) {
+      if (posTrack.tpcNSigmaEl() < photonOpts.photonDauMinTPCNSigmaEl || posTrack.tpcNSigmaEl() > photonOpts.photonDauMaxTPCNSigmaEl ||
+          negTrack.tpcNSigmaEl() < photonOpts.photonDauMinTPCNSigmaEl || negTrack.tpcNSigmaEl() > photonOpts.photonDauMaxTPCNSigmaEl) {
         continue;
       }
-      if (posTrack.pt() > photonDauMaxPt || negTrack.pt() > photonDauMaxPt) {
+      if (posTrack.pt() > photonOpts.photonDauMaxPt || negTrack.pt() > photonOpts.photonDauMaxPt) {
         continue;
       }
       fillPhotonStep(4);
 
       fillPhotonHist(HIST("hDcaV0Daughters"), isSignal, v0.dcaV0daughters());
-      if (v0.dcaV0daughters() > photonMaxDCAV0Dau) {
+      if (v0.dcaV0daughters() > photonOpts.photonMaxDCAV0Dau) {
         continue;
       }
       fillPhotonStep(5);
 
       std::array<float, 3> secVtx{v0.x(), v0.y(), v0.z()};
       float radius = v0.v0radius();
-      if (radius < photonMinRadius || radius > photonMaxRadius) {
+      if (radius < photonOpts.photonMinRadius || radius > photonOpts.photonMaxRadius) {
         continue;
       }
       fillPhotonStep(6);
@@ -641,7 +924,7 @@ struct Sigmaplusbuilder {
 
       float photonOpeningAngle = o2::aod::pwgem::dilepton::utils::pairutil::getOpeningAngle(pPos[0], pPos[1], pPos[2], pNeg[0], pNeg[1], pNeg[2]);
       fillPhotonHist(HIST("hOpeningAngle"), isSignal, photonOpeningAngle);
-      if (photonOpeningAngle > photonMaxOpeningAngle) {
+      if (photonOpeningAngle > photonOpts.photonMaxOpeningAngle) {
         continue;
       }
       fillPhotonStep(7);
@@ -649,38 +932,38 @@ struct Sigmaplusbuilder {
       // difference of the daughter tracks' polar angles
       float photonDeltaTheta = 2.f * std::atan(std::exp(-posTrack.eta())) - 2.f * std::atan(std::exp(-negTrack.eta()));
       fillPhotonHist(HIST("hDeltaTheta"), isSignal, photonDeltaTheta);
-      if (std::abs(photonDeltaTheta) > photonMaxDeltaTheta) {
+      if (std::abs(photonDeltaTheta) > photonOpts.photonMaxDeltaTheta) {
         continue;
       }
       fillPhotonStep(8);
 
       std::array<float, 3> pGamma{pNeg[0] + pPos[0], pNeg[1] + pPos[1], pNeg[2] + pPos[2]};
       float cosPA = RecoDecay::cpa(pv, secVtx, pGamma);
-      if (cosPA < photonMinV0cospa || std::abs(photonDcaZ(secVtx, pGamma, pv)) > candMaxPhotonDcaZToPV) {
+      if (cosPA < photonOpts.photonMinV0cospa || std::abs(photonDcaZ(secVtx, pGamma, pv)) > candOpts.candMaxPhotonDcaZToPV) {
         continue;
       }
       fillPhotonStep(9);
 
       float photonY = RecoDecay::y(pGamma, o2::constants::physics::MassGamma);
-      if (photonY < photonMinRapidity || photonY > photonMaxRapidity) {
+      if (photonY < photonOpts.photonMinRapidity || photonY > photonOpts.photonMaxRapidity) {
         continue;
       }
       fillPhotonStep(10);
 
       float qtarm = v0.qtarm();
       float alpha = v0.alpha();
-      if (qtarm > photonMaxQt) {
+      if (qtarm > photonOpts.photonMaxQt) {
         continue;
       }
       fillPhotonStep(11);
 
-      if (std::abs(alpha) > photonMaxAlpha) {
+      if (std::abs(alpha) > photonOpts.photonMaxAlpha) {
         continue;
       }
       fillPhotonStep(12);
 
       float mGamma = v0.mGamma();
-      if (mGamma > photonMaxMass) {
+      if (mGamma > photonOpts.photonMaxMass) {
         continue;
       }
       fillPhotonStep(13);
@@ -733,7 +1016,7 @@ struct Sigmaplusbuilder {
   {
     mGoodCollision.assign(collisions.size(), false);
     for (const auto& collision : collisions) {
-      if (std::abs(collision.posZ()) > cutZVertex || !collision.sel8()) {
+      if (std::abs(collision.posZ()) > eventOpts.cutZVertex || !collision.sel8()) {
         continue;
       }
       mGoodCollision[collision.globalIndex()] = true;
@@ -744,7 +1027,7 @@ struct Sigmaplusbuilder {
   template <typename TTrack>
   bool selectPhotonDaughter(const TTrack& track, bool isSignalLeg)
   {
-    if (track.eta() < photonDauEtaMin || track.eta() > photonDauEtaMax) {
+    if (track.eta() < photonOpts.photonDauEtaMin || track.eta() > photonOpts.photonDauEtaMax) {
       return false;
     }
     if (track.sign() > 0) {
@@ -752,7 +1035,7 @@ struct Sigmaplusbuilder {
     } else {
       fillPhotonHist(HIST("h2TPCNClsNegVsPt"), isSignalLeg, track.pt(), track.tpcNClsFound());
     }
-    if (track.tpcNClsFound() < photonDauMinTpcNCls) {
+    if (track.tpcNClsFound() < photonOpts.photonDauMinTpcNCls) {
       return false;
     }
     if (track.sign() > 0) {
@@ -760,10 +1043,10 @@ struct Sigmaplusbuilder {
     } else {
       fillPhotonHist(HIST("h2TPCNSigmaElNegVsPt"), isSignalLeg, track.pt(), track.tpcNSigmaEl());
     }
-    if (track.tpcNSigmaEl() < photonDauMinTPCNSigmaEl || track.tpcNSigmaEl() > photonDauMaxTPCNSigmaEl) {
+    if (track.tpcNSigmaEl() < photonOpts.photonDauMinTPCNSigmaEl || track.tpcNSigmaEl() > photonOpts.photonDauMaxTPCNSigmaEl) {
       return false;
     }
-    return track.pt() <= photonDauMaxPt;
+    return track.pt() <= photonOpts.photonDauMaxPt;
   }
 
   // collisions of a track with only TPC time (all inside time range [t - backward, t + forward] plus a margin)
@@ -772,8 +1055,8 @@ struct Sigmaplusbuilder {
   {
     const auto timeEncoding = std::bit_cast<o2::aod::track::extensions::TPCTimeErrEncoding>(track.trackTimeRes());
     double trackTimeNS = collisionBcNS[track.collisionId()] + track.trackTime(); // trackTime() is relative to the BC of its collision
-    double timeMin = trackTimeNS - timeEncoding.getDeltaTBwd() - photonPoolTimeMarginNS;
-    double timeMax = trackTimeNS + timeEncoding.getDeltaTFwd() + photonPoolTimeMarginNS;
+    double timeMin = trackTimeNS - timeEncoding.getDeltaTBwd() - photonOpts.photonPoolTimeMarginNS;
+    double timeMax = trackTimeNS + timeEncoding.getDeltaTFwd() + photonOpts.photonPoolTimeMarginNS;
     int firstCollIdx = track.collisionId();
     int lastCollIdx = firstCollIdx;
     for (int collIdx = 0; collIdx < static_cast<int>(collisionTimeNS.size()); ++collIdx) {
@@ -786,7 +1069,7 @@ struct Sigmaplusbuilder {
     return TrackCand{.Idxtr = static_cast<int>(track.globalIndex()), .collBracket = {firstCollIdx, lastCollIdx}};
   }
 
-  // Finds electron-positron pairs with similar polar angles (|theta+ - theta-| <= photonMaxDeltaTheta) that are compatible with
+  // Finds electron-positron pairs with similar polar angles (|theta+ - theta-| <= photonOpts.photonMaxDeltaTheta) that are compatible with
   // at least one common collision. Only pairs accepted by acceptPair (the cut before the fit) are returned.
   // nPairsInWindow counts all pairs in the theta window, also the ones acceptPair rejects.
   template <typename TAccept>
@@ -808,8 +1091,8 @@ struct Sigmaplusbuilder {
     std::vector<int> lastPositronPaired(mElectronPool.size(), -1); // an electron in several collisions is paired once per positron
     for (int iPositron = 0; iPositron < static_cast<int>(mPositronPool.size()); ++iPositron) {
       const auto& positron = mPositronPool[iPositron];
-      float thetaMin = thetaOfTrack[positron.Idxtr] - photonMaxDeltaTheta;
-      float thetaMax = thetaOfTrack[positron.Idxtr] + photonMaxDeltaTheta;
+      float thetaMin = thetaOfTrack[positron.Idxtr] - photonOpts.photonMaxDeltaTheta;
+      float thetaMax = thetaOfTrack[positron.Idxtr] + photonOpts.photonMaxDeltaTheta;
       for (int collIdx = positron.collBracket.getMin(); collIdx <= positron.collBracket.getMax(); ++collIdx) {
         const auto& electronsOfCollision = electronsByCollision[collIdx];
         auto electronIt = std::lower_bound(electronsOfCollision.begin(), electronsOfCollision.end(), std::make_pair(thetaMin, -1));
@@ -836,7 +1119,7 @@ struct Sigmaplusbuilder {
   bool passesCircleTouch(const o2::math_utils::CircleXYf_t& posCircle, const o2::math_utils::CircleXYf_t& negCircle) const
   {
     float circleTouchDist = std::abs(std::hypot(posCircle.xC - negCircle.xC, posCircle.yC - negCircle.yC) - (posCircle.rC + negCircle.rC));
-    return circleTouchDist <= photonMaxCircleTouchDist.value;
+    return circleTouchDist <= photonOpts.photonMaxCircleTouchDist.value;
   }
 
   static constexpr int LastDaughterCutStep = 4;
@@ -869,10 +1152,10 @@ struct Sigmaplusbuilder {
     negTrackParCov.setPID(o2::track::PID::Electron);
 
     // photon fit settings, reset afterwards since the fitter is shared with the Sigma+ vertex fit
-    fitter.setMaxDXYIni(photonMaxDXYIni);
+    fitter.setMaxDXYIni(photonOpts.photonMaxDXYIni);
     fitter.setCollinear(collinear);
     int nCand = 0;
-    if (photonPrefitWithoutMatCorr) {
+    if (photonOpts.photonPrefitWithoutMatCorr) {
       // Quick fit without material correction. Pairs that are clearly too far apart are rejected before the full fit.
       fitter.setMatCorrType(o2::base::Propagator::MatCorrType::USEMatCorrNONE);
       try {
@@ -880,7 +1163,7 @@ struct Sigmaplusbuilder {
       } catch (...) {
         nCand = 0;
       }
-      if (nCand == 0 || std::sqrt(fitter.getChi2AtPCACandidate()) > photonPrefitMaxDca) {
+      if (nCand == 0 || std::sqrt(fitter.getChi2AtPCACandidate()) > photonOpts.photonPrefitMaxDca) {
         fitter.setMaxDXYIni(1e9);
         fitter.setCollinear(false);
         return false;
@@ -1048,7 +1331,7 @@ struct Sigmaplusbuilder {
             anyFitOk = true;
             smallestDca = std::min(smallestDca, fit.dca);
           }
-          if (!fitOk || fit.dca > photonMaxDCAV0Dau) {
+          if (!fitOk || fit.dca > photonOpts.photonMaxDCAV0Dau) {
             if (sameShiftForAllCollisions) {
               break; // same result in every collision
             }
@@ -1061,7 +1344,7 @@ struct Sigmaplusbuilder {
         passStep(5);
 
         float radius = std::hypot(fit.secVtx[0], fit.secVtx[1]);
-        if (radius < photonMinRadius || radius > photonMaxRadius) {
+        if (radius < photonOpts.photonMinRadius || radius > photonOpts.photonMaxRadius) {
           continue;
         }
         passStep(6);
@@ -1071,7 +1354,7 @@ struct Sigmaplusbuilder {
           openingAngleFilled = true;
           fillPhotonHist(HIST("hOpeningAngle"), isSignal, photonOpeningAngle);
         }
-        if (photonOpeningAngle > photonMaxOpeningAngle) {
+        if (photonOpeningAngle > photonOpts.photonMaxOpeningAngle) {
           continue;
         }
         passStep(8); // opening angle, and delta theta that is cut before the fit
@@ -1079,13 +1362,13 @@ struct Sigmaplusbuilder {
         std::array<float, 3> pGamma{fit.pNeg[0] + fit.pPos[0], fit.pNeg[1] + fit.pPos[1], fit.pNeg[2] + fit.pPos[2]};
         std::array<float, 3> pv{collision.posX(), collision.posY(), collision.posZ()};
         float cosPA = RecoDecay::cpa(pv, fit.secVtx, pGamma);
-        if (cosPA < photonMinV0cospa || std::abs(photonDcaZ(fit.secVtx, pGamma, pv)) > candMaxPhotonDcaZToPV) {
+        if (cosPA < photonOpts.photonMinV0cospa || std::abs(photonDcaZ(fit.secVtx, pGamma, pv)) > candOpts.candMaxPhotonDcaZToPV) {
           continue;
         }
         passStep(9);
 
         float photonY = RecoDecay::y(pGamma, o2::constants::physics::MassGamma);
-        if (photonY < photonMinRapidity || photonY > photonMaxRapidity) {
+        if (photonY < photonOpts.photonMinRapidity || photonY > photonOpts.photonMaxRapidity) {
           continue;
         }
         passStep(10);
@@ -1095,18 +1378,18 @@ struct Sigmaplusbuilder {
           qtarm = 0.f; // collinear legs (rounding)
         }
         float alpha = v0Alpha(fit.pPos[0], fit.pPos[1], fit.pPos[2], fit.pNeg[0], fit.pNeg[1], fit.pNeg[2]);
-        if (qtarm > photonMaxQt) {
+        if (qtarm > photonOpts.photonMaxQt) {
           continue;
         }
         passStep(11);
 
-        if (std::abs(alpha) > photonMaxAlpha) {
+        if (std::abs(alpha) > photonOpts.photonMaxAlpha) {
           continue;
         }
         passStep(12);
 
         float mGamma = RecoDecay::m(std::array{fit.pPos, fit.pNeg}, std::array{o2::constants::physics::MassElectron, o2::constants::physics::MassElectron});
-        if (mGamma > photonMaxMass) {
+        if (mGamma > photonOpts.photonMaxMass) {
           continue;
         }
         passStep(13);
@@ -1150,7 +1433,7 @@ struct Sigmaplusbuilder {
   {
     constexpr float NotPropagatedDca = 900.f;
     std::array<float, 2> dca{track.dcaXY(), track.dcaZ()};
-    if (!flightDirOpts.protonRecomputeMissingDca || std::abs(dca[0]) < NotPropagatedDca) {
+    if (!protonOpts.protonRecomputeMissingDca || std::abs(dca[0]) < NotPropagatedDca) {
       return dca;
     }
     auto trackPar = getTrackPar(track);
@@ -1178,33 +1461,33 @@ struct Sigmaplusbuilder {
     };
     fillProtonStep(0);
 
-    if (track.pt() < protonMinPt || track.pt() > protonMaxPt) {
+    if (track.pt() < protonOpts.protonMinPt || track.pt() > protonOpts.protonMaxPt) {
       return false;
     }
     fillProtonStep(1);
 
-    if (std::abs(track.eta()) > protonMaxEta) {
+    if (std::abs(track.eta()) > protonOpts.protonMaxEta) {
       return false;
     }
     fillProtonStep(2);
 
     fillProtonHist(HIST("h2TPCNClsVsPt"), isSignal, track.pt(), track.tpcNClsFound());
-    if (track.tpcNClsFound() < protonMinTpcNCls) {
+    if (track.tpcNClsFound() < protonOpts.protonMinTpcNCls) {
       return false;
     }
     fillProtonStep(3);
 
-    if (std::abs(track.tpcNSigmaPr()) > protonMaxTPCNSigma) {
+    if (std::abs(track.tpcNSigmaPr()) > protonOpts.protonMaxTPCNSigma) {
       return false;
     }
     fillProtonStep(4);
 
-    if ((protonTofUseTpcMomentum ? track.tpcInnerParam() : track.pt()) > protonPtMinRequireTOF) {
+    if ((protonOpts.protonTofUseTpcMomentum ? track.tpcInnerParam() : track.pt()) > protonOpts.protonPtMinRequireTOF) {
       if (track.hasTOF()) {
-        if (std::abs(track.tofNSigmaPr()) > protonMaxTOFNSigma) {
+        if (std::abs(track.tofNSigmaPr()) > protonOpts.protonMaxTOFNSigma) {
           return false;
         }
-      } else if (protonRequireTofHit) {
+      } else if (protonOpts.protonRequireTofHit) {
         return false;
       }
     }
@@ -1214,10 +1497,10 @@ struct Sigmaplusbuilder {
     fillProtonHist(HIST("h2DcaToPVVsPt"), isSignal, track.pt(), std::abs(dca[0]));
     constexpr float NotPropagatedDca = 900.f;
     const bool missingDca = std::abs(track.dcaXY()) > NotPropagatedDca;
-    if (!(protonKeepMissingDca && missingDca) && (std::abs(dca[0]) < protonMinDcaToPV || std::abs(dca[0]) > protonMaxDcaToPV)) {
+    if (!(protonOpts.protonKeepMissingDca && missingDca) && (std::abs(dca[0]) < protonOpts.protonMinDcaToPV || std::abs(dca[0]) > protonOpts.protonMaxDcaToPV)) {
       return false;
     }
-    if (std::abs(dca[0]) < NotPropagatedDca && std::abs(dca[1]) > protonMaxDcaZToPV) {
+    if (std::abs(dca[0]) < NotPropagatedDca && std::abs(dca[1]) > protonOpts.protonMaxDcaZToPV) {
       return false;
     }
     fillProtonStep(6);
@@ -1475,6 +1758,7 @@ struct Sigmaplusbuilder {
     int matchedSigmaId = -1;
     int protonPdgMC = 0;
     int protonMotherPdgMC = 0;
+    int protonGrandMotherPdgMC = 0;
     int photonPdgMC = 0;
     int photonMotherPdgMC = 0;
     if constexpr (IsMC) {
@@ -1494,6 +1778,10 @@ struct Sigmaplusbuilder {
         auto const& protonMothers = mcProton.template mothers_as<aod::McParticles>();
         if (!protonMothers.empty()) {
           protonMotherPdgMC = protonMothers.front().pdgCode();
+          auto const& protonGrandMothers = protonMothers.front().template mothers_as<aod::McParticles>();
+          if (!protonGrandMothers.empty()) {
+            protonGrandMotherPdgMC = protonGrandMothers.front().pdgCode();
+          }
         }
 
         auto protonCollision = protonTrack.template collision_as<CollisionsFullMC>();
@@ -1569,7 +1857,7 @@ struct Sigmaplusbuilder {
 
     float dcaProtonGamma = std::sqrt(fitter.getChi2AtPCACandidate());
     fillCandHist(HIST("hDcaProtonGamma"), isSignal, dcaProtonGamma);
-    if (dcaProtonGamma > candMaxDcaProtonGamma) {
+    if (dcaProtonGamma > candOpts.candMaxDcaProtonGamma) {
       return;
     }
     fillCandStep(3); // DCA(p,gamma)
@@ -1596,12 +1884,12 @@ struct Sigmaplusbuilder {
       secVtx = kf.vtx;
     } else {
       for (size_t i = 0; i < secVtx.size(); ++i) {
-        secVtx[i] = candVertexProtonWeight * protonAtPca[i] + (1.f - candVertexProtonWeight) * photonAtPca[i];
+        secVtx[i] = candOpts.candVertexProtonWeight * protonAtPca[i] + (1.f - candOpts.candVertexProtonWeight) * photonAtPca[i];
       }
     }
     float radius = std::hypot(secVtx[0], secVtx[1]);
     fillCandHist(HIST("hRadius"), isSignal, radius);
-    if (radius < candMinRadius || radius > candMaxRadius) {
+    if (radius < candOpts.candMinRadius || radius > candOpts.candMaxRadius) {
       return;
     }
     fillCandStep(4); // radius
@@ -1611,7 +1899,7 @@ struct Sigmaplusbuilder {
     float flightDistance = std::sqrt(dot3(flightVec, flightVec));
 
     fillCandHist(HIST("hFlightDistance"), isSignal, flightDistance);
-    if (flightDistance < candMinFlightDistance || flightDistance > candMaxFlightDistance) {
+    if (flightDistance < candOpts.candMinFlightDistance || flightDistance > candOpts.candMaxFlightDistance) {
       return;
     }
     fillCandStep(5); // flight distance
@@ -1648,8 +1936,13 @@ struct Sigmaplusbuilder {
 
     auto solveForFlightDir = [&](const std::array<float, 3>& nHatUse) {
       nHat = nHatUse;
-      eOut = normalize3(cross3(pProton, nHat)); // normal to the decay plane
-      eIn = cross3(eOut, nHat);                 // in the decay plane, transverse to n
+      eOut = cross3(pProton, nHat);
+      constexpr float MinNormDecayPlane = 1e-6f;
+      if (dot3(eOut, eOut) < MinNormDecayPlane * MinNormDecayPlane) {
+        return -1.f; // proton parallel to the flight direction: no decay plane, no solution
+      }
+      eOut = normalize3(eOut);  // normal to the decay plane
+      eIn = cross3(eOut, nHat); // in the decay plane, transverse to n
 
       float pProtonIn = dot3(pProton, eIn);
       float pGamma1Long = dot3(pGamma1, nHat);
@@ -1718,10 +2011,10 @@ struct Sigmaplusbuilder {
 
     float rootCenter = -coefB / (2.f * coefA);
     fillCandHist(HIST("hRootCenter"), isSignal, rootCenter);
-    if (candRejectNegRootCenter && rootCenter < 0.f) {
+    if (candOpts.candRejectNegRootCenter && rootCenter < 0.f) {
       return;
     }
-    if (rootCenter > candMaxRootCenter) {
+    if (rootCenter > candOpts.candMaxRootCenter) {
       return;
     }
 
@@ -1763,7 +2056,7 @@ struct Sigmaplusbuilder {
                                                      o2::base::Propagator::MatCorrType::USEMatCorrNONE, &dcaSigmaToPv);
     float candDcaToPV = std::abs(dcaSigmaToPv[0]);
     fillCandHist(HIST("hDcaToPV"), isSignal, candDcaToPV);
-    if (candDcaToPV > candMaxDcaToPV) {
+    if (candDcaToPV > candOpts.candMaxDcaToPV) {
       return;
     }
     fillCandStep(8); // DCA to PV
@@ -1797,21 +2090,21 @@ struct Sigmaplusbuilder {
       flightVec[2]};
     float antiSigmaPointingAngle = std::acos(std::clamp(dot3(pProtonRot, sigmaVertexVecRot) / std::sqrt(dot3(pProtonRot, pProtonRot) * dot3(sigmaVertexVecRot, sigmaVertexVecRot)), -1.f, 1.f));
     fillCandHist(HIST("hAntiSigmaPointingAngle"), isSignal, antiSigmaPointingAngle);
-    if (antiSigmaPointingAngle < candMinAntiSigmaPointingAngle || antiSigmaPointingAngle > candMaxAntiSigmaPointingAngle) {
+    if (antiSigmaPointingAngle < candOpts.candMinAntiSigmaPointingAngle || antiSigmaPointingAngle > candOpts.candMaxAntiSigmaPointingAngle) {
       return;
     }
 
     fillCandHist(HIST("hMassSigmaPlus"), isSignal, bestMass);
     fillCandHist(HIST("h2MassVsPt"), isSignal, ptSigma, bestMass);
     fillCandHist(HIST("h2MassVsTilt"), isSignal, tiltAngle, bestMass);
-    if (bestMass > candMaxSigmaMass) {
+    if (bestMass > candOpts.candMaxSigmaMass) {
       return;
     }
     fillCandStep(9); // mass
 
     float candRapidity = RecoDecay::y(pSigma, o2::constants::physics::MassSigmaPlus);
     fillCandHist(HIST("hRapidity"), isSignal, candRapidity);
-    if (std::abs(candRapidity) > candMaxRapidity) {
+    if (std::abs(candRapidity) > candOpts.candMaxRapidity) {
       return;
     }
     fillCandStep(10); // rapidity
@@ -1819,7 +2112,7 @@ struct Sigmaplusbuilder {
     // photon opening angle from the daughters' track momenta
     float photonOpeningAngle = o2::aod::pwgem::dilepton::utils::pairutil::getOpeningAngle(posTrack.px(), posTrack.py(), posTrack.pz(), negTrack.px(), negTrack.py(), negTrack.pz());
     fillCandHist(HIST("hPhotonOpeningAngle"), isSignal, photonOpeningAngle);
-    if (photonOpeningAngle > candMaxPhotonOpeningAngle) {
+    if (photonOpeningAngle > candOpts.candMaxPhotonOpeningAngle) {
       return;
     }
     fillCandStep(11); // photon opening angle
@@ -1828,7 +2121,7 @@ struct Sigmaplusbuilder {
     std::array<float, 3> decVtxToConv{photon.x - secVtx[0], photon.y - secVtx[1], photon.z - secVtx[2]};
     float photonPointingAngle = std::acos(std::clamp(dot3(pGamma1, decVtxToConv) / std::sqrt(dot3(pGamma1, pGamma1) * dot3(decVtxToConv, decVtxToConv)), -1.f, 1.f));
     fillCandHist(HIST("hPhotonPointingAngle"), isSignal, photonPointingAngle);
-    if (photonPointingAngle > candMaxPhotonPointingAngle) {
+    if (photonPointingAngle > candOpts.candMaxPhotonPointingAngle) {
       return;
     }
     fillCandStep(12); // photon pointing angle
@@ -1842,7 +2135,7 @@ struct Sigmaplusbuilder {
     float tAtDcaXY = photonPt2 > 0.f ? ((pv[0] - photon.x) * photon.px + (pv[1] - photon.y) * photon.py) / photonPt2 : 0.f;
     float photonDcaXYToPV = std::hypot(photon.x + tAtDcaXY * photon.px - pv[0], photon.y + tAtDcaXY * photon.py - pv[1]);
     float photonDcaZToPV = photon.z + tAtDcaXY * photon.pz - pv[2];
-    if (photonDcaToPV > candMaxPhotonDcaToPV || std::abs(photonDcaZToPV) > candMaxPhotonDcaZToPV) {
+    if (photonDcaToPV > candOpts.candMaxPhotonDcaToPV || std::abs(photonDcaZToPV) > candOpts.candMaxPhotonDcaZToPV) {
       return;
     }
     fillCandStep(13); // photon DCA to PV
@@ -1938,7 +2231,7 @@ struct Sigmaplusbuilder {
       std::array<float, 3> lineDir{};
       bool reached = false;
       for (int iStep = 0; iStep <= nSteps && !reached; ++iStep) {
-        for (const float side : {1.f, -1.f}) {
+        for (const auto& side : {1.f, -1.f}) {
           if (reached || (iStep == 0 && side < 0.f)) {
             continue;
           }
@@ -1989,13 +2282,15 @@ struct Sigmaplusbuilder {
     cand.photonId = photonId(posTrack.globalIndex(), negTrack.globalIndex());
     cand.collisionId = collisionIndex;
     cand.protonTrackId = protonTrack.globalIndex();
+    if (auto it = mLambdaVeto.protonLambdaMass.find(protonTrack.globalIndex()); it != mLambdaVeto.protonLambdaMass.end()) {
+      cand.protonLambdaMass = it->second;
+    }
     cand.photonPosTrackId = posTrack.globalIndex();
     cand.photonNegTrackId = negTrack.globalIndex();
     cand.isSignal = isSignal;
     cand.photonLegsWithoutIts = photonLegsWithoutIts;
     cand.matchedSigmaId = matchedSigmaId;
     cand.decVtx = secVtx;
-    cand.radius = radius;
     cand.flightDistance = flightDistance;
     cand.dcaProtonGamma = dcaProtonGamma;
     cand.dcaToPV = candDcaToPV;
@@ -2065,6 +2360,7 @@ struct Sigmaplusbuilder {
     cand.photonNegPt = negTrack.pt();
     cand.protonPdgMC = protonPdgMC;
     cand.protonMotherPdgMC = protonMotherPdgMC;
+    cand.protonGrandMotherPdgMC = protonGrandMotherPdgMC;
     cand.photonPdgMC = photonPdgMC;
     cand.photonMotherPdgMC = photonMotherPdgMC;
     cand.collisionIdCheck = collisionIdCheck;
@@ -2079,13 +2375,10 @@ struct Sigmaplusbuilder {
     mCandidatesOfTimeframe.push_back(cand);
   }
 
-  // BDT score
+  // BDT score, inputs in the order of mlInputFeatures
   float computeMlScore(const SigmaPlusCandidate& cand)
   {
-    constexpr float NoTofNSigmaThreshold = -900.f; // tofNSigma is -999 without TOF, NaN for the BDT
-    std::vector<float> inputs{std::abs(cand.photonDcaZToPV), std::abs(cand.protonDcaXY), std::abs(cand.protonDcaZ), cand.dcaToPV,
-                              cand.protonTpcNSigma, cand.protonTofNSigma < NoTofNSigmaThreshold ? std::numeric_limits<float>::quiet_NaN() : cand.protonTofNSigma,
-                              cand.antiSigmaPointingAngle, cand.dcaProtonGamma, cand.photonDcaXYToPV, cand.photonCosPAToPV, cand.tiltAngle};
+    std::vector<float> inputs = mlResponse.getInputFeatures(cand);
     return mlResponse.getModelOutput(inputs, 0)[1];
   }
 
@@ -2123,10 +2416,12 @@ struct Sigmaplusbuilder {
                               cand.photonOpeningAngleVtx, cand.photonDeltaTheta, cand.photonDauMaxAbsEta,
                               cand.photonPosPt, cand.photonNegPt,
                               cand.protonTrackId, cand.photonPosTrackId, cand.photonNegTrackId,
+                              cand.protonLambdaMass,
                               cand.matchedSigmaId,
                               cand.collisionIdCheck,
                               cand.isSignal, cand.protonIsSignal, cand.photonIsSignal,
                               cand.protonPdgMC, cand.protonMotherPdgMC, cand.photonPdgMC, cand.photonMotherPdgMC,
+                              cand.protonGrandMotherPdgMC,
                               cand.decVtxMC[0], cand.decVtxMC[1], cand.decVtxMC[2],
                               cand.pProtonMC[0], cand.pProtonMC[1], cand.pProtonMC[2],
                               cand.pGammaMC[0], cand.pGammaMC[1], cand.pGammaMC[2],
@@ -2161,42 +2456,20 @@ struct Sigmaplusbuilder {
                             cand.photonConv[0], cand.photonConv[1], cand.photonConv[2], cand.photonDcaToPV,
                             cand.photonOpeningAngleVtx, cand.photonDeltaTheta, cand.photonDauMaxAbsEta,
                             cand.photonPosPt, cand.photonNegPt,
-                            cand.protonTrackId, cand.photonPosTrackId, cand.photonNegTrackId);
+                            cand.protonTrackId, cand.photonPosTrackId, cand.photonNegTrackId,
+                            cand.protonLambdaMass);
     }
   }
 
   template <bool IsMC>
   void fillCandidateTables(const SigmaPlusCandidate& cand)
   {
-    const float mlScore = applyMl ? computeMlScore(cand) : -1.f;
-    if (fillUnboundTables) {
+    const float mlScore = mlOpts.applyMl ? computeMlScore(cand) : -1.f;
+    if (outputOpts.fillUnboundTables) {
       fillUnboundTable<IsMC>(cand, mlScore);
       return;
     }
     if constexpr (IsMC) {
-      if (fillSlimTables) {
-        slimSigmaPlusCandsMC(cand.collisionId, cand.protonTrackId, cand.photonPosTrackId, cand.photonNegTrackId,
-                             cand.matchedSigmaId,
-                             cand.radius,
-                             cand.dcaToPV, cand.tiltAngle, cand.dcaProtonGamma,
-                             cand.protonSign,
-                             cand.protonDcaXY, cand.protonDcaZ,
-                             cand.pProton[0], cand.pProton[1], cand.pProton[2],
-                             cand.pGamma1[0], cand.pGamma1[1], cand.pGamma1[2],
-                             cand.pGamma2[0], cand.pGamma2[1], cand.pGamma2[2],
-                             cand.protonTpcNSigma, cand.protonTofNSigma,
-                             cand.posTpcNSigmaEl, cand.negTpcNSigmaEl,
-                             cand.photonMass,
-                             cand.photonDcaDau, cand.photonCosPAToPV, cand.photonDcaXYToPV, cand.photonDcaZToPV, cand.photonPsiPair,
-                             cand.posDcaXY, cand.posDcaZ, cand.negDcaXY, cand.negDcaZ,
-                             cand.posTpcNClsFindable, cand.negTpcNClsFindable, cand.posTpcChi2NCl, cand.negTpcChi2NCl,
-                             mlScore,
-                             cand.collisionIdCheck,
-                             cand.isSignal, cand.protonIsSignal, cand.photonIsSignal,
-                             cand.decayRadiusMC, cand.massMC,
-                             cand.pSigmaPlusMC[0], cand.pSigmaPlusMC[1], cand.pSigmaPlusMC[2]);
-        return;
-      }
       sigmaPlusCandsMC(cand.collisionId, cand.protonTrackId, cand.photonPosTrackId, cand.photonNegTrackId,
                        cand.matchedSigmaId,
                        cand.decVtx[0], cand.decVtx[1], cand.decVtx[2],
@@ -2217,6 +2490,17 @@ struct Sigmaplusbuilder {
                        cand.posTpcNClsFindable, cand.negTpcNClsFindable, cand.posTpcChi2NCl, cand.negTpcChi2NCl,
                        mlScore,
                        cand.pSigmaCorr[0], cand.pSigmaCorr[1], cand.pSigmaCorr[2],
+                       cand.massCorr, cand.flightDirCorrAngle,
+                       std::acos(std::clamp(cand.flightDir[2], -1.f, 1.f)), std::atan2(cand.flightDir[1], cand.flightDir[0]),
+                       cand.kfChi2Ndf, cand.kfDevProtonGamma, cand.kfDcaProtonGamma, cand.kfPhotonChi2Ndf,
+                       cand.kfSigmaXYDecVtx, cand.kfSigmaZDecVtx,
+                       cand.sigmaFlightDirT, cand.sigmaFlightDirL, cand.sigmaMass,
+                       cand.pv[0], cand.pv[1], cand.pv[2],
+                       cand.protonTpcChi2NCl, cand.protonItsChi2NCl,
+                       cand.photonConv[0], cand.photonConv[1], cand.photonConv[2], cand.photonDcaToPV,
+                       cand.photonOpeningAngleVtx, cand.photonDeltaTheta, cand.photonDauMaxAbsEta,
+                       cand.photonPosPt, cand.photonNegPt,
+                       cand.protonLambdaMass,
                        cand.collisionIdCheck,
                        cand.isSignal, cand.protonIsSignal, cand.photonIsSignal,
                        cand.decVtxMC[0], cand.decVtxMC[1], cand.decVtxMC[2],
@@ -2225,24 +2509,6 @@ struct Sigmaplusbuilder {
                        cand.pSigmaPlusMC[0], cand.pSigmaPlusMC[1], cand.pSigmaPlusMC[2],
                        cand.decayRadiusMC, cand.massMC);
     } else {
-      if (fillSlimTables) {
-        slimSigmaPlusCands(cand.collisionId, cand.protonTrackId, cand.photonPosTrackId, cand.photonNegTrackId,
-                           cand.radius,
-                           cand.dcaToPV, cand.tiltAngle, cand.dcaProtonGamma,
-                           cand.protonSign,
-                           cand.protonDcaXY, cand.protonDcaZ,
-                           cand.pProton[0], cand.pProton[1], cand.pProton[2],
-                           cand.pGamma1[0], cand.pGamma1[1], cand.pGamma1[2],
-                           cand.pGamma2[0], cand.pGamma2[1], cand.pGamma2[2],
-                           cand.protonTpcNSigma, cand.protonTofNSigma,
-                           cand.posTpcNSigmaEl, cand.negTpcNSigmaEl,
-                           cand.photonMass,
-                           cand.photonDcaDau, cand.photonCosPAToPV, cand.photonDcaXYToPV, cand.photonDcaZToPV, cand.photonPsiPair,
-                           cand.posDcaXY, cand.posDcaZ, cand.negDcaXY, cand.negDcaZ,
-                           cand.posTpcNClsFindable, cand.negTpcNClsFindable, cand.posTpcChi2NCl, cand.negTpcChi2NCl,
-                           mlScore);
-        return;
-      }
       sigmaPlusCands(cand.collisionId, cand.protonTrackId, cand.photonPosTrackId, cand.photonNegTrackId,
                      cand.decVtx[0], cand.decVtx[1], cand.decVtx[2],
                      cand.flightDistance, cand.dcaProtonGamma,
@@ -2261,7 +2527,18 @@ struct Sigmaplusbuilder {
                      cand.posDcaXY, cand.posDcaZ, cand.negDcaXY, cand.negDcaZ,
                      cand.posTpcNClsFindable, cand.negTpcNClsFindable, cand.posTpcChi2NCl, cand.negTpcChi2NCl,
                      mlScore,
-                     cand.pSigmaCorr[0], cand.pSigmaCorr[1], cand.pSigmaCorr[2]);
+                     cand.pSigmaCorr[0], cand.pSigmaCorr[1], cand.pSigmaCorr[2],
+                     cand.massCorr, cand.flightDirCorrAngle,
+                     std::acos(std::clamp(cand.flightDir[2], -1.f, 1.f)), std::atan2(cand.flightDir[1], cand.flightDir[0]),
+                     cand.kfChi2Ndf, cand.kfDevProtonGamma, cand.kfDcaProtonGamma, cand.kfPhotonChi2Ndf,
+                     cand.kfSigmaXYDecVtx, cand.kfSigmaZDecVtx,
+                     cand.sigmaFlightDirT, cand.sigmaFlightDirL, cand.sigmaMass,
+                     cand.pv[0], cand.pv[1], cand.pv[2],
+                     cand.protonTpcChi2NCl, cand.protonItsChi2NCl,
+                     cand.photonConv[0], cand.photonConv[1], cand.photonConv[2], cand.photonDcaToPV,
+                     cand.photonOpeningAngleVtx, cand.photonDeltaTheta, cand.photonDauMaxAbsEta,
+                     cand.photonPosPt, cand.photonNegPt,
+                     cand.protonLambdaMass);
     }
   }
 
@@ -2339,13 +2616,14 @@ struct Sigmaplusbuilder {
       return;
     }
     mRunNumber = bc.runNumber();
-    auto* grpmag = ccdb->getForRun<o2::parameters::GRPMagField>(grpmagPath, mRunNumber);
+    auto* grpmag = ccdb->getForRun<o2::parameters::GRPMagField>(ccdbOpts.grpmagPath, mRunNumber);
     o2::base::Propagator::initFieldFromGRP(grpmag);
     mBz = grpmag->getNominalL3Field();
     fitter.setBz(mBz);
+    mLambdaVeto.fitter.setBz(mBz);
     KFParticle::SetField(mBz);
     if (!mLut) {
-      mLut = o2::base::MatLayerCylSet::rectifyPtrFromFile(ccdb->get<o2::base::MatLayerCylSet>(lutPath));
+      mLut = o2::base::MatLayerCylSet::rectifyPtrFromFile(ccdb->get<o2::base::MatLayerCylSet>(ccdbOpts.lutPath));
     }
     o2::base::Propagator::Instance()->setMatLUT(mLut);
     LOG(info) << "Task initialized for run " << mRunNumber << " with magnetic field " << mBz << " kZG";
@@ -2358,7 +2636,7 @@ struct Sigmaplusbuilder {
     // generated Sigma+ -> p pi0 in acceptance
     mGenSigmaWritten.clear();
     for (const auto& mcPart : mcParticles) {
-      if (!isSigmaPlusToProtonPi0(mcPart) || std::abs(mcPart.y()) > cutRapMotherMC || mcPart.pt() < cutPtGenMC) {
+      if (!isSigmaPlusToProtonPi0(mcPart) || std::abs(mcPart.y()) > eventOpts.cutRapMotherMC || mcPart.pt() < eventOpts.cutPtGenMC) {
         continue;
       }
       mGenSigmaWritten[mcPart.globalIndex()] = false;
@@ -2416,7 +2694,7 @@ struct Sigmaplusbuilder {
       float genDecayRadiusMC = std::hypot(genDecVtx[0] - mcPart.vx(), genDecVtx[1] - mcPart.vy());
       float genMassMC = std::sqrt(mcPart.e() * mcPart.e() - mcPart.p() * mcPart.p());
 
-      if (fillUnboundTables) {
+      if (outputOpts.fillUnboundTables) {
         sigmaPlusCandsUnboundMC(-1, mRunNumber,
                                 -999.f, -999.f, -999.f,
                                 -999.f, -999.f,
@@ -2446,39 +2724,17 @@ struct Sigmaplusbuilder {
                                 -999.f, -999.f, -999.f,
                                 -999.f, -999.f,
                                 -1, -1, -1,
+                                -1.f,
                                 static_cast<int>(mcPart.globalIndex()),
                                 false,
                                 false, false, false,
                                 0, 0, 0, 0,
+                                0,
                                 genDecVtx[0], genDecVtx[1], genDecVtx[2],
                                 genMomProton[0], genMomProton[1], genMomProton[2],
                                 -999.f, -999.f, -999.f,
                                 mcPart.px(), mcPart.py(), mcPart.pz(),
                                 genDecayRadiusMC, genMassMC);
-        continue;
-      }
-
-      if (fillSlimTables) {
-        slimSigmaPlusCandsMC(-1, -1, -1, -1,
-                             mcPart.globalIndex(),
-                             -999.f,
-                             -999.f, -999.f, -999.f,
-                             0,
-                             -999.f, -999.f,
-                             -999.f, -999.f, -999.f,
-                             -999.f, -999.f, -999.f,
-                             -999.f, -999.f, -999.f,
-                             -999.f, -999.f,
-                             -999.f, -999.f,
-                             -999.f,
-                             -999.f, -999.f, -999.f, -999.f, -999.f,
-                             -999.f, -999.f, -999.f, -999.f,
-                             0, 0, -999.f, -999.f,
-                             -1.f,
-                             false,
-                             false, false, false,
-                             genDecayRadiusMC, genMassMC,
-                             mcPart.px(), mcPart.py(), mcPart.pz());
         continue;
       }
 
@@ -2502,6 +2758,17 @@ struct Sigmaplusbuilder {
                        0, 0, -999.f, -999.f,
                        -1.f,
                        -999.f, -999.f, -999.f,
+                       -999.f, -999.f,
+                       -999.f, -999.f,
+                       -999.f, -999.f, -999.f, -999.f,
+                       -999.f, -999.f,
+                       -999.f, -999.f, -999.f,
+                       -999.f, -999.f, -999.f,
+                       -999.f, -999.f,
+                       -999.f, -999.f, -999.f, -999.f,
+                       -999.f, -999.f, -999.f,
+                       -999.f, -999.f,
+                       -1.f,
                        false,
                        false, false, false,
                        genDecVtx[0], genDecVtx[1], genDecVtx[2],
@@ -2510,6 +2777,54 @@ struct Sigmaplusbuilder {
                        mcPart.px(), mcPart.py(), mcPart.pz(),
                        genDecayRadiusMC, genMassMC);
     }
+  }
+
+  // SVertexer V0s (aod::V0s) of the timeframe: partner tracks of each daughter track
+  void collectV0Partners(aod::V0s const& v0s)
+  {
+    mLambdaVeto.partnersOfTrack.clear();
+    mLambdaVeto.protonLambdaMass.clear();
+    for (const auto& v0 : v0s) {
+      mLambdaVeto.partnersOfTrack[v0.posTrackId()].push_back(v0.negTrackId());
+      mLambdaVeto.partnersOfTrack[v0.negTrackId()].push_back(v0.posTrackId());
+    }
+  }
+
+  // p-pi mass closest to M_Lambda of the SVertexer V0s containing this proton, from a DCAFitter fit of the pair (-1 if none)
+  template <typename TTrack, typename TTracks>
+  void fillProtonLambdaMass(const TTrack& proton, TTracks const& tracks)
+  {
+    auto it = mLambdaVeto.partnersOfTrack.find(proton.globalIndex());
+    if (it == mLambdaVeto.partnersOfTrack.end() || mLambdaVeto.protonLambdaMass.contains(proton.globalIndex())) {
+      return;
+    }
+    float best = -1.f;
+    for (const auto& partnerId : it->second) {
+      auto partner = tracks.rawIteratorAt(partnerId);
+      if (partner.sign() == proton.sign()) {
+        continue;
+      }
+      int nCand = 0;
+      try {
+        nCand = mLambdaVeto.fitter.process(getTrackParCov(proton), getTrackParCov(partner));
+      } catch (...) {
+        continue;
+      }
+      if (nCand == 0) {
+        continue;
+      }
+      std::array<float, 3> pP{}, pPi{};
+      mLambdaVeto.fitter.getTrack(0).getPxPyPzGlo(pP);
+      mLambdaVeto.fitter.getTrack(1).getPxPyPzGlo(pPi);
+      float eP = std::sqrt(dot3(pP, pP) + o2::constants::physics::MassProton * o2::constants::physics::MassProton);
+      float ePi = std::sqrt(dot3(pPi, pPi) + o2::constants::physics::MassPionCharged * o2::constants::physics::MassPionCharged);
+      std::array<float, 3> pSum{pP[0] + pPi[0], pP[1] + pPi[1], pP[2] + pPi[2]};
+      float mass = std::sqrt(std::max(0.f, (eP + ePi) * (eP + ePi) - dot3(pSum, pSum)));
+      if (best < 0.f || std::abs(mass - o2::constants::physics::MassLambda) < std::abs(best - o2::constants::physics::MassLambda)) {
+        best = mass;
+      }
+    }
+    mLambdaVeto.protonLambdaMass[proton.globalIndex()] = best;
   }
 
   // Collision loop shared by all process functions. With UseV0Datas the photons come from V0Datas, otherwise from pairing
@@ -2530,7 +2845,7 @@ struct Sigmaplusbuilder {
     }
 
     for (const auto& collision : collisions) {
-      if (std::abs(collision.posZ()) > cutZVertex || !collision.sel8()) {
+      if (std::abs(collision.posZ()) > eventOpts.cutZVertex || !collision.sel8()) {
         continue;
       }
       initCCDB(collision.template bc_as<aod::BCsWithTimestamps>());
@@ -2559,6 +2874,14 @@ struct Sigmaplusbuilder {
       for (const auto& track : tracksThisCollision) {
         std::array<float, 2> dca{};
         if (selectProton<IsMC>(track, pv, dca)) {
+          fillProtonLambdaMass(track, tracks);
+          if (protonOpts.protonRejectLambdaV0) {
+            auto it = mLambdaVeto.protonLambdaMass.find(track.globalIndex());
+            if (it != mLambdaVeto.protonLambdaMass.end() && it->second >= 0.f &&
+                std::abs(it->second - o2::constants::physics::MassLambda) < protonOpts.protonLambdaVetoWindow) {
+              continue;
+            }
+          }
           acceptedProtons.push_back(track);
           acceptedProtonDcas.push_back(dca);
           if constexpr (IsMC) {
@@ -2584,8 +2907,9 @@ struct Sigmaplusbuilder {
   }
   PROCESS_SWITCH(Sigmaplusbuilder, processData, "Process data, photons from V0Datas", false);
 
-  void processDataCustomVertexer(CollisionsFull const& collisions, TracksFull const& tracks, aod::AmbiguousTracks const& ambiguousTracks, aod::BCsWithTimestamps const& bcs)
+  void processDataCustomVertexer(CollisionsFull const& collisions, TracksFull const& tracks, aod::AmbiguousTracks const& ambiguousTracks, aod::BCsWithTimestamps const& bcs, aod::V0s const& v0sSv)
   {
+    collectV0Partners(v0sSv);
     runCollisions<false, false>(collisions, nullptr, tracks, ambiguousTracks, bcs);
   }
   PROCESS_SWITCH(Sigmaplusbuilder, processDataCustomVertexer, "Process data, photons from pairing the daughter tracks in this task (no V0Datas)", true);
@@ -2598,8 +2922,9 @@ struct Sigmaplusbuilder {
   }
   PROCESS_SWITCH(Sigmaplusbuilder, processMc, "Process MC, photons from V0Datas", false);
 
-  void processMcCustomVertexer(CollisionsFullMC const& collisions, TracksFullMC const& tracks, aod::AmbiguousTracks const& ambiguousTracks, aod::BCsWithTimestamps const& bcs, aod::McParticles const& mcParticles, aod::McCollisions const&)
+  void processMcCustomVertexer(CollisionsFullMC const& collisions, TracksFullMC const& tracks, aod::AmbiguousTracks const& ambiguousTracks, aod::BCsWithTimestamps const& bcs, aod::McParticles const& mcParticles, aod::McCollisions const&, aod::V0s const& v0sSv)
   {
+    collectV0Partners(v0sSv);
     countGeneratedMc(tracks, mcParticles);
     runCollisions<true, false>(collisions, nullptr, tracks, ambiguousTracks, bcs);
     writeGeneratedOnlyMc(mcParticles);
@@ -2611,7 +2936,7 @@ struct Sigmaplusbuilder {
     mGenSigmaWritten.clear();
     constexpr int MinDauTpcCls = 90;
     for (const auto& collision : collisions) {
-      if (std::abs(collision.posZ()) > cutZVertex || !collision.sel8()) {
+      if (std::abs(collision.posZ()) > eventOpts.cutZVertex || !collision.sel8()) {
         continue;
       }
       initCCDB(collision.bc_as<aod::BCsWithTimestamps>());

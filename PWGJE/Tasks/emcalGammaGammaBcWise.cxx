@@ -146,7 +146,7 @@ struct EmcalGammaGammaBcWise {
 
   std::vector<Photon> mPhotons;
 
-  emcal::Geometry* emcalGeom;
+  emcal::Geometry* emcalGeom{};
 
   void init(InitContext const&)
   {

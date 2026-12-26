@@ -587,7 +587,7 @@ struct HfTaskBplusReduced {
           float yQVec = qVecs[1];
           scalarProd = std::cos(harmonic * candidate.phi()) * xQVec + std::sin(harmonic * candidate.phi()) * yQVec;
         }
-        float tpcNSigmaPi, tofNSigmaPi, tpcTofNSigmaPi, tpcNSigmaKa, tofNSigmaKa, tpcTofNSigmaKa;
+        float tpcNSigmaPi = NAN, tofNSigmaPi = NAN, tpcTofNSigmaPi = NAN, tpcNSigmaKa = NAN, tofNSigmaKa = NAN, tpcTofNSigmaKa = NAN;
         if (prong1.signed1Pt() < 0) {
           tpcNSigmaPi = candD0.tpcNSigmaPiProng1();
           tofNSigmaPi = candD0.tofNSigmaPiProng1();

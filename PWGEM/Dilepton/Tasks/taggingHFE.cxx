@@ -298,7 +298,7 @@ struct taggingHFE {
   } lCPairCut;
 
   o2::aod::rctsel::RCTFlagsChecker rctChecker;
-  Service<o2::pid::tof::TOFResponse> mTOFResponse;
+  Service<o2::pid::tof::TOFResponse> mTOFResponse{};
 
   HistogramRegistry fRegistry{"fRegistry"};
   static constexpr std::string_view hadron_names[6] = {"LF/", "Jpsi/", "D0/", "Dpm/", "Ds/", "Lc/"};
@@ -358,9 +358,9 @@ struct taggingHFE {
     addHistograms();
   }
 
-  int mRunNumber;
-  float d_bz;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  int mRunNumber{};
+  float d_bz{};
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   std::mt19937 engine;
   std::uniform_real_distribution<float> dist01;
 
