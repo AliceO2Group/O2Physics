@@ -9,14 +9,16 @@
 // granted to it by virtue of its status as an Intergovernmental Organization
 // or submit itself to any jurisdiction.
 
-/// \file spinalignmentclosure.cxx
+/// \file spinAlignmentClosure.cxx
 /// \brief Truth-matched K*0 and phi spin-alignment closure using the generator reaction plane.
 /// \author Sourav Kundu <sourav.kundu@cern.ch>
 
+#include "Common/CCDB/EventSelectionParams.h"
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/PIDResponseTOF.h"
 #include "Common/DataModel/PIDResponseTPC.h"
+#include "Common/DataModel/TrackSelectionTables.h"
 
 #include <CommonConstants/PhysicsConstants.h>
 #include <Framework/AnalysisDataModel.h>
@@ -236,15 +238,15 @@ struct SpinAlignmentClosure {
   void init(InitContext const&)
   {
     const std::vector<double> light{0.4, 0.8, 1.2, 1.6, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0};
-    ptBins[kPhi] = cfgPbPbBinning ? std::vector<double>{0.5, 0.7, 0.9, 1.2, 1.5, 1.8, 2.2, 3., 4., 5.5} : light;
-    ptBins[kKstar] = cfgPbPbBinning ? std::vector<double>{0.8, 1.2, 1.6, 2., 2.5, 3., 4., 5.} : light;
+    ptBins[kPhi] = cfgPbPbBinning.value ? std::vector<double>{0.5, 0.7, 0.9, 1.2, 1.5, 1.8, 2.2, 3., 4., 5.5} : light;
+    ptBins[kKstar] = cfgPbPbBinning.value ? std::vector<double>{0.8, 1.2, 1.6, 2., 2.5, 3., 4., 5.} : light;
     if (!cfgPtBinsPhi.value.empty()) {
       ptBins[kPhi] = cfgPtBinsPhi.value;
     }
     if (!cfgPtBinsKstar.value.empty()) {
       ptBins[kKstar] = cfgPtBinsKstar.value;
     }
-    if (!validEdges(ptBins[kPhi]) || !validEdges(ptBins[kKstar]) || cfgCentMin >= cfgCentMax) {
+    if (!validEdges(ptBins[kPhi]) || !validEdges(ptBins[kKstar]) || cfgCentMin.value >= cfgCentMax.value) {
       throw std::invalid_argument("Invalid pT/centrality binning");
     }
     if (cfgRhoValues.value.empty()) {
@@ -282,18 +284,18 @@ struct SpinAlignmentClosure {
   template <typename C>
   bool selectEvent(const C& c) const
   {
-    return (!cfgSel8 || c.sel8()) && std::abs(c.posZ()) < cfgVertexZ &&
-           c.centFT0C() >= cfgCentMin && c.centFT0C() < cfgCentMax &&
-           (!cfgPileupCuts || (c.selection_bit(aod::evsel::kNoSameBunchPileup) &&
-                               c.selection_bit(aod::evsel::kIsGoodZvtxFT0vsPV)));
+    return (!cfgSel8.value || c.sel8()) && std::abs(c.posZ()) < cfgVertexZ.value &&
+           c.centFT0C() >= cfgCentMin.value && c.centFT0C() < cfgCentMax.value &&
+           (!cfgPileupCuts.value || (c.selection_bit(aod::evsel::kNoSameBunchPileup) &&
+                                     c.selection_bit(aod::evsel::kIsGoodZvtxFT0vsPV)));
   }
 
   template <typename T>
   bool selectTrack(const T& t) const
   {
-    return t.pt() > cfgTrackPtMin && std::abs(t.eta()) < cfgTrackEtaMax &&
-           std::abs(t.dcaXY()) < cfgDCAxyMax && std::abs(t.dcaZ()) < cfgDCAzMax &&
-           t.tpcNClsCrossedRows() > cfgTPCCrossedRowsMin && t.itsNCls() > cfgITSClustersMin;
+    return t.pt() > cfgTrackPtMin.value && std::abs(t.eta()) < cfgTrackEtaMax.value &&
+           std::abs(t.dcaXY()) < cfgDCAxyMax.value && std::abs(t.dcaZ()) < cfgDCAzMax.value &&
+           t.tpcNClsCrossedRows() > cfgTPCCrossedRowsMin.value && t.itsNCls() > cfgITSClustersMin.value;
   }
 
   template <typename T>
@@ -511,8 +513,8 @@ struct SpinAlignmentClosure {
     if (!gen.valid) {
       return;
     }
-    const bool genY = std::abs(gen.rapidity) < cfgYMax;
-    const bool recY = rec.valid && std::abs(rec.rapidity) < cfgYMax;
+    const bool genY = std::abs(gen.rapidity) < cfgYMax.value;
+    const bool recY = rec.valid && std::abs(rec.rapidity) < cfgYMax.value;
     if (!genY && !recY) {
       return;
     }
@@ -606,10 +608,10 @@ struct SpinAlignmentClosure {
       if ((!kaon && !pion) || (pdg > 0) != (t.sign() > 0)) {
         continue;
       }
-      if (kaon && selectPID(t, true, cfgPhiPID)) {
+      if (kaon && selectPID(t, true, cfgPhiPID.value)) {
         addTrack(selectedTracks[kPhi], t, label.globalIndex(), kMassK);
       }
-      if (selectPID(t, kaon, cfgKstarPID)) {
+      if (selectPID(t, kaon, cfgKstarPID.value)) {
         addTrack(selectedTracks[kKstar], t, label.globalIndex(), kaon ? kMassK : kMassPi);
       }
     }
