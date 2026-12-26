@@ -433,13 +433,13 @@ struct SpectatorPlaneTableProducer {
   Configurable<float> cTofRejCut{"cTofRejCut", 3, "TOF Rej Cut"};
   Configurable<float> cPionpTpcMin{"cPionpTpcMin", 0.1, "Pion Minimum momentum"};
   Configurable<float> cPionpTpcMax{"cPionpTpcMax", 0.6, "Pion pTpc cutoff"};
-  Configurable<float> cPionPtofMax{"cPionPtofMax", 2.5, "Pion Maximum momentum"};
+  Configurable<float> cPionpTofMax{"cPionpTofMax", 2.5, "Pion Maximum momentum"};
   Configurable<float> cKaonpTpcMin{"cKaonpTpcMin", 0.25, "Kaon Minimum momentum"};
   Configurable<float> cKaonpTpcMax{"cKaonpTpcMax", 0.6, "Kaon pTpc cutoff"};
-  Configurable<float> cKaonPtofMax{"cKaonPtofMax", 2.5, "Kaon Maximum momentum"};
+  Configurable<float> cKaonpTofMax{"cKaonpTofMax", 2.5, "Kaon Maximum momentum"};
   Configurable<float> cProtonpTpcMin{"cProtonpTpcMin", 0.6, "Proton Minimum momentum"};
   Configurable<float> cProtonpTpcMax{"cProtonpTpcMax", 1.0, "Proton pTpc cutoff"};
-  Configurable<float> cProtonPtofMax{"cProtonPtofMax", 5.0, "Proton Maximum momentum"};
+  Configurable<float> cProtonpTofMax{"cProtonpTofMax", 5.0, "Proton Maximum momentum"};
 
   // Initialize CCDB Service
   Service<o2::ccdb::BasicCCDBManager> ccdbService{};
@@ -943,20 +943,18 @@ struct SpectatorPlaneTableProducer {
   }
 
   template <ParticleType part1, ParticleType part2, ParticleType part3>
-  bool checkTrackPid(float const& pTpcMinCut, float const& pTpcMaxCut, float const& PtofMaxCut, float const& pTpc, float const& Ptof, std::vector<float> const& vTpcNsig, std::vector<float> const& vTofNsig, bool const& tofFlag)
+  bool checkTrackPid(float const& pTpcMinCut, float const& pTpcMaxCut, float const& pTofMaxCut, float const& pTpc, float const& pTof, std::vector<float> const& vTpcNsig, std::vector<float> const& vTofNsig, bool const& tofFlag)
   {
-
-    bool retFlag = false;
-    if (tofFlag && pTpc > pTpcMinCut && Ptof < PtofMaxCut) {
-      if (vTofNsig[part1] < cTofNSigmaCut && vTofNsig[part2] > cTofRejCut && vTofNsig[part3] > cTofRejCut && vTpcNsig[part1] < cTpcNSigmaCut) {
-        retFlag = true;
+    if (tofFlag) {
+      // TPC + TOF only; a track with TOF outside this window is NOT identified
+      if (pTpc > pTpcMinCut && pTof < pTofMaxCut) {
+        return (vTofNsig[part1] < cTofNSigmaCut && vTofNsig[part2] > cTofRejCut && vTofNsig[part3] > cTofRejCut && vTpcNsig[part1] < cTpcNSigmaCut);
       }
-    } else {
-      if (pTpc > pTpcMinCut && pTpc < pTpcMaxCut && vTpcNsig[part1] < cTpcNSigmaCut && vTpcNsig[part2] > cTpcRejCut && vTpcNsig[part3] > cTpcRejCut) {
-        retFlag = true;
-      }
+      return false;
     }
-    return retFlag;
+
+    // No TOF: TPC only
+    return (pTpc > pTpcMinCut && pTpc < pTpcMaxCut && vTpcNsig[part1] < cTpcNSigmaCut && vTpcNsig[part2] > cTpcRejCut && vTpcNsig[part3] > cTpcRejCut);
   }
 
   template <ParticleType partType, typename T>
@@ -970,20 +968,20 @@ struct SpectatorPlaneTableProducer {
     // Pion, Kaon, Proton Identification
     std::vector<float> vpTpcMinCut = {cPionpTpcMin, cKaonpTpcMin, cProtonpTpcMin};
     std::vector<float> vpTpcMaxCut = {cPionpTpcMax, cKaonpTpcMax, cProtonpTpcMax};
-    std::vector<float> vPtofMaxCut = {cPionPtofMax, cKaonPtofMax, cProtonPtofMax};
+    std::vector<float> vpTofMaxCut = {cPionpTofMax, cKaonpTofMax, cProtonpTofMax};
     std::vector<float> vTpcNsig = {std::abs(track.tpcNSigmaPi()), std::abs(track.tpcNSigmaKa()), std::abs(track.tpcNSigmaPr())};
     std::vector<float> vTofNsig = {std::abs(track.tofNSigmaPi()), std::abs(track.tofNSigmaKa()), std::abs(track.tofNSigmaPr())};
 
     if (partType == kPi) {
-      return checkTrackPid<kPi, kKa, kPr>(vpTpcMinCut[kPi], vpTpcMaxCut[kPi], vPtofMaxCut[kPi], track.tpcInnerParam(), track.tofExpMom(), vTpcNsig, vTofNsig, track.hasTOF());
+      return checkTrackPid<kPi, kKa, kPr>(vpTpcMinCut[kPi], vpTpcMaxCut[kPi], vpTofMaxCut[kPi], track.tpcInnerParam(), track.tofExpMom(), vTpcNsig, vTofNsig, track.hasTOF());
     }
 
     if (partType == kKa) {
-      return checkTrackPid<kKa, kPi, kPr>(vpTpcMinCut[kKa], vpTpcMaxCut[kKa], vPtofMaxCut[kKa], track.tpcInnerParam(), track.tofExpMom(), vTpcNsig, vTofNsig, track.hasTOF());
+      return checkTrackPid<kKa, kPi, kPr>(vpTpcMinCut[kKa], vpTpcMaxCut[kKa], vpTofMaxCut[kKa], track.tpcInnerParam(), track.tofExpMom(), vTpcNsig, vTofNsig, track.hasTOF());
     }
 
     if (partType == kPr) {
-      return checkTrackPid<kPr, kPi, kKa>(vpTpcMinCut[kPr], vpTpcMaxCut[kPr], vPtofMaxCut[kPr], track.tpcInnerParam(), track.tofExpMom(), vTpcNsig, vTofNsig, track.hasTOF());
+      return checkTrackPid<kPr, kPi, kKa>(vpTpcMinCut[kPr], vpTpcMaxCut[kPr], vpTofMaxCut[kPr], track.tpcInnerParam(), track.tofExpMom(), vTpcNsig, vTofNsig, track.hasTOF());
     }
 
     return false;
@@ -1129,7 +1127,7 @@ struct FlowEventPlane {
     const AxisSpec axisV1{400, -4, 4, "v_{1}"};
 
     const AxisSpec axisTrackPt{100, 0., 10., "p_{T} (GeV/#it{c})"};
-    const AxisSpec axisTrackpTOF(100, 0, 5, "p_{TOF} (GeV/#it{c})");
+    const AxisSpec axisTrackpTof(100, 0, 5, "p_{TOF} (GeV/#it{c})");
     const AxisSpec axisTrackpTpc(80, 0, 4, "p_{TPC} (GeV/#it{c})");
     const AxisSpec axisTrackEtaCharged{cEtaBinsCharged, -0.8, 0.8, "#etaCharged"};
     const AxisSpec axisTrackEtaHadrons{cEtaBinsHadrons, -0.8, 0.8, "#etaHadrons"};
@@ -1180,9 +1178,9 @@ struct FlowEventPlane {
     // Identified hadrons
     if (doprocessIdFlow) {
       histos.add("PartId/Pion/hdEdX", "dE/dx vs pT", kTH2F, {axisTrackpTpc, axisTrackdEdx});
-      histos.add("PartId/Pion/hTOFSignal", "#beta_{TOF} vs p_{T}", kTH2F, {axisTrackpTOF, axisTrackTofSignal});
+      histos.add("PartId/Pion/hTOFSignal", "#beta_{TOF} vs p_{T}", kTH2F, {axisTrackpTof, axisTrackTofSignal});
       histos.add("PartId/Pion/hTPCNSigma", "n#sigma_{TPC} vs p_{T}", kTH2F, {axisTrackpTpc, axisTrackNSigma});
-      histos.add("PartId/Pion/hTOFNSigma", "n#sigma_{TOF} vs p_{T}", kTH2F, {axisTrackpTOF, axisTrackNSigma});
+      histos.add("PartId/Pion/hTOFNSigma", "n#sigma_{TOF} vs p_{T}", kTH2F, {axisTrackpTof, axisTrackNSigma});
       histos.add("PartId/Pion/hAQuPos", "PartId/Pion/hAQuPos", kTProfile2D, {axisVarCent, axisTrackEtaHadrons});
       histos.add("PartId/Pion/hAQuNeg", "PartId/Pion/hAQuNeg", kTProfile2D, {axisVarCent, axisTrackEtaHadrons});
       histos.add("PartId/Pion/hCQuPos", "PartId/Pion/hCQuPos", kTProfile2D, {axisVarCent, axisTrackEtaHadrons});
@@ -1211,12 +1209,12 @@ struct FlowEventPlane {
       histos.add("V0/Lambda/QA/hCosPa", "cos(#theta_{PA})", kTH1F, {axisCosPA});
       histos.add("V0/Lambda/QA/hRxy", "V_{0} Decay Radius in XY plane", kTH1F, {axisRadius});
       histos.add("V0/Lambda/QA/hCTau", "V_{0} c#tau", kTH1F, {axisCTau});
-      histos.add("V0/Lambda/QA/hPosdEdXVsP", "TPC Signal Pos-Prong", kTH2F, {axisMomPID, axisdEdx});
-      histos.add("V0/Lambda/QA/hNegdEdXVsP", "TPC Signal Neg-Prong", kTH2F, {axisMomPID, axisdEdx});
-      histos.add("V0/Lambda/QA/hPosNsigPrVsP", "TPC n#sigma Pos Prong", kTH2F, {axisMomPID, axisNsigma});
-      histos.add("V0/Lambda/QA/hNegNsigPrVsP", "TPC n#sigma Neg Prong", kTH2F, {axisMomPID, axisNsigma});
-      histos.add("V0/Lambda/QA/hPosNsigPiVsP", "TPC n#sigma Pos Prong", kTH2F, {axisMomPID, axisNsigma});
-      histos.add("V0/Lambda/QA/hNegNsigPiVsP", "TPC n#sigma Neg Prong", kTH2F, {axisMomPID, axisNsigma});
+      histos.add("V0/Lambda/QA/hPosdEdXVsP", "TPC Signal Pos-Prong", kTH2F, {axisTrackpTpc, axisdEdx});
+      histos.add("V0/Lambda/QA/hNegdEdXVsP", "TPC Signal Neg-Prong", kTH2F, {axisTrackpTpc, axisdEdx});
+      histos.add("V0/Lambda/QA/hPosNsigPrVsP", "TPC n#sigma Pos Prong", kTH2F, {axisTrackpTpc, axisNsigma});
+      histos.add("V0/Lambda/QA/hNegNsigPrVsP", "TPC n#sigma Neg Prong", kTH2F, {axisTrackpTpc, axisNsigma});
+      histos.add("V0/Lambda/QA/hPosNsigPiVsP", "TPC n#sigma Pos Prong", kTH2F, {axisTrackpTpc, axisNsigma});
+      histos.add("V0/Lambda/QA/hNegNsigPiVsP", "TPC n#sigma Neg Prong", kTH2F, {axisTrackpTpc, axisNsigma});
       histos.addClone("V0/Lambda/", "V0/K0Short/");
       histos.add("V0/Lambda/hMassVsRap", "hMassVsRap", kTH3F, {axisVarCent, axisTrackEtaStrange, axisLambdaInvMass});
       histos.add("V0/Lambda/Flow/hQuA", "hQuA", kTProfile3D, {axisVarCent, axisTrackEtaStrange, axisLambdaInvMass});
@@ -1282,7 +1280,7 @@ struct FlowEventPlane {
         tpcNsigma = track.tpcNSigmaPr();
         tofNsigma = track.tofNSigmaPr();
       } else {
-        return;
+        continue;
       }
       histos.fill(HIST("PartId/") + HIST(SubDir[part]) + HIST("hdEdX"), track.tpcInnerParam(), track.tpcSignal());
       histos.fill(HIST("PartId/") + HIST(SubDir[part]) + HIST("hTPCNSigma"), track.tpcInnerParam(), tpcNsigma);
@@ -1480,7 +1478,7 @@ struct FlowEventPlane {
       // Fill track QA
       histos.fill(HIST("TrackQA/hPtDcaZ"), track.pt(), track.dcaZ());
       histos.fill(HIST("TrackQA/hPtDcaXY"), track.pt(), track.dcaXY());
-      histos.fill(HIST("TrackQA/hTrackTPCdEdX"), track.pt(), track.tpcSignal());
+      histos.fill(HIST("TrackQA/hTrackTPCdEdX"), track.tpcInnerParam(), track.tpcSignal());
 
       // Get directed flow
       ux = std::cos(track.phi());
