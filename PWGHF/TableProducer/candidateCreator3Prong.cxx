@@ -670,13 +670,13 @@ struct HfCandidateCreator3Prong {
         kfPairPiK.Construct(kfDaughtersPiK, 2);
       }
 
-      const float massPKPi = kfCandPKPi.GetMass();
-      const float massPiKP = kfCandPiKP.GetMass();
-      const float massPiKPi = kfCandPiKPi.GetMass();
-      const float massKKPi = kfCandKKPi.GetMass();
-      const float massPiKK = kfCandPiKK.GetMass();
-      const float massKPi = kfPairKPi.GetMass();
-      const float massPiK = kfPairPiK.GetMass();
+      const float massPKPi = (createLc || createXic) ? kfCandPKPi.GetMass() : UndefValueFloat;
+      const float massPiKP = (createLc || createXic) ? kfCandPiKP.GetMass() : UndefValueFloat;
+      const float massPiKPi = createDplus ? kfCandPiKPi.GetMass() : UndefValueFloat;
+      const float massKKPi = createDs ? kfCandKKPi.GetMass() : UndefValueFloat;
+      const float massPiKK = createDs ? kfCandPiKK.GetMass() : UndefValueFloat;
+      const float massKPi = kfCalculateMassKPi ? kfPairKPi.GetMass() : UndefValueFloat;
+      const float massPiK = kfCalculateMassKPi ? kfPairPiK.GetMass() : UndefValueFloat;
 
       if (applyInvMassConstraint) { // constraints applied after minv getters - to preserve unbiased values of minv
         if (createLc) {
