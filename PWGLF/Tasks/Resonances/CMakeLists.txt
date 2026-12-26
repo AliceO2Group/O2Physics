@@ -403,3 +403,8 @@ o2physics_add_dpl_workflow(massshiftspeciesdep
     SOURCES massshiftspeciesdep.cxx
     PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
     COMPONENT_NAME Analysis)
+
+o2physics_add_dpl_workflow(spin-alignment-closure
+    SOURCES spinAlignmentClosure.cxx
+    PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
+    COMPONENT_NAME Analysis)
