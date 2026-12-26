@@ -72,6 +72,7 @@
 #include <cstdlib>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 using namespace o2;
@@ -91,7 +92,8 @@ enum CorrelationCase {
   TpcFt0a,
   MftFt0a,
   TpcFt0c,
-  Ft0aFt0c
+  Ft0aFt0c,
+  MftMft
 };
 
 enum CorrelatedParticles {
@@ -181,6 +183,17 @@ enum MultiplicityEstimators {
   MultFT0M
 };
 
+enum McReconstructedMftSelectionStep {
+  AllMcRecMftTracks = 0,
+  SelectedMcRecMftTracks,
+  McRecMftTracksHasMcParticle,
+  McRecMftTracksIsPrimary,
+  McRecMftTracksIsSecondary,
+  McRecMftTracksIsMcMatched,
+  McRecMftTracksIsNotMcMatched,
+  McReconstructedMftSelectionStep
+};
+
 enum SpecificEventSelectionStep {
   AllEventsPrecise = 0,
   IsSel8,
@@ -203,11 +216,18 @@ enum TrackSelection {
 };
 
 static constexpr std::array<std::string_view, 2> WhatDataType = {"Data/", "MC/"};
-static constexpr std::array<std::string_view, 8> WhatCorrelationCase = {"TpcTpc/", "TpcMft/", "TpcFv0a/", "MftFv0a/", "TpcFt0a/", "MftFt0a/", "TpcFt0c/", "Ft0aFt0c/"};
+static constexpr std::array<std::string_view, 9> WhatCorrelationCase = {"TpcTpc/", "TpcMft/", "TpcFv0a/", "MftFv0a/", "TpcFt0a/", "MftFt0a/", "TpcFt0c/", "Ft0aFt0c/", "MftMft/"};
 static constexpr std::array<std::string_view, 3> WhatParticles = {"ChPartChPart/", "D0ChPart/", "LcChPart/"};
 static constexpr std::array<std::string_view, 3> WhatCentralityEstimator = {"centFT0C", "CentFT0CVariant1", "centFT0M"};
 static constexpr std::array<std::string_view, 4> WhatMultiplicityEstimator = {"multNTracksPV", "multNumContrib", "multFT0C", "multFT0M"};
 auto static constexpr MinFt0cCell = 96;
+// std::unordered_map<int, float> recoVtxX;
+// std::unordered_map<int, float> recoVtxY;
+// std::unordered_map<int, float> recoVtxZ;
+// std::unordered_map<int, float> recoMultiplicity;
+// std::unordered_map<int, float> recoNumContrib;
+// std::unordered_map<int, float> recoLookup.mcCollisionId;
+// std::unordered_map<int, float> recoMcCollBestCollisionIndex;
 
 static constexpr std::array<std::array<float, 5>, 1> PairCutDefaults{{{{-1, -1, -1, -1, -1}}}};
 
@@ -223,10 +243,8 @@ struct HfTaskFlow {
 
   struct : ConfigurableGroup {
     std::string prefix = "ConfigTask_group";
-    Configurable<bool> centralityBinsForMc{"centralityBinsForMc", false, "falsce = OFF, true = ON for data like multiplicity/centrality bins for MC steps"};
-    Configurable<int> chooseCorrelationCase{"chooseCorrelationCase", 0, "0: Tpc-Tpc, 1: Tpc-Mft, 2: Tpc-Fv0a, 3: Mft-Fv0a, 4: Tpc-Ft0a, 5: Mft-Ft0a, 6: Tpc-Ft0c, 7: Ft0a-Ft0c"};
+    Configurable<int> chooseCorrelationCase{"chooseCorrelationCase", 0, "0: Tpc-Tpc, 1: Tpc-Mft, 2: Tpc-Fv0a, 3: Mft-Fv0a, 4: Tpc-Ft0a, 5: Mft-Ft0a, 6: Tpc-Ft0c, 7: Ft0a-Ft0c, 8: Mft-Mft"};
     Configurable<bool> doEtaDependentFlow{"doEtaDependentFlow", false, "Flag to know if eta dependent flow should be done"};
-    Configurable<bool> doHeavyFlavor{"doHeavyFlavor", false, "Flag to know we in the heavy flavor case or not"};
     Configurable<bool> doMonteCarlo{"doMonteCarlo", false, "Flag to know if Monte Carlo should be done"};
     Configurable<bool> doReferenceFlow{"doReferenceFlow", false, "Flag to know if reference flow should be done"};
     Configurable<bool> doVariationContainers{"doVariationContainers", false, "Flag to know if variation containers should be filled"};
@@ -250,6 +268,7 @@ struct HfTaskFlow {
     Configurable<bool> removeQAForSystematics{"removeQAForSystematics", false, "Remove QA plots for systematics, deactivate all plots except trigger hist"};
     Configurable<bool> useCutNeutralParticles{"useCutNeutralParticles", false, "Choose to use or not use neutral particles in the correlation analysis"};
     Configurable<bool> useEfficiencyCorrection{"useEfficiencyCorrection", false, "Choose to use or not use efficiency correction, if not used, weight is set to 1"};
+    Configurable<bool> useOnlyMcMatchedMftTracks{"useOnlyMcMatchedMftTracks", false, "Choose to use or not use only MC matched MFT tracks for correlation analysis"};
     Configurable<bool> useOnlyPrimaryInMc{"useOnlyPrimaryInMc", false, "Choose to use or not use only primaries for McGen"};
   } configTask;
 
@@ -286,6 +305,7 @@ struct HfTaskFlow {
   //  configurables for central barrel tracks
   struct : ConfigurableGroup {
     std::string prefix = "ConfigCentral_group";
+    Configurable<float> dcaXYCentralTrackMax{"dcaXYCentralTrackMax", 2.f, "max dcaXY of central tracks"};
     Configurable<float> dcaZCentralTrackMax{"dcaZCentralTrackMax", 0.2f, "max dcaZ of central tracks"};
     Configurable<float> etaCentralTrackMax{"etaCentralTrackMax", 0.8f, "max. eta of central tracks"};
     Configurable<bool> isApplyConversionCut{"isApplyConversionCut", false, "apply pair conversion cuts"};
@@ -371,6 +391,10 @@ struct HfTaskFlow {
   TH1D* mCentralityWeight = nullptr;
   bool areCorrectionsLoaded = false;
 
+  struct RecoLookupTables {
+    std::unordered_map<int, float> mcCollisionId;
+  } recoLookup;
+
   // o2::aod::rctsel::RCTFlagsChecker rctChecker{"CBT_muon_glo", false, false, true};
 
   // =========================
@@ -390,6 +414,7 @@ struct HfTaskFlow {
   //      using declarations : MC
   // =========================
 
+  using FilteredCollisionsWSelMultMcLabels = soa::Filtered<soa::Join<aod::Collisions, aod::EvSels, aod::Mults, aod::CentFT0Cs, aod::CentFT0CVariant1s, aod::CentFT0Ms, aod::McCollisionLabels>>;
   using SmallGroupMcCollisions = soa::SmallGroups<soa::Join<aod::McCollisionLabels, aod::Collisions, aod::EvSel, aod::CentFT0Cs, aod::CentFT0CVariant1s, aod::CentFT0Ms, aod::CentFV0As, aod::Mults>>;
   // using FilteredMcCollisionsWMult = soa::Filtered<soa::Join<aod::McCollisions, aod::MultMCExtras>>;
   using FilteredMcCollisionsWMult = soa::Filtered<soa::Join<aod::McCollisions, aod::MultMCExtras, aod::McCentFT0Cs, aod::McCentFT0CVariant1s, aod::McCentFT0Ms>>;
@@ -509,6 +534,8 @@ struct HfTaskFlow {
   OutputObj<CorrelationContainer> mixedEventTpcFt0a{"mixedEvent_TPC_FT0A"};
   OutputObj<CorrelationContainer> sameEventMftFt0a{"sameEvent_MFT_FT0A"};
   OutputObj<CorrelationContainer> mixedEventMftFt0a{"mixedEvent_MFT_FT0A"};
+  OutputObj<CorrelationContainer> sameEventMftMft{"sameEvent_MFT_MFT"};
+  OutputObj<CorrelationContainer> mixedEventMftMft{"mixedEvent_MFT_MFT"};
   OutputObj<CorrelationContainer> sameEventHf{"sameEventHf"};
   OutputObj<CorrelationContainer> mixedEventHf{"mixedEventHf"};
 
@@ -569,6 +596,7 @@ struct HfTaskFlow {
 
     registry.add("Data/Mft/hChi2OverNdfMft", "", {HistType::kTH1D, {configAxis.axisChi2Ndf}});
     registry.add("Data/Mft/hPtMft", "", {HistType::kTH1D, {configAxis.axisPt}});
+    registry.add("Data/Mft/hEtaVsZVertex", "", {HistType::kTH2D, {configAxis.axisEtaAssociated, configAxis.axisVertex}});
     registry.add("Data/Mft/hPtVsClustersLTF", "", {HistType::kTH2D, {configAxis.axisPt, configAxis.axisNClusters}});
     registry.add("Data/Mft/hPtVsClustersCA", "", {HistType::kTH2D, {configAxis.axisPt, configAxis.axisNClusters}});
     registry.add("Data/Mft/hDcaXYMft", "", {HistType::kTH1D, {configAxis.axisDcaXY}});
@@ -581,6 +609,7 @@ struct HfTaskFlow {
   {
     registry.add("Data/FT0Amp", "", {HistType::kTH2F, {configAxis.axisChID, configAxis.axisAmplitudeFit}});
     registry.add("Data/FT0AmpCorr", "", {HistType::kTH2F, {configAxis.axisChID, configAxis.axisAmplitudeFit}});
+    registry.add("Data/hFT0EtaVsZVertex", "", {HistType::kTH2D, {configAxis.axisEtaAssociated, configAxis.axisVertex}});
 
     registry.add("Data/FT0IsInnerOrOuter", "FT0IsInnerOrOuter", {HistType::kTH1D, {{FT0InnerOrOuter::NFT0InnerOrOuterSteps, -0.5, +FT0InnerOrOuter::NFT0InnerOrOuterSteps - 0.5}}});
     std::array<std::string, FT0InnerOrOuter::NFT0InnerOrOuterSteps> labels{};
@@ -717,22 +746,45 @@ struct HfTaskFlow {
       }
     }
 
-    if (doprocessSameTpcTpcD0Ch) {
+    // if (doprocessSameTpcTpcD0Ch) {
+    //   if (!configTask.removeQAForSystematics) {
+    //     addHistograms<Data, TpcTpc, D0ChPart>();
+    //   }
+
+    //   sameEventHf.setObject(new CorrelationContainer("sameEventHf", "sameEventHf", corrAxis, effAxis, hfUserAxis));
+    //   mixedEventHf.setObject(new CorrelationContainer("mixedEventHf", "mixedEventHf", corrAxis, effAxis, hfUserAxis));
+    // }
+
+    // if (doprocessSameTpcTpcLcCh) {
+    //   if (!configTask.removeQAForSystematics) {
+    //     addHistograms<Data, TpcTpc, LcChPart>();
+    //   }
+
+    //   sameEventHf.setObject(new CorrelationContainer("sameEventHf", "sameEventHf", corrAxis, effAxis, hfUserAxis));
+    //   mixedEventHf.setObject(new CorrelationContainer("mixedEventHf", "mixedEventHf", corrAxis, effAxis, hfUserAxis));
+    // }
+
+    //  =========================
+    //  Initialization of histograms and CorrelationContainers for MftMft cases
+    //  =========================
+
+    if (doprocessSameMftMftChChReassociated3d) {
+
       if (!configTask.removeQAForSystematics) {
-        addHistograms<Data, TpcTpc, D0ChPart>();
+        addHistograms<Data, MftMft, ChPartChPart>();
+        addMftHistograms();
+        registry.add("Data/hMultiplicity_uncorrected_vs_corrected", "", {HistType::kTH2D, {{configAxis.axisMultiplicity}, {configAxis.axisMultiplicity}}});
       }
 
-      sameEventHf.setObject(new CorrelationContainer("sameEventHf", "sameEventHf", corrAxis, effAxis, hfUserAxis));
-      mixedEventHf.setObject(new CorrelationContainer("mixedEventHf", "mixedEventHf", corrAxis, effAxis, hfUserAxis));
-    }
-
-    if (doprocessSameTpcTpcLcCh) {
-      if (!configTask.removeQAForSystematics) {
-        addHistograms<Data, TpcTpc, LcChPart>();
+      if (!configTask.doEtaDependentFlow && !configTask.doVariationContainers) {
+        registry.add("Trig_hist_MFT_MFT", "", {HistType::kTHnSparseF, {{configAxis.axisSamples, configAxis.axisVertex, configAxis.axisPtTrigger}}});
+        sameEvent.setObject(new CorrelationContainer("sameEvent", "sameEvent", corrAxis, effAxis, {}));
+        mixedEvent.setObject(new CorrelationContainer("mixedEvent", "mixedEvent", corrAxis, effAxis, {}));
+      } else {
+        registry.add("Trig_hist_MFT_MFT", "", {HistType::kTHnSparseF, {{configAxis.axisSamples, configAxis.axisVertex, configAxis.axisPtTrigger}}});
+        sameEventMftMft.setObject(new CorrelationContainer("sameEvent_MFT_MFT", "sameEvent_MFT_MFT", corrAxisVariations, effAxis, {}));
+        mixedEventMftMft.setObject(new CorrelationContainer("mixedEvent_MFT_MFT", "mixedEvent_MFT_MFT", corrAxisVariations, effAxis, {}));
       }
-
-      sameEventHf.setObject(new CorrelationContainer("sameEventHf", "sameEventHf", corrAxis, effAxis, hfUserAxis));
-      mixedEventHf.setObject(new CorrelationContainer("mixedEventHf", "mixedEventHf", corrAxis, effAxis, hfUserAxis));
     }
 
     //  =========================
@@ -746,6 +798,24 @@ struct HfTaskFlow {
         addHistograms<Data, TpcMft, ChPartChPart>();
         addMftHistograms();
         registry.add("Data/hMultiplicity_uncorrected_vs_corrected", "", {HistType::kTH2D, {{configAxis.axisMultiplicity}, {configAxis.axisMultiplicity}}});
+      }
+
+      if (!configTask.removeQAForSystematics && doprocessSameTpcMftChChReassociated3dMcReconstructed) {
+
+        registry.add("McRec/hMcReconstructedMftSelection", "hPreciseEventCounter", {HistType::kTH1D, {{McReconstructedMftSelectionStep::McReconstructedMftSelectionStep, -0.5, +McReconstructedMftSelectionStep::McReconstructedMftSelectionStep - 0.5}}});
+        std::array<std::string, McReconstructedMftSelectionStep::McReconstructedMftSelectionStep> labelsMcReconstructedMftSelectionStep{};
+        labelsMcReconstructedMftSelectionStep[McReconstructedMftSelectionStep::AllMcRecMftTracks] = "all MFT tracks";
+        labelsMcReconstructedMftSelectionStep[McReconstructedMftSelectionStep::SelectedMcRecMftTracks] = "selected MFT tracks";
+        labelsMcReconstructedMftSelectionStep[McReconstructedMftSelectionStep::McRecMftTracksHasMcParticle] = "has MC particle";
+        labelsMcReconstructedMftSelectionStep[McReconstructedMftSelectionStep::McRecMftTracksIsPrimary] = "is primary";
+        labelsMcReconstructedMftSelectionStep[McReconstructedMftSelectionStep::McRecMftTracksIsSecondary] = "is secondary";
+        labelsMcReconstructedMftSelectionStep[McReconstructedMftSelectionStep::McRecMftTracksIsMcMatched] = "is mc matched";
+        labelsMcReconstructedMftSelectionStep[McReconstructedMftSelectionStep::McRecMftTracksIsNotMcMatched] = "is not mc matched";
+        registry.get<TH1>(HIST("McRec/hMcReconstructedMftSelection"))->SetMinimum(0);
+
+        for (int iBin = 0; iBin < McReconstructedMftSelectionStep::McReconstructedMftSelectionStep; iBin++) {
+          registry.get<TH1>(HIST("McRec/hMcReconstructedMftSelection"))->GetXaxis()->SetBinLabel(iBin + 1, labelsMcReconstructedMftSelectionStep[iBin].data());
+        }
       }
 
       if (!configTask.doEtaDependentFlow && !configTask.doVariationContainers) {
@@ -894,6 +964,24 @@ struct HfTaskFlow {
         addHistograms<Data, MftFt0a, ChPartChPart>();
         addMftHistograms();
         addFt0Histograms();
+      }
+
+      if (!configTask.removeQAForSystematics && doprocessSameMftFt0aChChReassociated3dMcReconstructed) {
+
+        registry.add("McRec/hMcReconstructedMftSelection", "hPreciseEventCounter", {HistType::kTH1D, {{McReconstructedMftSelectionStep::McReconstructedMftSelectionStep, -0.5, +McReconstructedMftSelectionStep::McReconstructedMftSelectionStep - 0.5}}});
+        std::array<std::string, McReconstructedMftSelectionStep::McReconstructedMftSelectionStep> labelsMcReconstructedMftSelectionStep{};
+        labelsMcReconstructedMftSelectionStep[McReconstructedMftSelectionStep::AllMcRecMftTracks] = "all MFT tracks";
+        labelsMcReconstructedMftSelectionStep[McReconstructedMftSelectionStep::SelectedMcRecMftTracks] = "selected MFT tracks";
+        labelsMcReconstructedMftSelectionStep[McReconstructedMftSelectionStep::McRecMftTracksHasMcParticle] = "has MC particle";
+        labelsMcReconstructedMftSelectionStep[McReconstructedMftSelectionStep::McRecMftTracksIsPrimary] = "is primary";
+        labelsMcReconstructedMftSelectionStep[McReconstructedMftSelectionStep::McRecMftTracksIsSecondary] = "is secondary";
+        labelsMcReconstructedMftSelectionStep[McReconstructedMftSelectionStep::McRecMftTracksIsMcMatched] = "is mc matched";
+        labelsMcReconstructedMftSelectionStep[McReconstructedMftSelectionStep::McRecMftTracksIsNotMcMatched] = "is not mc matched";
+        registry.get<TH1>(HIST("McRec/hMcReconstructedMftSelection"))->SetMinimum(0);
+
+        for (int iBin = 0; iBin < McReconstructedMftSelectionStep::McReconstructedMftSelectionStep; iBin++) {
+          registry.get<TH1>(HIST("McRec/hMcReconstructedMftSelection"))->GetXaxis()->SetBinLabel(iBin + 1, labelsMcReconstructedMftSelectionStep[iBin].data());
+        }
       }
 
       if (!configTask.doEtaDependentFlow && !configTask.doVariationContainers) {
@@ -1115,12 +1203,12 @@ struct HfTaskFlow {
         if (isSameEvent && !configTask.removeQAForSystematics) {
           registry.fill(HIST("Data/hMultiplicity_multFT0C"), collision.multFT0C());
         }
-        return collision.multFT0C();
+        return static_cast<int64_t>(collision.multFT0C());
       case MultiplicityEstimators::MultFT0M:
         if (isSameEvent && !configTask.removeQAForSystematics) {
           registry.fill(HIST("Data/hMultiplicity_multFT0M"), collision.multFT0M());
         }
-        return collision.multFT0M();
+        return static_cast<int64_t>(collision.multFT0M());
       default:
         return collision.multNTracksPV();
     }
@@ -1325,7 +1413,8 @@ struct HfTaskFlow {
           registry.fill(HIST("Data/FT0IsInnerOrOuter"), FT0InnerOrOuter::FT0InnerRing);
         }
         return FT0InnerOrOuter::FT0InnerRing;
-      } else if (channelId >= FT0DetectorChannels::FT0COuterRingMin && channelId <= FT0DetectorChannels::FT0COuterRingMax) {
+      }
+      if (channelId >= FT0DetectorChannels::FT0COuterRingMin && channelId <= FT0DetectorChannels::FT0COuterRingMax) {
         if (!configTask.removeQAForSystematics) {
           registry.fill(HIST("Data/FT0IsInnerOrOuter"), FT0InnerOrOuter::FT0OuterRing);
         }
@@ -1333,13 +1422,15 @@ struct HfTaskFlow {
       }
       LOGF(fatal, "Channel ID %d out of range for FT0C", channelId);
       return FT0InnerOrOuter::FT0Error;
-    } else if (fitType == isFT0A) {
+    }
+    if (fitType == isFT0A) {
       if (channelId >= FT0DetectorChannels::FT0AInnerRingMin && channelId <= FT0DetectorChannels::FT0AInnerRingMax) {
         if (!configTask.removeQAForSystematics) {
           registry.fill(HIST("Data/FT0IsInnerOrOuter"), FT0InnerOrOuter::FT0InnerRing);
         }
         return FT0InnerOrOuter::FT0InnerRing;
-      } else if (channelId >= FT0DetectorChannels::FT0AOuterRingMin && channelId <= FT0DetectorChannels::FT0AOuterRingMax) {
+      }
+      if (channelId >= FT0DetectorChannels::FT0AOuterRingMin && channelId <= FT0DetectorChannels::FT0AOuterRingMax) {
         if (!configTask.removeQAForSystematics) {
           registry.fill(HIST("Data/FT0IsInnerOrOuter"), FT0InnerOrOuter::FT0OuterRing);
         }
@@ -1347,10 +1438,9 @@ struct HfTaskFlow {
       }
       LOGF(fatal, "Channel ID %d out of range for FT0A", channelId);
       return FT0InnerOrOuter::FT0Error;
-    } else {
-      LOGF(fatal, "Fit type %d is not valid for FT0", fitType);
-      return FT0InnerOrOuter::FT0Error;
     }
+    LOGF(fatal, "Fit type %d is not valid for FT0", fitType);
+    return FT0InnerOrOuter::FT0Error;
   }
 
   void loadEfficiencyCorrection(uint64_t timestamp)
@@ -1610,6 +1700,9 @@ struct HfTaskFlow {
   template <typename TTrack>
   bool isAcceptedCentralTrack(TTrack const& track)
   {
+    if (std::abs(track.dcaXY()) > configCentral.dcaXYCentralTrackMax) {
+      return false;
+    }
     if (track.tpcNClsFound() < configCentral.minTpcClusters) {
       return false;
     }
@@ -1628,7 +1721,7 @@ struct HfTaskFlow {
     auto etaCandidate = candidate.eta();
 
     if constexpr (std::is_same_v<HfCandidatesSelLc, TTrack>) { // For now, that means we do LambdaC
-      if (!(candidate.hfflag() & 1 << aod::hf_cand_3prong::DecayType::LcToPKPi)) {
+      if (!(candidate.hfflag() & (1u << aod::hf_cand_3prong::DecayType::LcToPKPi))) {
         return false;
       }
       if (configCandidates.etaCandidateMax >= 0. && std::abs(etaCandidate) > configCandidates.etaCandidateMax) {
@@ -1640,7 +1733,7 @@ struct HfTaskFlow {
       return true;
     } else { // For now, that means we do D0
       // Doesn't this exclude D0bar ?
-      if (!(candidate.hfflag() & 1 << aod::hf_cand_2prong::DecayType::D0ToPiK)) {
+      if (!(candidate.hfflag() & (1u << aod::hf_cand_2prong::DecayType::D0ToPiK))) {
         return false;
       }
       if (configCandidates.etaCandidateMax >= 0. && std::abs(etaCandidate) > configCandidates.etaCandidateMax) {
@@ -2090,21 +2183,17 @@ struct HfTaskFlow {
         // Fill QA plot for all MFT tracks () (only if cutAmbiguousTracks is false to avoid double counting)
         if (!cutAmbiguousTracks && isSameEvent && (loopCounter == 1) && !configTask.removeQAForSystematics) {
           registry.fill(HIST("Data/Mft/hAmbiguityOfMftTracks"), MftTrackAmbiguityStep::AllMftTracks);
+
+          // QA for MC rec
+          if constexpr (std::is_same_v<soa::SmallGroups<soa::Join<aod::BestCollisionsFwd3d, aod::McMFTTrackLabels, aod::MFTTrkCompColls>>, TTracksAssoc>) {
+            registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::AllMcRecMftTracks);
+          }
         }
 
         auto reassociatedMftTrack = track2.template mfttrack_as<TMftTemplate>();
 
         auto reassociatedMftTrackDcaXY = 0.f;
         auto reassociatedMftTrackDcaZ = 0.f;
-
-        if constexpr (std::is_same_v<soa::SmallGroups<soa::Join<aod::BestCollisionsFwd3d, aod::McMFTTrackLabels, aod::MFTTrkCompColls>>, TTracksAssoc>) {
-          if (!reassociatedMftTrack.has_mcParticle()) {
-            continue;
-          }
-          if (configTask.useOnlyPrimaryInMc && !reassociatedMftTrack.mcParticle().isPhysicalPrimary()) {
-            continue;
-          }
-        }
 
         if constexpr (std::is_same_v<soa::SmallGroups<aod::BestCollisionsFwd>, TTracksAssoc>) {
           reassociatedMftTrackDcaXY = track2.bestDCAXY();
@@ -2126,6 +2215,49 @@ struct HfTaskFlow {
         } else { // After the first loop, we don't fill the plots anymore but still do the selection
           if (!isAcceptedMftTrack(reassociatedMftTrack, reassociatedMftTrackDcaXY, reassociatedMftTrackDcaZ, false)) {
             continue;
+          }
+        }
+
+        if constexpr (std::is_same_v<soa::SmallGroups<soa::Join<aod::BestCollisionsFwd3d, aod::McMFTTrackLabels, aod::MFTTrkCompColls>>, TTracksAssoc>) {
+
+          if (!configTask.removeQAForSystematics && isSameEvent && (loopCounter == 1)) {
+            registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::SelectedMcRecMftTracks);
+          }
+
+          if (!reassociatedMftTrack.has_mcParticle()) {
+            continue;
+          }
+
+          if (!configTask.removeQAForSystematics && isSameEvent && (loopCounter == 1)) {
+            registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::McRecMftTracksHasMcParticle);
+          }
+          if (configTask.useOnlyPrimaryInMc && !reassociatedMftTrack.mcParticle().isPhysicalPrimary()) {
+            if (!configTask.removeQAForSystematics && isSameEvent && (loopCounter == 1)) {
+              registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::McRecMftTracksIsSecondary);
+            }
+            continue;
+          }
+
+          if (!configTask.removeQAForSystematics && isSameEvent && (loopCounter == 1)) {
+            registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::McRecMftTracksIsPrimary);
+          }
+
+          const int bestRecoColl = track2.bestCollisionId();
+          auto iteratorRecoMcCollisionId = recoLookup.mcCollisionId.find(bestRecoColl);
+          if (iteratorRecoMcCollisionId == recoLookup.mcCollisionId.end()) {
+            continue;
+          }
+          const float mcCollisionIdReco = iteratorRecoMcCollisionId->second;
+
+          if (configTask.useOnlyMcMatchedMftTracks && mcCollisionIdReco != reassociatedMftTrack.mcParticle().mcCollisionId()) {
+            if (!configTask.removeQAForSystematics && isSameEvent && (loopCounter == 1)) {
+              registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::McRecMftTracksIsNotMcMatched);
+            }
+            continue;
+          }
+
+          if (!configTask.removeQAForSystematics && isSameEvent && (loopCounter == 1)) {
+            registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::McRecMftTracksIsMcMatched);
           }
         }
 
@@ -2217,6 +2349,7 @@ struct HfTaskFlow {
             fillAssociatedQa<Data, TpcMft, LcChPart>(multiplicity, eta2, phi2);
           } else {
             fillAssociatedQa<Data, TpcMft, ChPartChPart>(multiplicity, eta2, phi2);
+            registry.fill(HIST("Data/Mft/hEtaVsZVertex"), eta2, posZ);
           }
         } // end of fill QA
       } // end of loop over tracks2
@@ -2476,9 +2609,11 @@ struct HfTaskFlow {
               } else if constexpr (std::is_same_v<aod::FT0s, TFits>) { // IF NEITHER D0 NOR LC -> ch. part. - ch. part
                 if (fitType == isFT0A) {
                   fillAssociatedQa<Data, TpcFt0a, ChPartChPart>(multiplicity, eta2, phi2);
+                  registry.fill(HIST("Data/hFT0EtaVsZVertex"), eta2, posZ);
                 }
                 if (fitType == isFT0C) {
                   fillAssociatedQa<Data, TpcFt0c, ChPartChPart>(multiplicity, eta2, phi2);
+                  registry.fill(HIST("Data/hFT0EtaVsZVertex"), eta2, posZ);
                 }
               }
             } else if constexpr (std::is_same_v<aod::FT0s, TFits>) { // If FilteredMftTracks as trigger -> MFT-Ft0a (non reassoc/ambiguous) correlations
@@ -2506,25 +2641,24 @@ struct HfTaskFlow {
     for (auto const& track1 : tracksTrigger) {
       loopCounter++;
 
-      auto reassociatedMftTrack = track1.template mfttrack_as<TMftTemplate>();
-      auto reassociatedMftTrackDcaXY = 0.f;
-      auto reassociatedMftTrackDcaZ = 0.f;
-
-      if constexpr (std::is_same_v<soa::SmallGroups<soa::Join<aod::BestCollisionsFwd3d, aod::McMFTTrackLabels, aod::MFTTrkCompColls>>, TTracksTrig>) {
-        if (!reassociatedMftTrack.has_mcParticle()) {
-          continue;
-        }
-        if (configTask.useOnlyPrimaryInMc && !reassociatedMftTrack.mcParticle().isPhysicalPrimary()) {
-          continue;
+      // Fill QA plot for all MFT tracks () (only if cutAmbiguousTracks is false to avoid double counting)
+      if (!cutAmbiguousTracks && isSameEvent && (loopCounter == 1) && !configTask.removeQAForSystematics) {
+        // QA for MC rec
+        if constexpr (std::is_same_v<soa::SmallGroups<soa::Join<aod::BestCollisionsFwd3d, aod::McMFTTrackLabels, aod::MFTTrkCompColls>>, TTracksTrig>) {
+          registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::AllMcRecMftTracks);
         }
       }
+
+      auto reassociatedMftTrack1 = track1.template mfttrack_as<TMftTemplate>();
+      auto reassociatedMftTrack1DcaXY = 0.f;
+      auto reassociatedMftTrack1DcaZ = 0.f;
 
       if constexpr (std::is_same_v<soa::SmallGroups<aod::BestCollisionsFwd>, TTracksTrig>) {
-        reassociatedMftTrackDcaXY = track1.bestDCAXY();
+        reassociatedMftTrack1DcaXY = track1.bestDCAXY();
       }
       if constexpr (std::is_same_v<soa::SmallGroups<aod::BestCollisionsFwd3d>, TTracksTrig>) {
-        reassociatedMftTrackDcaXY = track1.bestDCAXY();
-        reassociatedMftTrackDcaZ = track1.bestDCAZ();
+        reassociatedMftTrack1DcaXY = track1.bestDCAXY();
+        reassociatedMftTrack1DcaZ = track1.bestDCAZ();
       }
 
       if (isSameEvent && loopCounter == 1) { // To avoid double counting, we fill the plots only the first time
@@ -2532,12 +2666,55 @@ struct HfTaskFlow {
           registry.fill(HIST("Data/Mft/hMftTracksSelection"), MftTrackSelectionStep::NoSelection);
         }
 
-        if (!isAcceptedMftTrack(reassociatedMftTrack, reassociatedMftTrackDcaXY, reassociatedMftTrackDcaZ, true)) {
+        if (!isAcceptedMftTrack(reassociatedMftTrack1, reassociatedMftTrack1DcaXY, reassociatedMftTrack1DcaZ, true)) {
           continue;
         }
       } else { // After the first loop, we don't fill the plots anymore but still do the selection
-        if (!isAcceptedMftTrack(reassociatedMftTrack, reassociatedMftTrackDcaXY, reassociatedMftTrackDcaZ, false)) {
+        if (!isAcceptedMftTrack(reassociatedMftTrack1, reassociatedMftTrack1DcaXY, reassociatedMftTrack1DcaZ, false)) {
           continue;
+        }
+      }
+
+      if constexpr (std::is_same_v<soa::SmallGroups<soa::Join<aod::BestCollisionsFwd3d, aod::McMFTTrackLabels, aod::MFTTrkCompColls>>, TTracksTrig>) {
+
+        if (!configTask.removeQAForSystematics && isSameEvent && (loopCounter == 1)) {
+          registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::SelectedMcRecMftTracks);
+        }
+
+        if (!reassociatedMftTrack1.has_mcParticle()) {
+          continue;
+        }
+
+        if (!configTask.removeQAForSystematics && isSameEvent && (loopCounter == 1)) {
+          registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::McRecMftTracksHasMcParticle);
+        }
+        if (configTask.useOnlyPrimaryInMc && !reassociatedMftTrack1.mcParticle().isPhysicalPrimary()) {
+          if (!configTask.removeQAForSystematics && isSameEvent && (loopCounter == 1)) {
+            registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::McRecMftTracksIsSecondary);
+          }
+          continue;
+        }
+
+        if (!configTask.removeQAForSystematics) {
+          registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::McRecMftTracksIsPrimary);
+        }
+
+        const int bestRecoColl = track1.bestCollisionId();
+        auto iteratorRecoMcCollisionId = recoLookup.mcCollisionId.find(bestRecoColl);
+        if (iteratorRecoMcCollisionId == recoLookup.mcCollisionId.end()) {
+          continue;
+        }
+        const float mcCollisionIdReco = iteratorRecoMcCollisionId->second;
+
+        if (configTask.useOnlyMcMatchedMftTracks && mcCollisionIdReco != reassociatedMftTrack1.mcParticle().mcCollisionId()) {
+          if (!configTask.removeQAForSystematics && isSameEvent && (loopCounter == 1)) {
+            registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::McRecMftTracksIsNotMcMatched);
+          }
+          continue;
+        }
+
+        if (!configTask.removeQAForSystematics && isSameEvent && (loopCounter == 1)) {
+          registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::McRecMftTracksIsMcMatched);
         }
       }
 
@@ -2547,9 +2724,9 @@ struct HfTaskFlow {
         }
       }
 
-      float const eta1 = reassociatedMftTrack.eta();
-      float const pt1 = reassociatedMftTrack.pt();
-      float phi1 = reassociatedMftTrack.phi();
+      float const eta1 = reassociatedMftTrack1.eta();
+      float const pt1 = reassociatedMftTrack1.pt();
+      float phi1 = reassociatedMftTrack1.phi();
       o2::math_utils::bringTo02Pi(phi1);
 
       if (configTask.useEfficiencyCorrection && !getEfficiencyCorrectionMft(triggerWeight, pt1, eta1, posZ)) {
@@ -2645,10 +2822,149 @@ struct HfTaskFlow {
           if (isSameEvent && (loopCounter == 1) && (step == CorrelationContainer::kCFStepReconstructed) && !configTask.removeQAForSystematics) {
             if (fitType == isFT0A) {
               fillAssociatedQa<Data, MftFt0a, ChPartChPart>(multiplicity, eta2, phi2);
+              registry.fill(HIST("Data/hFT0EtaVsZVertex"), eta2, posZ);
             }
           } // end of if condition to fill QA plots for associated particle
         } // end of loop over FT0 channel indices
       } // end of if condition for FT0s
+
+      // For MFT-MFT correlations
+      if constexpr (std::is_same_v<soa::SmallGroups<aod::BestCollisionsFwd3d>, TTracksAssoc>) {
+        for (const auto& track2 : tracksAssoc) {
+
+          // Fill QA plot for all MFT tracks () (only if cutAmbiguousTracks is false to avoid double counting)
+          if (!cutAmbiguousTracks && isSameEvent && (loopCounter == 1) && !configTask.removeQAForSystematics) {
+            registry.fill(HIST("Data/Mft/hAmbiguityOfMftTracks"), MftTrackAmbiguityStep::AllMftTracks);
+
+            // QA for MC rec
+            if constexpr (std::is_same_v<soa::SmallGroups<soa::Join<aod::BestCollisionsFwd3d, aod::McMFTTrackLabels, aod::MFTTrkCompColls>>, TTracksAssoc>) {
+              registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::AllMcRecMftTracks);
+            }
+          }
+
+          auto reassociatedMftTrack2 = track2.template mfttrack_as<TMftTemplate>();
+
+          auto reassociatedMftTrack2DcaXY = 0.f;
+          auto reassociatedMftTrack2DcaZ = 0.f;
+
+          if constexpr (std::is_same_v<soa::SmallGroups<aod::BestCollisionsFwd>, TTracksAssoc>) {
+            reassociatedMftTrack2DcaXY = track2.bestDCAXY();
+          }
+          if constexpr (std::is_same_v<soa::SmallGroups<aod::BestCollisionsFwd3d>, TTracksAssoc>) {
+            reassociatedMftTrack2DcaXY = track2.bestDCAXY();
+            reassociatedMftTrack2DcaZ = track2.bestDCAZ();
+          }
+
+          if (isSameEvent && loopCounter == 1) { // To avoid double counting, we fill the plots only the first time
+
+            if (!configTask.removeQAForSystematics) {
+              registry.fill(HIST("Data/Mft/hMftTracksSelection"), MftTrackSelectionStep::NoSelection);
+            }
+
+            if (!isAcceptedMftTrack(reassociatedMftTrack2, reassociatedMftTrack2DcaXY, reassociatedMftTrack2DcaZ, true)) {
+              continue;
+            }
+          } else { // After the first loop, we don't fill the plots anymore but still do the selection
+            if (!isAcceptedMftTrack(reassociatedMftTrack2, reassociatedMftTrack2DcaXY, reassociatedMftTrack2DcaZ, false)) {
+              continue;
+            }
+          }
+
+          if constexpr (std::is_same_v<soa::SmallGroups<soa::Join<aod::BestCollisionsFwd3d, aod::McMFTTrackLabels, aod::MFTTrkCompColls>>, TTracksAssoc>) {
+
+            if (!configTask.removeQAForSystematics && isSameEvent && (loopCounter == 1)) {
+              registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::SelectedMcRecMftTracks);
+            }
+
+            if (!reassociatedMftTrack2.has_mcParticle()) {
+              continue;
+            }
+
+            if (!configTask.removeQAForSystematics && isSameEvent && (loopCounter == 1)) {
+              registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::McRecMftTracksHasMcParticle);
+            }
+            if (configTask.useOnlyPrimaryInMc && !reassociatedMftTrack2.mcParticle().isPhysicalPrimary()) {
+              if (!configTask.removeQAForSystematics && isSameEvent && (loopCounter == 1)) {
+                registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::McRecMftTracksIsSecondary);
+              }
+              continue;
+            }
+
+            if (!configTask.removeQAForSystematics && isSameEvent && (loopCounter == 1)) {
+              registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::McRecMftTracksIsPrimary);
+            }
+
+            const int bestRecoColl = track2.bestCollisionId();
+            auto iteratorRecoMcCollisionId = recoLookup.mcCollisionId.find(bestRecoColl);
+            if (iteratorRecoMcCollisionId == recoLookup.mcCollisionId.end()) {
+              continue;
+            }
+            const float mcCollisionIdReco = iteratorRecoMcCollisionId->second;
+
+            if (configTask.useOnlyMcMatchedMftTracks && mcCollisionIdReco != reassociatedMftTrack2.mcParticle().mcCollisionId()) {
+              if (!configTask.removeQAForSystematics && isSameEvent && (loopCounter == 1)) {
+                registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::McRecMftTracksIsNotMcMatched);
+              }
+              continue;
+            }
+
+            if (!configTask.removeQAForSystematics && isSameEvent && (loopCounter == 1)) {
+              registry.fill(HIST("McRec/hMcReconstructedMftSelection"), McReconstructedMftSelectionStep::McRecMftTracksIsMcMatched);
+            }
+          }
+
+          // Fill QA plot for MFT tracks after physical selection (eta + clusters)
+          if (!cutAmbiguousTracks && isSameEvent && (loopCounter == 1) && !configTask.removeQAForSystematics) {
+            registry.fill(HIST("Data/Mft/hAmbiguityOfMftTracks"), MftTrackAmbiguityStep::AfterTrackSelection);
+          }
+
+          // We check if the track is ambiguous or non-ambiguous (QA plots are filled in isAmbiguousMftTrack)
+          // Fill plots only if cutAmbiguousTracks is false (to avoid double counting)
+          if (isAmbiguousMftTrack(track2, (!cutAmbiguousTracks && isSameEvent && (loopCounter == 1)))) {
+            // If the MFT track is ambiguous we may cut or not on the ambiguous track
+            if (isSameEvent && (loopCounter == 1) && !configTask.removeQAForSystematics) {
+              registry.fill(HIST("Data/Mft/hReassociationMftTracks"), ReassociationMftTracks::NotReassociatedMftTracks);
+            }
+            if (cutAmbiguousTracks) {
+              continue;
+            }
+          }
+
+          if (reassociatedMftTrack2.collisionId() != track2.bestCollisionId()) {
+            if (isSameEvent && (loopCounter == 1) && !configTask.removeQAForSystematics) {
+              registry.fill(HIST("Data/Mft/hReassociationMftTracks"), ReassociationMftTracks::ReassociatedMftTracks);
+            }
+          }
+
+          float eta2 = reassociatedMftTrack2.eta();
+          float pt2 = reassociatedMftTrack2.pt();
+          float phi2 = reassociatedMftTrack2.phi();
+          o2::math_utils::bringTo02Pi(phi2);
+
+          if (configTask.useEfficiencyCorrection && !getEfficiencyCorrectionMft(associatedWeight, pt2, eta2, posZ)) {
+            continue;
+          }
+
+          float deltaPhi = phi1 - phi2;
+          //  set range of delta phi in (-pi/2 , 3/2*pi)
+          deltaPhi = RecoDecay::constrainAngle(deltaPhi, -PIHalf);
+
+          target->getPairHist()->Fill(step, sampleIndex, posZ, pt1, multiplicity, deltaPhi, eta1 - eta2,
+                                      centralityWeight * triggerWeight * associatedWeight);
+
+          // // FILL QA PLOTS for associated particle
+          // if (isSameEvent && (loopCounter == 1) && !configTask.removeQAForSystematics) {
+          //   if constexpr (std::is_same_v<HfCandidatesSelD0, TTracksTrig>) {
+          //     fillAssociatedQa<Data, TpcMft, D0ChPart>(multiplicity, eta2, phi2);
+          //   } else if constexpr (std::is_same_v<HfCandidatesSelLc, TTracksTrig>) {
+          //     fillAssociatedQa<Data, TpcMft, LcChPart>(multiplicity, eta2, phi2);
+          //   } else {
+          //     fillAssociatedQa<Data, TpcMft, ChPartChPart>(multiplicity, eta2, phi2);
+          //     registry.fill(HIST("Data/Mft/hEtaVsZVertex"), eta2, posZ);
+          //   }
+          // } // end of fill QA
+        } // end of loop over tracks2
+      }
     } // end of loop over tracks 1
   }
 
@@ -2979,7 +3295,7 @@ struct HfTaskFlow {
     //   return multiplicity;
     // };
 
-    auto getMultiplicity = [&tracksTpc, this](FilteredCollisionsWSelMult::iterator const& collision) {
+    auto getMultiplicity = [&tracksTpc, this](TCollisions::iterator const& collision) {
       auto associatedTracks = tracksTpc.sliceByCached(o2::aod::track::collisionId, collision.globalIndex(), this->cache);
       auto mult = associatedTracks.size();
       if (configCollision.useMultiplicityFromTracks) {
@@ -3195,6 +3511,17 @@ struct HfTaskFlow {
     } // end of for loop
   }
 
+  void processCreateLookupTable(FilteredCollisionsWSelMultMcLabels const& collisions)
+  {
+    recoLookup.mcCollisionId.clear();
+    recoLookup.mcCollisionId.reserve(collisions.size());
+
+    for (auto const& col : collisions) {
+      recoLookup.mcCollisionId.emplace(col.globalIndex(), col.mcCollisionId());
+    }
+  }
+  PROCESS_SWITCH(HfTaskFlow, processCreateLookupTable, "Process look uptable creation", false);
+
   // ===================================================================================================================================================================================================================================================================
   // ===================================================================================================================================================================================================================================================================
   //    SAME EVENT PROCESS FUNCTIONS
@@ -3237,27 +3564,17 @@ struct HfTaskFlow {
   PROCESS_SWITCH(HfTaskFlow, processSameTpcTpcChCh, "DATA : Process same-event correlations for TPC-TPC h-h case", false);
 
   // =====================================
-  //    DATA : process same event correlations: TPC-TPC HF-h case for D0
+  //    DATA : process same event correlations: MFT-MFT ch-ch case
   // =====================================
 
-  void processSameTpcTpcD0Ch(FilteredCollisionsWSelMult::iterator const& collision,
-                             FilteredTracksWDcaSel const& tracks,
-                             HfCandidatesSelD0 const& candidates,
-                             aod::BCsWithTimestamps const&)
+  void processSameMftMftChChReassociated3d(FilteredCollisionsWSelMult::iterator const& collision,
+                                           soa::SmallGroups<aod::BestCollisionsFwd3d> const& reassociatedMftTracks,
+                                           FilteredTracksWDcaSel const& tracks,
+                                           FilteredMftTracks const&,
+                                           aod::BCsWithTimestamps const&)
   {
-    auto fillEventSelectionPlots = true;
-
-    // When doing reference flow, two cases are used (HF-h, h-h) and thus eventSelectionPlots was filled twice
-    if (configTask.doReferenceFlow) {
-      fillEventSelectionPlots = false;
-    }
-
-    if (!(isAcceptedCollision(collision, fillEventSelectionPlots))) {
+    if (!(isAcceptedCollision(collision, true))) {
       return;
-    }
-
-    if (!configTask.removeQAForSystematics) {
-      registry.fill(HIST("Data/hNTracks"), tracks.size());
     }
 
     auto bc = collision.template bc_as<aod::BCsWithTimestamps>();
@@ -3270,49 +3587,103 @@ struct HfTaskFlow {
       return;
     }
 
-    sameEventHf->fillEvent(multiplicity, CorrelationContainer::kCFStepReconstructed);
-    fillCorrelations(sameEventHf, CorrelationContainer::CFStep::kCFStepReconstructed, candidates, tracks, multiplicity, collision.posZ(), true, getMagneticField(bc.timestamp()), centralityWeight);
+    auto uncorrectedMultiplicity = multiplicity;
+
+    if (configCollision.useMultiplicityFromTracksCorrected) {
+      multiplicity = getCorrectedMultiplicity(tracks);
+    }
+
+    if (!configTask.removeQAForSystematics) {
+      registry.fill(HIST("Data/hMultiplicity_uncorrected_vs_corrected"), uncorrectedMultiplicity, multiplicity);
+    }
+
+    if (!configTask.doEtaDependentFlow && !configTask.doVariationContainers) {
+      sameEvent->fillEvent(multiplicity, CorrelationContainer::kCFStepReconstructed);
+      fillCorrelationsFITReassociatedMftTracks<FilteredMftTracks>(sameEvent, CorrelationContainer::CFStep::kCFStepReconstructed, reassociatedMftTracks, reassociatedMftTracks, tracks, multiplicity, collision.posZ(), true, false, isFT0A, centralityWeight);
+    } else {
+      sameEventMftMft->fillEvent(multiplicity, CorrelationContainer::kCFStepReconstructed);
+      fillCorrelationsFITReassociatedMftTracks<FilteredMftTracks>(sameEventMftMft, CorrelationContainer::CFStep::kCFStepReconstructed, reassociatedMftTracks, reassociatedMftTracks, tracks, multiplicity, collision.posZ(), true, false, isFT0A, centralityWeight);
+    }
   }
-  PROCESS_SWITCH(HfTaskFlow, processSameTpcTpcD0Ch, "DATA : Process same-event correlations for TPC-TPC D0-h case", false);
+  PROCESS_SWITCH(HfTaskFlow, processSameMftMftChChReassociated3d, "DATA : Process same-event correlations for MFT-MFT h-h case 3d reassociated", false);
+
+  // =====================================
+  //    DATA : process same event correlations: TPC-TPC HF-h case for D0
+  // =====================================
+
+  // void processSameTpcTpcD0Ch(FilteredCollisionsWSelMult::iterator const& collision,
+  //                            FilteredTracksWDcaSel const& tracks,
+  //                            HfCandidatesSelD0 const& candidates,
+  //                            aod::BCsWithTimestamps const&)
+  // {
+  //   auto fillEventSelectionPlots = true;
+
+  //   // When doing reference flow, two cases are used (HF-h, h-h) and thus eventSelectionPlots was filled twice
+  //   if (configTask.doReferenceFlow) {
+  //     fillEventSelectionPlots = false;
+  //   }
+
+  //   if (!(isAcceptedCollision(collision, fillEventSelectionPlots))) {
+  //     return;
+  //   }
+
+  //   if (!configTask.removeQAForSystematics) {
+  //     registry.fill(HIST("Data/hNTracks"), tracks.size());
+  //   }
+
+  //   auto bc = collision.template bc_as<aod::BCsWithTimestamps>();
+  //   loadEfficiencyCorrection(bc.timestamp());
+  //   float multiplicity = 0.f;
+  //   float centrality = -1.f;
+  //   float centralityWeight = 1.f;
+
+  //   if (!isAcceptedEventActivity(collision, tracks, multiplicity, centrality, centralityWeight)) {
+  //     return;
+  //   }
+
+  //   sameEventHf->fillEvent(multiplicity, CorrelationContainer::kCFStepReconstructed);
+  //   fillCorrelations(sameEventHf, CorrelationContainer::CFStep::kCFStepReconstructed, candidates, tracks, multiplicity, collision.posZ(), true, getMagneticField(bc.timestamp()), centralityWeight);
+  // }
+  // PROCESS_SWITCH(HfTaskFlow, processSameTpcTpcD0Ch, "DATA : Process same-event correlations for TPC-TPC D0-h case", false);
 
   // =====================================
   //    DATA : process same event correlations: TPC-TPC HF-h case for Lc
   // =====================================
 
-  void processSameTpcTpcLcCh(FilteredCollisionsWSelMult::iterator const& collision,
-                             FilteredTracksWDcaSel const& tracks,
-                             HfCandidatesSelLc const& candidates,
-                             aod::BCsWithTimestamps const&)
-  {
-    auto fillEventSelectionPlots = true;
+  // void processSameTpcTpcLcCh(FilteredCollisionsWSelMult::iterator const& collision,
+  //                            FilteredTracksWDcaSel const& tracks,
+  //                            HfCandidatesSelLc const& candidates,
+  //                            aod::BCsWithTimestamps const&)
+  // {
+  //   auto fillEventSelectionPlots = true;
 
-    // When doing reference flow, two cases are used (HF-h, h-h) and thus eventSelectionPlots was filled twice
-    if (configTask.doReferenceFlow) {
-      fillEventSelectionPlots = false;
-    }
+  //   // When doing reference flow, two cases are used (HF-h, h-h) and thus eventSelectionPlots was filled twice
+  //   if (configTask.doReferenceFlow) {
+  //     fillEventSelectionPlots = false;
+  //   }
 
-    if (!(isAcceptedCollision(collision, fillEventSelectionPlots))) {
-      return;
-    }
+  //   if (!(isAcceptedCollision(collision, fillEventSelectionPlots))) {
+  //     return;
+  //   }
 
-    if (!configTask.removeQAForSystematics) {
-      registry.fill(HIST("Data/hNTracks"), tracks.size());
-    }
+  //   if (!configTask.removeQAForSystematics) {
+  //     registry.fill(HIST("Data/hNTracks"), tracks.size());
+  //   }
 
-    auto bc = collision.template bc_as<aod::BCsWithTimestamps>();
-    loadEfficiencyCorrection(bc.timestamp());
-    float multiplicity = 0.f;
-    float centrality = -1.f;
-    float centralityWeight = 1.f;
+  //   auto bc = collision.template bc_as<aod::BCsWithTimestamps>();
+  //   loadEfficiencyCorrection(bc.timestamp());
+  //   float multiplicity = 0.f;
+  //   float centrality = -1.f;
+  //   float centralityWeight = 1.f;
 
-    if (!isAcceptedEventActivity(collision, tracks, multiplicity, centrality, centralityWeight)) {
-      return;
-    }
+  //   if (!isAcceptedEventActivity(collision, tracks, multiplicity, centrality, centralityWeight)) {
+  //     return;
+  //   }
 
-    sameEventHf->fillEvent(multiplicity, CorrelationContainer::kCFStepReconstructed);
-    fillCorrelations(sameEventHf, CorrelationContainer::CFStep::kCFStepReconstructed, candidates, tracks, multiplicity, collision.posZ(), true, getMagneticField(bc.timestamp()), centralityWeight);
-  }
-  PROCESS_SWITCH(HfTaskFlow, processSameTpcTpcLcCh, "DATA : Process same-event correlations for TPC-TPC Lc-h case", false);
+  //   sameEventHf->fillEvent(multiplicity, CorrelationContainer::kCFStepReconstructed);
+  //   fillCorrelations(sameEventHf, CorrelationContainer::CFStep::kCFStepReconstructed, candidates, tracks, multiplicity, collision.posZ(), true, getMagneticField(bc.timestamp()), centralityWeight);
+  // }
+  // PROCESS_SWITCH(HfTaskFlow, processSameTpcTpcLcCh, "DATA : Process same-event correlations for TPC-TPC Lc-h case", false);
 
   // =====================================
   //    DATA : process same event correlations: TPC-MFT h-h case
@@ -4169,7 +4540,7 @@ struct HfTaskFlow {
   // MONTE-CARLO
   // ===================================================================================================================================================================================================================================================================
 
-  void processSameTpcMftChChReassociated3dMcReconstructed(FilteredCollisionsWSelMult::iterator const& collision,
+  void processSameTpcMftChChReassociated3dMcReconstructed(FilteredCollisionsWSelMultMcLabels::iterator const& collision,
                                                           soa::SmallGroups<soa::Join<aod::BestCollisionsFwd3d, aod::McMFTTrackLabels, aod::MFTTrkCompColls>> const& reassociatedMftTracks,
                                                           FilteredTracksWDcaSel const& tracks,
                                                           FilteredMftTracksWCollsMcLabels const& mftTracks,
@@ -4217,7 +4588,7 @@ struct HfTaskFlow {
   }
   PROCESS_SWITCH(HfTaskFlow, processSameTpcMftChChReassociated3dMcReconstructed, "Mc Rec : Process same-event correlations for TPC-MFT h-h case 3d reassociated", false);
 
-  void processSameMftFt0aChChReassociated3dMcReconstructed(FilteredCollisionsWSelMult::iterator const& collision,
+  void processSameMftFt0aChChReassociated3dMcReconstructed(FilteredCollisionsWSelMultMcLabels::iterator const& collision,
                                                            soa::SmallGroups<soa::Join<aod::BestCollisionsFwd3d, aod::McMFTTrackLabels, aod::MFTTrkCompColls>> const& reassociatedMftTracks,
                                                            FilteredTracksWDcaSel const& tracks,
                                                            FilteredMftTracksWCollsMcLabels const& /*mftTracks*/,
@@ -4277,7 +4648,7 @@ struct HfTaskFlow {
       }
       registry.fill(HIST("MC/hMultiplicityTracksSize"), multiplicity);
     } else {
-      multiplicity = mcCollision.multMCFT0C();
+      multiplicity = static_cast<int>(mcCollision.multMCFT0C());
       registry.fill(HIST("MC/hMultiplicity_multMCFT0C"), multiplicity);
     }
 
@@ -4326,30 +4697,48 @@ struct HfTaskFlow {
   PROCESS_SWITCH(HfTaskFlow, processMixedTpcTpcChCh, "DATA : Process mixed-event correlations for TPC-TPC h-h case", false);
 
   // =====================================
+  //    DATA : process mixed event correlations: MFT-MFT ch-ch case
+  // =====================================
+
+  void processMixedMftMftChChReassociated3d(FilteredCollisionsWSelMult const& collisions,
+                                            FilteredTracksWDcaSel const& tracks,
+                                            FilteredMftTracks const& /*mftTracks*/,
+                                            soa::SmallGroups<aod::BestCollisionsFwd3d> const& reassociated3dMftTracks,
+                                            aod::BCsWithTimestamps const& bcs)
+  {
+    if (!configTask.doEtaDependentFlow && !configTask.doVariationContainers) {
+      mixCollisionsFIT(collisions, CorrelationContainer::kCFStepReconstructed, tracks, reassociated3dMftTracks, reassociated3dMftTracks, perColMftTracks, mixedEvent, isFT0A, bcs);
+    } else {
+      mixCollisionsFIT(collisions, CorrelationContainer::kCFStepReconstructed, tracks, reassociated3dMftTracks, reassociated3dMftTracks, perColMftTracks, mixedEventMftMft, isFT0A, bcs);
+    }
+  }
+  PROCESS_SWITCH(HfTaskFlow, processMixedMftMftChChReassociated3d, "DATA : Process mixed-event correlations for MFT-MFT h-h case", false);
+
+  // =====================================
   //    DATA : process mixed event correlations: TPC-TPC HF-h case for D0
   // =====================================
 
-  void processMixedTpcTpcD0Ch(FilteredCollisionsWSelMult const& collisions,
-                              FilteredTracksWDcaSel const& tracks,
-                              HfCandidatesSelD0 const& candidates,
-                              aod::BCsWithTimestamps const& bcs)
-  {
-    mixCollisions(collisions, CorrelationContainer::kCFStepReconstructed, candidates, tracks, mixedEventHf, bcs);
-  }
-  PROCESS_SWITCH(HfTaskFlow, processMixedTpcTpcD0Ch, "DATA : Process mixed-event correlations for TPC-TPC D0-h case", false);
+  // void processMixedTpcTpcD0Ch(FilteredCollisionsWSelMult const& collisions,
+  //                             FilteredTracksWDcaSel const& tracks,
+  //                             HfCandidatesSelD0 const& candidates,
+  //                             aod::BCsWithTimestamps const& bcs)
+  // {
+  //   mixCollisions(collisions, CorrelationContainer::kCFStepReconstructed, candidates, tracks, mixedEventHf, bcs);
+  // }
+  // PROCESS_SWITCH(HfTaskFlow, processMixedTpcTpcD0Ch, "DATA : Process mixed-event correlations for TPC-TPC D0-h case", false);
 
   // =====================================
   //    DATA : process mixed event correlations: TPC-TPC HF-h case for Lc
   // =====================================
 
-  void processMixedTpcTpcLcCh(FilteredCollisionsWSelMult const& collisions,
-                              FilteredTracksWDcaSel const& tracks,
-                              HfCandidatesSelLc const& candidates,
-                              aod::BCsWithTimestamps const& bcs)
-  {
-    mixCollisions(collisions, CorrelationContainer::kCFStepReconstructed, candidates, tracks, mixedEventHf, bcs);
-  }
-  PROCESS_SWITCH(HfTaskFlow, processMixedTpcTpcLcCh, "DATA : Process mixed-event correlations for TPC-TPC Lc-h case", false);
+  // void processMixedTpcTpcLcCh(FilteredCollisionsWSelMult const& collisions,
+  //                             FilteredTracksWDcaSel const& tracks,
+  //                             HfCandidatesSelLc const& candidates,
+  //                             aod::BCsWithTimestamps const& bcs)
+  // {
+  //   mixCollisions(collisions, CorrelationContainer::kCFStepReconstructed, candidates, tracks, mixedEventHf, bcs);
+  // }
+  // PROCESS_SWITCH(HfTaskFlow, processMixedTpcTpcLcCh, "DATA : Process mixed-event correlations for TPC-TPC Lc-h case", false);
 
   // =====================================
   //    DATA : process mixed event correlations: TPC-MFT h-h case
@@ -4664,7 +5053,7 @@ struct HfTaskFlow {
   // MONTE-CARLO
   // ===================================================================================================================================================================================================================================================================
 
-  void processMixedTpcMftChChReassociated3dMcReconstructed(FilteredCollisionsWSelMult const& collisions,
+  void processMixedTpcMftChChReassociated3dMcReconstructed(FilteredCollisionsWSelMultMcLabels const& collisions,
                                                            FilteredTracksWDcaSel const& tracks,
                                                            FilteredMftTracksWCollsMcLabels const& /*mftTracks*/,
                                                            soa::SmallGroups<soa::Join<aod::BestCollisionsFwd3d, aod::McMFTTrackLabels, aod::MFTTrkCompColls>> const& reassociated3dMftTracks,
@@ -4678,7 +5067,7 @@ struct HfTaskFlow {
   }
   PROCESS_SWITCH(HfTaskFlow, processMixedTpcMftChChReassociated3dMcReconstructed, "MC Rec : Process mixed-event correlations for TPC-MFT h-h case", false);
 
-  void processMixedMftFt0aChChReassociated3dMcReconstructed(FilteredCollisionsWSelMult const& collisions,
+  void processMixedMftFt0aChChReassociated3dMcReconstructed(FilteredCollisionsWSelMultMcLabels const& collisions,
                                                             FilteredMftTracksWCollsMcLabels const& /*mftTracks*/,
                                                             FilteredTracksWDcaSel const& tracksTpc,
                                                             soa::SmallGroups<soa::Join<aod::BestCollisionsFwd3d, aod::McMFTTrackLabels, aod::MFTTrkCompColls>> const& reassociated3dMftTracks,
