@@ -15,6 +15,7 @@
 /// \brief  task to evaluate flow and neutron skin with information from ZDC
 
 #include "Common/CCDB/EventSelectionParams.h"
+#include "Common/CCDB/RCTSelectionFlags.h"
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/Multiplicity.h"
@@ -39,6 +40,7 @@
 #include <TF1.h>
 #include <TH1.h>
 
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -112,6 +114,10 @@ struct FlowZdcTask {
   Configurable<float> maxPt{"maxPt", 3., "maximum pt of the tracks"};
   Configurable<float> maxPtSpectra{"maxPtSpectra", 50., "maximum pt of the tracks"};
   Configurable<float> zemCut{"zemCut", 100., "ZEM cut"};
+  Configurable<bool> doSpectatorMoments{"doSpectatorMoments", false, "Fill ZN/ZP first and second moments vs centrality estimator"};
+  Configurable<int> nBinsMomFT0{"nBinsMomFT0", 2500, "N bins of FT0 amplitude for the moment profiles"};
+  Configurable<bool> doZNasymQA{"doZNasymQA", false, "ZNA vs ZNC asymmetry QA"};
+  Configurable<bool> isRctZdcCut{"isRctZdcCut", false, "Reject events flagged ZDC bad in the RCT?"};
   // axis configs
   ConfigurableAxis axisCent{"axisCent", {10, 0, 100}, "axisCent"};
   ConfigurableAxis binsPt{"binsPt", {VARIABLE_WIDTH, 0.0, 0.1, 0.12}, "pT binning"};
@@ -156,13 +162,33 @@ struct FlowZdcTask {
     Tdc,
     Zem
   };
+  enum ZdcMoment {
+    MZNA = 0,
+    MZNC,
+    MZPA,
+    MZPC,
+    MZNA2,
+    MZNC2,
+    MZPA2,
+    MZPC2,
+    MZNAxZNC,
+    MZPAxZPC,
+    MZNAxZPA,
+    MZNCxZPC,
+    MZNAxZPC,
+    MZNCxZPA,
+    NZdcMoments
+  };
+  static constexpr int NTowers = 4;
   // Begin Histogram Registry
 
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
   Service<ccdb::BasicCCDBManager> ccdb{};
+  o2::aod::rctsel::RCTFlagsChecker rctChecker;
 
   void init(InitContext const&)
   {
+    rctChecker.init({o2::aod::rctsel::kZDCBad});
     // define axes
     const AxisSpec axisEvent{18, 0.5, 18.5, ""};
     const AxisSpec axisZpos{48, -12., 12., "Vtx_{z} (cm)"};
@@ -254,7 +280,7 @@ struct FlowZdcTask {
       histos.add("ZEM2", ";ZEM2 Amplitude;Entries;", kTH1F, {{nBinsZDC, -0.5, maxZem}});
       histos.add("ZEM1Vstdc", ";t_{ZEM1};ZEM1;", kTH2F, {{{480, -13.5, 11.45}, {30, -0.5, 2000.5}}});
       histos.add("ZEM2Vstdc", ";t_{ZEM2};ZEM2;", kTH2F, {{{480, -13.5, 11.45}, {30, -0.5, 2000.5}}});
-      histos.add("debunch", ";t_{ZDC}-t_{ZDA};t_{ZDC}+t_{ZDA}", kTH2F, {{{nBinsTDC, minTdcZn, maxTdcZn}, {nBinsTDC, minTdcZp, maxTdcZp}}});
+      histos.add("debunch", ";t_{ZNA}-t_{ZNC} (ns);t_{ZNA}+t_{ZNC} (ns)", kTH2F, {{{240, -15., 15.}, {400, -25., 25.}}});
       histos.add("GlbTracks", "Nch", kTH1F, {{nBinsNch, minNch, maxNch}});
       histos.add("ampFT0C", ";T0C (#times 1/100);", kTH1F, {{nBinsAmpFT0, 0., maxAmpFT0}});
       histos.add("ampFT0M", ";T0A+T0C (#times 1/100);", kTH1F, {{nBinsAmpFT0, 0., maxAmpFT0M}});
@@ -267,7 +293,33 @@ struct FlowZdcTask {
       histos.add("ZNCVsNch", ";#it{N}_{ch} (|#eta|<0.8);ZNC;", kTH2F, {{{nBinsNch, minNch, maxNch}, {nBinsZDC, minNch, maxZn}}});
       histos.add("ZNAVsNch", ";#it{N}_{ch} (|#eta|<0.8);ZNA;", kTH2F, {{{nBinsNch, minNch, maxNch}, {nBinsZDC, minNch, maxZn}}});
       histos.add("ZPAVsNch", ";#it{N}_{ch} (|#eta|<0.8);ZPA;", kTH2F, {{{nBinsNch, minNch, maxNch}, {nBinsZDC, minNch, maxZp}}});
-      histos.add("ZPCVsNch", ";#it{N}_{ch} (|#eta|<0.8);ZPA;", kTH2F, {{{nBinsNch, minNch, maxNch}, {nBinsZDC, minNch, maxZp}}});
+      histos.add("ZPCVsNch", ";#it{N}_{ch} (|#eta|<0.8);ZPC;", kTH2F, {{{nBinsNch, minNch, maxNch}, {nBinsZDC, minNch, maxZp}}});
+      if (doSpectatorMoments) {
+        const AxisSpec axMom{NZdcMoments, -0.5, static_cast<double>(NZdcMoments) - 0.5, "moment index (see ZdcMoment enum)"};
+        histos.add("ZNSumVsFT0M", ";T0A+T0C (#times 1/100);ZNA+ZNC;", kTH2F, {{nBinsAmpFT0, 0., maxAmpFT0M}, {nBinsZDC, -0.5, 2. * maxZn}});
+        histos.add("ZPSumVsFT0M", ";T0A+T0C (#times 1/100);ZPA+ZPC;", kTH2F, {{nBinsAmpFT0, 0., maxAmpFT0M}, {nBinsZDC, -0.5, 2. * maxZp}});
+        if (useFT0M) {
+          histos.add("ZdcMomentsVsFT0M", ";T0A+T0C (#times 1/100);moment;", kTProfile2D, {{nBinsMomFT0, 0., maxAmpFT0M}, axMom});
+        }
+        if (useFT0C) {
+          histos.add("ZdcMomentsVsFT0C", ";T0C (#times 1/100);moment;", kTProfile2D, {{nBinsMomFT0, 0., maxAmpFT0}, axMom});
+        }
+        if (useGlbTracks) {
+          histos.add("ZdcMomentsVsGlbTracks", ";N_{global tracks} (|#eta|<0.8);moment;", kTProfile2D, {{nBinsNch, minNch, maxNch}, axMom});
+        }
+      }
+      if (doZNasymQA) {
+        const AxisSpec axFT0M{110, 0., maxAmpFT0M, "T0A+T0C (#times 1/100)"};
+        const AxisSpec axE{300, -0.5, maxZn, "energy"};
+        const AxisSpec axTower{NTowers, -0.5, NTowers - 0.5, "tower"};
+        histos.add("ZNATowerVsFT0M", ";T0A+T0C (#times 1/100);tower;ZNA tower energy", kTH3F, {axFT0M, axTower, axE});
+        histos.add("ZNCTowerVsFT0M", ";T0A+T0C (#times 1/100);tower;ZNC tower energy", kTH3F, {axFT0M, axTower, axE});
+        histos.add("ZNACentroidXVsFT0M", ";T0A+T0C (#times 1/100);ZNA x (cm)", kTH2F, {axFT0M, {120, -3., 3.}});
+        histos.add("ZNACentroidYVsFT0M", ";T0A+T0C (#times 1/100);ZNA y (cm)", kTH2F, {axFT0M, {120, -3., 3.}});
+        histos.add("ZNCCentroidXVsFT0M", ";T0A+T0C (#times 1/100);ZNC x (cm)", kTH2F, {axFT0M, {120, -3., 3.}});
+        histos.add("ZNCCentroidYVsFT0M", ";T0A+T0C (#times 1/100);ZNC y (cm)", kTH2F, {axFT0M, {120, -3., 3.}});
+        histos.add("ZNCminusZNAVsFT0M", ";T0A+T0C (#times 1/100);ZNC-ZNA", kTH2F, {axFT0M, {400, -0.5 * maxZn, 0.5 * maxZn}});
+      }
     }
     if (doprocessZdc) {
       histos.add("ampZna", ";ZNA Amplitude;Entries;", kTH1F, {{nBinsZDC, -0.5, maxZn}});
@@ -397,6 +449,9 @@ struct FlowZdcTask {
   {
     const auto& foundBC = collision.foundBC_as<BCsRun3>();
     if (!isEventSelected(collision)) {
+      return;
+    }
+    if (isRctZdcCut && !rctChecker(collision)) {
       return;
     }
     if (!foundBC.has_zdc()) {
@@ -627,6 +682,96 @@ struct FlowZdcTask {
           histos.fill(HIST("ZPCZNCVsGlbTracks"), glbTracks, zpC, znC);
         }
       }
+      const bool hitZNA{!isTDCcut || ((tZNA >= minTdcZn) && (tZNA <= maxTdcZn))};
+      const bool hitZNC{!isTDCcut || ((tZNC >= minTdcZn) && (tZNC <= maxTdcZn))};
+      const bool hitZPA{!isTDCcut || ((tZPA >= minTdcZp) && (tZPA <= maxTdcZp))};
+      const bool hitZPC{!isTDCcut || ((tZPC >= minTdcZp) && (tZPC <= maxTdcZp))};
+      const float normT0C{aT0C / 100.f};
+      const auto& eZNA = zdc.energySectorZNA();
+      const auto& eZNC = zdc.energySectorZNC();
+      const auto& eZPA = zdc.energySectorZPA();
+      const auto& eZPC = zdc.energySectorZPC();
+      float sumTowZNA{0.f}, sumTowZNC{0.f}, sumTowZPA{0.f}, sumTowZPC{0.f};
+      for (int i = 0; i < NTowers; i++) {
+        sumTowZNA += eZNA[i];
+        sumTowZNC += eZNC[i];
+        sumTowZPA += eZPA[i];
+        sumTowZPC += eZPC[i];
+      }
+      if (hitZNA) {
+        histos.fill(HIST("ZNAcvsZNAsum"), commonSumZna, sumTowZNA);
+      }
+      if (hitZNC) {
+        histos.fill(HIST("ZNCcvsZNCsum"), commonSumZnc, sumTowZNC);
+      }
+      if (hitZPA) {
+        histos.fill(HIST("ZPAcvsZPAsum"), commonSumZpa, sumTowZPA);
+      }
+      if (hitZPC) {
+        histos.fill(HIST("ZPCcvsZPCsum"), commonSumZpc, sumTowZPC);
+      }
+      if (doSpectatorMoments) {
+        std::array<double, NZdcMoments> mom{};
+        const double vZNA{hitZNA ? znA : 0.}, vZNC{hitZNC ? znC : 0.}, vZPA{hitZPA ? zpA : 0.}, vZPC{hitZPC ? zpC : 0.};
+        histos.fill(HIST("ZNSumVsFT0M"), normT0M, vZNA + vZNC);
+        histos.fill(HIST("ZPSumVsFT0M"), normT0M, vZPA + vZPC);
+        mom[MZNA] = vZNA;
+        mom[MZNC] = vZNC;
+        mom[MZPA] = vZPA;
+        mom[MZPC] = vZPC;
+        mom[MZNA2] = vZNA * vZNA;
+        mom[MZNC2] = vZNC * vZNC;
+        mom[MZPA2] = vZPA * vZPA;
+        mom[MZPC2] = vZPC * vZPC;
+        mom[MZNAxZNC] = vZNA * vZNC;
+        mom[MZPAxZPC] = vZPA * vZPC;
+        mom[MZNAxZPA] = vZNA * vZPA;
+        mom[MZNCxZPC] = vZNC * vZPC;
+        mom[MZNAxZPC] = vZNA * vZPC;
+        mom[MZNCxZPA] = vZNC * vZPA;
+        for (int m = 0; m < NZdcMoments; m++) {
+          if (useFT0M) {
+            histos.fill(HIST("ZdcMomentsVsFT0M"), normT0M, m, mom[m]);
+          }
+          if (useFT0C) {
+            histos.fill(HIST("ZdcMomentsVsFT0C"), normT0C, m, mom[m]);
+          }
+          if (useGlbTracks) {
+            histos.fill(HIST("ZdcMomentsVsGlbTracks"), glbTracks, m, mom[m]);
+          }
+        }
+      }
+      if (doZNasymQA && hitZNA && hitZNC) {
+        constexpr std::array<float, NTowers> TowerX = {-1.75, 1.75, -1.75, 1.75};
+        constexpr std::array<float, NTowers> TowerY = {-1.75, -1.75, 1.75, 1.75};
+        constexpr float AlphaCentroid = 0.395;
+        float numXA{0.f}, numYA{0.f}, denA{0.f}, numXC{0.f}, numYC{0.f}, denC{0.f};
+        for (int i = 0; i < NTowers; i++) {
+          histos.fill(HIST("ZNATowerVsFT0M"), normT0M, i, eZNA[i]);
+          histos.fill(HIST("ZNCTowerVsFT0M"), normT0M, i, eZNC[i]);
+          if (eZNA[i] > 0.f) {
+            const float w = std::pow(eZNA[i], AlphaCentroid);
+            numXA += TowerX[i] * w;
+            numYA += TowerY[i] * w;
+            denA += w;
+          }
+          if (eZNC[i] > 0.f) {
+            const float w = std::pow(eZNC[i], AlphaCentroid);
+            numXC -= TowerX[i] * w;
+            numYC += TowerY[i] * w;
+            denC += w;
+          }
+        }
+        if (denA > 0.f) {
+          histos.fill(HIST("ZNACentroidXVsFT0M"), normT0M, numXA / denA);
+          histos.fill(HIST("ZNACentroidYVsFT0M"), normT0M, numYA / denA);
+        }
+        if (denC > 0.f) {
+          histos.fill(HIST("ZNCCentroidXVsFT0M"), normT0M, numXC / denC);
+          histos.fill(HIST("ZNCCentroidYVsFT0M"), normT0M, numYC / denC);
+        }
+        histos.fill(HIST("ZNCminusZNAVsFT0M"), normT0M, znC - znA);
+      }
       histos.fill(HIST("ZEM1"), aZEM1);
       histos.fill(HIST("ZEM2"), aZEM2);
       histos.fill(HIST("ZNCVstdccoll"), tZNC, znC);
@@ -692,7 +837,7 @@ struct FlowZdcTask {
           if ((tZNA >= minTdcZn) && (tZNA <= maxTdcZn) && ((tZPA >= minTdcZp) && (tZPA <= maxTdcZp))) {
             histos.fill(HIST("ZnaVsZpa"), znA, zpA);
           }
-          if ((tZNC >= minTdcZn) && (tZNC <= maxTdcZn) && ((tZPA >= minTdcZp) && (tZPA <= maxTdcZp))) {
+          if ((tZNC >= minTdcZn) && (tZNC <= maxTdcZn) && ((tZPC >= minTdcZp) && (tZPC <= maxTdcZp))) {
             histos.fill(HIST("ZncVsZpc"), znC, zpC);
           }
         } else {
