@@ -151,10 +151,10 @@ DECLARE_SOA_INDEX_COLUMN_FULL(NegTrackDaughter, negTrackDaughter, int, Tracks, "
 DECLARE_SOA_COLUMN(KstarType, kstarType, uint8_t);
 
 enum KstarTypeEnum : uint8_t {
-  KstarTypeKstar0 = 0,       // K*0      -> K+ pi-  (unlike-sign)
-  KstarTypeKstar0Bar = 1,    // anti-K*0 -> K- pi+  (unlike-sign)
-  KstarTypeLikeSignPos = 2,  // K+ pi+ (like-sign, background estimate)
-  KstarTypeLikeSignNeg = 3   // K- pi- (like-sign, background estimate)
+  KstarTypeKstar0 = 0,      // K*0      -> K+ pi-  (unlike-sign)
+  KstarTypeKstar0Bar = 1,   // anti-K*0 -> K- pi+  (unlike-sign)
+  KstarTypeLikeSignPos = 2, // K+ pi+ (like-sign, background estimate)
+  KstarTypeLikeSignNeg = 3  // K- pi- (like-sign, background estimate)
 };
 
 } // namespace assocKstars
