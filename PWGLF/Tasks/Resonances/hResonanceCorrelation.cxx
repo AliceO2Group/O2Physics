@@ -80,9 +80,9 @@ using AssocKstars = soa::Join<aod::AssocKstars>;
 
 struct HResonanceCorrelation {
   // for efficiency corrections if requested
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
   o2::pwglf::ParticleCounter<o2::framework::O2DatabasePDG> mCounter;
 
   HistogramRegistry histos{"Histos", {}, OutputObjHandlingPolicy::AnalysisObject};
@@ -340,7 +340,7 @@ struct HResonanceCorrelation {
     std::vector<ValidParticle> assocParticles;
     void addValidParticle(float eta, float phi, float pt, int region, float efficiency, float efficiencyError, int type, float mass = 0.f)
     {
-      ValidParticle particle{eta, phi, pt, region, efficiency, efficiencyError, mass};
+      ValidParticle particle{.eta = eta, .phi = phi, .pt = pt, .region = region, .efficiency = efficiency, .efficiencyError = efficiencyError, .mass = mass};
 
       if (type == -1) {
         trigParticles.push_back(particle);
@@ -452,29 +452,29 @@ struct HResonanceCorrelation {
       LOG(fatal) << "Problem getting TList object with efficiencies!";
     }
 
-    hEfficiencyTrigger = static_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyTrigger"));
-    hEfficiencyTriggerMult = static_cast<TH3F*>(listEfficiencies->FindObject("hEfficiencyTriggerMult"));
-    hEfficiencyTriggerMultVsPhi = static_cast<THnF*>(listEfficiencies->FindObject("hEfficiencyTriggerMultVsPhi"));
-    hEfficiencyPhi = static_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyPhi"));
-    hEfficiencyPhiMultVsPhi = static_cast<THnF*>(listEfficiencies->FindObject("hEfficiencyPhiMultVsPhi"));
-    hEfficiencyKstar = static_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyKstar"));
-    hEfficiencyKstarMultVsPhi = static_cast<THnF*>(listEfficiencies->FindObject("hEfficiencyKstarMultVsPhi"));
-    hEfficiencyHadron = static_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyHadron"));
-    hEfficiencyHadronMult = static_cast<TH3F*>(listEfficiencies->FindObject("hEfficiencyHadronMult"));
-    hEfficiencyPion = static_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyPion"));
-    hEfficiencyKaon = static_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyKaon"));
-    hPurityHadron = static_cast<TH1F*>(listEfficiencies->FindObject("hPurityHadron"));
-    hPurityHadronMult = static_cast<TH2F*>(listEfficiencies->FindObject("hPurityHadronMult"));
-    hEfficiencyUncertaintyTrigger = static_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyUncertaintyTrigger"));
-    hEfficiencyUncertaintyTriggerMult = static_cast<TH3F*>(listEfficiencies->FindObject("hEfficiencyUncertaintyTriggerMult"));
-    hEfficiencyUncertaintyPhi = static_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyUncertaintyPhi"));
-    hEfficiencyUncertaintyKstar = static_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyUncertaintyKstar"));
-    hEfficiencyUncertaintyPion = static_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyUncertaintyPion"));
-    hEfficiencyUncertaintyKaon = static_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyUncertaintyKaon"));
-    hEfficiencyUncertaintyHadron = static_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyUncertaintyHadron"));
-    hEfficiencyUncertaintyHadronMult = static_cast<TH3F*>(listEfficiencies->FindObject("hEfficiencyUncertaintyHadronMult"));
-    hPurityUncertaintyHadron = static_cast<TH1F*>(listEfficiencies->FindObject("hPurityUncertaintyHadron"));
-    hPurityUncertaintyHadronMult = static_cast<TH2F*>(listEfficiencies->FindObject("hPurityUncertaintyHadronMult"));
+    hEfficiencyTrigger = dynamic_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyTrigger"));
+    hEfficiencyTriggerMult = dynamic_cast<TH3F*>(listEfficiencies->FindObject("hEfficiencyTriggerMult"));
+    hEfficiencyTriggerMultVsPhi = dynamic_cast<THnF*>(listEfficiencies->FindObject("hEfficiencyTriggerMultVsPhi"));
+    hEfficiencyPhi = dynamic_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyPhi"));
+    hEfficiencyPhiMultVsPhi = dynamic_cast<THnF*>(listEfficiencies->FindObject("hEfficiencyPhiMultVsPhi"));
+    hEfficiencyKstar = dynamic_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyKstar"));
+    hEfficiencyKstarMultVsPhi = dynamic_cast<THnF*>(listEfficiencies->FindObject("hEfficiencyKstarMultVsPhi"));
+    hEfficiencyHadron = dynamic_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyHadron"));
+    hEfficiencyHadronMult = dynamic_cast<TH3F*>(listEfficiencies->FindObject("hEfficiencyHadronMult"));
+    hEfficiencyPion = dynamic_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyPion"));
+    hEfficiencyKaon = dynamic_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyKaon"));
+    hPurityHadron = dynamic_cast<TH1F*>(listEfficiencies->FindObject("hPurityHadron"));
+    hPurityHadronMult = dynamic_cast<TH2F*>(listEfficiencies->FindObject("hPurityHadronMult"));
+    hEfficiencyUncertaintyTrigger = dynamic_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyUncertaintyTrigger"));
+    hEfficiencyUncertaintyTriggerMult = dynamic_cast<TH3F*>(listEfficiencies->FindObject("hEfficiencyUncertaintyTriggerMult"));
+    hEfficiencyUncertaintyPhi = dynamic_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyUncertaintyPhi"));
+    hEfficiencyUncertaintyKstar = dynamic_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyUncertaintyKstar"));
+    hEfficiencyUncertaintyPion = dynamic_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyUncertaintyPion"));
+    hEfficiencyUncertaintyKaon = dynamic_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyUncertaintyKaon"));
+    hEfficiencyUncertaintyHadron = dynamic_cast<TH2F*>(listEfficiencies->FindObject("hEfficiencyUncertaintyHadron"));
+    hEfficiencyUncertaintyHadronMult = dynamic_cast<TH3F*>(listEfficiencies->FindObject("hEfficiencyUncertaintyHadronMult"));
+    hPurityUncertaintyHadron = dynamic_cast<TH1F*>(listEfficiencies->FindObject("hPurityUncertaintyHadron"));
+    hPurityUncertaintyHadronMult = dynamic_cast<TH2F*>(listEfficiencies->FindObject("hPurityUncertaintyHadronMult"));
     if (efficiencyFlags.applyEfficiencyPropagation && !efficiencyFlags.applyEffAsFunctionOfMultAndPhi && !hEfficiencyUncertaintyTrigger)
       LOG(fatal) << "Problem getting hEfficiencyUncertaintyTrigger!";
     if (efficiencyFlags.applyEffAsFunctionOfMult && !hEfficiencyTriggerMult)
@@ -1307,12 +1307,11 @@ struct HResonanceCorrelation {
   }
   void fillCorrelationHistogram(std::shared_ptr<THn> const& hist, double binFillThn[], float etaWeight, float efficiency, float totalEffUncert, float purity, float totalPurityUncert)
   {
-    float previousContent, previousError2, currentContent, currentError2;
-    int bin = hist->GetBin(binFillThn);
-    previousContent = hist->GetBinContent(bin);
-    previousError2 = hist->GetBinError2(bin);
-    currentContent = previousContent + etaWeight * purity / (efficiency);
-    currentError2 = previousError2 + std::pow(etaWeight * purity / (efficiency), 2) + std::pow(etaWeight * totalPurityUncert / (efficiency), 2) + std::pow(totalEffUncert * purity * etaWeight, 2) / std::pow(efficiency, 4);
+    const int bin = hist->GetBin(binFillThn);
+    const float previousContent = hist->GetBinContent(bin);
+    const float previousError2 = hist->GetBinError2(bin);
+    const float currentContent = previousContent + etaWeight * purity / (efficiency);
+    const float currentError2 = previousError2 + std::pow(etaWeight * purity / (efficiency), 2) + std::pow(etaWeight * totalPurityUncert / (efficiency), 2) + std::pow(totalEffUncert * purity * etaWeight, 2) / std::pow(efficiency, 4);
     hist->SetBinContent(bin, currentContent);
     hist->SetBinError2(bin, currentError2);
   }
@@ -1550,7 +1549,7 @@ struct HResonanceCorrelation {
       auto postrack = assocCandidate.posTrackDaughter_as<TracksComplete>();
       auto negtrack = assocCandidate.negTrackDaughter_as<TracksComplete>();
 
-      CachedPhi c;
+      CachedPhi c{};
       c.phi = assocCandidate.phi();
       c.eta = assocCandidate.eta();
       c.pt = assocCandidate.pt();
@@ -1976,7 +1975,7 @@ struct HResonanceCorrelation {
       auto postrack = assocCandidate.posTrackDaughter_as<TracksComplete>();
       auto negtrack = assocCandidate.negTrackDaughter_as<TracksComplete>();
 
-      CachedKstar c;
+      CachedKstar c{};
       c.type = kstarType;
       c.isLikeSign = isLikeSignCand;
       c.phi = assocCandidate.phi();
@@ -3410,7 +3409,7 @@ struct HResonanceCorrelation {
 
     histos.fill(HIST("hClosureTestEventCounter"), 0.5f);
 
-    int bestCollisionFT0Mpercentile = -1;
+    float bestCollisionFT0Mpercentile = -1.f;
     float bestCollisionVtxZ = 0.0f; // only used to fill the closure-test THns
     bool isCollisionSelect = false;
     int biggestNContribs = -1;
