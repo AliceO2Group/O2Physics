@@ -29,7 +29,6 @@
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/PIDResponseTOF.h"
 #include "Common/DataModel/PIDResponseTPC.h"
-#include "Common/DataModel/TrackSelectionTables.h"
 #include "Tools/ML/MlResponse.h"
 
 #include <CCDB/BasicCCDBManager.h>
@@ -224,7 +223,7 @@ struct doubleOmegaTrackIndexSkimCreator {
   o2::analysis::MlResponse<float> omegaMl;    // cascade selection (candMlOpts)
   std::vector<int> lambdaMlFeatureIndices;    // model inputs in the CandidateFeatures array
   std::vector<int> omegaMlFeatureIndices;
-  std::vector<int> mlFeatureIndices; // model inputs in the feature array of computeTrackFeatures
+  std::vector<int> mlFeatureIndices;                             // model inputs in the feature array of computeTrackFeatures
   std::array<std::vector<int>, kNTrackClasses> mlSpeciesOutputs; // outputs of the classes of every species
   std::vector<float> mlThreshold;                                // minimum score of every output
 
@@ -681,8 +680,8 @@ struct doubleOmegaTrackIndexSkimCreator {
       sigmaDcaZ = std::sqrt(std::max(0.f, static_cast<float>(dca.getSigmaZ2())));
     }
 
-    const uint8_t detectorMap = static_cast<uint8_t>(track.hasITS()) | (static_cast<uint8_t>(track.hasTPC()) << 1) |
-                                (static_cast<uint8_t>(track.hasTRD()) << 2) | (static_cast<uint8_t>(track.hasTOF()) << 3);
+    const auto detectorMap = static_cast<uint8_t>(static_cast<uint32_t>(track.hasITS()) | (static_cast<uint32_t>(track.hasTPC()) << 1u) |
+                                                  (static_cast<uint32_t>(track.hasTRD()) << 2u) | (static_cast<uint32_t>(track.hasTOF()) << 3u));
     trackTable(track.pt(), track.eta(), track.phi(), static_cast<int8_t>(track.sign()),
                track.tpcInnerParam(), track.tpcSignal(),
                track.hasTPC() ? track.tpcNSigmaPr() : -999.f, track.hasTPC() ? track.tpcNSigmaPi() : -999.f, track.hasTPC() ? track.tpcNSigmaKa() : -999.f,
@@ -697,7 +696,7 @@ struct doubleOmegaTrackIndexSkimCreator {
                ancestorPdgCode, ancestorPtMC);
   }
 
-  void processMC(CollisionsMC const& collisions, TracksMC const& /*tracks*/,  
+  void processMC(CollisionsMC const& collisions, TracksMC const& /*tracks*/,
                  aod::TrackAssoc const& trackIndices,
                  aod::McParticles const& mcParticles,
                  aod::McCollisions const&, aod::BCsWithTimestamps const&)
@@ -736,7 +735,7 @@ struct doubleOmegaTrackIndexSkimCreator {
           isPhysicalPrimary = mcParticle.isPhysicalPrimary();
           ptMC = mcParticle.pt();
           productionRadius = std::hypot(mcParticle.vx(), mcParticle.vy());
-          mcKey = (mDataframe << 32) | mcParticle.globalIndex();
+          mcKey = dataframeKey(mDataframe, mcParticle.globalIndex());
           const auto ancestor = mcParticles.rawIteratorAt(chainStart(mcParticles, mcParticle.globalIndex()));
           ancestorPdgCode = ancestor.pdgCode();
           ancestorPtMC = ancestor.pt();
@@ -1383,7 +1382,7 @@ struct doubleOmegaTrackIndexSkimCreator {
       std::make_tuple(static_cast<uint16_t>(detectorMap), v0.match.id >= 0, match.id >= 0, v0.match.origin, match.origin,
                       match.motherPdgCode, match.ptMC, match.decayRadiusMC, match.doubleOmegaDecayLength, match.doubleOmegaCt, match.doubleOmegaPt,
                       content.nDaughters, content.nDoubleOmegas,
-                      match.id >= 0 ? (mDataframe << 32) | match.id : int64_t{-1}));
+                      match.id >= 0 ? dataframeKey(mDataframe, match.id) : int64_t{-1}));
     std::apply([&](auto const&... values) { v0CascTrainTable(values...); }, columns);
   }
 

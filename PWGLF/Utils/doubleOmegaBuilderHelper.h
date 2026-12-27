@@ -48,11 +48,11 @@ namespace o2::pwglf::doubleomega
 // Track types, from the detectors of the track (bits of DoubleOmegaBuilderHelper::detectorMap; TRD is not used)
 
 enum DetectorBit : uint32_t {
-  kDetectorITS = 1u << 0,
-  kDetectorTPC = 1u << 1,
-  kDetectorTOF = 1u << 2
+  kDetectorITS = 1u << 0u,
+  kDetectorTPC = 1u << 1u,
+  kDetectorTOF = 1u << 2u
 };
-static constexpr int NDetectorBits = 3; // Bits per track in the daughter detector maps of the candidates
+static constexpr uint32_t NDetectorBits = 3u; // Bits per track in the daughter detector maps of the candidates
 
 enum TrackType : int8_t {
   kTrackItsTpc = 0, // ITS and TPC (TOF optional)
@@ -63,7 +63,8 @@ enum TrackType : int8_t {
 };
 static constexpr std::array<const char*, kNTrackTypes> TrackTypeLabels{"ITS-TPC", "TPC-TOF (no ITS)", "TPC only", "ITS only"};
 // Default bitmask of the accepted track types (bit i: TrackType i): all the tracks with TPC
-static constexpr uint8_t DefaultTrackTypes = (1u << kTrackItsTpc) | (1u << kTrackTpcTof) | (1u << kTrackTpcOnly);
+static constexpr uint8_t DefaultTrackTypes = (1u << static_cast<uint32_t>(kTrackItsTpc)) | (1u << static_cast<uint32_t>(kTrackTpcTof)) |
+                                             (1u << static_cast<uint32_t>(kTrackTpcOnly));
 
 // Track type of a detector map, -1 if none (no ITS and no TPC)
 inline int trackType(uint32_t detectorMap)
@@ -82,7 +83,7 @@ inline int trackType(uint32_t detectorMap)
 inline bool isAcceptedTrackType(uint8_t trackTypes, uint32_t detectorMap)
 {
   const int type = trackType(detectorMap);
-  return type >= 0 && ((trackTypes >> type) & 1u) != 0u;
+  return type >= 0 && ((static_cast<uint32_t>(trackTypes) >> static_cast<uint32_t>(type)) & 1u) != 0u;
 }
 
 // All the nTracks tracks of a daughter detector map (NDetectorBits per track) of an accepted type
@@ -90,11 +91,17 @@ inline bool areAcceptedTrackTypes(uint8_t trackTypes, uint32_t daughterDetectorM
 {
   constexpr uint32_t TrackMask = (1u << NDetectorBits) - 1u;
   for (int iTrack = 0; iTrack < nTracks; ++iTrack) {
-    if (!isAcceptedTrackType(trackTypes, (daughterDetectorMap >> (NDetectorBits * iTrack)) & TrackMask)) {
+    if (!isAcceptedTrackType(trackTypes, (daughterDetectorMap >> (NDetectorBits * static_cast<uint32_t>(iTrack))) & TrackMask)) {
       return false;
     }
   }
   return true;
+}
+
+// Key unique across dataframes: the dataframe counter in the upper 32 bits, an index (>= 0, < 2^32) of the dataframe in the lower ones
+inline int64_t dataframeKey(int64_t dataframe, int64_t index)
+{
+  return static_cast<int64_t>((static_cast<uint64_t>(dataframe) << 32u) | static_cast<uint64_t>(index));
 }
 
 // Detector maps of the candidates (NDetectorBits per track): Lambda (proton, pion), Omega (kaon, then the Lambda)
@@ -111,7 +118,7 @@ inline uint32_t omegaDetectorMap(uint32_t kaonMap, uint32_t lambdaMap)
 
 inline uint32_t doubleOmegaDetectorMap(uint32_t omegaMap, uint32_t lambdaMap, uint32_t kaonMap)
 {
-  return omegaMap | (lambdaMap << (3 * NDetectorBits)) | (kaonMap << (5 * NDetectorBits));
+  return omegaMap | (lambdaMap << (3u * NDetectorBits)) | (kaonMap << (5u * NDetectorBits));
 }
 
 struct DoubleOmegaCandidate {
@@ -897,7 +904,7 @@ bool computeTrackFeatures(C const& collision, T const& track, o2::base::Propagat
   const uint8_t clusterMap = track.itsClusterMap();
   int firstLayer = 7; // no ITS cluster
   for (int layer = 0; layer < 7; ++layer) {
-    if ((clusterMap >> layer) & 1) {
+    if (((static_cast<uint32_t>(clusterMap) >> static_cast<uint32_t>(layer)) & 1u) != 0u) {
       firstLayer = layer;
       break;
     }
