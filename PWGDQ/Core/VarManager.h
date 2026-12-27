@@ -889,6 +889,7 @@ class VarManager : public TObject
     kAbsCosThetaStarFT0C,
     kCos2ThetaStarFT0C,
     kCosThetaStarRandom,
+    kAbsCosThetaStarRandom,
     kCos2ThetaStarRandom,
     kCosPhiVP,
     kPhiVP,
@@ -4250,14 +4251,15 @@ void VarManager::FillPair(T1 const& t1, T2 const& t2, float* values)
     ROOT::Math::XYZVectorF v_CM = (t1.sign() > 0 ? v1_CM : v2_CM);
 
     // Randomize the event plane angle to check the unpolarized contribution
-    ROOT::Math::XYZVector zaxisRandom = ROOT::Math::XYZVector(std::cos(values[kRandomPsi2]), std::sin(values[kRandomPsi2]), 0).Unit();
+    ROOT::Math::XYZVector zaxisRandom = ROOT::Math::XYZVector(-std::sin(values[kRandomPsi2]), std::cos(values[kRandomPsi2]), 0).Unit();
     values[kCosThetaStarRandom] = v_CM.Dot(zaxisRandom);
+    values[kAbsCosThetaStarRandom] = std::abs(values[kCosThetaStarRandom]);
     values[kCos2ThetaStarRandom] = values[kCosThetaStarRandom] * values[kCosThetaStarRandom];
 
     // if the truth event plane angle is available, calculate the cos(theta*) with respect to the true event plane angle for comparison
     if (fgUsedVars[kMCCosThetaStar] && fgUsedVars[kMCEventPlaneAngle]) {
       // truth event plane angle
-      ROOT::Math::XYZVector zaxisTrue = ROOT::Math::XYZVector(std::cos(values[kMCEventPlaneAngle]), std::sin(values[kMCEventPlaneAngle]), 0).Unit();
+      ROOT::Math::XYZVector zaxisTrue = ROOT::Math::XYZVector(-std::sin(values[kMCEventPlaneAngle]), std::cos(values[kMCEventPlaneAngle]), 0).Unit();
       values[kMCCosThetaStar] = v_CM.Dot(zaxisTrue);
     }
   }
@@ -5022,14 +5024,15 @@ void VarManager::FillPairMEAcrossTFs(T const& t1, T const& t2, float* values)
 
     if (fgUsedVars[kCosThetaStarRandom]) {
       // Randomize the event plane angle to check the unpolarized contribution
-      ROOT::Math::XYZVector zaxisRandom = ROOT::Math::XYZVector(std::cos(values[kRandomPsi2]), std::sin(values[kRandomPsi2]), 0).Unit();
+      ROOT::Math::XYZVector zaxisRandom = ROOT::Math::XYZVector(-std::sin(values[kRandomPsi2]), std::cos(values[kRandomPsi2]), 0).Unit();
       values[kCosThetaStarRandom] = v_CM.Dot(zaxisRandom);
+      values[kAbsCosThetaStarRandom] = std::abs(values[kCosThetaStarRandom]);
       values[kCos2ThetaStarRandom] = values[kCosThetaStarRandom] * values[kCosThetaStarRandom];
     }
 
     if (fgUsedVars[kCosThetaStarFT0C]) {
       // event plane angle from FT0C
-      ROOT::Math::XYZVector zaxisFT0C = ROOT::Math::XYZVector(std::cos(values[kPsi2C]), std::sin(values[kPsi2C]), 0).Unit();
+      ROOT::Math::XYZVector zaxisFT0C = ROOT::Math::XYZVector(-std::sin(values[kPsi2C]), std::cos(values[kPsi2C]), 0).Unit();
       values[kCosThetaStarFT0C] = v_CM.Dot(zaxisFT0C);
       values[kAbsCosThetaStarFT0C] = std::abs(values[kCosThetaStarFT0C]);
       values[kCos2ThetaStarFT0C] = values[kCosThetaStarFT0C] * values[kCosThetaStarFT0C];
@@ -5287,12 +5290,13 @@ void VarManager::FillPairMC(T1 const& t1, T2 const& t2, float* values)
     ROOT::Math::XYZVectorF v_CM = (t1.pdgCode() > 0 ? v1_CM : v2_CM);
 
     // Randomize the event plane angle to check the unpolarized contribution
-    ROOT::Math::XYZVector zaxisRandom = ROOT::Math::XYZVector(std::cos(values[kRandomPsi2]), std::sin(values[kRandomPsi2]), 0).Unit();
+    ROOT::Math::XYZVector zaxisRandom = ROOT::Math::XYZVector(-std::sin(values[kRandomPsi2]), std::cos(values[kRandomPsi2]), 0).Unit();
     values[kCosThetaStarRandom] = v_CM.Dot(zaxisRandom);
+    values[kAbsCosThetaStarRandom] = std::abs(values[kCosThetaStarRandom]);
     values[kCos2ThetaStarRandom] = values[kCosThetaStarRandom] * values[kCosThetaStarRandom];
 
     // truth event plane angle
-    ROOT::Math::XYZVector zaxisTrue = ROOT::Math::XYZVector(std::cos(values[kMCEventPlaneAngle]), std::sin(values[kMCEventPlaneAngle]), 0).Unit();
+    ROOT::Math::XYZVector zaxisTrue = ROOT::Math::XYZVector(-std::sin(values[kMCEventPlaneAngle]), std::cos(values[kMCEventPlaneAngle]), 0).Unit();
     values[kMCCosThetaStar] = v_CM.Dot(zaxisTrue);
   }
 
@@ -6692,13 +6696,13 @@ void VarManager::FillPairVn(T1 const& t1, T2 const& t2, float* values)
     // using positive sign convention for the first track
     ROOT::Math::XYZVectorF v_CM = (t1.sign() > 0 ? v1_CM : v2_CM);
 
-    ROOT::Math::XYZVector zaxisTPC = ROOT::Math::XYZVector(std::cos(Psi2A), std::sin(Psi2A), 0).Unit();
+    ROOT::Math::XYZVector zaxisTPC = ROOT::Math::XYZVector(-std::sin(Psi2A), std::cos(Psi2A), 0).Unit();
     values[kCosThetaStarTPC] = v_CM.Dot(zaxisTPC);
 
-    ROOT::Math::XYZVector zaxisFT0A = ROOT::Math::XYZVector(std::cos(Psi2B), std::sin(Psi2B), 0).Unit();
+    ROOT::Math::XYZVector zaxisFT0A = ROOT::Math::XYZVector(-std::sin(Psi2B), std::cos(Psi2B), 0).Unit();
     values[kCosThetaStarFT0A] = v_CM.Dot(zaxisFT0A);
 
-    ROOT::Math::XYZVector zaxisFT0C = ROOT::Math::XYZVector(std::cos(Psi2C), std::sin(Psi2C), 0).Unit();
+    ROOT::Math::XYZVector zaxisFT0C = ROOT::Math::XYZVector(-std::sin(Psi2C), std::cos(Psi2C), 0).Unit();
     values[kCosThetaStarFT0C] = v_CM.Dot(zaxisFT0C);
     values[kAbsCosThetaStarFT0C] = std::abs(values[kCosThetaStarFT0C]);
     values[kCos2ThetaStarFT0C] = values[kCosThetaStarFT0C] * values[kCosThetaStarFT0C];
