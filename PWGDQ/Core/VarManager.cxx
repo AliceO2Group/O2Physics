@@ -112,6 +112,11 @@ void VarManager::SetVariableDependencies()
   //
   // Set as used variables on which other variables calculation depends
   //
+  if (fgUsedVars[kAbsCosThetaStarRandom]) {
+    fgUsedVars[kCosThetaStarRandom] = true;
+    fgUsedVars[kRandomPsi2] = true;
+  }
+
   if (fgUsedVars[kP]) {
     fgUsedVars[kPt] = true;
     fgUsedVars[kEta] = true;
@@ -1878,6 +1883,8 @@ void VarManager::SetDefaultVarNames()
   fgVariableUnits[kDeltaPhiPairFT0C] = "rad.";
   fgVariableNames[kCosThetaStarRandom] = "cos#it{#theta}^{*}_{Random}";
   fgVariableUnits[kCosThetaStarRandom] = "";
+  fgVariableNames[kAbsCosThetaStarRandom] = "|cos#it{#theta}^{*}_{Random}|";
+  fgVariableUnits[kAbsCosThetaStarRandom] = "";
   fgVariableNames[kCos2ThetaStarRandom] = "cos^{2}#it{#theta}^{*}_{Random}";
   fgVariableUnits[kCos2ThetaStarRandom] = "";
   fgVariableNames[kDeltaPhiPairRandom] = "#Delta#phi_{pair, Random}";
@@ -2866,6 +2873,7 @@ void VarManager::SetDefaultVarNames()
   fgVarNamesMap["kCos2ThetaStarFT0C"] = kCos2ThetaStarFT0C;
   fgVarNamesMap["kDeltaPhiPairFT0C"] = kDeltaPhiPairFT0C;
   fgVarNamesMap["kCosThetaStarRandom"] = kCosThetaStarRandom;
+  fgVarNamesMap["kAbsCosThetaStarRandom"] = kAbsCosThetaStarRandom;
   fgVarNamesMap["kCos2ThetaStarRandom"] = kCos2ThetaStarRandom;
   fgVarNamesMap["kDeltaPhiPairRandom"] = kDeltaPhiPairRandom;
   fgVarNamesMap["kMCCosThetaStar"] = kMCCosThetaStar;
