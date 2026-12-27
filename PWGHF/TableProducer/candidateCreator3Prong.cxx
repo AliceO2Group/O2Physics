@@ -1041,6 +1041,12 @@ struct HfCandidateCreator3ProngExpressions {
   Configurable<bool> matchInteractionsWithMaterial{"matchInteractionsWithMaterial", false, "Match also candidates with tracks that interact with material"};
   Configurable<bool> matchCorrelatedBackground{"matchCorrelatedBackground", false, "Match correlated background candidates"};
   Configurable<std::vector<int>> pdgMothersCorrelBkg{"pdgMothersCorrelBkg", {Pdg::kDPlus, Pdg::kDS, Pdg::kDStar, Pdg::kLambdaCPlus, Pdg::kXiCPlus}, "PDG codes of the mother particles of correlated background candidates"};
+  Configurable<bool> matchDplus{"matchDplus", true, "Match Dplus candidates"};
+  Configurable<bool> matchDs{"matchDs", true, "Match Ds candidates"};
+  Configurable<bool> matchDstar{"matchDstar", true, "Match Dstar candidates"};
+  Configurable<bool> matchLc{"matchLc", true, "Match Lc candidates"};
+  Configurable<bool> matchXic{"matchXic", true, "Match Xic candidates"};
+  Configurable<bool> matchCharmNuclei{"matchCharmNuclei", true, "Match charm nuclei candidates"};
 
   constexpr static std::size_t NDaughtersResonant{2u};
 
@@ -1229,7 +1235,7 @@ struct HfCandidateCreator3ProngExpressions {
         }
       } else {
         // D± → π± K∓ π±
-        if (flagChannelMain == 0) {
+        if (flagChannelMain == 0 && matchDplus) {
           auto arrPdgDaughtersDplusToPiKPi{std::array{+kPiPlus, -kKPlus, +kPiPlus}};
           if (matchKinkedDecayTopology && matchInteractionsWithMaterial) {
             indexRec = RecoDecay::getMatchedMCRec<false, false, false, true, true>(mcParticles, arrayDaughters, Pdg::kDPlus, arrPdgDaughtersDplusToPiKPi, true, &sign, 2, &nKinkedTracks, &nInteractionsWithMaterial);
@@ -1246,7 +1252,7 @@ struct HfCandidateCreator3ProngExpressions {
         }
 
         // Ds± → K± K∓ π± and D± → K± K∓ π±
-        if (flagChannelMain == 0) {
+        if (flagChannelMain == 0 && (matchDs || matchDplus)) {
           auto arrPdgDaughtersDToPiKK{std::array{+kKPlus, -kKPlus, +kPiPlus}};
           bool isDplus = false;
           if (matchKinkedDecayTopology && matchInteractionsWithMaterial) {
@@ -1291,7 +1297,7 @@ struct HfCandidateCreator3ProngExpressions {
         }
 
         // D* → D0 π → K π π
-        if (flagChannelMain == 0) {
+        if (flagChannelMain == 0 && matchDstar) {
           auto arrPdgDaughtersDstarToPiKPi{std::array{+kPiPlus, +kPiPlus, -kKPlus}};
           if (matchKinkedDecayTopology) {
             indexRec = RecoDecay::getMatchedMCRec<false, false, false, true>(mcParticles, arrayDaughters, Pdg::kDStar, arrPdgDaughtersDstarToPiKPi, true, &sign, 2, &nKinkedTracks);
@@ -1305,7 +1311,7 @@ struct HfCandidateCreator3ProngExpressions {
         }
 
         // Λc± → p± K∓ π±
-        if (flagChannelMain == 0) {
+        if (flagChannelMain == 0 && matchLc) {
           auto arrPdgDaughtersLcToPKPi{std::array{+kProton, -kKPlus, +kPiPlus}};
           if (matchKinkedDecayTopology && matchInteractionsWithMaterial) {
             indexRec = RecoDecay::getMatchedMCRec<false, false, false, true, true>(mcParticles, arrayDaughters, Pdg::kLambdaCPlus, arrPdgDaughtersLcToPKPi, true, &sign, 2, &nKinkedTracks, &nInteractionsWithMaterial);
@@ -1341,7 +1347,7 @@ struct HfCandidateCreator3ProngExpressions {
         }
 
         // Ξc± → p± K∓ π±
-        if (flagChannelMain == 0) {
+        if (flagChannelMain == 0 && matchXic) {
           auto arrPdgDaughtersXicToPKPi{std::array{+kProton, -kKPlus, +kPiPlus}};
           if (matchKinkedDecayTopology && matchInteractionsWithMaterial) {
             indexRec = RecoDecay::getMatchedMCRec<false, false, false, true, true>(mcParticles, arrayDaughters, Pdg::kXiCPlus, arrPdgDaughtersXicToPKPi, true, &sign, 2, &nKinkedTracks, &nInteractionsWithMaterial);
@@ -1362,7 +1368,7 @@ struct HfCandidateCreator3ProngExpressions {
         }
 
         // cd± → de± K∓ π±
-        if (flagChannelMain == 0) {
+        if (flagChannelMain == 0 && matchCharmNuclei) {
           auto arrPdgDaughtersCDeuteronToDeKPi{std::array{+Pdg::kDeuteron, -kKPlus, +kPiPlus}};
           if (matchKinkedDecayTopology && matchInteractionsWithMaterial) {
             indexRec = RecoDecay::getMatchedMCRec<false, false, false, true, true>(mcParticles, arrayDaughters, Pdg::kCDeuteron, arrPdgDaughtersCDeuteronToDeKPi, true, &sign, 1, &nKinkedTracks, &nInteractionsWithMaterial);
