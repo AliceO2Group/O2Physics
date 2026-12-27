@@ -121,6 +121,7 @@ struct Dilepton {
   o2::framework::Configurable<std::string> spresoHistName{"spresoHistName", "h1_R2_FT0M_BPos_BNeg", "histogram name of SP resolution file"};
 
   o2::framework::Configurable<int> cfgAnalysisType{"cfgAnalysisType", static_cast<int>(o2::aod::pwgem::dilepton::utils::pairutil::DileptonAnalysisType::kQC), "kQC:0, kUPC:1, kFlowV2SP:2, kFlowV3SP:3, kPolarization:4, kHFll:5, kBootstrapv2:6, kFlowV2EP:7, kFlowV3EP:8"};
+  o2::framework::Configurable<bool> cfgFillQA{"cfgFillQA", false, "flag to fill QA histograms"};
   o2::framework::Configurable<int> cfgEP2Estimator_for_Mix{"cfgEP2Estimator_for_Mix", 3, "FT0M:0, FT0A:1, FT0C:2, BTot:3, BPos:4, BNeg:5, FV0A:6"};
   o2::framework::Configurable<int> cfgQvecEstimator{"cfgQvecEstimator", 2, "FT0M:0, FT0A:1, FT0C:2, BTot:3, BPos:4, BNeg:5, FV0A:6"};
   o2::framework::Configurable<int> cfgCentEstimator{"cfgCentEstimator", 2, "FT0M:0, FT0A:1, FT0C:2"};
@@ -605,6 +606,9 @@ struct Dilepton {
     std::string pair_pt_axis_title = "p_{T,ll} (GeV/c)";
     std::string pair_dca_axis_title = "DCA_{ll} (#sigma)";
     std::string pair_y_axis_title = "y_{ll}";
+    std::string pair_dcaz_axis_title = "DCA_{ee}^{Z} ";
+    std::string pair_dcaxy_axis_title = "DCA_{ee}^{XY} ";
+    std::string pair_dca3D_axis_title = "DCA_{ee}^{3D} ";
     if constexpr (pairtype == o2::aod::pwgem::dilepton::utils::pairutil::DileptonPairType::kDielectron) {
       mass_axis_title = "m_{ee} (GeV/c^{2})";
       pair_pt_axis_title = "p_{T,ee} (GeV/c)";
@@ -620,8 +624,14 @@ struct Dilepton {
       }
       if (dielectroncuts.useAbsoluteDCA) {
         pair_dca_axis_title = pair_dca_axis_title + "(#mum)";
+        pair_dcaz_axis_title = pair_dcaz_axis_title + "(#mum)";
+        pair_dcaxy_axis_title = pair_dcaxy_axis_title + "(#mum)";
+        pair_dca3D_axis_title = pair_dca3D_axis_title + "(#mum)";
       } else {
         pair_dca_axis_title = pair_dca_axis_title + "(#sigma)";
+        pair_dcaz_axis_title = pair_dcaz_axis_title + "(#sigma)";
+        pair_dcaxy_axis_title = pair_dcaxy_axis_title + "(#sigma)";
+        pair_dca3D_axis_title = pair_dca3D_axis_title + "(#sigma)";
       }
     } else if constexpr (pairtype == o2::aod::pwgem::dilepton::utils::pairutil::DileptonPairType::kDimuon) {
       mass_axis_title = "m_{#mu#mu} (GeV/c^{2})";
@@ -635,6 +645,9 @@ struct Dilepton {
     const o2::framework::AxisSpec axis_pt{ConfPtllBins, pair_pt_axis_title};
     const o2::framework::AxisSpec axis_dca{ConfDCAllBins, pair_dca_axis_title};
     const o2::framework::AxisSpec axis_y{ConfYllBins, pair_y_axis_title};
+    const o2::framework::AxisSpec axis_dcaz{ConfDCAllBins, pair_dcaz_axis_title};
+    const o2::framework::AxisSpec axis_dcaxy{ConfDCAllBins, pair_dcaxy_axis_title};
+    const o2::framework::AxisSpec axis_dca3D{ConfDCAllBins, pair_dca3D_axis_title};
 
     if (cfgAnalysisType == static_cast<int>(o2::aod::pwgem::dilepton::utils::pairutil::DileptonAnalysisType::kQC)) {
       fRegistry.add("Pair/same/uls/hs", "dilepton", o2::framework::HistType::kTHnSparseD, {axis_mass, axis_pt, axis_dca, axis_y}, true);
@@ -647,6 +660,9 @@ struct Dilepton {
           fRegistry.add("Pair/same/uls/hDCA1vsDCA2", "DCA of leg1 vs. DCA of leg2;DCA1 (#mum);DCA2 (#mum)", o2::framework::HistType::kTH2D, {{200, -600, 600}, {200, -600, 600}}, true);
         } else {
           fRegistry.add("Pair/same/uls/hDCA1vsDCA2", "DCA of leg1 vs. DCA of leg2;DCA1 (#sigma);DCA2 (#sigma)", o2::framework::HistType::kTH2D, {{200, -10, 10}, {200, -10, 10}}, true);
+        }
+        if (cfgFillQA) {
+          fRegistry.add("Pair/same/uls/hDCAzDCAxyDCA3D", "dilepton", o2::framework::HistType::kTHnSparseD, {axis_mass, axis_pt, axis_dcaz, axis_dcaxy, axis_dca3D}, true);
         }
       }
       fRegistry.addClone("Pair/same/uls/", "Pair/same/lspp/");
@@ -985,6 +1001,9 @@ struct Dilepton {
     ROOT::Math::PtEtaPhiMVector v12 = v1 + v2;
 
     float pair_dca = 999.f;
+    float pair_dcaz = 999.f;
+    float pair_dcaxy = 999.f;
+    float pair_dca3D = 999.f;
     if constexpr (pairtype == o2::aod::pwgem::dilepton::utils::pairutil::DileptonPairType::kDielectron) {
       if constexpr (isAbsoluteDCA) {
         float dcaZ1 = t1.dcaZ() * 10000;
@@ -1012,6 +1031,9 @@ struct Dilepton {
             pair_dca = o2::aod::pwgem::dilepton::utils::pairutil::pairDCAQuadSum(dcaZ1, dcaZ2);
           }
         }
+        pair_dcaz = o2::aod::pwgem::dilepton::utils::pairutil::pairDCAQuadSum(dcaZ1, dcaZ2);
+        pair_dcaxy = o2::aod::pwgem::dilepton::utils::pairutil::pairDCAQuadSum(dcaXY1, dcaXY2);
+        pair_dca3D = o2::aod::pwgem::dilepton::utils::pairutil::pairDCAQuadSum(dca3D1, dca3D2);
       } else {
         if (cfgUseSignedDCA) {
           pair_dca = o2::aod::pwgem::dilepton::utils::pairutil::pairDCASignQuadSum(o2::aod::pwgem::dilepton::utils::emtrackutil::dca3DinSigma(t1), o2::aod::pwgem::dilepton::utils::emtrackutil::dca3DinSigma(t2), t1.sign(), t2.sign());
@@ -1031,6 +1053,9 @@ struct Dilepton {
             pair_dca = o2::aod::pwgem::dilepton::utils::pairutil::pairDCAQuadSum(o2::aod::pwgem::dilepton::utils::emtrackutil::dcaZinSigma(t1), o2::aod::pwgem::dilepton::utils::emtrackutil::dcaZinSigma(t2));
           }
         }
+        pair_dca3D = o2::aod::pwgem::dilepton::utils::pairutil::pairDCAQuadSum(o2::aod::pwgem::dilepton::utils::emtrackutil::dca3DinSigma(t1), o2::aod::pwgem::dilepton::utils::emtrackutil::dca3DinSigma(t2));
+        pair_dcaxy = o2::aod::pwgem::dilepton::utils::pairutil::pairDCAQuadSum(o2::aod::pwgem::dilepton::utils::emtrackutil::dcaXYinSigma(t1), o2::aod::pwgem::dilepton::utils::emtrackutil::dcaXYinSigma(t2));
+        pair_dcaz = o2::aod::pwgem::dilepton::utils::pairutil::pairDCAQuadSum(o2::aod::pwgem::dilepton::utils::emtrackutil::dcaZinSigma(t1), o2::aod::pwgem::dilepton::utils::emtrackutil::dcaZinSigma(t2));
       }
     } else if constexpr (pairtype == o2::aod::pwgem::dilepton::utils::pairutil::DileptonPairType::kDimuon) {
       pair_dca = o2::aod::pwgem::dilepton::utils::pairutil::pairDCAQuadSum(o2::aod::pwgem::dilepton::utils::emtrackutil::fwdDcaXYinSigma(t1), o2::aod::pwgem::dilepton::utils::emtrackutil::fwdDcaXYinSigma(t2));
@@ -1063,6 +1088,9 @@ struct Dilepton {
               fRegistry.fill(HIST("Pair/") + HIST(event_pair_types[ev_id]) + HIST("uls/hDCA1vsDCA2"), o2::aod::pwgem::dilepton::utils::emtrackutil::dcaZinSigma(t1), o2::aod::pwgem::dilepton::utils::emtrackutil::dcaZinSigma(t2), weight);
             }
           }
+          if (cfgFillQA) {
+            fRegistry.fill(HIST("Pair/") + HIST(event_pair_types[ev_id]) + HIST("uls/hDCAzDCAxyDCA3D"), v12.M(), v12.Pt(), pair_dcaz, pair_dcaxy, pair_dca3D, weight);
+          }
         }
       } else if (t1.sign() > 0 && t2.sign() > 0) { // LS++
         fRegistry.fill(HIST("Pair/") + HIST(event_pair_types[ev_id]) + HIST("lspp/hs"), v12.M(), v12.Pt(), pair_dca, v12.Rapidity(), weight);
@@ -1083,6 +1111,9 @@ struct Dilepton {
               fRegistry.fill(HIST("Pair/") + HIST(event_pair_types[ev_id]) + HIST("lspp/hDCA1vsDCA2"), o2::aod::pwgem::dilepton::utils::emtrackutil::dcaZinSigma(t1), o2::aod::pwgem::dilepton::utils::emtrackutil::dcaZinSigma(t2), weight);
             }
           }
+          if (cfgFillQA) {
+            fRegistry.fill(HIST("Pair/") + HIST(event_pair_types[ev_id]) + HIST("lspp/hDCAzDCAxyDCA3D"), v12.M(), v12.Pt(), pair_dcaz, pair_dcaxy, pair_dca3D, weight);
+          }
         }
       } else if (t1.sign() < 0 && t2.sign() < 0) { // LS--
         fRegistry.fill(HIST("Pair/") + HIST(event_pair_types[ev_id]) + HIST("lsmm/hs"), v12.M(), v12.Pt(), pair_dca, v12.Rapidity(), weight);
@@ -1102,6 +1133,9 @@ struct Dilepton {
             } else if (cfgDCAType == 2) {
               fRegistry.fill(HIST("Pair/") + HIST(event_pair_types[ev_id]) + HIST("lsmm/hDCA1vsDCA2"), o2::aod::pwgem::dilepton::utils::emtrackutil::dcaZinSigma(t1), o2::aod::pwgem::dilepton::utils::emtrackutil::dcaZinSigma(t2), weight);
             }
+          }
+          if (cfgFillQA) {
+            fRegistry.fill(HIST("Pair/") + HIST(event_pair_types[ev_id]) + HIST("lsmm/hDCAzDCAxyDCA3D"), v12.M(), v12.Pt(), pair_dcaz, pair_dcaxy, pair_dca3D, weight);
           }
         }
       }
