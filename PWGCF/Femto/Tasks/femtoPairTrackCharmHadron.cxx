@@ -216,7 +216,7 @@ struct FemtoPairTrackCharmHadron {
           LOG(fatal) << "processD0MixedEventWithTagging is enabled, but no femto-collision-tagger device "
                      << "(with processTrackD0 enabled) tagging this device (" << ownDevice.name << ") was found in this workflow.";
         }
-        confTaggingD0.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << bit;
+        confTaggingD0.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << static_cast<unsigned>(bit);
         LOG(info) << "Collision tagger bit for " << ownDevice.name << " (D0): " << bit;
       }
       if (doprocessLcMixedEventWithTagging) {
@@ -225,7 +225,7 @@ struct FemtoPairTrackCharmHadron {
           LOG(fatal) << "processLcMixedEventWithTagging is enabled, but no femto-collision-tagger device "
                      << "(with processTrackLc enabled) tagging this device (" << ownDevice.name << ") was found in this workflow.";
         }
-        confTaggingLc.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << bit;
+        confTaggingLc.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << static_cast<unsigned>(bit);
         LOG(info) << "Collision tagger bit for " << ownDevice.name << " (Lc): " << bit;
       }
     }

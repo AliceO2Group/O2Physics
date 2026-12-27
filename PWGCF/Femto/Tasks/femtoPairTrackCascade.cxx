@@ -242,7 +242,7 @@ struct FemtoPairTrackCascade {
           LOG(fatal) << "A processXiMixedEventWithTagging* function is enabled, but no femto-collision-tagger device "
                      << "(with processTrackCascade enabled) tagging this device (" << ownDevice.name << ") was found in this workflow.";
         }
-        confTaggingXi.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << bit;
+        confTaggingXi.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << static_cast<unsigned>(bit);
         LOG(info) << "Collision tagger bit for " << ownDevice.name << " (Xi): " << bit;
       }
       if (doprocessOmegaMixedEventWithTagging || doprocessOmegaMixedEventMcWithTagging) {
@@ -251,7 +251,7 @@ struct FemtoPairTrackCascade {
           LOG(fatal) << "A processOmegaMixedEventWithTagging* function is enabled, but no femto-collision-tagger device "
                      << "(with processTrackCascade enabled) tagging this device (" << ownDevice.name << ") was found in this workflow.";
         }
-        confTaggingOmega.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << bit;
+        confTaggingOmega.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << static_cast<unsigned>(bit);
         LOG(info) << "Collision tagger bit for " << ownDevice.name << " (Omega): " << bit;
       }
     }

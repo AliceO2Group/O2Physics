@@ -1083,7 +1083,7 @@ class TrackHistManager
     mHistogramRegistry->fill(HIST(prefix) + HIST(QaDir) + HIST(getHistName(kItsClusterIb, HistTable)), static_cast<float>(track.itsNClsInnerBarrel()));
     // a layer has a hit if its cluster size (4 bits per layer) is non-zero
     for (int layer = 0; layer < NItsLayers; layer++) {
-      if ((track.itsClusterSizes() >> (ItsClusterSizeBits * layer)) & ItsClusterSizeMask) {
+      if (((track.itsClusterSizes() >> static_cast<unsigned>(ItsClusterSizeBits * layer)) & ItsClusterSizeMask) != 0U) {
         mHistogramRegistry->fill(HIST(prefix) + HIST(QaDir) + HIST(getHistName(kItsLayerHits, HistTable)), layer);
       }
     }

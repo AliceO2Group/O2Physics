@@ -117,13 +117,15 @@ enum {
   kRecTrkTypeend
 };
 
+// combine the uint16_t flags in unsigned arithmetic (a | b of two uint16_t is promoted to signed int)
 static constexpr TrackSelectionFlags::flagtype TrackSelectionIts =
-  TrackSelectionFlags::kITSNCls | TrackSelectionFlags::kITSChi2NDF |
-  TrackSelectionFlags::kITSHits;
+  static_cast<TrackSelectionFlags::flagtype>(static_cast<unsigned>(TrackSelectionFlags::kITSNCls) |
+                                             TrackSelectionFlags::kITSChi2NDF |
+                                             TrackSelectionFlags::kITSHits);
 static constexpr TrackSelectionFlags::flagtype TrackSelectionTpc =
-  TrackSelectionFlags::kTPCNCls |
-  TrackSelectionFlags::kTPCCrossedRowsOverNCls |
-  TrackSelectionFlags::kTPCChi2NDF;
+  static_cast<TrackSelectionFlags::flagtype>(static_cast<unsigned>(TrackSelectionFlags::kTPCNCls) |
+                                             TrackSelectionFlags::kTPCCrossedRowsOverNCls |
+                                             TrackSelectionFlags::kTPCChi2NDF);
 static constexpr TrackSelectionFlags::flagtype TrackSelectionDca =
   TrackSelectionFlags::kDCAz | TrackSelectionFlags::kDCAxy;
 static constexpr TrackSelectionFlags::flagtype TrackSelectionDcaxyOnly =
@@ -691,7 +693,7 @@ struct FemtoPairEfficiency {
 
   void processMCeff(soa::Join<aod::McCollisions, aod::McCollsExtra>::iterator const& mcCollision, CollisionMCRecTable const& RecCols, TrackMCTrueTable const& GenParticles, FilTrackMCRecTable const& RecTracks)
   {
-    auto gencent = -999;
+    float gencent = -999.f;
     bool atLeastOne = false;
 
     for (const auto& RecCol : RecCols) {

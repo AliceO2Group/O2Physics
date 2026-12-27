@@ -99,18 +99,17 @@ int64_t daughterRow(int64_t daughterId, T const& trackTable)
 template <typename T>
 float itsSignal(T const& track)
 {
-  uint32_t clsizeflag = track.itsClusterSizes();
-  auto clSizeLayer0 = (clsizeflag >> (0 * 4)) & 0xf;
-  auto clSizeLayer1 = (clsizeflag >> (1 * 4)) & 0xf;
-  auto clSizeLayer2 = (clsizeflag >> (2 * 4)) & 0xf;
-  auto clSizeLayer3 = (clsizeflag >> (3 * 4)) & 0xf;
-  auto clSizeLayer4 = (clsizeflag >> (4 * 4)) & 0xf;
-  auto clSizeLayer5 = (clsizeflag >> (5 * 4)) & 0xf;
-  auto clSizeLayer6 = (clsizeflag >> (6 * 4)) & 0xf;
-  int numLayers = 7;
-  int sumClusterSizes = clSizeLayer0 + clSizeLayer1 + clSizeLayer2 + clSizeLayer3 + clSizeLayer4 + clSizeLayer5 + clSizeLayer6;
-  double cosLamnda = 1. / std::cosh(track.eta());
-  double signal = (static_cast<double>(sumClusterSizes) / numLayers) * cosLamnda;
+  // ITS cluster sizes are stored with 4 bits per layer
+  constexpr unsigned NumLayers = 7U;
+  constexpr unsigned BitsPerLayer = 4U;
+  constexpr uint32_t LayerMask = 0xFU;
+  const uint32_t clsizeflag = track.itsClusterSizes();
+  uint32_t sumClusterSizes = 0U;
+  for (unsigned layer = 0U; layer < NumLayers; layer++) {
+    sumClusterSizes += (clsizeflag >> (layer * BitsPerLayer)) & LayerMask;
+  }
+  double cosLambda = 1. / std::cosh(track.eta());
+  double signal = (static_cast<double>(sumClusterSizes) / NumLayers) * cosLambda;
   return static_cast<float>(signal);
 };
 
@@ -522,24 +521,26 @@ constexpr int PurityNSlots = 4;
 /// pack 4 already-binned uint16_t codes (one per slot) into a single int64_t
 inline int64_t packPurity4(uint16_t slot0, uint16_t slot1, uint16_t slot2, uint16_t slot3)
 {
-  return (static_cast<int64_t>(slot0) << 48) |
-         (static_cast<int64_t>(slot1) << 32) |
-         (static_cast<int64_t>(slot2) << 16) |
-         static_cast<int64_t>(slot3);
+  // pack in unsigned arithmetic, then reinterpret as the int64_t column type
+  return static_cast<int64_t>((static_cast<uint64_t>(slot0) << 48U) |
+                              (static_cast<uint64_t>(slot1) << 32U) |
+                              (static_cast<uint64_t>(slot2) << 16U) |
+                              static_cast<uint64_t>(slot3));
 }
 
 /// extract the raw uint16_t code of one of the 4 slots (0..3) from a packed int64_t
 inline uint16_t unpackPurity4(int64_t packed, int slot)
 {
+  const auto bits = static_cast<uint64_t>(packed);
   switch (slot) {
     case 0:
-      return static_cast<uint16_t>((packed >> 48) & 0xFFFF);
+      return static_cast<uint16_t>((bits >> 48U) & 0xFFFFU);
     case 1:
-      return static_cast<uint16_t>((packed >> 32) & 0xFFFF);
+      return static_cast<uint16_t>((bits >> 32U) & 0xFFFFU);
     case 2:
-      return static_cast<uint16_t>((packed >> 16) & 0xFFFF);
+      return static_cast<uint16_t>((bits >> 16U) & 0xFFFFU);
     case 3:
-      return static_cast<uint16_t>(packed & 0xFFFF);
+      return static_cast<uint16_t>(bits & 0xFFFFU);
     default:
       LOG(fatal) << "unpackPurity4: invalid slot " << slot << " (must be 0-3). Breaking...";
       return 0;

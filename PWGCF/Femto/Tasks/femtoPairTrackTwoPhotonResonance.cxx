@@ -197,7 +197,7 @@ struct FemtoPairTrackTwoPhotonResonance {
           LOG(fatal) << "processPi0MixedEventWithTagging is enabled, but no femto-collision-tagger device "
                      << "(with processTrackTwoPhotonResonance enabled) tagging this device (" << ownDevice.name << ") was found in this workflow.";
         }
-        confTaggingPi0.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << bit;
+        confTaggingPi0.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << static_cast<unsigned>(bit);
         LOG(info) << "Collision tagger bit for " << ownDevice.name << " (Pi0): " << bit;
       }
       if (doprocessEtaMixedEventWithTagging) {
@@ -206,7 +206,7 @@ struct FemtoPairTrackTwoPhotonResonance {
           LOG(fatal) << "processEtaMixedEventWithTagging is enabled, but no femto-collision-tagger device "
                      << "(with processTrackTwoPhotonResonance enabled) tagging this device (" << ownDevice.name << ") was found in this workflow.";
         }
-        confTaggingEta.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << bit;
+        confTaggingEta.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << static_cast<unsigned>(bit);
         LOG(info) << "Collision tagger bit for " << ownDevice.name << " (Eta): " << bit;
       }
     }
