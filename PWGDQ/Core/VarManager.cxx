@@ -112,11 +112,6 @@ void VarManager::SetVariableDependencies()
   //
   // Set as used variables on which other variables calculation depends
   //
-  if (fgUsedVars[kAbsCosThetaStarRandom]) {
-    fgUsedVars[kCosThetaStarRandom] = true;
-    fgUsedVars[kRandomPsi2] = true;
-  }
-
   if (fgUsedVars[kP]) {
     fgUsedVars[kPt] = true;
     fgUsedVars[kEta] = true;
