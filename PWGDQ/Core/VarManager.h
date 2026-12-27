@@ -888,9 +888,11 @@ class VarManager : public TObject
     kCosThetaStarFT0C,
     kAbsCosThetaStarFT0C,
     kCos2ThetaStarFT0C,
+    kDeltaPhiPairFT0C,
     kCosThetaStarRandom,
     kAbsCosThetaStarRandom,
     kCos2ThetaStarRandom,
+    kDeltaPhiPairRandom,
     kCosPhiVP,
     kPhiVP,
     kDeltaPhiPair2,
@@ -2142,7 +2144,7 @@ void VarManager::FillEvent(T const& event, float* values)
     values[kCollisionRandom] = gRandom->Rndm();
   }
 
-  if (fgUsedVars[kRandomPsi2] || fgUsedVars[kDeltaPhi_Random] || fgUsedVars[kCos2DeltaPhi_Random]) {
+  if (fgUsedVars[kRandomPsi2] || fgUsedVars[kDeltaPhiPairRandom] || fgUsedVars[kDeltaPhi_Random] || fgUsedVars[kCos2DeltaPhi_Random]) {
     values[kRandomPsi2] = gRandom->Uniform(-o2::constants::math::PIHalf, o2::constants::math::PIHalf);
   }
 
@@ -4263,6 +4265,9 @@ void VarManager::FillPair(T1 const& t1, T2 const& t2, float* values)
       values[kMCCosThetaStar] = v_CM.Dot(zaxisTrue);
     }
   }
+  if (fgUsedVars[kDeltaPhiPairRandom]) {
+    values[kDeltaPhiPairRandom] = std::abs(std::remainder(v12.Phi() - values[kRandomPsi2], o2::constants::math::PI));
+  }
 
   if constexpr ((pairType == kDecayToEE)) {
     if constexpr ((fillMap & ReducedTrackBarrel) > 0) {
@@ -5038,6 +5043,12 @@ void VarManager::FillPairMEAcrossTFs(T const& t1, T const& t2, float* values)
       values[kCos2ThetaStarFT0C] = values[kCosThetaStarFT0C] * values[kCosThetaStarFT0C];
     }
   }
+  if (fgUsedVars[kDeltaPhiPairRandom]) {
+    values[kDeltaPhiPairRandom] = std::abs(std::remainder(v12.Phi() - values[kRandomPsi2], o2::constants::math::PI));
+  }
+  if (fgUsedVars[kDeltaPhiPairFT0C]) {
+    values[kDeltaPhiPairFT0C] = std::abs(std::remainder(v12.Phi() - values[kPsi2C], o2::constants::math::PI));
+  }
 
   bool useA2TPC = fgUsedVars[kDeltaPhi_TPC] || fgUsedVars[kCos2DeltaPhi_TPC] || fgUsedVars[kA2EP_TPC];
   bool useA2FT0C = fgUsedVars[kDeltaPhi_FT0C] || fgUsedVars[kCos2DeltaPhi_FT0C] || fgUsedVars[kA2EP_FT0C];
@@ -5298,6 +5309,9 @@ void VarManager::FillPairMC(T1 const& t1, T2 const& t2, float* values)
     // truth event plane angle
     ROOT::Math::XYZVector zaxisTrue = ROOT::Math::XYZVector(-std::sin(values[kMCEventPlaneAngle]), std::cos(values[kMCEventPlaneAngle]), 0).Unit();
     values[kMCCosThetaStar] = v_CM.Dot(zaxisTrue);
+  }
+  if (fgUsedVars[kDeltaPhiPairRandom]) {
+    values[kDeltaPhiPairRandom] = std::abs(std::remainder(v12.Phi() - values[kRandomPsi2], o2::constants::math::PI));
   }
 
   if (fgUsedVars[kCos2DeltaPhi_Random] || fgUsedVars[kCos2DeltaPhiPP_Random] || fgUsedVars[kCos2DeltaPhi_MC] || fgUsedVars[kCos2DeltaPhiPP_MC]) {
@@ -6706,6 +6720,9 @@ void VarManager::FillPairVn(T1 const& t1, T2 const& t2, float* values)
     values[kCosThetaStarFT0C] = v_CM.Dot(zaxisFT0C);
     values[kAbsCosThetaStarFT0C] = std::abs(values[kCosThetaStarFT0C]);
     values[kCos2ThetaStarFT0C] = values[kCosThetaStarFT0C] * values[kCosThetaStarFT0C];
+  }
+  if (fgUsedVars[kDeltaPhiPairFT0C]) {
+    values[kDeltaPhiPairFT0C] = std::abs(std::remainder(v12.Phi() - Psi2C, o2::constants::math::PI));
   }
 
   // Coherent Jpsi A2
