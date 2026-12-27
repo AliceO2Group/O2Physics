@@ -325,10 +325,10 @@ struct FemtoPairEfficiency {
 
     if (doprocessEvtLossSigLossMC) {
       histos.add("MCEventHist", "MCEventHist", kTH1F, {axisEvent}, false);
-      auto hstat = histos.get<TH1>(HIST("MCEventHist"));
-      auto* x = hstat->GetXaxis();
-      x->SetBinLabel(1, "All MC events");
-      x->SetBinLabel(2, "MC events with reco event after event selection");
+      auto hstatMc = histos.get<TH1>(HIST("MCEventHist"));
+      auto* xMc = hstatMc->GetXaxis();
+      xMc->SetBinLabel(1, "All MC events");
+      xMc->SetBinLabel(2, "MC events with reco event after event selection");
       histos.add("hMultEta05Gen", "multiplicity in eta<0.5 of generated MC events", kTH1F, {multAxis});
       histos.add("hMultEta05GenAssoRec", "multiplicity in eta<0.5 of selected MC events", kTH1F, {multAxis});
       histos.add("hgendndetaVsMultEta05BeforeEvtSel", "hgendndetaBeforeEvtSel vs multiplicity in eta<0.5", kTH2F, {axisEta, multAxis});
