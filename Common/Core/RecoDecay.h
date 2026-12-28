@@ -635,19 +635,18 @@ struct RecoDecay {
       *sign = sgn;
     }
 
-    // vector of vectors with mother indices; each line corresponds to a "stage"
-    std::vector<std::vector<int64_t>> arrayIds{};
-    std::vector<int64_t> initVec{particle.globalIndex()};
-    arrayIds.push_back(initVec); // the first vector contains the index of the original particle
+    // Keep only the previous and current levels of the mother tree.
+    std::vector<int64_t> arrayIdsPreviousStage{particle.globalIndex()};
+    std::vector<int64_t> arrayIdsStage{};
+    std::vector<int64_t> motherIdsOrdered{};
 
-    while (!motherFound && arrayIds[-stage].size() > 0 && (depthMax < 0 || -stage < depthMax)) {
-      // vector of mother indices for the current stage
-      std::vector<int64_t> arrayIdsStage{};
-      for (auto iPart : arrayIds[-stage]) { // check all the particles that were the mothers at the previous stage, o2-linter: disable=const-ref-in-for-loop (int elements)
+    while (!motherFound && !arrayIdsPreviousStage.empty() && (depthMax < 0 || -stage < depthMax)) {
+      arrayIdsStage.clear();
+      for (auto iPart : arrayIdsPreviousStage) { // check all the particles that were the mothers at the previous stage, o2-linter: disable=const-ref-in-for-loop (int elements)
         auto particleMother = particlesMC.rawIteratorAt(iPart - particlesMC.offset());
         if (particleMother.has_mothers()) {
 
-          std::vector<int64_t> motherIdsOrdered{};
+          motherIdsOrdered.clear();
           getOrderedMotherIds(particleMother, motherIdsOrdered, searchUpToQuark);
 
           for (auto const& iMother : motherIdsOrdered) {                                                 // loop over the mother particles of the analysed particle
@@ -680,8 +679,8 @@ struct RecoDecay {
           }
         }
       }
-      // add vector of mother indices for the current stage
-      arrayIds.push_back(arrayIdsStage);
+      // Reuse vector storage for the next iteration.
+      arrayIdsPreviousStage.swap(arrayIdsStage);
       stage--;
     }
     if (sign) {
