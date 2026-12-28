@@ -46,6 +46,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -147,6 +148,18 @@ struct HResonanceCorrelationFilter {
     std::string prefix = "configResoDauTracks";
     Configurable<float> cfgCutRapidity{"cfgCutRapidity", 0.5f, "rapidity range for the reconstructed Phi/K*0 candidate"};
   } configResoDauTracks;
+
+  // Like-sign K*0 candidates (K+pi+ and K-pi-), built from the same daughter
+  // tracks, PID, rapidity and mass pre-cut as the unlike-sign ones. They are
+  // written to the same AssocKstars table with kstarType = 2/3 (the
+  // unlike-sign candidates are kstarType = 0 for K*0 and 1 for anti-K*0) and
+  // are meant as a data-driven combinatorial-background estimate in
+  // hResonanceCorrelation.cxx (kstarConfigurations.doKstarLikeSign). Off by
+  // default because it roughly doubles the K*0 table.
+  struct : ConfigurableGroup {
+    std::string prefix = "configKstarLikeSign";
+    Configurable<bool> doLikeSignKstar{"doLikeSignKstar", false, "also build like-sign K+pi+ / K-pi- candidates (kstarType 2/3) for the combinatorial-background estimate"};
+  } configKstarLikeSign;
 
   // Trigger-hadron-only phase-space and quality cuts.
   struct : ConfigurableGroup {
@@ -743,7 +756,6 @@ struct HResonanceCorrelationFilter {
     if (track.eta() > configTriggerTracks.triggerEtaMax || track.eta() < configTriggerTracks.triggerEtaMin) {
       return false;
     }
-    // if (track.sign()= 1 ) {continue;}
     if (track.pt() > configTriggerTracks.triggerPtCutMax || track.pt() < configTriggerTracks.triggerPtCutMin) {
       return false;
     }
@@ -756,7 +768,7 @@ struct HResonanceCorrelationFilter {
     if (track.tpcNClsShared() > configTriggerTracks.triggerMaxTPCSharedClusters) {
       return false; // skip, has shared clusters
     }
-    if (!(BIT_CHECK(track.itsClusterMap(), 0)) && configTriggerTracks.triggerRequireL0) {
+    if ((static_cast<uint32_t>(track.itsClusterMap()) & 1u) == 0u && configTriggerTracks.triggerRequireL0) {
       return false; // skip, doesn't have cluster in ITS L0
     }
     return true;
@@ -1321,8 +1333,9 @@ struct HResonanceCorrelationFilter {
         continue;
       }
 
-      // unlike-sign only
-      if (trk1.sign() * trk2.sign() > 0) {
+      // unlike-sign always; like-sign only on request (background estimate)
+      const bool isLikeSign = (trk1.sign() * trk2.sign() > 0);
+      if (isLikeSign && !configKstarLikeSign.doLikeSignKstar) {
         continue;
       }
 
@@ -1356,12 +1369,24 @@ struct HResonanceCorrelationFilter {
           continue;
         }
 
-        // Daughter QA (kaon leg and pion leg filled separately)
-        fillKstarKaonQA(kaonTrack);
-        fillKstarPionQA(pionTrack);
+        // Daughter QA (kaon leg and pion leg filled separately) -- only for the
+        // physical unlike-sign candidates, so the like-sign background
+        // candidates never enter the daughter QA.
+        if (!isLikeSign) {
+          fillKstarKaonQA(kaonTrack);
+          fillKstarPionQA(pionTrack);
+        }
 
-        auto const& posTrack = (kaonTrack.sign() > 0) ? kaonTrack : pionTrack;
-        auto const& negTrack = (kaonTrack.sign() > 0) ? pionTrack : kaonTrack;
+        // Unlike-sign: posTrack/negTrack are the positively/negatively charged
+        // daughters. Like-sign: there is no pos/neg pair, so the kaon leg goes
+        // into the "pos" slot and the pion leg into the "neg" slot (only used
+        // as track indices downstream).
+        auto const& posTrack = (isLikeSign || kaonTrack.sign() > 0) ? kaonTrack : pionTrack;
+        auto const& negTrack = (isLikeSign || kaonTrack.sign() > 0) ? pionTrack : kaonTrack;
+        // K*0 -> K+ pi-, anti-K*0 -> K- pi+; like-sign K+pi+ / K-pi- likewise by the kaon charge.
+        const bool isPositiveKaon = kaonTrack.sign() > 0;
+        const uint8_t kstarType = isLikeSign ? (isPositiveKaon ? aod::assocKstars::KstarTypeLikeSignPos : aod::assocKstars::KstarTypeLikeSignNeg)
+                                             : (isPositiveKaon ? aod::assocKstars::KstarTypeKstar0 : aod::assocKstars::KstarTypeKstar0Bar);
         // Rapidity under whichever mass hypothesis (kaon or pion) was
         // actually assigned to that daughter for this hypothesis -- matches
         // posTrack/negTrack above, not a fixed species per pos/neg slot.
@@ -1376,7 +1401,8 @@ struct HResonanceCorrelationFilter {
           invMass,
           kstar.Rapidity(),
           posTrack.globalIndex(),
-          negTrack.globalIndex());
+          negTrack.globalIndex(),
+          kstarType);
       }
     }
   }
@@ -1494,7 +1520,8 @@ struct HResonanceCorrelationFilter {
           invMass,
           kstar.Rapidity(),
           posTrack.globalIndex(),
-          negTrack.globalIndex());
+          negTrack.globalIndex(),
+          (kaonTrack.sign() > 0) ? aod::assocKstars::KstarTypeKstar0 : aod::assocKstars::KstarTypeKstar0Bar);
       }
     }
   }
