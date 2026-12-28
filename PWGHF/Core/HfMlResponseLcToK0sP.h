@@ -20,8 +20,13 @@
 #include "PWGHF/Core/HfHelper.h"
 #include "PWGHF/Core/HfMlResponse.h"
 
+#include "Common/DataModel/PIDResponseITS.h"
 #include "Tools/ML/MlResponse.h"
 
+#include <Framework/Logger.h>
+#include <ReconstructionDataFormats/PID.h>
+
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
@@ -92,7 +97,9 @@ enum class InputFeaturesLcToK0sP : uint8_t {
   nSigmaTpcTofPr0,
   cpa,
   cpaXY,
-  ct
+  ct,
+  nSigmaItsPr0,
+  maxNormalisedDeltaIP
 };
 
 template <typename TypeOutputScore = float>
@@ -103,6 +110,54 @@ class HfMlResponseLcToK0sP : public HfMlResponse<TypeOutputScore>
   HfMlResponseLcToK0sP() = default;
   /// Default destructor
   virtual ~HfMlResponseLcToK0sP() = default;
+
+  template <typename TTrack>
+  static float getProtonItsNSigma(TTrack const& track)
+  {
+    constexpr float MissingItsNSigma = -999.f;
+
+    float const momentum = track.p();
+    float const eta = track.eta();
+
+    if (track.itsNCls() < 2 ||
+        !std::isfinite(momentum) ||
+        momentum <= 0.f ||
+        !std::isfinite(eta)) {
+
+      return MissingItsNSigma;
+    }
+
+    float const expected =
+      o2::aod::ITSResponse::expSignal<
+        o2::track::PID::Proton>(momentum);
+
+    float const relativeResolution =
+      o2::aod::ITSResponse::expResolution<
+        o2::track::PID::Proton>(momentum);
+
+    if (!std::isfinite(expected) ||
+        expected <= 0.f ||
+        !std::isfinite(relativeResolution) ||
+        relativeResolution <= 0.f) {
+
+      return MissingItsNSigma;
+    }
+
+    float const absoluteResolution =
+      expected * relativeResolution;
+
+    if (!std::isfinite(absoluteResolution) ||
+        absoluteResolution <= 0.f) {
+
+      return MissingItsNSigma;
+    }
+
+    float const nSigma =
+      o2::aod::ITSResponse::nSigmaITS<
+        o2::track::PID::Proton>(track);
+
+    return std::isfinite(nSigma) ? nSigma : MissingItsNSigma;
+  }
 
   /// Method to get the input features vector needed for ML inference
   /// \param candidate is the Lc candidate
@@ -145,12 +200,29 @@ class HfMlResponseLcToK0sP : public HfMlResponse<TypeOutputScore>
         CHECK_AND_FILL_VEC_LC(cpa);
         CHECK_AND_FILL_VEC_LC(cpaXY);
         CHECK_AND_FILL_VEC_LC_HFHELPER(candidate, ct, ctLc);
+        CHECK_AND_FILL_VEC_LC(maxNormalisedDeltaIP);
         // TPC PID variables
         CHECK_AND_FILL_VEC_LC_FULL(bach, nSigmaTpcPr0, tpcNSigmaPr);
         // TOF PID variables
         CHECK_AND_FILL_VEC_LC_FULL(bach, nSigmaTofPr0, tofNSigmaPr);
         // Combined nSigma variable
         CHECK_AND_FILL_VEC_LC_FULL(bach, nSigmaTpcTofPr0, tpcTofNSigmaPr);
+          // ITS proton PID variable
+        case static_cast<uint8_t>(InputFeaturesLcToK0sP::nSigmaItsPr0): {
+          if constexpr (requires {
+                          bach.itsClusterSizes();
+                          bach.itsNCls();
+                          bach.p();
+                          bach.eta();
+                        }) {
+            inputFeatures.emplace_back(getProtonItsNSigma(bach));
+          } else {
+            LOGP(fatal,
+                 "Proton ITS PID ML feature requires tracks "
+                 "with ITS cluster information.");
+          }
+          break;
+        }
       }
     }
 
@@ -195,7 +267,11 @@ class HfMlResponseLcToK0sP : public HfMlResponse<TypeOutputScore>
       // TOF PID variables
       FILL_MAP_LC(nSigmaTofPr0),
       // Combined nSigma variable
-      FILL_MAP_LC(nSigmaTpcTofPr0)};
+      FILL_MAP_LC(nSigmaTpcTofPr0),
+      // ITS PID variable
+      FILL_MAP_LC(nSigmaItsPr0),
+      // MaxnormDeltaIP
+      FILL_MAP_LC(maxNormalisedDeltaIP)};
   }
 };
 

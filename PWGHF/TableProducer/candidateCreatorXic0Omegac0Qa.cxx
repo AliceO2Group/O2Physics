@@ -62,6 +62,7 @@
 
 #include <TH1.h>
 #include <TH2.h>
+#include <TH3.h>
 #include <TPDGCode.h>
 
 #include <KFPTrack.h>
@@ -1202,6 +1203,7 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
     Configurable<bool> matchKinkedDecayTopology{"matchKinkedDecayTopology", true, "Match also candidates with tracks that decay with kinked topology"};
     Configurable<bool> matchInteractionsWithMaterial{"matchInteractionsWithMaterial", true, "Match also candidates with tracks that interact with material"};
     Configurable<bool> fillGenQaHists{"fillGenQaHists", true, "Fill QA histograms for MC.Gen"};
+    Configurable<bool> fillGenDecayStages{"fillGenDecayStages", false, "Fill generated decay-chain diagnostics for XiC0 and OmegaC0 channels"};
   } configs;
 
   std::array<int, NMcDecayChannels> pdgOfCharmBaryon{+kXiC0, +kXiC0, +kOmegaC0, +kOmegaC0, +kOmegaC0};
@@ -1295,6 +1297,27 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
     registry.get<TH2>(HIST("hGenCharmNonPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToOmegaPi, "#bar{#Omega^{0}_{c}} #rightarrow #Omega #pi");
     registry.get<TH2>(HIST("hGenCharmNonPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToOmegaK, "#bar{#Omega^{0}_{c}} #rightarrow #Omega K");
     registry.get<TH2>(HIST("hGenCharmNonPrompt"))->GetYaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToXiPi, "#bar{#Omega^{0}_{c}} #rightarrow #Xi #pi");
+
+    // Generated decay-stage QA for all supported charm-baryon channels
+    AxisSpec axisGenPt{histConfigs.nBinGenXic0Pt, histConfigs.minPtXic0Gen, histConfigs.maxPtXic0Gen, "#it{p}_{T} (GeV/#it{c})"};
+    AxisSpec axisDecayStage{4, -0.5, 3.5, "Generated decay stage"};
+    AxisSpec axisDecayChannel{NMcDecayChannels, 0.5, NMcDecayChannels + 0.5, "Decay channel"};
+    registry.add("hGenDecayStagesPrompt", "Prompt generated decay-chain check", {kTH3F, {axisGenPt, axisDecayStage, axisDecayChannel}});
+    registry.add("hGenDecayStagesNonPrompt", "Non-prompt generated decay-chain check", {kTH3F, {axisGenPt, axisDecayStage, axisDecayChannel}});
+    auto hPrompt = registry.get<TH3>(HIST("hGenDecayStagesPrompt"));
+    auto hNonPrompt = registry.get<TH3>(HIST("hGenDecayStagesNonPrompt"));
+    for (auto& h : {hPrompt, hNonPrompt}) {
+      h->GetYaxis()->SetBinLabel(1, "All generated charm baryons");
+      h->GetYaxis()->SetBinLabel(2, "Charm baryon #rightarrow cascade + bachelor");
+      h->GetYaxis()->SetBinLabel(3, "Cascade #rightarrow #Lambda + bachelor");
+      h->GetYaxis()->SetBinLabel(4, "#Lambda #rightarrow p#pi");
+
+      h->GetZaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Xic0ToXiPi, "#Xi_{c}^{0} #rightarrow #Xi#pi");
+      h->GetZaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Xic0ToOmegaK, "#Xi_{c}^{0} #rightarrow #Omega K");
+      h->GetZaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToOmegaPi, "#Omega_{c}^{0} #rightarrow #Omega#pi");
+      h->GetZaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToOmegaK, "#Omega_{c}^{0} #rightarrow #Omega K");
+      h->GetZaxis()->SetBinLabel(hf_decay::hf_cand_casc_bach_qa::DecayChannelMain::Omegac0ToXiPi, "#Omega_{c}^{0} #rightarrow #Xi#pi");
+    }
   }
 
   template <typename Track, std::size_t N>
@@ -1453,9 +1476,19 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
           continue;
         }
 
+        // Determine origin independently for optional decay-stage QA
+        int8_t originCheck = RecoDecay::OriginType::None;
+        if (configs.fillGenDecayStages && (std::abs(particle.pdgCode()) == kXiC0 || std::abs(particle.pdgCode()) == kOmegaC0)) {
+          std::vector<int> bHadMothersCheck{};
+          originCheck = RecoDecay::getCharmHadronOrigin(mcParticles, particle, false, &bHadMothersCheck);
+        }
+
         for (int decayChannel = 0; decayChannel < NMcDecayChannels; ++decayChannel) {
+          int matchedStage = 0;
+          const bool fillChannel = configs.fillGenDecayStages && std::abs(particle.pdgCode()) == pdgOfCharmBaryon[decayChannel];
           // Charm Baryon -> Cascade + Charm bachelor
           if (RecoDecay::isMatchedMCGen<false, true>(mcParticles, particle, pdgOfCharmBaryon[decayChannel], std::array{pdgOfCascade[decayChannel], pdgOfCharmBachelor[decayChannel]}, true, &sign)) {
+            matchedStage = 1;
             for (auto const& daughterCharm : particle.template daughters_as<aod::McParticles>()) {
               if (std::abs(daughterCharm.pdgCode()) != pdgOfCascade[decayChannel]) {
                 continue;
@@ -1463,6 +1496,7 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
 
               // Cascade -> Lambda + pi
               if (RecoDecay::isMatchedMCGen<false, true>(mcParticles, daughterCharm, pdgOfCascade[decayChannel], std::array{+kLambda0, pdgOfBachelor[decayChannel]}, true)) {
+                matchedStage = 2;
                 for (auto const& daughterCascade : daughterCharm.template daughters_as<aod::McParticles>()) {
                   if (std::abs(daughterCascade.pdgCode()) != +kLambda0) {
                     continue;
@@ -1470,6 +1504,7 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
 
                   // Lambda -> p + pi
                   if (RecoDecay::isMatchedMCGen<false, true>(mcParticles, daughterCascade, +kLambda0, std::array{+kProton, +kPiMinus}, true)) {
+                    matchedStage = 3;
                     flagChannelMain = sign * decayChannelFlags[decayChannel];
                     matchedDecayChannel.push_back(std::abs(flagChannelMain));
                     break;
@@ -1477,6 +1512,16 @@ struct HfCandidateCreatorXic0Omegac0QaMc {
                 } // V0 daughter loop
               } // cascade daughter loop
             } // charm daughter loop
+          }
+          // Fill each cumulative stage once per generated particle and decay channel
+          if (fillChannel) {
+            for (int stage = 0; stage <= matchedStage; ++stage) {
+              if (originCheck == RecoDecay::OriginType::Prompt) {
+                registry.fill(HIST("hGenDecayStagesPrompt"), particle.pt(), static_cast<float>(stage), static_cast<float>(decayChannelFlags[decayChannel]));
+              } else if (originCheck == RecoDecay::OriginType::NonPrompt) {
+                registry.fill(HIST("hGenDecayStagesNonPrompt"), particle.pt(), static_cast<float>(stage), static_cast<float>(decayChannelFlags[decayChannel]));
+              }
+            }
           }
         }
 

@@ -230,7 +230,7 @@ struct HypKfTreeCreator {
   Configurable<bool> cfgMCReconstructed{"cfgMCReconstructed", false, "create MC reconstructed tree"};
   Configurable<bool> cfgMCCombined{"cfgMCCombined", false, "create MC tree containig generated and reconstructed"};
 
-  bool isMC;
+  bool isMC{};
   //___________________________________________________________________________________________________________________________________________________________
 
   void init(InitContext const&)

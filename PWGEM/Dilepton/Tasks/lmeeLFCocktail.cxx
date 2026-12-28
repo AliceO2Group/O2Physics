@@ -74,15 +74,15 @@ struct lmeelfcocktail {
     {221, "eta_e_e/"}};
 
   std::map<int, mesonInfo> mesons = {
-    {111, {"pi0/", {22, -2}}},
-    {221, {"eta/", {22, 211 * 211, -2}}},
-    {331, {"etaP/", {22, 223, 211 * 211}}},
-    {113, {"rho/", {-1}}},
-    {223, {"omega/", {-1, 111}}},
-    {333, {"phi/", {-1, 111, 221}}},
-    {443, {"Jpsi/", {-1}}},
-    {100443, {"psi2S/", {-1}}},
-    {553, {"Upsilon/", {-1}}}};
+    {111, {.name = "pi0/", .decayModes = {22, -2}}},
+    {221, {.name = "eta/", .decayModes = {22, 211 * 211, -2}}},
+    {331, {.name = "etaP/", .decayModes = {22, 223, 211 * 211}}},
+    {113, {.name = "rho/", .decayModes = {-1}}},
+    {223, {.name = "omega/", .decayModes = {-1, 111}}},
+    {333, {.name = "phi/", .decayModes = {-1, 111, 221}}},
+    {443, {.name = "Jpsi/", .decayModes = {-1}}},
+    {100443, {.name = "psi2S/", .decayModes = {-1}}},
+    {553, {.name = "Upsilon/", .decayModes = {-1}}}};
 
   std::map<TString, int> histogramId;
 

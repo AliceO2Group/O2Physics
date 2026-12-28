@@ -80,7 +80,7 @@ struct jetFilter {
 
   std::vector<double> jetRFidVolume; // pseudorapidity limit for given a jet with given R
   std::vector<int> jetIntR;          // jet radius * 100
-  int triggerJetR;
+  int triggerJetR{};
 
   OutputObj<TH1D> hProcessedEvents{TH1D("hProcessedEvents", ";; Number of events", kBins, 0.0f, static_cast<float>(kBins))};
 

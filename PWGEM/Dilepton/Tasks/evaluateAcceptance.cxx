@@ -69,7 +69,7 @@ struct evaluateAcceptance {
   ConfigurableAxis ConfEtalBins{"ConfEtalBins", {200, -10, 10}, "etal bins"};
 
   HistogramRegistry fRegistry{"fRegistry"};
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   int mRunNumber = 0;
 
   float beamM1 = o2::constants::physics::MassProton; // mass of beam

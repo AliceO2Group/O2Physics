@@ -44,7 +44,7 @@ using namespace o2::constants::physics;
 struct UpcTestMcStdTabsRl {
 
   // Global varialbes
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
 

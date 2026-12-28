@@ -150,12 +150,12 @@ struct PrimParticles {
   double mass;
   double resolution;
   std::vector<double> betheParams;
-  bool active;
+  bool active{false};
 
   PrimParticles(const std::string& name_, int pdgCode_, double mass_, int charge_, const LabeledArray<double>& bethe)
-    : name(name_), pdgCode(pdgCode_), charge(charge_), mass(mass_), active(false)
+    : name(name_), pdgCode(pdgCode_), charge(charge_), mass(mass_), resolution(bethe.get(name, "resolution"))
   {
-    resolution = bethe.get(name, "resolution");
+
     betheParams.clear();
     constexpr unsigned int NSpecies = 5;
     for (unsigned int i = 0; i < NSpecies; ++i) {
@@ -268,7 +268,7 @@ struct NucleitpcPbPb {
   ConfigurableAxis axisImpactPar{"axisImpactPar", {200, 0., 20.}, "impact parameter #it{b} (fm)"};
 
   // ---- CCDB -------------------------------------------------------------------
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   Configurable<double> bField{"bField", -999, "bz field, -999 is automatic"};
   Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
   Configurable<std::string> grpPath{"grpPath", "GLO/GRP/GRP", "Path of the grp file"};
@@ -1156,7 +1156,7 @@ struct NucleitpcPbPb {
     double dcaZp1 = cfgDCAcorrection->get(1U, "p1");
     double dcaZp2 = cfgDCAcorrection->get(1U, "p2");
 
-    bool insideDCAxy;
+    bool insideDCAxy = false;
     if (cfgUseDCAxyCorrection) {
       double sigma = cfgTrackPIDsettings->get(i, "maxDcaXY") * (dcaXYp0 * std::exp(dcaXYp1 * pt) + dcaXYp2);
       insideDCAxy = std::abs(track.dcaXY()) <= sigma;
@@ -1164,7 +1164,7 @@ struct NucleitpcPbPb {
       insideDCAxy = std::abs(track.dcaXY()) <= cfgTrackPIDsettings->get(i, "maxDcaXY");
     }
 
-    bool insideDCAz;
+    bool insideDCAz = false;
     if (cfgUseDCAzCorrection) {
       double sigma = cfgTrackPIDsettings->get(i, "maxDcaZ") * (dcaZp0 * std::exp(-dcaZp1 * pt) + dcaZp2);
       insideDCAz = std::abs(track.dcaZ()) <= sigma;
@@ -1243,7 +1243,7 @@ struct NucleitpcPbPb {
   template <typename McPart>
   int classifyDecayType(McPart const& mcPart)
   {
-    int decayType;
+    int decayType = 0;
     if (mcPart.isPhysicalPrimary()) {
       decayType = DecayTypePrimary;
       if (mcPart.has_mothers()) {

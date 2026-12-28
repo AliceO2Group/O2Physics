@@ -26,8 +26,8 @@
 std::vector<int> AnalysisCut::fgUsedVars = {};
 
 //____________________________________________________________________________
-AnalysisCut::AnalysisCut(const char* name, const char* title) : TNamed(name, title),
-                                                                fCuts()
+AnalysisCut::AnalysisCut(const char* name, const char* title) : TNamed(name, title)
+
 {
   //
   // named constructor

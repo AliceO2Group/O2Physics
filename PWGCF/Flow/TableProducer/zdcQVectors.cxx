@@ -72,24 +72,24 @@ namespace o2::analysis::qvectortask
 
 // Define histogrm names here to use same names for creating and later uploading and retrieving data from ccdb
 // Energy calibration:
-const std::array<TString, 10> namesEcal = {{"hZNA_mean_t0_cent", "hZNA_mean_t1_cent", "hZNA_mean_t2_cent", "hZNA_mean_t3_cent", "hZNA_mean_t4_cent",
-                                            "hZNC_mean_t0_cent", "hZNC_mean_t1_cent", "hZNC_mean_t2_cent", "hZNC_mean_t3_cent", "hZNC_mean_t4_cent"}};
-const std::array<std::array<TString, 4>, 5> names = {{{{"hQXA_mean_Cent_V_run", "hQYA_mean_Cent_V_run", "hQXC_mean_Cent_V_run", "hQYC_mean_Cent_V_run"}},
-                                                      {{"hQXA_mean_cent_run", "hQYA_mean_cent_run", "hQXC_mean_cent_run", "hQYC_mean_cent_run"}},
-                                                      {{"hQXA_mean_vx_run", "hQYA_mean_vx_run", "hQXC_mean_vx_run", "hQYC_mean_vx_run"}},
-                                                      {{"hQXA_mean_vy_run", "hQYA_mean_vy_run", "hQXC_mean_vy_run", "hQYC_mean_vy_run"}},
-                                                      {{"hQXA_mean_vz_run", "hQYA_mean_vz_run", "hQXC_mean_vz_run", "hQYC_mean_vz_run"}}}};
-const std::array<TString, 4> namesTS = {{"hQXA_mean_timestamp_run", "hQYA_mean_timestamp_run", "hQXC_mean_timestamp_run", "hQYC_mean_timestamp_run"}}; // for timestamp recentering
-const std::array<TString, 2> vnames = {"hvertex_vx", "hvertex_vy"};
+constexpr std::array<const char*, 10> namesEcal = {{"hZNA_mean_t0_cent", "hZNA_mean_t1_cent", "hZNA_mean_t2_cent", "hZNA_mean_t3_cent", "hZNA_mean_t4_cent",
+                                                    "hZNC_mean_t0_cent", "hZNC_mean_t1_cent", "hZNC_mean_t2_cent", "hZNC_mean_t3_cent", "hZNC_mean_t4_cent"}};
+constexpr std::array<std::array<const char*, 4>, 5> names = {{{{"hQXA_mean_Cent_V_run", "hQYA_mean_Cent_V_run", "hQXC_mean_Cent_V_run", "hQYC_mean_Cent_V_run"}},
+                                                              {{"hQXA_mean_cent_run", "hQYA_mean_cent_run", "hQXC_mean_cent_run", "hQYC_mean_cent_run"}},
+                                                              {{"hQXA_mean_vx_run", "hQYA_mean_vx_run", "hQXC_mean_vx_run", "hQYC_mean_vx_run"}},
+                                                              {{"hQXA_mean_vy_run", "hQYA_mean_vy_run", "hQXC_mean_vy_run", "hQYC_mean_vy_run"}},
+                                                              {{"hQXA_mean_vz_run", "hQYA_mean_vz_run", "hQXC_mean_vz_run", "hQYC_mean_vz_run"}}}};
+constexpr std::array<const char*, 4> namesTS = {{"hQXA_mean_timestamp_run", "hQYA_mean_timestamp_run", "hQXC_mean_timestamp_run", "hQYC_mean_timestamp_run"}}; // for timestamp recentering
+constexpr std::array<const char*, 2> vnames = {"hvertex_vx", "hvertex_vy"};
 
 // https://alice-notes.web.cern.ch/system/files/notes/analysis/620/017-May-31-analysis_note-ALICE_analysis_note_v2.pdf
-const std::array<double, 4> pxZDC = {-1.75, 1.75, -1.75, 1.75};
-const std::array<double, 4> pyZDC = {-1.75, -1.75, 1.75, 1.75};
-const double alphaZDC = 0.395;
+constexpr std::array<double, 4> pxZDC = {-1.75, 1.75, -1.75, 1.75};
+constexpr std::array<double, 4> pyZDC = {-1.75, -1.75, 1.75, 1.75};
+constexpr double alphaZDC = 0.395;
 // kBeamEne --  LHC Run 3 Pb-Pb collision energy (5.36 TeV per nucleon pair) (Common/TableProducer/zdcExtraTableProducer.cxx)
-const float kBeamEne = 5.36 * 0.5;
+constexpr float kBeamEne = 5.36 * 0.5;
 
-const int totalTowers = 10;
+constexpr int totalTowers = 10;
 } // namespace o2::analysis::qvectortask
 
 using namespace o2::analysis::qvectortask;
@@ -365,11 +365,14 @@ struct ZdcQVectors {
         registry.add<TH2>("QA/ZNC_pm2_vs_Centrality", "ZNC_pm2_vs_Centrality", kTH2D, {{100, 0, 100}, {100, 0, 1}});
         registry.add<TH2>("QA/ZNC_pm3_vs_Centrality", "ZNC_pm3_vs_Centrality", kTH2D, {{100, 0, 100}, {100, 0, 1}});
         registry.add<TH2>("QA/ZNC_pm4_vs_Centrality", "ZNC_pm4_vs_Centrality", kTH2D, {{100, 0, 100}, {100, 0, 1}});
+
+        registry.add<TProfile2D>("QA/ZNA_nFac_vs_Centrality", "ZNA_nFac_vs_Centrality", kTProfile2D, {{100, 0, 100}, {220, 0, 220}});
+        registry.add<TProfile2D>("QA/ZNC_nFac_vs_Centrality", "ZNA_nFac_vs_Centrality", kTProfile2D, {{100, 0, 100}, {220, 0, 220}});
       }
 
       // Tower mean energies vs centrality used for tower gain equalisation
       for (int tower = 0; tower < totalTowers; tower++) {
-        registry.add<TProfile2D>(Form("Energy/%s", namesEcal[tower].Data()), Form("%s", namesEcal[tower].Data()), kTProfile2D, {{1, 0, 1}, axisCent});
+        registry.add<TProfile2D>(Form("Energy/%s", namesEcal[tower]), Form("%s", namesEcal[tower]), kTProfile2D, {{1, 0, 1}, axisCent});
       }
 
       // recentered q-vectors (to check what steps are finished in the end)
@@ -385,7 +388,7 @@ struct ZdcQVectors {
         // Tower mean energies vs. centrality used for tower gain equalisation
         int totalTowers = 10;
         for (int tower = 0; tower < totalTowers; tower++) {
-          registry.add<TProfile2D>(Form("CutAnalysis/%s", namesEcal[tower].Data()), Form("%s", namesEcal[tower].Data()), kTProfile2D, {axisCent, {nEventSelections + 5, 0, nEventSelections + 5}});
+          registry.add<TProfile2D>(Form("CutAnalysis/%s", namesEcal[tower]), Form("%s", namesEcal[tower]), kTProfile2D, {axisCent, {nEventSelections + 5, 0, nEventSelections + 5}});
         }
         // recentered q-vectors (to check what steps are finished in the end)
         registry.add<TProfile2D>("CutAnalysis/hvertex_vx", "hvertex_vx", kTProfile2D, {{1, 0., 1.}, {nEventSelections + 5, 0, nEventSelections + 5}});
@@ -493,6 +496,12 @@ struct ZdcQVectors {
     // If event is selected (passed the cut), set the corresponding bit in the selectionBits variable
     // bit 0 is for filterd events, so it will stay 0
     // uint16_t is 16 bits, so we have room for 15 selection criteria here
+
+    // Set bits for filtered events and has ZDC always
+    // Full bit already set to 0 before calling eventSelected so when called always set to 1
+    SETBIT(selectionBits, evSel_FilteredEvent);
+    SETBIT(selectionBits, evSel_BCHasZDC);
+    SETBIT(selectionBits, evSel_isSelectedZDC);
 
     selected = std::fabs(collision.posZ()) < cfgVtxZ;
     if (selected) {
@@ -1002,7 +1011,7 @@ struct ZdcQVectors {
     // Fill the list with calibration constants.
     if (!cfgNoGain) {
       for (int tower = 0; tower < (nTowers + 2); tower++) {
-        meanEZN[tower] = getCorrection<TProfile2D, kEnergyCal>(namesEcal[tower].Data());
+        meanEZN[tower] = getCorrection<TProfile2D, kEnergyCal>(namesEcal[tower]);
       }
     }
 
@@ -1076,13 +1085,20 @@ struct ZdcQVectors {
     std::array<double, 4> q = {0, 0, 0, 0};
 
     int sides = 2;
-    std::array<double, 2> cZN = {1.0, 1.0}; // cZNA, cZNC
-    if (cfgSetCZN) {
-      float nSpecC = zdcCol.energyCommonZNC() / kBeamEne;
-      float nSpecA = zdcCol.energyCommonZNA() / kBeamEne;
-      cZN[0] = 1.89358 - 0.71262 / (nSpecC + 0.71789);
-      cZN[1] = 1.89358 - 0.71262 / (nSpecA + 0.71789);
+    std::array<double, 2> cZN = {1.0, 1.0}; // cZNA [0], cZNC [1]
+
+    float nSpecC = zdcCol.energyCommonZNC() / kBeamEne;
+    float nSpecA = zdcCol.energyCommonZNA() / kBeamEne;
+    cZN[0] = 1.89358 - 0.71262 / (nSpecA + 0.71789);
+    cZN[1] = 1.89358 - 0.71262 / (nSpecC + 0.71789);
+
+    registry.fill(HIST("QA/ZNA_nFac_vs_Centrality"), cent, nSpecA, cZN[0]);
+    registry.fill(HIST("QA/ZNC_nFac_vs_Centrality"), cent, nSpecC, cZN[1]);
+
+    if (!cfgSetCZN) {
+      cZN = {1.0, 1.0};
     }
+
     for (int i = 0; i < sides; ++i) {
       if (sumZN[i] > 0) {
         q[i * 2] = cZN[i] * xEnZN[i] / sumZN[i];     // for QXA[0] and QXC[2]
@@ -1101,8 +1117,8 @@ struct ZdcQVectors {
     }
 
     if (cal.calibfilesLoaded[1]) {
-      cal.v[0] = v[0] - getCorrection<TProfile, kMeanv>(vnames[0].Data());
-      cal.v[1] = v[1] - getCorrection<TProfile, kMeanv>(vnames[1].Data());
+      cal.v[0] = v[0] - getCorrection<TProfile, kMeanv>(vnames[0]);
+      cal.v[1] = v[1] - getCorrection<TProfile, kMeanv>(vnames[1]);
     } else {
       LOGF(warning, " --> No mean V found.. -> THis wil lead to wrong axis for vx, vy (will be created in vmean/)");
       return;
@@ -1149,10 +1165,10 @@ struct ZdcQVectors {
     int nSteps = 5;
 
     for (int it = 1; it <= nIterations; it++) {
-      corrQxA.push_back(getCorrection<THnSparse, kRec>(names[0][0].Data(), it, 1));
-      corrQyA.push_back(getCorrection<THnSparse, kRec>(names[0][1].Data(), it, 1));
-      corrQxC.push_back(getCorrection<THnSparse, kRec>(names[0][2].Data(), it, 1));
-      corrQyC.push_back(getCorrection<THnSparse, kRec>(names[0][3].Data(), it, 1));
+      corrQxA.push_back(getCorrection<THnSparse, kRec>(names[0][0], it, 1));
+      corrQyA.push_back(getCorrection<THnSparse, kRec>(names[0][1], it, 1));
+      corrQxC.push_back(getCorrection<THnSparse, kRec>(names[0][2], it, 1));
+      corrQyC.push_back(getCorrection<THnSparse, kRec>(names[0][3], it, 1));
 
       if (cfgFillHistRegistry && !cfgFillNothing && isEventSelected) {
         registry.get<TH2>(HIST("recentering/QXA_vs_iteration"))->Fill(pb + 1, q[0] - std::accumulate(corrQxA.begin(), corrQxA.end(), 0.0));
@@ -1163,10 +1179,10 @@ struct ZdcQVectors {
       pb++;
 
       for (int step = 2; step <= nSteps; step++) {
-        corrQxA.push_back(getCorrection<TProfile, kRec>(names[step - 1][0].Data(), it, step));
-        corrQyA.push_back(getCorrection<TProfile, kRec>(names[step - 1][1].Data(), it, step));
-        corrQxC.push_back(getCorrection<TProfile, kRec>(names[step - 1][2].Data(), it, step));
-        corrQyC.push_back(getCorrection<TProfile, kRec>(names[step - 1][3].Data(), it, step));
+        corrQxA.push_back(getCorrection<TProfile, kRec>(names[step - 1][0], it, step));
+        corrQyA.push_back(getCorrection<TProfile, kRec>(names[step - 1][1], it, step));
+        corrQxC.push_back(getCorrection<TProfile, kRec>(names[step - 1][2], it, step));
+        corrQyC.push_back(getCorrection<TProfile, kRec>(names[step - 1][3], it, step));
 
         if (cfgFillHistRegistry && !cfgFillNothing && isEventSelected) {
           registry.get<TH2>(HIST("recentering/QXA_vs_iteration"))->Fill(pb + 1, q[0] - std::accumulate(corrQxA.begin(), corrQxA.end(), 0.0));
@@ -1179,10 +1195,10 @@ struct ZdcQVectors {
       }
 
       if (extraTS.cfgCCDBDir_RecenterForTimestamp) {
-        corrQxA.push_back(getCorrection<TProfile, kTimestamp>(namesTS[0].Data(), it, 6));
-        corrQyA.push_back(getCorrection<TProfile, kTimestamp>(namesTS[1].Data(), it, 6));
-        corrQxC.push_back(getCorrection<TProfile, kTimestamp>(namesTS[2].Data(), it, 6));
-        corrQyC.push_back(getCorrection<TProfile, kTimestamp>(namesTS[3].Data(), it, 6));
+        corrQxA.push_back(getCorrection<TProfile, kTimestamp>(namesTS[0], it, 6));
+        corrQyA.push_back(getCorrection<TProfile, kTimestamp>(namesTS[1], it, 6));
+        corrQxC.push_back(getCorrection<TProfile, kTimestamp>(namesTS[2], it, 6));
+        corrQyC.push_back(getCorrection<TProfile, kTimestamp>(namesTS[3], it, 6));
 
         if (cfgFillHistRegistry && !cfgFillNothing && isEventSelected) {
           registry.get<TH2>(HIST("recentering/QXA_vs_iteration"))->Fill(pb + 1, q[0] - std::accumulate(corrQxA.begin(), corrQxA.end(), 0.0));
@@ -1326,10 +1342,10 @@ struct ZdcQVectors {
     }
 
     for (int it = 1; it <= cfgNIterationsAfterShift; it++) {
-      corrQxA.push_back(getCorrection<THnSparse, kRecShift>(names[0][0].Data(), it, 1));
-      corrQyA.push_back(getCorrection<THnSparse, kRecShift>(names[0][1].Data(), it, 1));
-      corrQxC.push_back(getCorrection<THnSparse, kRecShift>(names[0][2].Data(), it, 1));
-      corrQyC.push_back(getCorrection<THnSparse, kRecShift>(names[0][3].Data(), it, 1));
+      corrQxA.push_back(getCorrection<THnSparse, kRecShift>(names[0][0], it, 1));
+      corrQyA.push_back(getCorrection<THnSparse, kRecShift>(names[0][1], it, 1));
+      corrQxC.push_back(getCorrection<THnSparse, kRecShift>(names[0][2], it, 1));
+      corrQyC.push_back(getCorrection<THnSparse, kRecShift>(names[0][3], it, 1));
 
       if (cfgFillHistRegistry && !cfgFillNothing && isEventSelected) {
         registry.get<TH2>(HIST("recentering/QXA_vs_iteration"))->Fill(pb + 1, qXaShift - std::accumulate(corrQxA.begin(), corrQxA.end(), 0.0));
@@ -1340,10 +1356,10 @@ struct ZdcQVectors {
       pb++;
 
       for (int step = 2; step <= nSteps; step++) {
-        corrQxA.push_back(getCorrection<TProfile, kRecShift>(names[step - 1][0].Data(), it, step));
-        corrQyA.push_back(getCorrection<TProfile, kRecShift>(names[step - 1][1].Data(), it, step));
-        corrQxC.push_back(getCorrection<TProfile, kRecShift>(names[step - 1][2].Data(), it, step));
-        corrQyC.push_back(getCorrection<TProfile, kRecShift>(names[step - 1][3].Data(), it, step));
+        corrQxA.push_back(getCorrection<TProfile, kRecShift>(names[step - 1][0], it, step));
+        corrQyA.push_back(getCorrection<TProfile, kRecShift>(names[step - 1][1], it, step));
+        corrQxC.push_back(getCorrection<TProfile, kRecShift>(names[step - 1][2], it, step));
+        corrQyC.push_back(getCorrection<TProfile, kRecShift>(names[step - 1][3], it, step));
 
         if (cfgFillHistRegistry && !cfgFillNothing && isEventSelected) {
           registry.get<TH2>(HIST("recentering/QXA_vs_iteration"))->Fill(pb + 1, q[0] - std::accumulate(corrQxA.begin(), corrQxA.end(), 0.0));

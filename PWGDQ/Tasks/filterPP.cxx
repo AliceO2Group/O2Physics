@@ -112,7 +112,7 @@ struct DQEventSelectionTask {
   Produces<aod::DQEventCuts> eventSel;
   OutputObj<THashList> fOutputList{"output"};
   HistogramManager* fHistMan = nullptr;
-  AnalysisCompositeCut* fEventCut;
+  AnalysisCompositeCut* fEventCut{};
 
   Configurable<std::string> fConfigEventCuts{"cfgEventCuts", "eventStandard", "Comma separated list of event cuts; multiple cuts are applied with a logical AND"};
   Configurable<bool> fConfigQA{"cfgWithQA", false, "If true, fill QA histograms"};
@@ -180,7 +180,7 @@ struct DQEventSelectionTask {
 struct DQBarrelTrackSelection {
   Produces<aod::DQBarrelTrackCuts> trackSel;
   OutputObj<THashList> fOutputList{"output"};
-  HistogramManager* fHistMan;
+  HistogramManager* fHistMan{};
 
   Configurable<std::string> fConfigCuts{"cfgBarrelTrackCuts", "jpsiPID1", "Comma separated list of barrel track cuts"};
   Configurable<bool> fConfigQA{"cfgWithQA", false, "If true, fill QA histograms"};
@@ -189,12 +189,12 @@ struct DQBarrelTrackSelection {
   Configurable<int64_t> fConfigNoLaterThan{"ccdb-no-later-than", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(), "latest acceptable timestamp of creation for the object"};
   Configurable<bool> fConfigComputeTPCpostCalib{"cfgTPCpostCalib", false, "If true, compute TPC post-calibrated n-sigmas"};
 
-  Service<o2::ccdb::BasicCCDBManager> fCCDB;
+  Service<o2::ccdb::BasicCCDBManager> fCCDB{};
 
   std::vector<AnalysisCompositeCut> fTrackCuts;
   std::vector<TString> fCutHistNames;
 
-  int fCurrentRun; // needed to detect if the run changed and trigger update of calibrations etc.
+  int fCurrentRun{}; // needed to detect if the run changed and trigger update of calibrations etc.
 
   void init(o2::framework::InitContext&)
   {
@@ -298,7 +298,7 @@ struct DQBarrelTrackSelection {
 struct DQMuonsSelection {
   Produces<aod::DQMuonsCuts> trackSel;
   OutputObj<THashList> fOutputList{"output"};
-  HistogramManager* fHistMan;
+  HistogramManager* fHistMan{};
 
   Configurable<std::string> fConfigCuts{"cfgMuonsCuts", "muonQualityCuts", "Comma separated list of ADDITIONAL muon track cuts"};
   Configurable<bool> fConfigQA{"cfgWithQA", false, "If true, fill QA histograms"};
@@ -386,7 +386,7 @@ struct DQFilterPPTask {
   Produces<aod::DqFilters> dqtable;
   OutputObj<THashList> fOutputList{"output"};
   OutputObj<TH1D> fStats{"Statistics"};
-  HistogramManager* fHistMan;
+  HistogramManager* fHistMan{};
 
   Configurable<std::string> fConfigBarrelSelections{"cfgBarrelSels", "jpsiPID1:pairMassLow:1", "<track-cut>:[<pair-cut>]:<n>,[<track-cut>:[<pair-cut>]:<n>],..."};
   Configurable<std::string> fConfigMuonSelections{"cfgMuonSels", "muonQualityCuts:pairNoCut:1", "<muon-cut>:[<pair-cut>]:<n>"};
@@ -397,8 +397,8 @@ struct DQFilterPPTask {
   Filter filterBarrelTrackSelected = aod::dqppfilter::isDQBarrelSelected > static_cast<uint32_t>(0);
   Filter filterMuonTrackSelected = aod::dqppfilter::isDQMuonSelected > static_cast<uint32_t>(0);
 
-  int fNBarrelCuts;                                    // number of barrel selections
-  int fNMuonCuts;                                      // number of muon selections
+  int fNBarrelCuts{};                                  // number of barrel selections
+  int fNMuonCuts{};                                    // number of muon selections
   std::vector<bool> fBarrelRunPairing;                 // bit map on whether the selections require pairing (barrel)
   std::vector<bool> fMuonRunPairing;                   // bit map on whether the selections require pairing (muon)
   std::vector<int> fBarrelNreqObjs;                    // minimal number of tracks/pairs required (barrel)

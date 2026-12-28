@@ -33,7 +33,7 @@ class DGSelector
 {
  public:
   // constructor/destructor
-  DGSelector() { fPDG = TDatabasePDG::Instance(); }
+  DGSelector() : fPDG(TDatabasePDG::Instance()) {}
   ~DGSelector() { delete fPDG; }
 
   template <typename CC, typename BCs, typename TCs, typename FWs>

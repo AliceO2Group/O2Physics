@@ -51,8 +51,21 @@ enum Harmonics {
   kOctagonal = 8
 };
 
-/// Value returned for Q vectors that are not available
+/// Value used for Q vectors that are not available.
+/// Returned by getQvec if the Q vector is not in the table, and written by createEMEventPhoton
+/// for detectors without signal (amplitude / number of tracks <= MinQvecAmplitude) or for missing harmonics.
 constexpr float InvalidQvec = -999.f;
+
+/// Minimum amplitude (or number of tracks) for a valid Q vector, same as minAmplitude in Common/TableProducer/qVectorsTable.cxx
+constexpr float MinQvecAmplitude = 1.0e-8f;
+
+/// \brief Check if a Q vector is valid, i.e. not set to the default value InvalidQvec
+/// \param xQvec x component of the Q vector
+/// \param yQvec y component of the Q vector
+inline bool isQvecValid(float xQvec, float yQvec)
+{
+  return xQvec != InvalidQvec && yQvec != InvalidQvec;
+}
 
 // Compile-time checks for the availability of Q vector columns.
 // EMEventsQvec_000 has q2 and q3 without FV0A, EMEventsQvec_001 has q2 and q3 with FV0A,
@@ -143,20 +156,20 @@ std::pair<float, float> getQvec(TCollision const& collision, int detector, int h
   return {InvalidQvec, InvalidQvec};
 }
 
-/// \brief Check if all given Q vector components are within a reasonable range
+/// \brief Check if all given Q vector components are valid (not InvalidQvec) and within a reasonable range
 /// \param qvecs Q vector components (e.g. {Qx_1, Qy_1, Qx_2, Qy_2, ...})
 /// \param maxQvec maximum allowed absolute value of each component
 inline bool isQvecGood(std::span<const float> qvecs, float maxQvec)
 {
   for (const auto& qvec : qvecs) {
-    if (std::fabs(qvec) > maxQvec) {
+    if (qvec == InvalidQvec || std::fabs(qvec) > maxQvec) {
       return false;
     }
   }
   return true;
 }
 
-/// \brief Check if the Q vectors of all given detectors are within a reasonable range
+/// \brief Check if the Q vectors of all given detectors are valid (not InvalidQvec) and within a reasonable range
 /// \param collision collision with the Q vector information
 /// \param detectors detectors to check (see QvecEstimator)
 /// \param harmonic harmonic of the Q vectors (see Harmonics)
@@ -166,7 +179,7 @@ bool isQvecGood(TCollision const& collision, std::vector<int> const& detectors, 
 {
   for (const auto& detector : detectors) {
     auto [xQvec, yQvec] = getQvec(collision, detector, harmonic);
-    if (std::fabs(xQvec) > maxQvec || std::fabs(yQvec) > maxQvec) {
+    if (!isQvecValid(xQvec, yQvec) || std::fabs(xQvec) > maxQvec || std::fabs(yQvec) > maxQvec) {
       return false;
     }
   }

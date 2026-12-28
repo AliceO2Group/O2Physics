@@ -27,7 +27,9 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <memory>
+#include <stdexcept>
 #include <vector>
 
 namespace o2::fastsim
@@ -70,6 +72,7 @@ void SecondaryLut::setAxis(Dim dim, int nbins, float min, float max, bool log)
 {
   mAxes[dim] = {.nbins = std::max(nbins, 1), .min = min, .max = max, .log = log};
   mEntries.clear();
+  mHitStats.clear();
 }
 
 void SecondaryLut::init()
@@ -79,6 +82,63 @@ void SecondaryLut::init()
     n *= static_cast<std::size_t>(a.nbins);
   }
   mEntries.assign(n, SecondaryLutEntry{});
+  mHitStats.clear();
+}
+
+std::size_t SecondaryLut::hitStatsIndex(int nch, int rad, int eta, int pt) const
+{
+  return ((static_cast<std::size_t>(nch) * mAxes[kRad].nbins + rad) * mAxes[kEta].nbins + eta) * mAxes[kPt].nbins + pt;
+}
+
+void SecondaryLut::fillNHits(float nch, float rad, float eta, float pt, int nHits)
+{
+  if (!isInitialized() || nHits < 0 || !std::isfinite(nch) || !std::isfinite(rad) || !std::isfinite(eta) || !std::isfinite(pt)) {
+    throw std::invalid_argument("Invalid secondary LUT hit statistics input");
+  }
+  const std::array<int, kNDims> bins{mAxes[kNch].find(nch), mAxes[kRad].find(rad), mAxes[kEta].find(eta),
+                                     mAxes[kPt].find(pt), mAxes[kNHits].find(nHits)};
+  addHitStats(bins, 1, nHits, static_cast<double>(nHits) * nHits);
+}
+
+void SecondaryLut::addHitStats(const std::array<int, kNDims>& bins, ULong64_t count, double sum, double sumSquares)
+{
+  if (!isInitialized() || !count || !std::isfinite(sum) || !std::isfinite(sumSquares) || sum < 0. || sumSquares < 0.) {
+    throw std::invalid_argument("Invalid secondary LUT hit sums");
+  }
+  for (int d = 0; d < kNDims; ++d) {
+    if (bins[d] < 0 || bins[d] >= mAxes[d].nbins) {
+      throw std::out_of_range("Invalid secondary LUT hit bin");
+    }
+  }
+  const double mean = sum / count;
+  const double m2 = sumSquares - mean * sum;
+  if (m2 < -4. * std::numeric_limits<double>::epsilon() * sumSquares) {
+    throw std::invalid_argument("Negative variance in secondary LUT hit sums");
+  }
+  if (mHitStats.empty()) {
+    mHitStats.resize(size() / mAxes[kNHits].nbins);
+  }
+  auto& stats = mHitStats.at(hitStatsIndex(bins[kNch], bins[kRad], bins[kEta], bins[kPt]));
+  if (count > std::numeric_limits<ULong64_t>::max() - stats.count) {
+    throw std::overflow_error("Secondary LUT truth count overflow");
+  }
+  // Combine within-bin and between-bin variance across all hit bins.
+  const auto total = stats.count + count;
+  const double delta = mean - stats.mean;
+  const double combinedM2 = stats.count * stats.sigma * stats.sigma + std::max(0., m2) + delta * delta * stats.count * count / total;
+  stats.mean += delta * count / total;
+  stats.sigma = std::sqrt(combinedM2 / total);
+  stats.count = total;
+  at(bins[kNch], bins[kRad], bins[kEta], bins[kPt], bins[kNHits]).hasTruth = true;
+}
+
+const SecondaryLutHitStats* SecondaryLut::getHitStats(float nch, float rad, float eta, float pt) const
+{
+  if (!hasHitStats() || !std::isfinite(nch) || !std::isfinite(rad) || !std::isfinite(eta) || !std::isfinite(pt)) {
+    return nullptr;
+  }
+  const auto& stats = mHitStats.at(hitStatsIndex(mAxes[kNch].find(nch), mAxes[kRad].find(rad), mAxes[kEta].find(eta), mAxes[kPt].find(pt)));
+  return stats.count ? &stats : nullptr;
 }
 
 const SecondaryLutEntry* SecondaryLut::lookup(float nch, float rad, float eta, float pt, float nHits) const
@@ -131,6 +191,11 @@ TTree* SecondaryLut::toTree(const char* treeName) const
     tree->Branch(Form("%sBin", kDimNames[d]), &bins[d]);
     tree->Branch(kDimNames[d], &centers[d]);
   }
+  SecondaryLutHitStats stats;
+  tree->Branch("nHitsMean", &stats.mean);
+  tree->Branch("nHitsSigma", &stats.sigma);
+  tree->Branch("nHitsEntries", &stats.count);
+  tree->Branch("hasTruth", &e.hasTruth);
   tree->Branch("valid", &e.valid);
   tree->Branch("eff", &e.eff);
   tree->Branch("eff2", &e.eff2);
@@ -144,6 +209,9 @@ TTree* SecondaryLut::toTree(const char* treeName) const
     unravel(i, bins);
     for (int d = 0; d < kNDims; ++d) {
       centers[d] = mAxes[d].center(bins[d]);
+    }
+    if (hasHitStats()) {
+      stats = mHitStats.at(hitStatsIndex(bins[kNch], bins[kRad], bins[kEta], bins[kPt]));
     }
     e = mEntries[i];
     tree->Fill();

@@ -22,6 +22,7 @@
 #include "PWGCF/Femto/Core/pairBuilder.h"
 #include "PWGCF/Femto/Core/pairCleaner.h"
 #include "PWGCF/Femto/Core/pairHistManager.h"
+#include "PWGCF/Femto/Core/particleCleaner.h"
 #include "PWGCF/Femto/Core/partitions.h"
 #include "PWGCF/Femto/Core/photonHistManager.h"
 #include "PWGCF/Femto/Core/trackBuilder.h"
@@ -62,6 +63,16 @@ struct FemtoPairTrackTwoPhotonResonance {
   using FemtoPi0s = o2::soa::Join<o2::aod::FPi0s, o2::aod::FPi0Masks>;
   using FemtoEtas = o2::soa::Join<o2::aod::FEtas, o2::aod::FEtaMasks>;
 
+  // mc
+  using CollisionsWithLabel = o2::soa::Join<Collisions, o2::aod::FColLabels>;
+  using FilteredCollisionsWithLabel = o2::soa::Filtered<CollisionsWithLabel>;
+  using FilteredCollisionWithLabel = FilteredCollisionsWithLabel::iterator;
+  using FemtoTracksWithLabel = o2::soa::Join<FemtoTracks, o2::aod::FTrackLabels>;
+  using FemtoPhotonsWithLabel = o2::soa::Join<FemtoPhotons, o2::aod::FPhotonLabels>;
+  using FemtoPi0sWithLabel = o2::soa::Join<FemtoPi0s, o2::aod::FPi0Labels>;
+  using FemtoEtasWithLabel = o2::soa::Join<FemtoEtas, o2::aod::FEtaLabels>;
+  using FemtoMcParticlesWithLabel = o2::aod::FMcParticles;
+
   // opt-in: carries FColTags, only needed by the processXxxMixedEventWithTagging functions below.
   using FemtoCollisionsWithTags = o2::soa::Join<Collisions, o2::aod::FColTags>;
   using FilteredFemtoCollisionsWithTags = o2::soa::Filtered<FemtoCollisionsWithTags>;
@@ -76,14 +87,16 @@ struct FemtoPairTrackTwoPhotonResonance {
   // opt-in, only needed by the processXxxMixedEventWithTagging functions below -- two separate
   // instances since Pi0/Eta are mutually exclusive on one instance, but tagged independently
   // (see init()).
-  collisiontagger::ConfTagging<collisiontagger::role::TrackPi0Pair> confTaggingPi0;
-  collisiontagger::ConfTagging<collisiontagger::role::TrackEtaPair> confTaggingEta;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackPi0Pair)> confTaggingPi0;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackEtaPair)> confTaggingEta;
 
   // setup tracks
   trackbuilder::ConfTrackSelection1 trackSelection;
   trackhistmanager::ConfTrackBinning1 confTrackBinning;
   o2::framework::Partition<FemtoTracks> trackPartition = MAKE_TRACK_PARTITION(trackSelection);
   o2::framework::Preslice<FemtoTracks> perColTracks = o2::aod::femtobase::stored::fColId;
+  o2::framework::Partition<FemtoTracksWithLabel> trackWithLabelPartition = MAKE_TRACK_PARTITION(trackSelection);
+  particlecleaner::ConfTrackCleaner1 confTrackCleaner;
 
   // setup for photon daughters (shared between pi0 and eta -- unordered, no pos/neg or species asymmetry)
   photonhistmanager::ConfPhotonBinning confPhotonDauBinning;
@@ -94,12 +107,16 @@ struct FemtoPairTrackTwoPhotonResonance {
   twophotonresonancehistmanager::ConfPi0Binning confPi0Binning;
   o2::framework::Partition<FemtoPi0s> pi0Partition = MAKE_TWOPHOTONRESONANCE_PARTITION(pi0Selection);
   o2::framework::Preslice<FemtoPi0s> perColPi0s = o2::aod::femtobase::stored::fColId;
+  o2::framework::Partition<FemtoPi0sWithLabel> pi0WithLabelPartition = MAKE_TWOPHOTONRESONANCE_PARTITION(pi0Selection);
+  particlecleaner::ConfPi0Cleaner1 confPi0Cleaner;
 
   // setup etas
   twophotonresonancebuilder::ConfEtaSelection etaSelection;
   twophotonresonancehistmanager::ConfEtaBinning confEtaBinning;
   o2::framework::Partition<FemtoEtas> etaPartition = MAKE_TWOPHOTONRESONANCE_PARTITION(etaSelection);
   o2::framework::Preslice<FemtoEtas> perColEtas = o2::aod::femtobase::stored::fColId;
+  o2::framework::Partition<FemtoEtasWithLabel> etaWithLabelPartition = MAKE_TWOPHOTONRESONANCE_PARTITION(etaSelection);
+  particlecleaner::ConfEtaCleaner1 confEtaCleaner;
 
   // setup pairs
   pairhistmanager::ConfPairBinning confPairBinning;
@@ -158,10 +175,15 @@ struct FemtoPairTrackTwoPhotonResonance {
   void init(o2::framework::InitContext& context)
   {
 
-    if (static_cast<int>(doprocessPi0SameEvent || doprocessPi0MixedEvent || doprocessPi0MixedEventWithTagging) +
-          static_cast<int>(doprocessEtaSameEvent || doprocessEtaMixedEvent || doprocessEtaMixedEventWithTagging) >
-        1) {
+    const bool processPi0 = doprocessPi0SameEvent || doprocessPi0MixedEvent || doprocessPi0MixedEventWithTagging || doprocessPi0SameEventMc || doprocessPi0MixedEventMc;
+    const bool processEta = doprocessEtaSameEvent || doprocessEtaMixedEvent || doprocessEtaMixedEventWithTagging || doprocessEtaSameEventMc || doprocessEtaMixedEventMc;
+    const bool processMc = doprocessPi0SameEventMc || doprocessPi0MixedEventMc || doprocessEtaSameEventMc || doprocessEtaMixedEventMc;
+    const bool processData = doprocessPi0SameEvent || doprocessPi0MixedEvent || doprocessPi0MixedEventWithTagging || doprocessEtaSameEvent || doprocessEtaMixedEvent || doprocessEtaMixedEventWithTagging;
+    if (static_cast<int>(processPi0) + static_cast<int>(processEta) > 1) {
       LOG(fatal) << "Can only process SE/ME for pi0-tracks or eta-tracks";
+    }
+    if (processMc && processData) {
+      LOG(fatal) << "Data and mc processing are mutually exclusive";
     }
 
     // Each species discovers its own tag bit independently (see Core/collisionTagger.h).
@@ -196,24 +218,31 @@ struct FemtoPairTrackTwoPhotonResonance {
     mixBinsVtxMultCent = {{confMixing.vtxBins.value, confMixing.multBins.value, confMixing.centBins.value}};
 
     // setup histograms
-    auto colHistSpec = colhistmanager::makeColHistSpecMap(confCollisionBinning);
-    auto trackHistSpec = trackhistmanager::makeTrackHistSpecMap(confTrackBinning);
+    auto colHistSpec = processMc ? colhistmanager::makeColMcHistSpecMap(confCollisionBinning) : colhistmanager::makeColHistSpecMap(confCollisionBinning);
+    auto trackHistSpec = processMc ? trackhistmanager::makeTrackMcHistSpecMap(confTrackBinning) : trackhistmanager::makeTrackHistSpecMap(confTrackBinning);
     auto dauHistSpec = photonhistmanager::makePhotonHistSpecMap(confPhotonDauBinning);
     auto cprHistSpec = closepairrejection::makeCprHistSpecMap(confCpr);
     auto pairCleanerHistSpec = paircleaner::makePairCleanerHistSpecMap(confPairCleaner);
+    auto pairHistSpec = processMc ? pairhistmanager::makePairMcHistSpecMap(confPairBinning, confMixing) : pairhistmanager::makePairHistSpecMap(confPairBinning, confMixing);
 
     // setup for pi0
-    if (doprocessPi0SameEvent || doprocessPi0MixedEvent || doprocessPi0MixedEventWithTagging) {
+    if (processPi0) {
       auto pi0HistSpec = twophotonresonancehistmanager::makeTwoPhotonResonanceHistSpecMap(confPi0Binning);
-      auto pairTrackPi0HistSpec = pairhistmanager::makePairHistSpecMap(confPairBinning, confMixing);
-      pairTrackPi0Builder.init<modes::Mode::kSe_Reco, modes::Mode::kMe_Reco>(&hRegistry, confCollisionBinning, trackSelection, pi0Selection, confCpr, confMixing, confPairBinning, confPairCuts, confPhotonDauQaBinning, colHistSpec, trackHistSpec, pi0HistSpec, dauHistSpec, pairTrackPi0HistSpec, cprHistSpec, pairCleanerHistSpec);
+      if (processMc) {
+        pairTrackPi0Builder.init<modes::Mode::kSe_Reco_Mc, modes::Mode::kMe_Reco_Mc>(&hRegistry, confCollisionBinning, trackSelection, confTrackCleaner, pi0Selection, confPi0Cleaner, confCpr, confMixing, confPairBinning, confPairCuts, confPhotonDauQaBinning, colHistSpec, trackHistSpec, pi0HistSpec, dauHistSpec, pairHistSpec, cprHistSpec, pairCleanerHistSpec);
+      } else {
+        pairTrackPi0Builder.init<modes::Mode::kSe_Reco, modes::Mode::kMe_Reco>(&hRegistry, confCollisionBinning, trackSelection, confTrackCleaner, pi0Selection, confPi0Cleaner, confCpr, confMixing, confPairBinning, confPairCuts, confPhotonDauQaBinning, colHistSpec, trackHistSpec, pi0HistSpec, dauHistSpec, pairHistSpec, cprHistSpec, pairCleanerHistSpec);
+      }
     }
 
     // setup for eta
-    if (doprocessEtaSameEvent || doprocessEtaMixedEvent || doprocessEtaMixedEventWithTagging) {
+    if (processEta) {
       auto etaHistSpec = twophotonresonancehistmanager::makeTwoPhotonResonanceHistSpecMap(confEtaBinning);
-      auto pairTrackEtaHistSpec = pairhistmanager::makePairHistSpecMap(confPairBinning, confMixing);
-      pairTrackEtaBuilder.init<modes::Mode::kSe_Reco, modes::Mode::kMe_Reco>(&hRegistry, confCollisionBinning, trackSelection, etaSelection, confCpr, confMixing, confPairBinning, confPairCuts, confPhotonDauQaBinning, colHistSpec, trackHistSpec, etaHistSpec, dauHistSpec, pairTrackEtaHistSpec, cprHistSpec, pairCleanerHistSpec);
+      if (processMc) {
+        pairTrackEtaBuilder.init<modes::Mode::kSe_Reco_Mc, modes::Mode::kMe_Reco_Mc>(&hRegistry, confCollisionBinning, trackSelection, confTrackCleaner, etaSelection, confEtaCleaner, confCpr, confMixing, confPairBinning, confPairCuts, confPhotonDauQaBinning, colHistSpec, trackHistSpec, etaHistSpec, dauHistSpec, pairHistSpec, cprHistSpec, pairCleanerHistSpec);
+      } else {
+        pairTrackEtaBuilder.init<modes::Mode::kSe_Reco, modes::Mode::kMe_Reco>(&hRegistry, confCollisionBinning, trackSelection, confTrackCleaner, etaSelection, confEtaCleaner, confCpr, confMixing, confPairBinning, confPairCuts, confPhotonDauQaBinning, colHistSpec, trackHistSpec, etaHistSpec, dauHistSpec, pairHistSpec, cprHistSpec, pairCleanerHistSpec);
+      }
     }
 
     hRegistry.print();
@@ -262,6 +291,34 @@ struct FemtoPairTrackTwoPhotonResonance {
     pairTrackEtaBuilder.processMixedEvent<modes::Mode::kMe_Reco>(cols, trackPartition, etaPartition, photons, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
   }
   PROCESS_SWITCH(FemtoPairTrackTwoPhotonResonance, processEtaMixedEvent, "Enable mixed event processing for tracks and etas", false);
+
+  void processPi0SameEventMc(FilteredCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& /*tracks*/, FemtoPi0sWithLabel const& /*pi0s*/, FemtoPhotonsWithLabel const& photons,
+                             FemtoMcParticlesWithLabel const& mcParticles)
+  {
+    pairTrackPi0Builder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, trackWithLabelPartition, pi0WithLabelPartition, photons, mcParticles, cache);
+  }
+  PROCESS_SWITCH(FemtoPairTrackTwoPhotonResonance, processPi0SameEventMc, "Enable same event processing for tracks and pi0s with mc information", false);
+
+  void processPi0MixedEventMc(FilteredCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& /*tracks*/, FemtoPi0sWithLabel const& /*pi0s*/, FemtoPhotonsWithLabel const& photons,
+                              FemtoMcParticlesWithLabel const& mcParticles)
+  {
+    pairTrackPi0Builder.processMixedEvent<modes::Mode::kMe_Reco_Mc>(cols, mcCols, trackWithLabelPartition, pi0WithLabelPartition, photons, mcParticles, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
+  }
+  PROCESS_SWITCH(FemtoPairTrackTwoPhotonResonance, processPi0MixedEventMc, "Enable mixed event processing for tracks and pi0s with mc information", false);
+
+  void processEtaSameEventMc(FilteredCollisionWithLabel const& col, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& /*tracks*/, FemtoEtasWithLabel const& /*etas*/, FemtoPhotonsWithLabel const& photons,
+                             FemtoMcParticlesWithLabel const& mcParticles)
+  {
+    pairTrackEtaBuilder.processSameEvent<modes::Mode::kSe_Reco_Mc>(col, mcCols, trackWithLabelPartition, etaWithLabelPartition, photons, mcParticles, cache);
+  }
+  PROCESS_SWITCH(FemtoPairTrackTwoPhotonResonance, processEtaSameEventMc, "Enable same event processing for tracks and etas with mc information", false);
+
+  void processEtaMixedEventMc(FilteredCollisionsWithLabel const& cols, o2::aod::FMcCols const& mcCols, FemtoTracksWithLabel const& /*tracks*/, FemtoEtasWithLabel const& /*etas*/, FemtoPhotonsWithLabel const& photons,
+                              FemtoMcParticlesWithLabel const& mcParticles)
+  {
+    pairTrackEtaBuilder.processMixedEvent<modes::Mode::kMe_Reco_Mc>(cols, mcCols, trackWithLabelPartition, etaWithLabelPartition, photons, mcParticles, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
+  }
+  PROCESS_SWITCH(FemtoPairTrackTwoPhotonResonance, processEtaMixedEventMc, "Enable mixed event processing for tracks and etas with mc information", false);
 };
 
 o2::framework::WorkflowSpec defineDataProcessing(o2::framework::ConfigContext const& context)

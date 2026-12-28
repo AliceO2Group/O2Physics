@@ -125,7 +125,7 @@ bool isPairedH3LDaughters(TMCParticle const& mctrack0, TMCParticle const& mctrac
 // check the properties of daughters candidates and true daughters
 struct Hypertriton3bodyQa {
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   Preslice<MCLabeledTracksIU> perCollisionTracks = aod::track::collisionId;
 
   Configurable<float> dcapiontopv{"dcapiontopv", .05, "DCA Pion To PV"};
@@ -550,7 +550,7 @@ struct Hypertriton3bodyQa {
               double hypertritonMCMass = RecoDecay::m(std::array{std::array{mctrack0.px(), mctrack0.py(), mctrack0.pz()}, std::array{mctrack1.px(), mctrack1.py(), mctrack1.pz()}, std::array{mctrack2.px(), mctrack2.py(), mctrack2.pz()}}, std::array{o2::constants::physics::MassProton, o2::constants::physics::MassPionCharged, o2::constants::physics::MassDeuteron});
               registry.fill(HIST("hPairedH3LDaughersInvMass"), hypertritonMCMass);
               // duplicated daughters check
-              Indexdaughters temp = {mctrack0.globalIndex(), mctrack1.globalIndex(), mctrack2.globalIndex()};
+              Indexdaughters temp = {.index0 = mctrack0.globalIndex(), .index1 = mctrack1.globalIndex(), .index2 = mctrack2.globalIndex()};
               auto p = std::find(pairsInSameCol.begin(), pairsInSameCol.end(), temp);
               if (p == pairsInSameCol.end()) {
                 pairsInSameCol.push_back(temp);

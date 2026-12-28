@@ -43,8 +43,9 @@ namespace o2::analysis::femto
 namespace utils
 {
 
+/// the key type is taken from the map only, so e.g. an int32_t index column can be looked up in a map with int64_t keys
 template <typename T1, typename T2>
-inline std::optional<T2> getIndex(const T1& index, const std::unordered_map<T1, T2>& map)
+inline std::optional<T2> getIndex(const std::type_identity_t<T1>& index, const std::unordered_map<T1, T2>& map)
 {
   auto it = map.find(index);
   if (it != map.end()) {
@@ -286,6 +287,24 @@ concept HasEventShapeRow = requires(T row) {
 template <typename T>
 concept HasEventShape = HasEventShapeRow<std::decay_t<T>> || (requires { typename std::decay_t<T>::iterator; } && HasEventShapeRow<typename std::decay_t<T>::iterator>);
 
+/// mc label of a particle reconstructed from two labelled particles (e.g. the daughters of a resonance): the row in
+/// FMcParticles of their common mother, -1 if they have none. Every generated particle has a single row, so the same
+/// row means the same mother.
+/// TMcParticles: FMcParticles
+template <typename T1, typename T2, typename T3>
+int64_t commonMcMother(T2 const& particle1, T3 const& particle2)
+{
+  if (!particle1.has_fMcParticle() || !particle2.has_fMcParticle()) {
+    return -1;
+  }
+  auto mcParticle1 = particle1.template fMcParticle_as<T1>();
+  auto mcParticle2 = particle2.template fMcParticle_as<T1>();
+  if (!mcParticle1.has_fMcMother() || !mcParticle2.has_fMcMother() || mcParticle1.fMcMotherId() != mcParticle2.fMcMotherId()) {
+    return -1;
+  }
+  return mcParticle1.fMcMotherId();
+}
+
 /// Azimuth of the momentum of a charged particle at the primary vertex, from its azimuth at the decay vertex.
 /// The decay vertex (xDecay, yDecay) has to be given relative to the primary vertex. In a solenoidal field the transverse
 /// trajectory is a circle through both points, and the tangents at the two ends of a chord make the same angle with it:
@@ -296,6 +315,14 @@ inline float phiAtPrimaryVertex(float phiDecay, float xDecay, float yDecay)
     return phiDecay;
   }
   return RecoDecay::constrainAngle(2.f * std::atan2(yDecay, xDecay) - phiDecay);
+}
+
+/// Azimuth of the momentum at the decay vertex, from the azimuth at the primary vertex stored in the femto tables.
+/// The chord relation of phiAtPrimaryVertex is its own inverse, so this is the same transformation; it is used to
+/// recover the direction of the mother at its decay vertex, in which the decay angles of the daughters are defined.
+inline float phiAtDecayVertex(float phiPrimary, float xDecay, float yDecay)
+{
+  return phiAtPrimaryVertex(phiPrimary, xDecay, yDecay);
 }
 
 /// Recalculate the pT of a kink mother from its direction and the charged daughter momentum

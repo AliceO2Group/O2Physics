@@ -71,7 +71,7 @@ struct tofPid {
   Produces<o2::aod::pidTOFAl> tablePIDAl;
   // Detector response parameters
   o2::pid::tof::TOFResoParamsV2 mRespParamsV2;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   Configurable<bool> inheritFromBaseTask{"inheritFromBaseTask", true, "Flag to iherit all common configurables from the TOF base task"};
   // CCDB configuration (inherited from TOF base task)
   Configurable<std::string> url{"ccdb-url", "", "url of the ccdb repository"};

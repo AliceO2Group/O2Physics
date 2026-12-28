@@ -756,8 +756,16 @@ struct zdc2stagecalibration {
     updateRun(runNumber, timestamp);
     const float timeFromSOR = getTimeFromSOR(globalBC);
 
+    std::array<double, 7> tpcQx{};
+    std::array<double, 7> tpcQy{};
+    std::array<int, 7> tpcMultiplicity{};
+
     auto fillTable = [&](bool trigger, float qxA, float qxC, float qyA, float qyC) {
-      zdccaltable(collision.globalIndex(), trigger, runNumber, globalBC, centrality, vx, vy, vz, qxA, qxC, qyA, qyC);
+      zdccaltable(collision.globalIndex(), trigger, runNumber, globalBC, centrality, vx, vy, vz, qxA, qxC, qyA, qyC,
+                  tpcMultiplicity[4] > 0 ? static_cast<float>(tpcQx[4]) : -999.f,
+                  tpcMultiplicity[4] > 0 ? static_cast<float>(tpcQy[4]) : -999.f,
+                  tpcMultiplicity[5] > 0 ? static_cast<float>(tpcQx[5]) : -999.f,
+                  tpcMultiplicity[5] > 0 ? static_cast<float>(tpcQy[5]) : -999.f);
     };
 
     if (!bc.has_zdc()) {
@@ -1650,9 +1658,6 @@ struct zdc2stagecalibration {
     // Same-side Q after the enabled corrections, per-track unit weights.
     // This is NOT a fitted v1 nor resolution-corrected; use a separate plotting macro.
     if (cfgTPCV1Correlation.value && calibrationStage.value == 2) {
-      std::array<double, 7> tpcQx{};
-      std::array<double, 7> tpcQy{};
-      std::array<int, 7> tpcMultiplicity{};
       const auto addTPCTrack = [&](std::size_t reference, double tx, double ty) {
         tpcQx[reference] += tx;
         tpcQy[reference] += ty;

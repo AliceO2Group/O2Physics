@@ -41,9 +41,9 @@
 #include <DetectorsBase/Propagator.h>
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/Configurable.h>
+#include <Framework/DataTypes.h>
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
-#include <Framework/Logger.h>
 #include <Framework/O2DatabasePDGPlugin.h>
 #include <ReconstructionDataFormats/PID.h>
 
@@ -60,6 +60,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <string>
 #include <type_traits>
@@ -74,6 +75,29 @@ enum EventType : uint8_t {
   NoDV0Selected,
   DV0Selected,
   NEventType
+};
+
+// Cumulative selection for each D candidate and conversion pair, before V0 deduplication.
+enum class GammaCut : uint8_t {
+  Input,
+  DaughterPair,
+  TrackSelection,
+  ElectronPid,
+  TpcDrift,
+  Propagation,
+  DaughterDcaToPv,
+  InitialRZ,
+  CosPa,
+  KfRZ,
+  Radius,
+  TpcOnlyRadius,
+  PhotonPt,
+  PhotonEta,
+  ItsOnlyPt,
+  DaughterDca,
+  PhotonDca,
+  Armenteros,
+  Count
 };
 
 enum BachelorType : uint8_t {
@@ -157,7 +181,7 @@ struct HfResoConfigV0Cuts : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<float> trackNsharedClusTpc{"trackNsharedClusTpc", 1000, "Maximum number of shared TPC clusters for V0 daughter"};
   o2::framework::Configurable<float> trackFracMaxindableTpcCls{"trackFracMaxindableTpcCls", 0.8f, "Maximum fraction of findable TPC clusters for V0 daughter"};
   o2::framework::Configurable<float> dcaDau{"dcaDau", 1.f, "DCA V0 daughters"};
-  o2::framework::Configurable<float> dcaMaxDauToPv{"dcaMaxDauToPv", 0.1f, "Maximum daughter's DCA to PV"};
+  o2::framework::Configurable<float> dcaMaxDauToPv{"dcaMaxDauToPv", 0.1f, "Minimum absolute transverse DCA of each daughter to PV (cm)"};
   o2::framework::Configurable<float> dcaPv{"dcaPv", 1.f, "DCA V0 to PV"};
   o2::framework::Configurable<double> cosPa{"cosPa", 0.99f, "V0 CosPA"};
   o2::framework::Configurable<float> radiusMin{"radiusMin", 0.9f, "Minimum v0 radius accepted"};
@@ -180,7 +204,7 @@ struct HfResoConfigGammaCuts : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<float> dcaDauItsIb{"dcaDauItsIb", 1.0f, "maximum DCA gamma daughters (ITS IB)"};
   o2::framework::Configurable<float> dcaDauTpc{"dcaDauTpc", 0.5f, "maximum DCA gamma daughters (TPC)"};
   o2::framework::Configurable<float> dcaDauTpcInner{"dcaDauTpcInner", 1.0f, "maximum DCA gamma daughters (TPC inner)"};
-  o2::framework::Configurable<float> dcaMaxDauToPv{"dcaMaxDauToPv", 0.1f, "Maximum gamma daughter's DCA to PV"};
+  o2::framework::Configurable<float> dcaMaxDauToPv{"dcaMaxDauToPv", 0.1f, "Minimum absolute transverse DCA of each gamma daughter to PV (cm)"};
   o2::framework::Configurable<float> dcaPv{"dcaPv", 1.f, "DCA gamma to PV"};
   o2::framework::Configurable<double> cosPa{"cosPa", 0.99f, "gamma CosPA"};
   o2::framework::Configurable<float> radiusMin{"radiusMin", 1.0f, "Minimum gamma radius accepted"};
@@ -218,6 +242,24 @@ struct HfResoConfigQaPlots : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<float> cutMassLambdaMax{"cutMassLambdaMax", 1.12, "maximum mass for Lambda candidates"};
 };
 
+/// Book the conversion diagnostics only when the gamma process is enabled.
+inline void addGammaHistograms(o2::framework::HistogramRegistry& registry)
+{
+  constexpr int NumSteps = static_cast<int>(GammaCut::Count);
+  constexpr std::array Labels{
+    "All D x V0", "Compatible unlike-sign legs", "Track quality and overlap", "TPC electron PID",
+    "TPC drift correction", "Propagation to PV", "Leg |DCAxy| to PV", "Initial R-Z",
+    "Cosine of pointing angle", "KF R-Z", "Conversion radius", "TPC-only radius",
+    "Photon pT", "Photon eta", "ITS-only leg pT", "DCA between legs", "Photon DCA to PV", "Armenteros-Podolanski"};
+  static_assert(Labels.size() == NumSteps);
+  registry.add("hGammaCutFlow", "Cumulative photon conversion selection;;D #times V0 combinations", o2::framework::HistType::kTH1D, {{NumSteps, -0.5, NumSteps - 0.5}});
+  auto* axis = registry.get<TH1>(HIST("hGammaCutFlow"))->GetXaxis();
+  for (int i = 0; i < NumSteps; ++i) {
+    axis->SetBinLabel(i + 1, Labels[i]);
+  }
+  registry.add("hGammaQtVsRadiusBeforeAP", "Before Armenteros-Podolanski selection;#it{R} (cm);#it{q}_{T} (GeV/#it{c})", o2::framework::HistType::kTH2D, {{450, 0., 90.}, {300, 0., 0.30}});
+}
+
 /// Helper method to add histograms to the registry
 /// \param registry is the histogram registry
 template <bool DoMc, DMesonType DType>
@@ -243,7 +285,7 @@ void addHistograms(o2::framework::HistogramRegistry& registry)
   const o2::framework::AxisSpec axisDeltaMassToPi{500, 0.13, 1.13, "inv. mass (GeV/#it{c}^{2})"};
   const o2::framework::AxisSpec axisDeltaMassToPr{500, 0.93, 1.93, "inv. mass (GeV/#it{c}^{2})"};
   const o2::framework::AxisSpec axisDeltaMassToLambda{500, 1.05, 2.05, "inv. mass (GeV/#it{c}^{2})"};
-  const o2::framework::AxisSpec axisDeltaMassToGamma{500, 0., 0.25, "inv. mass (GeV/#it{c}^{2})"};
+  const o2::framework::AxisSpec axisDeltaMassToGamma{500, 0., 0.25, "#it{M}(D^{0}#gamma) - #it{M}(D^{0}) (GeV/#it{c}^{2})"};
   const o2::framework::AxisSpec axisMassDsj{400, 0.49f, 0.89f, ""}; // Ds1 and Ds2Star legacy
   const o2::framework::AxisSpec axisAlpha{100, -1.f, 1.f};
   const o2::framework::AxisSpec axisQt{100, 0.f, 0.25f};
@@ -265,7 +307,7 @@ void addHistograms(o2::framework::HistogramRegistry& registry)
     registry.add("hMassD0K", "D0Kplus candidates; m_{D^{0}K^{+}} - m_{D^{0}} (GeV/#it{c}^{2});entries", {o2::framework::HistType::kTH2D, {axisPt, axisDeltaMassToK}});
     registry.add("hMassD0Proton", "D0Proton candidates; m_{D^{0}p} - m_{D^{0}} (GeV/#it{c}^{2});entries", {o2::framework::HistType::kTH2D, {axisPt, axisDeltaMassToPr}});
     registry.add("hMassD0Lambda", "D0Lambda candidates; m_{D^{0}#Lambda} - m_{D^{0}} (GeV/#it{c}^{2});entries", {o2::framework::HistType::kTH2D, {axisPt, axisDeltaMassToLambda}});
-    registry.add("hMassD0Gamma", "D0Gamma candidates; m_{D^{0}#gamma} - m_{D^{0}} (GeV/#it{c}^{2});entries", {o2::framework::HistType::kTH2D, {axisPt, axisDeltaMassToGamma}});
+    registry.add("hMassD0Gamma", "D^{0}#gamma candidates", {o2::framework::HistType::kTH2D, {axisPt, axisDeltaMassToGamma}});
   } else if constexpr (DType == DMesonType::Dplus) {
     const o2::framework::AxisSpec axisMassDplus{200, 1.7f, 2.1f, "inv. mass (GeV/#it{c}^{2})"};
     registry.add("hMassVsPtDplusAll", "Dplus candidates (all, regardless the pairing with V0s);#it{p}_{T} (GeV/#it{c});inv. mass (GeV/#it{c}^{2});entries", {o2::framework::HistType::kTH2D, {axisPt, axisMassDplus}});
@@ -369,7 +411,11 @@ inline float qtAP(std::array<float, 3> const& momDau0, std::array<float, 3> cons
 /// \return the DCA
 float calculateDCAStraightToPV(float x, float y, float z, float px, float py, float pz, float pvX, float pvY, float pvZ)
 {
-  return std::hypot((pvY - y) * pz - (pvZ - z) * py, (pvX - x) * pz - (pvZ - z) * px, (pvX - x) * py - (pvY - y) * px) / (px * px + py * py + pz * pz);
+  const auto momentum = std::hypot(px, py, pz);
+  if (momentum == 0.f || !std::isfinite(momentum)) {
+    return std::numeric_limits<float>::infinity();
+  }
+  return std::hypot((pvY - y) * pz - (pvZ - z) * py, (pvX - x) * pz - (pvZ - z) * px, (pvX - x) * py - (pvY - y) * px) / momentum;
 }
 
 /// Basic selection of V0 candidates
@@ -503,20 +549,24 @@ bool buildAndSelectV0(const Coll& collision, const std::array<int, 3>& dDaughter
   return true;
 }
 
-/// Basic selection of V0 candidates
+/// Reconstruct and select a photon conversion
 /// \param collision is the current collision
 /// \param dauTracks are the v0 daughter tracks
 /// \param dDaughtersIds are the IDs of the D meson daughter tracks
-/// \param cfgV0Cuts are the cuts to be applied to the V0
+/// \param cfgGammaCuts are the photon conversion selections
 /// \param v0 is the V0 candidate
 /// \param matCorr is the material correction type to be used in the track propagation
-/// \param bz is the magnetic field
 /// \param vDriftMgr is the TPC velocity drift manager
 /// \param rejectPairsWithCommonDaughter is a flag to activate rejection of pairs sharing a daughter track
-/// \return a bitmap with mass hypotesis if passes all cuts
+/// \param registry records the conversion cut flow per D and V0 combination
+/// \return true if the conversion passes all selections
 template <class BCs, class Colls, typename Coll, typename Tr, typename Cuts>
-bool buildAndSelectGamma(const Coll& collision, const std::array<int, 3>& dDaughtersIds, const std::array<Tr, 2>& dauTracks, const Cuts& cfgGammaCuts, HfResoCandidateV0& v0, o2::base::Propagator::MatCorrType const& matCorr, o2::aod::common::TPCVDriftManager* vDriftMgr, bool rejectPairsWithCommonDaughter)
+bool buildAndSelectGamma(const Coll& collision, const std::array<int, 3>& dDaughtersIds, const std::array<Tr, 2>& dauTracks, const Cuts& cfgGammaCuts, HfResoCandidateV0& v0, o2::base::Propagator::MatCorrType const& matCorr, o2::aod::common::TPCVDriftManager* vDriftMgr, bool rejectPairsWithCommonDaughter, o2::framework::HistogramRegistry& registry)
 {
+  const auto fillStep = [&registry](GammaCut step) {
+    registry.fill(HIST("hGammaCutFlow"), static_cast<int>(step));
+  };
+  fillStep(GammaCut::Input);
   const auto& trackPos = dauTracks[0];
   const auto& trackNeg = dauTracks[1];
   if (trackPos.sign() * trackNeg.sign() > 0) { // reject same sign pair
@@ -531,43 +581,57 @@ bool buildAndSelectGamma(const Coll& collision, const std::array<int, 3>& dDaugh
   if (o2::pwgem::photonmeson::isITSonlyTrack(trackNeg) && !trackPos.hasITS()) {
     return false;
   }
+  fillStep(GammaCut::DaughterPair);
 
   // single-tracks selection
   if (!selectV0Daughter(trackPos, dDaughtersIds, cfgGammaCuts, rejectPairsWithCommonDaughter) || !selectV0Daughter(trackNeg, dDaughtersIds, cfgGammaCuts, rejectPairsWithCommonDaughter)) {
     return false;
   }
+  fillStep(GammaCut::TrackSelection);
   if ((trackPos.hasTPC() && std::abs(trackPos.tpcNSigmaEl()) > cfgGammaCuts.nSigmaTpcEl.value) || (trackNeg.hasTPC() && std::abs(trackNeg.tpcNSigmaEl()) > cfgGammaCuts.nSigmaTpcEl.value)) {
     return false;
   }
+  fillStep(GammaCut::ElectronPid);
 
-  std::array<float, 2> dcaInfo{};
-  auto trackParPos = getTrackParCov(trackPos);
-  if (o2::pwgem::photonmeson::isTPConlyTrack(trackPos) && !vDriftMgr->moveTPCTrack<BCs, Colls>(collision, trackPos, trackParPos)) {
-    LOGP(error, "failed correction for positive tpc track");
+  const auto correctTpcLeg = [&](const auto& track, auto& trackPar) {
+    if (!o2::pwgem::photonmeson::isTPConlyTrack(track) || !(track.flags() & o2::aod::track::TrackFlags::TrackTimeAsym)) {
+      return true;
+    }
+    if (!std::isfinite(collision.collisionTimeRes())) {
+      return false;
+    }
+    // The drift correction needs both BC indices when translating track time between collisions.
+    if (collision.collisionTimeRes() >= 0.f &&
+        (!track.has_collision() || !collision.has_foundBC() || !track.template collision_as<Colls>().has_foundBC())) {
+      return false;
+    }
+    return vDriftMgr->moveTPCTrack<BCs, Colls>(collision, track, trackPar);
+  };
+  auto trackParPropPos = getTrackParCov(trackPos);
+  auto trackParPropNeg = getTrackParCov(trackNeg);
+  if (!correctTpcLeg(trackPos, trackParPropPos) || !correctTpcLeg(trackNeg, trackParPropNeg)) {
     return false;
   }
-  auto trackParPropPos = trackParPos;
+  fillStep(GammaCut::TpcDrift);
+
+  std::array<float, 2> dcaPos{}, dcaNeg{};
   trackParPropPos.setPID(o2::track::PID::Electron);
-  o2::base::Propagator::Instance()->propagateToDCABxByBz({collision.posX(), collision.posY(), collision.posZ()}, trackParPropPos, 2.f, matCorr, &dcaInfo);
-  auto trackPosDcaXY = dcaInfo[0];
-
-  auto trackParNeg = getTrackParCov(trackNeg);
-  if (o2::pwgem::photonmeson::isTPConlyTrack(trackNeg) && !vDriftMgr->moveTPCTrack<BCs, Colls>(collision, trackNeg, trackParNeg)) {
-    LOGP(error, "failed correction for negative tpc track");
+  trackParPropNeg.setPID(o2::track::PID::Electron);
+  auto* propagator = o2::base::Propagator::Instance();
+  if (!propagator->propagateToDCABxByBz({collision.posX(), collision.posY(), collision.posZ()}, trackParPropPos, 2.f, matCorr, &dcaPos) ||
+      !propagator->propagateToDCABxByBz({collision.posX(), collision.posY(), collision.posZ()}, trackParPropNeg, 2.f, matCorr, &dcaNeg)) {
     return false;
   }
-  auto trackParPropNeg = trackParNeg;
-  trackParPropNeg.setPID(o2::track::PID::Electron);
-  o2::base::Propagator::Instance()->propagateToDCABxByBz({collision.posX(), collision.posY(), collision.posZ()}, trackParPropNeg, 2.f, matCorr, &dcaInfo);
-  auto trackNegDcaXY = dcaInfo[0];
+  fillStep(GammaCut::Propagation);
 
   // daughters DCA to V0's collision primary vertex
-  if (std::fabs(trackPosDcaXY) < cfgGammaCuts.dcaMaxDauToPv.value || std::fabs(trackNegDcaXY) < cfgGammaCuts.dcaMaxDauToPv.value) {
+  if (std::fabs(dcaPos[0]) < cfgGammaCuts.dcaMaxDauToPv.value || std::fabs(dcaNeg[0]) < cfgGammaCuts.dcaMaxDauToPv.value) {
     return false;
   }
+  fillStep(GammaCut::DaughterDcaToPv);
 
   std::array<float, 3> gammaVtx = {0.f, 0.f, 0.f};
-  Vtx_recalculationParCov(o2::base::Propagator::Instance(), trackParPropPos, trackParPropNeg, gammaVtx, matCorr);
+  Vtx_recalculationParCov(propagator, trackParPropPos, trackParPropNeg, gammaVtx, matCorr);
   float radiusXy = std::hypot(gammaVtx[0], gammaVtx[1]);
   const float maxX{83.1f};    // max X for track IU
   const float marginTpc{7.f}; // margin for r cut in cm
@@ -577,6 +641,7 @@ bool buildAndSelectGamma(const Coll& collision, const std::array<int, 3>& dDaugh
   if (radiusXy < std::fabs(gammaVtx[2]) * std::tan(2 * std::atan(std::exp(-cfgGammaCuts.etaMax.value))) - marginTpc) {
     return false; // RZ line cut
   }
+  fillStep(GammaCut::InitialRZ);
 
   // vertex reconstruction
   KFPTrack kfpTrackPos = createKFPTrackFromTrackParCov(trackParPropPos, trackPos.sign(), trackPos.tpcNClsFound(), trackPos.tpcChi2NCl());
@@ -589,15 +654,16 @@ bool buildAndSelectGamma(const Coll& collision, const std::array<int, 3>& dDaugh
   gamma.SetConstructMethod(2);
   gamma.Construct(gammaDaughters.data(), 2);
   KFPVertex kfpVertex = createKFPVertexFromCollision(collision);
-  KFParticle KFPV(kfpVertex);
+  KFParticle kfPv(kfpVertex);
 
   // Transport the gamma to the recalculated decay vertex
   KFParticle gammaDecayVtx = gamma; // with respect to (0,0,0)
   gammaDecayVtx.TransportToPoint(gammaVtx.data());
-  v0.cosPA = cpaFromKF(gammaDecayVtx, KFPV);
+  v0.cosPA = cpaFromKF(gammaDecayVtx, kfPv);
   if (v0.cosPA < cfgGammaCuts.cosPa.value) {
     return false;
   }
+  fillStep(GammaCut::CosPa);
 
   v0.pos = {gammaDecayVtx.GetX(), gammaDecayVtx.GetY(), gammaDecayVtx.GetZ()};
   v0.radius = std::hypot(gammaDecayVtx.GetX(), gammaDecayVtx.GetY());
@@ -607,18 +673,21 @@ bool buildAndSelectGamma(const Coll& collision, const std::array<int, 3>& dDaugh
   if (v0.radius < std::fabs(gammaDecayVtx.GetZ()) * std::tan(2 * std::atan(std::exp(-cfgGammaCuts.etaMax.value))) - marginTpc) {
     return false; // RZ line cut
   }
+  fillStep(GammaCut::KfRZ);
   if (v0.radius < cfgGammaCuts.radiusMin.value || cfgGammaCuts.radiusMax.value < v0.radius) {
     return false;
   }
+  fillStep(GammaCut::Radius);
 
   const float minRadTpcOnly{16.f};
   if ((!trackNeg.hasITS() && !trackPos.hasITS()) && v0.radius < minRadTpcOnly) { // TPConly tracks can detect conversion points larger than minRadTpcOnly.
     return false;
   }
+  fillStep(GammaCut::TpcOnlyRadius);
 
   // Apply a topological constraint of the gamma to the PV. Parameters will be given at the primary vertex.
   KFParticle gammaPvConstr = gamma;
-  gammaPvConstr.SetProductionVertex(KFPV);
+  gammaPvConstr.SetProductionVertex(kfPv);
   v0.mom = RecoDecay::pVec(std::array{gammaPvConstr.GetPx(), gammaPvConstr.GetPy(), gammaPvConstr.GetPz()});
   v0.pT = std::hypot(v0.mom[0], v0.mom[1]);
   if (v0.pT < cfgGammaCuts.ptMin.value) {
@@ -627,10 +696,12 @@ bool buildAndSelectGamma(const Coll& collision, const std::array<int, 3>& dDaugh
   if (o2::pwgem::photonmeson::isITSonlyTrack(trackNeg) && o2::pwgem::photonmeson::isITSonlyTrack(trackPos) && v0.pT > cfgGammaCuts.ptMaxItsOnly.value) {
     return false;
   }
+  fillStep(GammaCut::PhotonPt);
   v0.eta = RecoDecay::eta(v0.mom);
   if (std::abs(v0.eta) > cfgGammaCuts.etaMax.value) {
     return false;
   }
+  fillStep(GammaCut::PhotonEta);
 
   KFParticle kfPartDecayVtxPos = kfPartPos;            // Don't set Primary Vertex
   KFParticle kfPartDecayVtxNeg = kfPartNeg;            // Don't set Primary Vertex
@@ -646,6 +717,7 @@ bool buildAndSelectGamma(const Coll& collision, const std::array<int, 3>& dDaugh
   if (o2::pwgem::photonmeson::isITSonlyTrack(trackNeg) && std::hypot(v0.momNeg[0], v0.momNeg[1]) > ptItsOnlyMax) {
     return false;
   }
+  fillStep(GammaCut::ItsOnlyPt);
 
   const float maxRItsMft{66.f};
   if (!trackNeg.hasITS() && !trackPos.hasITS()) { // V0s with TPConly-TPConly
@@ -669,6 +741,7 @@ bool buildAndSelectGamma(const Coll& collision, const std::array<int, 3>& dDaugh
       }
     }
   }
+  fillStep(GammaCut::DaughterDca);
 
   // v0 DCA to primary vertex
   v0.dcaV0ToPv = calculateDCAStraightToPV(
@@ -680,14 +753,16 @@ bool buildAndSelectGamma(const Coll& collision, const std::array<int, 3>& dDaugh
   if (std::abs(v0.dcaV0ToPv) > cfgGammaCuts.dcaPv.value) {
     return false;
   }
+  fillStep(GammaCut::PhotonDca);
 
-  // distinguish V0 hypotheses
+  // Inspect the conversion topology before the Armenteros-Podolanski selection.
   v0.alpha = alphaAP(v0.mom, v0.momPos, v0.momNeg);
   v0.qt = qtAP(v0.momPos, v0.momNeg);
-  ;
+  registry.fill(HIST("hGammaQtVsRadiusBeforeAP"), v0.radius, v0.qt);
   if (!checkAP(v0.alpha, v0.qt, cfgGammaCuts.alphaApMax.value, cfgGammaCuts.qtApMax.value)) { // store only photon conversions
     return false;
   }
+  fillStep(GammaCut::Armenteros);
   v0.v0Type = BIT(BachelorType::Gamma);
   return true;
 }
@@ -1695,10 +1770,10 @@ void runDataCreation(Coll const& collision,
       for (const auto& gamma : bachelorV0s) {
         auto trackPos = tracksIU.rawIteratorAt(gamma.posTrackId());
         auto trackNeg = tracksIU.rawIteratorAt(gamma.negTrackId());
-        // Apply selsection
+        // Apply conversion selection
         auto gammaDauTracks = std::array{trackPos, trackNeg};
         HfResoCandidateV0 candGamma;
-        if (!buildAndSelectGamma<BCs, Colls>(collision, prongIdsD, gammaDauTracks, cfgGammaCuts, candGamma, matCorr, vDriftMgr, rejectPairsWithCommonDaughter)) {
+        if (!buildAndSelectGamma<BCs, Colls>(collision, prongIdsD, gammaDauTracks, cfgGammaCuts, candGamma, matCorr, vDriftMgr, rejectPairsWithCommonDaughter, registry)) {
           continue;
         }
         // Get single track variables

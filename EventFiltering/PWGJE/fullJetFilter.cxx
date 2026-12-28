@@ -194,7 +194,7 @@ struct fullJetFilter {
   int lastRun = -1;
   EMCALHWTriggerConfiguration mHardwareTriggerConfig = EMCALHWTriggerConfiguration::UNKNOWN;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   void init(o2::framework::InitContext&)
   {
@@ -666,7 +666,7 @@ struct fullJetFilter {
       }
     }
 
-    std::array<bool, kCategories> keepEvent;
+    std::array<bool, kCategories> keepEvent{};
     std::fill(keepEvent.begin(), keepEvent.end(), false);
 
     if (!b_IgnoreEmcalFlag && !hasEMCALData(collision)) {

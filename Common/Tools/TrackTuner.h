@@ -85,10 +85,10 @@ struct TrackTuner : o2::framework::ConfigurableGroup {
   bool updateCurvatureIU = false; // To update the track parameter Q/Pt in trackIU table, particularly used for V0 mass width dependence on Q/Pt
   bool updatePulls = false;
   bool isInputFileFromCCDB = false;   // query input file from CCDB or local folder
-  std::string pathInputFile{};        // Path to file containing DCAxy, DCAz graphs from data and MC
-  std::string nameInputFile{};        // Name of the file containing DCAxy, DCAz graphs from data and MC
-  std::string pathFileQoverPt{};      // Path to file containing Q/Pt correction graphs from data and MC (only one proxy provided, i.e. D0 sigma graphs from data and MC)
-  std::string nameFileQoverPt{};      // file name containing Q/Pt correction graphs from data and MC
+  std::string pathInputFile;          // Path to file containing DCAxy, DCAz graphs from data and MC
+  std::string nameInputFile;          // Name of the file containing DCAxy, DCAz graphs from data and MC
+  std::string pathFileQoverPt;        // Path to file containing Q/Pt correction graphs from data and MC (only one proxy provided, i.e. D0 sigma graphs from data and MC)
+  std::string nameFileQoverPt;        // file name containing Q/Pt correction graphs from data and MC
   bool usePvRefitCorrections = false; // establish whether to use corrections obtained with or w/o PV refit
   float qOverPtMC = -1.;              // 1/pt MC
   float qOverPtData = -1.;            // 1/pt data
@@ -99,7 +99,7 @@ struct TrackTuner : o2::framework::ConfigurableGroup {
   int nPhiBins = 1;
   int runNumber = 0; // first run number considered in analysis (useful only if autoDetectDcaCalib = true)
   bool areGraphsConfigured = false;
-  std::string outputString{};
+  std::string outputString;
 
   std::map<std::string, std::string> metadata;
 
@@ -782,7 +782,7 @@ struct TrackTuner : o2::framework::ConfigurableGroup {
     // get phibin
     double phiMC = mcparticle.phi();
     if (phiMC < 0.) {
-      phiMC += o2::constants::math::TwoPI;                                    // 2 * std::numbers::pi;//
+      phiMC += o2::constants::math::TwoPI; // 2 * std::numbers::pi;//
     }
     int phiBin = phiMC / (o2::constants::math::TwoPI + 0.0000001) * nPhiBins; // 0.0000001 just a numerical protection
 

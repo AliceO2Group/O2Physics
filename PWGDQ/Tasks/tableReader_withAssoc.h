@@ -1610,6 +1610,7 @@ struct AnalysisSameEventPairing {
   int fNPairCuts = 0;
   int fNPairPerEvent = 0;
   std::vector<int> fMixNSelEdges;
+  std::map<int, int> fNSelPerCut;
 
   bool fEnableBarrelMixingHistos = false;
   bool fEnableBarrelHistos = false;
@@ -2193,13 +2194,20 @@ struct AnalysisSameEventPairing {
       if constexpr (TPairType == VarManager::kDecayToEE || TPairType == VarManager::kDecayToPiPi || TPairType == VarManager::kDecayToKchKch || TPairType == VarManager::kDecayToPrAPr) {
         // number of tracks passing the pairing filter
         int nSel = 0;
+        fNSelPerCut.clear();
         for (auto const& a : groupedAssocs) {
           if (a.isBarrelSelected_raw() & a.isBarrelSelectedPrefilter_raw() & fTrackFilterMask) {
             nSel++;
           }
+          for (int icut = 0; icut < fNCutsBarrel; icut++) {
+            if (a.isBarrelSelected_raw() & a.isBarrelSelectedPrefilter_raw() & (static_cast<uint32_t>(1) << icut)) {
+              fNSelPerCut[icut]++;
+            }
+          }
         }
         VarManager::fgValues[VarManager::kNSelTracksForPairing] = nSel;
       }
+      float nSelEvent = VarManager::fgValues[VarManager::kNSelTracksForPairing]; // value for the per-event QA histograms
 
       if (fConfigOptions.useFlowReso) {
         if (ResoFlowSP == nullptr || ResoFlowEP == nullptr) {
@@ -2208,14 +2216,18 @@ struct AnalysisSameEventPairing {
         VarManager::FillEventFlowResoFactor(ResoFlowSP, ResoFlowEP);
       }
       int mixingCategory = -1;
+      const int nNSelClasses = fMixNSelEdges.empty() ? 1 : static_cast<int>(fMixNSelEdges.size()) - 1;
+      std::map<int, uint32_t> nSelClassMasks;
       if (fConfigRunMixingAcrossTFs) {
         mixingCategory = fMixingHandler.FindEventCategory(dqtablereader_helpers::varValues());
-        // mix only events in the same class of cfgMixingNSelEdges
-        if (mixingCategory >= 0 && !fMixNSelEdges.empty()) {
-          const int nSel = static_cast<int>(VarManager::fgValues[VarManager::kNSelTracksForPairing]);
-          const int nSelClassIndex = static_cast<int>(std::upper_bound(fMixNSelEdges.begin(), fMixNSelEdges.end(), nSel) - fMixNSelEdges.begin()) - 1;
-          const int nNSelClasses = static_cast<int>(fMixNSelEdges.size()) - 1;
-          mixingCategory = (nSelClassIndex >= 0 && nSelClassIndex < nNSelClasses) ? mixingCategory * nNSelClasses + nSelClassIndex : -1;
+        // mix only events in the same class of cfgMixingNSelEdges (one class if not set), separately for each track cut
+        if constexpr (TPairType == VarManager::kDecayToEE || TPairType == VarManager::kDecayToPiPi || TPairType == VarManager::kDecayToKchKch || TPairType == VarManager::kDecayToPrAPr) {
+          for (int icut = 0; icut < fNCutsBarrel; icut++) {
+            const int nSelClassIndex = fMixNSelEdges.empty() ? 0 : static_cast<int>(std::upper_bound(fMixNSelEdges.begin(), fMixNSelEdges.end(), fNSelPerCut[icut]) - fMixNSelEdges.begin()) - 1;
+            if ((fTrackFilterMask & (static_cast<uint32_t>(1) << icut)) && nSelClassIndex >= 0 && nSelClassIndex < nNSelClasses) {
+              nSelClassMasks[nSelClassIndex] |= (static_cast<uint32_t>(1) << icut);
+            }
+          }
         }
       }
 
@@ -2515,6 +2527,9 @@ struct AnalysisSameEventPairing {
 
         for (int icut = 0; icut < ncuts; icut++) {
           if (twoTrackFilter & (static_cast<uint32_t>(1) << icut)) {
+            if constexpr (TPairType == VarManager::kDecayToEE || TPairType == VarManager::kDecayToPiPi || TPairType == VarManager::kDecayToKchKch || TPairType == VarManager::kDecayToPrAPr) {
+              VarManager::fgValues[VarManager::kNSelTracksForPairing] = fNSelPerCut[icut];
+            }
             isAmbiInBunch = (twoTrackFilter & (static_cast<uint32_t>(1) << 28)) || (twoTrackFilter & (static_cast<uint32_t>(1) << 29));
             isAmbiOutOfBunch = (twoTrackFilter & (static_cast<uint32_t>(1) << 30)) || (twoTrackFilter & (static_cast<uint32_t>(1) << 31));
             isUnambiguous = !(isAmbiInBunch || isAmbiOutOfBunch);
@@ -2672,6 +2687,7 @@ struct AnalysisSameEventPairing {
 
             for (int icut = 0; icut < ncuts; icut++) {
               if (twoTrackFilter & (static_cast<uint32_t>(1) << icut)) {
+                VarManager::fgValues[VarManager::kNSelTracksForPairing] = fNSelPerCut[icut];
                 isAmbiInBunch = (twoTrackFilter & (static_cast<uint32_t>(1) << 28)) || (twoTrackFilter & (static_cast<uint32_t>(1) << 29));
                 isAmbiOutOfBunch = (twoTrackFilter & (static_cast<uint32_t>(1) << 30)) || (twoTrackFilter & (static_cast<uint32_t>(1) << 31));
                 isUnambiguous = !(isAmbiInBunch || isAmbiOutOfBunch);
@@ -2720,11 +2736,12 @@ struct AnalysisSameEventPairing {
         // end
       } // end loop over pairs of track associations
       VarManager::fgValues[VarManager::kNPairsPerEvent] = fNPairPerEvent;
+      VarManager::fgValues[VarManager::kNSelTracksForPairing] = nSelEvent;
       if (fEnableBarrelHistos && fConfigQA) {
         fHistMan->FillHistClass("PairingSEQA", dqtablereader_helpers::varValues());
       }
 
-      if (fConfigRunMixingAcrossTFs) {
+      for (auto const& [nSelClassIndex, nSelClassMask] : nSelClassMasks) {
         // run event mixing across TFs
         if (mixingCategory < 0) {
           continue;
@@ -2737,7 +2754,7 @@ struct AnalysisSameEventPairing {
         uint32_t trackFilterForMixing = 0;
         for (auto const& assoc : groupedAssocs) {
           if constexpr (TPairType == VarManager::kDecayToEE || TPairType == VarManager::kDecayToPiPi || TPairType == VarManager::kDecayToKchKch || TPairType == VarManager::kDecayToPrAPr) {
-            trackFilterForMixing = assoc.isBarrelSelected_raw() & assoc.isBarrelSelectedPrefilter_raw() & fTrackFilterMask;
+            trackFilterForMixing = assoc.isBarrelSelected_raw() & assoc.isBarrelSelectedPrefilter_raw() & nSelClassMask;
             if (!trackFilterForMixing) {
               continue;
             }
@@ -2754,7 +2771,7 @@ struct AnalysisSameEventPairing {
           continue;
         }
         // 2) run the mixing with the events in the pool corresponding to this event
-        auto& pool = fMixingHandler.GetPool(mixingCategory);
+        auto& pool = fMixingHandler.GetPool(mixingCategory * nNSelClasses + nSelClassIndex);
         int nMEPairs = 0;
         for (auto const& poolEvent : pool.GetEvents()) {
           // fill the two event quantities
@@ -2771,6 +2788,7 @@ struct AnalysisSameEventPairing {
               nMEPairs++;
               for (int icut = 0; icut < ncuts; icut++) {
                 if (mixedTwoTrackFilter & (static_cast<uint32_t>(1) << icut)) {
+                  VarManager::fgValues[VarManager::kNSelTracksForPairing] = fNSelPerCut[icut];
                   if (fConfigQA) {
                     fHistMan->FillHistClass(Form("PairsBarrelMEPM_%s", fTrackCuts[icut].Data()), dqtablereader_helpers::varValues());
                   }
@@ -2785,6 +2803,7 @@ struct AnalysisSameEventPairing {
                   VarManager::FillPairRotation_ME(t2, t1, irot);
                   for (int icut = 0; icut < ncuts; icut++) {
                     if (mixedTwoTrackFilter & (static_cast<uint32_t>(1) << icut)) {
+                      VarManager::fgValues[VarManager::kNSelTracksForPairing] = fNSelPerCut[icut];
                       fHistMan->FillHistClass(Form("PairsBarrelTR_MEPM_%s", fTrackCuts[icut].Data()), dqtablereader_helpers::varValues());
                     }
                   }
@@ -2802,6 +2821,7 @@ struct AnalysisSameEventPairing {
               nMEPairs++;
               for (int icut = 0; icut < ncuts; icut++) {
                 if (mixedTwoTrackFilter & (static_cast<uint32_t>(1) << icut)) {
+                  VarManager::fgValues[VarManager::kNSelTracksForPairing] = fNSelPerCut[icut];
                   if (fConfigQA) {
                     fHistMan->FillHistClass(Form("PairsBarrelMEPP_%s", fTrackCuts[icut].Data()), dqtablereader_helpers::varValues());
                   }
@@ -2821,6 +2841,7 @@ struct AnalysisSameEventPairing {
               nMEPairs++;
               for (int icut = 0; icut < ncuts; icut++) {
                 if (mixedTwoTrackFilter & (static_cast<uint32_t>(1) << icut)) {
+                  VarManager::fgValues[VarManager::kNSelTracksForPairing] = fNSelPerCut[icut];
                   if (fConfigQA) {
                     fHistMan->FillHistClass(Form("PairsBarrelMEPM_%s", fTrackCuts[icut].Data()), dqtablereader_helpers::varValues());
                   }
@@ -2834,6 +2855,7 @@ struct AnalysisSameEventPairing {
                   VarManager::FillPairRotation_ME(t2, t1, irot);
                   for (int icut = 0; icut < ncuts; icut++) {
                     if (mixedTwoTrackFilter & (static_cast<uint32_t>(1) << icut)) {
+                      VarManager::fgValues[VarManager::kNSelTracksForPairing] = fNSelPerCut[icut];
                       fHistMan->FillHistClass(Form("PairsBarrelTR_MEPM_%s", fTrackCuts[icut].Data()), dqtablereader_helpers::varValues());
                     }
                   }
@@ -2851,6 +2873,7 @@ struct AnalysisSameEventPairing {
               nMEPairs++;
               for (int icut = 0; icut < ncuts; icut++) {
                 if (mixedTwoTrackFilter & (static_cast<uint32_t>(1) << icut)) {
+                  VarManager::fgValues[VarManager::kNSelTracksForPairing] = fNSelPerCut[icut];
                   if (fConfigQA) {
                     fHistMan->FillHistClass(Form("PairsBarrelMEMM_%s", fTrackCuts[icut].Data()), dqtablereader_helpers::varValues());
                   }
@@ -2861,6 +2884,7 @@ struct AnalysisSameEventPairing {
         }
         if (fEnableBarrelMixingHistos && fConfigQA) {
           VarManager::fgValues[VarManager::kNPairsPerEvent] = nMEPairs;
+          VarManager::fgValues[VarManager::kNSelTracksForPairing] = nSelEvent;
           fHistMan->FillHistClass("PairingMEQA", dqtablereader_helpers::varValues());
         }
         // 3) add the current event to the pool
@@ -2871,7 +2895,7 @@ struct AnalysisSameEventPairing {
   }
 
   template <int TPairType, uint32_t TEventFillMap, typename TAssoc1, typename TAssoc2, typename TTracks1, typename TTracks2>
-  void runMixedPairing(TAssoc1 const& assocs1, TAssoc2 const& assocs2, TTracks1 const& /*tracks1*/, TTracks2 const& /*tracks2*/)
+  void runMixedPairing(TAssoc1 const& assocs1, TAssoc2 const& assocs2, TTracks1 const& /*tracks1*/, TTracks2 const& /*tracks2*/, uint32_t trackFilterForMixing)
   {
     std::map<int, std::vector<TString>> histNames = fTrackHistNames;
     int pairSign = 0;
@@ -2880,7 +2904,7 @@ struct AnalysisSameEventPairing {
     for (auto const& a1 : assocs1) {
       for (auto const& a2 : assocs2) {
         if constexpr (TPairType == VarManager::kDecayToEE || TPairType == VarManager::kDecayToPiPi || TPairType == VarManager::kDecayToKchKch || TPairType == VarManager::kDecayToPrAPr) {
-          twoTrackFilter = a1.isBarrelSelected_raw() & a2.isBarrelSelected_raw() & a1.isBarrelSelectedPrefilter_raw() & a2.isBarrelSelectedPrefilter_raw() & fTrackFilterMask;
+          twoTrackFilter = a1.isBarrelSelected_raw() & a2.isBarrelSelected_raw() & a1.isBarrelSelectedPrefilter_raw() & a2.isBarrelSelectedPrefilter_raw() & trackFilterForMixing;
           if (!twoTrackFilter) { // the tracks must have at least one filter bit in common to continue
             continue;
           }
@@ -2975,6 +2999,9 @@ struct AnalysisSameEventPairing {
           if (!(twoTrackFilter & (static_cast<uint32_t>(1) << icut))) {
             continue; // cut not passed
           }
+          if constexpr (TPairType == VarManager::kDecayToEE || TPairType == VarManager::kDecayToPiPi || TPairType == VarManager::kDecayToKchKch || TPairType == VarManager::kDecayToPrAPr) {
+            VarManager::fgValues[VarManager::kNSelTracksForPairing] = fNSelPerCut[icut];
+          }
           isAmbiInBunch = (twoTrackFilter & (static_cast<uint32_t>(1) << 28)) || (twoTrackFilter & (static_cast<uint32_t>(1) << 29));
           isAmbiOutOfBunch = (twoTrackFilter & (static_cast<uint32_t>(1) << 30)) || (twoTrackFilter & (static_cast<uint32_t>(1) << 31));
           isUnambiguous = !((twoTrackFilter & (static_cast<uint32_t>(1) << 28)) || (twoTrackFilter & (static_cast<uint32_t>(1) << 29)) || (twoTrackFilter & (static_cast<uint32_t>(1) << 30)) || (twoTrackFilter & (static_cast<uint32_t>(1) << 31)));
@@ -3047,7 +3074,6 @@ struct AnalysisSameEventPairing {
   void runSameSideMixing(TEvents& events, TAssocs const& assocs, TTracks const& tracks, o2::framework::Preslice<TAssocs>& preSlice)
   {
     if (ResoFlowSP == nullptr || ResoFlowEP == nullptr) {
-      LOG(info) << "Flow resolution objects not set, flow will not be filled for mixed events";
       if (events.size() > 0) {
         initParamsFromCCDB(events.begin().timestamp(), events.begin().runNumber(), false);
       }
@@ -3056,42 +3082,71 @@ struct AnalysisSameEventPairing {
     int mixingDepth = fConfigMixingDepth.value;
     fAmbiguousPairs.clear();
     if constexpr (TPairType == VarManager::kDecayToEE || TPairType == VarManager::kDecayToPiPi || TPairType == VarManager::kDecayToKchKch || TPairType == VarManager::kDecayToPrAPr) {
-      if (!fMixNSelEdges.empty()) {
-        // mix only events in the same class of cfgMixingNSelEdges
-        const int nNSelClasses = static_cast<int>(fMixNSelEdges.size()) - 1;
-        std::map<int, std::vector<decltype(events.begin())>> nSelPools;
-        // fill the pools with events
-        for (auto const& event : events) {
-          int nSel = 0;
-          for (auto const& a : assocs.sliceBy(preSlice, event.globalIndex())) {
-            if (a.isBarrelSelected_raw() & a.isBarrelSelectedPrefilter_raw() & fTrackFilterMask) {
-              nSel++;
-            }
-          }
-          const int nSelClassIndex = static_cast<int>(std::upper_bound(fMixNSelEdges.begin(), fMixNSelEdges.end(), nSel) - fMixNSelEdges.begin()) - 1;
-          if (nSelClassIndex >= 0 && nSelClassIndex < nNSelClasses && event.mixingHash() >= 0) {
-            nSelPools[event.mixingHash() * nNSelClasses + nSelClassIndex].push_back(event);
-          }
-        }
-        // same sliding window as selfCombinations
-        for (auto const& [key, poolEvents] : nSelPools) {
-          for (size_t i = 0; i < poolEvents.size(); i++) {
-            for (size_t j = i + 1; j < poolEvents.size() && j <= i + static_cast<size_t>(mixingDepth); j++) {
-              mixTwoEvents<TPairType, TEventFillMap>(poolEvents[i], poolEvents[j], events, assocs, tracks, preSlice);
-            }
-          }
-        }
+      if (mixingDepth <= 0) { // nothing to mix
         return;
       }
+      // mix only events in the same class of cfgMixingNSelEdges (one class if not set), separately for each track cut
+      const int nNSelClasses = fMixNSelEdges.empty() ? 1 : static_cast<int>(fMixNSelEdges.size()) - 1;
+      std::map<int, std::vector<decltype(events.begin())>> nSelPools;
+      std::map<int, std::vector<uint32_t>> nSelPoolMasks;
+      // fill the pools with events
+      for (auto const& event : events) {
+        fNSelPerCut.clear();
+        for (auto const& a : assocs.sliceBy(preSlice, event.globalIndex())) {
+          for (int icut = 0; icut < fNCutsBarrel; icut++) {
+            if (a.isBarrelSelected_raw() & a.isBarrelSelectedPrefilter_raw() & (static_cast<uint32_t>(1) << icut)) {
+              fNSelPerCut[icut]++;
+            }
+          }
+        }
+        std::map<int, uint32_t> nSelClassMasks;
+        for (int icut = 0; icut < fNCutsBarrel; icut++) {
+          const int nSelClassIndex = fMixNSelEdges.empty() ? 0 : static_cast<int>(std::upper_bound(fMixNSelEdges.begin(), fMixNSelEdges.end(), fNSelPerCut[icut]) - fMixNSelEdges.begin()) - 1;
+          // events without selected tracks for this cut are not added to the pool
+          if ((fTrackFilterMask & (static_cast<uint32_t>(1) << icut)) && fNSelPerCut[icut] > 0 && nSelClassIndex >= 0 && nSelClassIndex < nNSelClasses && event.mixingHash() >= 0) {
+            nSelClassMasks[nSelClassIndex] |= (static_cast<uint32_t>(1) << icut);
+          }
+        }
+        for (auto const& [nSelClassIndex, nSelClassMask] : nSelClassMasks) {
+          const int poolKey = event.mixingHash() * nNSelClasses + nSelClassIndex;
+          nSelPools[poolKey].push_back(event);
+          nSelPoolMasks[poolKey].push_back(nSelClassMask);
+        }
+      }
+      // same sliding window as selfCombinations, with the mixing depth counted for each track cut
+      for (auto const& [key, poolEvents] : nSelPools) {
+        auto& poolMasks = nSelPoolMasks[key];
+        for (size_t i = 0; i < poolEvents.size(); i++) {
+          uint32_t trackFilter1 = poolMasks[i];
+          std::map<int, int> nMixedPerCut;
+          for (size_t j = i + 1; j < poolEvents.size() && trackFilter1; j++) {
+            uint32_t trackFilterForMixing = trackFilter1 & poolMasks[j];
+            if (!trackFilterForMixing) { // the events must have at least one track cut in common to continue
+              continue;
+            }
+            mixTwoEvents<TPairType, TEventFillMap>(poolEvents[i], poolEvents[j], events, assocs, tracks, preSlice, trackFilterForMixing);
+            // increment the counters and remove the track cuts which reached the mixing depth
+            for (int icut = 0; icut < fNCutsBarrel; icut++) {
+              if (trackFilterForMixing & (static_cast<uint32_t>(1) << icut)) {
+                nMixedPerCut[icut]++;
+                if (nMixedPerCut[icut] >= mixingDepth) {
+                  trackFilter1 &= ~(static_cast<uint32_t>(1) << icut);
+                }
+              }
+            }
+          }
+        }
+      }
+      return;
     }
     for (auto const& [event1, event2] : selfCombinations(hashBin, mixingDepth, -1, events, events)) {
-      mixTwoEvents<TPairType, TEventFillMap>(event1, event2, events, assocs, tracks, preSlice);
+      mixTwoEvents<TPairType, TEventFillMap>(event1, event2, events, assocs, tracks, preSlice, fTrackFilterMask);
     }
   }
 
   // mix one pair of events
   template <int TPairType, uint32_t TEventFillMap, typename TEvent, typename TEvents, typename TAssocs, typename TTracks>
-  void mixTwoEvents(TEvent const& event1, TEvent const& event2, TEvents& events, TAssocs const& assocs, TTracks const& tracks, o2::framework::Preslice<TAssocs>& preSlice)
+  void mixTwoEvents(TEvent const& event1, TEvent const& event2, TEvents& events, TAssocs const& assocs, TTracks const& tracks, o2::framework::Preslice<TAssocs>& preSlice, uint32_t trackFilterForMixing)
   {
     VarManager::ResetValues(0, VarManager::kNVars);
     VarManager::FillEvent<TEventFillMap>(event1, dqtablereader_helpers::varValues());
@@ -3106,18 +3161,26 @@ struct AnalysisSameEventPairing {
     VarManager::FillTwoMixEvents<TEventFillMap>(event1, event2);
     if constexpr (TPairType == VarManager::kDecayToEE || TPairType == VarManager::kDecayToPiPi || TPairType == VarManager::kDecayToKchKch || TPairType == VarManager::kDecayToPrAPr) {
       int nSel1 = 0; // number of tracks of event1 passing the pairing filter
+      fNSelPerCut.clear();
       for (auto const& a : assocs1) {
         if (a.isBarrelSelected_raw() & a.isBarrelSelectedPrefilter_raw() & fTrackFilterMask) {
           nSel1++;
         }
+        for (int icut = 0; icut < fNCutsBarrel; icut++) {
+          if (a.isBarrelSelected_raw() & a.isBarrelSelectedPrefilter_raw() & (static_cast<uint32_t>(1) << icut)) {
+            fNSelPerCut[icut]++;
+          }
+        }
       }
       VarManager::fgValues[VarManager::kNSelTracksForPairing] = nSel1;
     }
+    float nSelEvent = VarManager::fgValues[VarManager::kNSelTracksForPairing]; // value for the per-event QA histograms
     if (fConfigOptions.useFlowReso) {
       VarManager::FillTwoMixEventsFlowResoFactor(ResoFlowSP, ResoFlowEP);
     }
-    runMixedPairing<TPairType, TEventFillMap>(assocs1, assocs2, tracks, tracks);
+    runMixedPairing<TPairType, TEventFillMap>(assocs1, assocs2, tracks, tracks, trackFilterForMixing);
     VarManager::fgValues[VarManager::kNPairsPerEvent] = fNPairPerEvent;
+    VarManager::fgValues[VarManager::kNSelTracksForPairing] = nSelEvent;
     if (fEnableBarrelMixingHistos && fConfigQA) {
       fHistMan->FillHistClass("PairingMEQA", dqtablereader_helpers::varValues());
     }
@@ -5110,7 +5173,7 @@ struct AnalysisDileptonTrackTrack {
   o2::framework::OutputObj<THashList> fOutputList{"output"};
 
   o2::framework::Configurable<std::string> fConfigTrackCuts{"cfgTrackCuts", "", "doublets of track cuts in the format cutName1:cutName2,cutName3:cutName4"}; // used for select the tracks from SelectedTracks
-  o2::framework::Configurable<std::string> fConfigDileptonCut{"cfgDiLeptonCut", "pairJpsi2", "Dilepton cut"};
+  o2::framework::Configurable<std::string> fConfigDileptonCut{"cfgDiLeptonCut", "pairJpsi2", "Comma separated list of dilepton cuts"};
   o2::framework::Configurable<std::string> fConfigDileptonCutsJSON{"cfgDileptonCutsJSON", "", "Dilepton cuts in JSON format"};
   o2::framework::Configurable<std::string> fConfigQuadrupletCuts{"cfgQuadrupletCuts", "pairX3872Cut1", "Comma separated list of Dilepton-Track-Track cut"};
   o2::framework::Configurable<std::string> fConfigQuadrupletCutsJSON{"cfgQuadrupletCutsJSON", "", "Quadruplet cuts in JSON format"};
@@ -5118,12 +5181,14 @@ struct AnalysisDileptonTrackTrack {
   o2::framework::Configurable<std::string> fConfigAddJSONHistograms{"cfgAddJSONHistograms", "", "Histograms in JSON format"};
   o2::framework::Configurable<std::string> fConfigAddQuadrupletHistogram{"cfgAddQuadrupletHistogram", "xtojpsipipi", "Comma separated list of histograms"};
   o2::framework::Configurable<std::string> fConfigAddQuadrupletJSONHistograms{"cfgAddQuadrupletJSONHistograms", "", "Histograms in JSON format"};
+  o2::framework::Configurable<bool> fConfigExtraTables{"cfgExtraTables", false, "Produce the extra table with additional information of the quadruplets and their legs"};
 
   o2::framework::Configurable<bool> fConfigSetupFourProngFitter{"cfgSetupFourProngFitter", false, "Use DCA for secondary vertex reconstruction (DCAFitter is used by default)"};
   o2::framework::Configurable<bool> fConfigUseKFVertexing{"cfgUseKFVertexing", false, "Use KF Particle for secondary vertex reconstruction (DCAFitter is used by default)"};
   o2::framework::Configurable<std::string> fConfigGRPmagPath{"cfgGrpmagPath", "GLO/Config/GRPMagField", "CCDB path of the GRPMagField object"};
 
   o2::framework::Produces<o2::aod::DileptonTrackTrackCandidates> DileptonTrackTrackTable;
+  o2::framework::Produces<o2::aod::DileptonTrackTrackCandidatesExtra> DileptonTrackTrackExtraTable;
 
   int fCurrentRun = -1;        // needed to detect if the run changed and trigger update of calibrations etc.
   uint32_t fTrackCutMask1 = 0; // track cut bit mask to be used in the selection of tracks
@@ -5132,8 +5197,8 @@ struct AnalysisDileptonTrackTrack {
   std::vector<TString> fDoubletCutNames;
   std::vector<std::pair<uint32_t, uint32_t>> fDoubletCutMasks;
 
-  AnalysisCompositeCut fDileptonCut{};
-  bool fApplyDileptonCut = false;
+  std::vector<TString> fDileptonCutNames;
+  std::vector<AnalysisCompositeCut> fDileptonCuts;
   std::vector<TString> fQuadrupletCutNames;
   std::vector<AnalysisCompositeCut> fQuadrupletCuts;
   uint32_t fNQuadrupletCuts = 0; // number of quadruplet track cuts
@@ -5234,10 +5299,28 @@ struct AnalysisDileptonTrackTrack {
     fHistMan->SetDefaultVarNames(dqtablereader_helpers::varNames(), dqtablereader_helpers::varUnits());
 
     // get the dilepton cut
+    TString addDileptonCutsStr = fConfigDileptonCutsJSON.value;
+    std::vector<AnalysisCut*> addDileptonCuts;
+    if (addDileptonCutsStr != "") {
+      addDileptonCuts = o2::aod::dqcuts::getCutsFromJSON(addDileptonCutsStr.Data());
+    }
+
     TString configDileptonCutNamesStr = fConfigDileptonCut.value;
-    if (!configDileptonCutNamesStr.IsNull()) {
-      fApplyDileptonCut = true;
-      fDileptonCut = *o2::aod::dqcuts::getCompositeCut(configDileptonCutNamesStr.Data());
+    std::unique_ptr<TObjArray> objArrayDilepton(configDileptonCutNamesStr.Tokenize(","));
+    for (int icut = 0; icut < objArrayDilepton->GetEntries(); ++icut) {
+      TString cutName = objArrayDilepton->At(icut)->GetName();
+      fDileptonCutNames.push_back(cutName);
+      AnalysisCompositeCut* jsonCut = nullptr;
+      for (auto* cut : addDileptonCuts) {
+        if (cutName == cut->GetName()) {
+          jsonCut = dynamic_cast<AnalysisCompositeCut*>(cut);
+          if (!jsonCut) {
+            LOGF(fatal, "JSON-defined dilepton cut %s is not a composite cut", cutName.Data());
+          }
+          break;
+        }
+      }
+      fDileptonCuts.push_back(jsonCut ? *jsonCut : *o2::aod::dqcuts::getCompositeCut(cutName.Data()));
     }
 
     TString addQuadrupletCutsStr = fConfigQuadrupletCutsJSON.value;
@@ -5269,8 +5352,8 @@ struct AnalysisDileptonTrackTrack {
     // One directory for the selected pairs (dileptons) if a cut was requested
     // One directory for each combination of track doublet and quadruplet cuts
     if (!context.mOptions.get<bool>("processDummy")) {
-      if (fApplyDileptonCut) {
-        DefineHistograms(fHistMan, Form("Pairs_%s", configDileptonCutNamesStr.Data()), fConfigAddDileptonHistogram.value.data());
+      for (auto const& cutName : fDileptonCutNames) {
+        DefineHistograms(fHistMan, Form("Pairs_%s", cutName.Data()), fConfigAddDileptonHistogram.value.data());
       }
       for (uint32_t idcut = 0; idcut < fNDoubletCuts; ++idcut) {
         for (uint32_t icut = 0; icut < fNQuadrupletCuts; ++icut) {
@@ -5305,6 +5388,10 @@ struct AnalysisDileptonTrackTrack {
 
     VarManager::SetUseVars(AnalysisCut::fgUsedVars);
     VarManager::SetUseVars(fHistMan->GetUsedVars());
+    VarManager::SetUseVars({VarManager::kDitrackMass, VarManager::kKFMass}); // needed for the table
+    if (fConfigExtraTables.value) {
+      VarManager::SetUseVars({VarManager::kDeltaRLeptonTrackMin}); // needed for the extra table
+    }
     fOutputList.setObject(fHistMan->GetMainHistogramList());
   }
 
@@ -5346,21 +5433,24 @@ struct AnalysisDileptonTrackTrack {
       }
       VarManager::FillTrack<fgDileptonFillMap>(dilepton, fValuesQuadruplet);
 
-      // apply the dilepton cut
-      if (fApplyDileptonCut && !fDileptonCut.isSelected(fValuesQuadruplet)) {
-        continue;
+      // apply the dilepton cuts
+      bool isDileptonSelected = false;
+      for (uint32_t iCut = 0; iCut < fDileptonCuts.size(); iCut++) {
+        if (fDileptonCuts[iCut].isSelected(fValuesQuadruplet)) {
+          isDileptonSelected = true;
+          fHistMan->FillHistClass(Form("Pairs_%s", fDileptonCutNames[iCut].Data()), fValuesQuadruplet);
+        }
       }
-
-      if (fApplyDileptonCut) {
-        fHistMan->FillHistClass(Form("Pairs_%s", fDileptonCut.GetName()), fValuesQuadruplet);
+      if (!fDileptonCuts.empty() && !isDileptonSelected) {
+        continue;
       }
 
       // loop over track pairs
       for (auto const& [a1, a2] : o2::soa::combinations(assocs, assocs)) {
         uint32_t trackSelection1 = 0;
         uint32_t trackSelection2 = 0;
-        trackSelection1 = (a1.isBarrelSelected_raw() & fTrackCutMask1) | (a2.isBarrelSelected_raw() & fTrackCutMask1);
-        trackSelection2 = (a2.isBarrelSelected_raw() & fTrackCutMask2) | (a1.isBarrelSelected_raw() & fTrackCutMask2);
+        trackSelection1 = a1.isBarrelSelected_raw() & (fTrackCutMask1 | fTrackCutMask2);
+        trackSelection2 = a2.isBarrelSelected_raw() & (fTrackCutMask1 | fTrackCutMask2);
         // skip if no tracks were selected
         if (trackSelection1 == 0 || trackSelection2 == 0) {
           continue;
@@ -5379,6 +5469,7 @@ struct AnalysisDileptonTrackTrack {
         if (fConfigSetupFourProngFitter || fConfigUseKFVertexing) {
           VarManager::FillDileptonTrackTrackVertexing<TCandidateType, TEventFillMap, TTrackFillMap>(event, lepton1, lepton2, track1, track2, fValuesQuadruplet);
         }
+        VarManager::FillDileptonTrackTrackTopology<TCandidateType>(lepton1, lepton2, track1, track2, fValuesQuadruplet);
 
         // first loop over the doublet track cuts and make a decision map
         int idCut = 0;
@@ -5392,6 +5483,10 @@ struct AnalysisDileptonTrackTrack {
           if ((trackSelection2 & cutmask->first) && (trackSelection1 & cutmask->second)) {
             idDoubletCutDecision |= (static_cast<uint32_t>(1) << idCut);
           }
+        }
+        // skip if no doublet cut is fulfilled
+        if (idDoubletCutDecision == 0) {
+          continue;
         }
 
         uint32_t CutDecision = 0;
@@ -5454,13 +5549,23 @@ struct AnalysisDileptonTrackTrack {
         // fill table
         DileptonTrackTrackTable(fValuesQuadruplet[VarManager::kQuadMass], fValuesQuadruplet[VarManager::kQuadPt], fValuesQuadruplet[VarManager::kQuadEta], fValuesQuadruplet[VarManager::kQuadPhi], fValuesQuadruplet[VarManager::kRap],
                                 fValuesQuadruplet[VarManager::kQ], fValuesQuadruplet[VarManager::kDeltaR1], fValuesQuadruplet[VarManager::kDeltaR2], fValuesQuadruplet[VarManager::kDeltaR],
-                                dilepton.mass(), dilepton.pt(), dilepton.eta(), dilepton.phi(), dilepton.sign(),
+                                dilepton.mass(), dilepton.pt(), dilepton.eta(), dilepton.phi(), dilepton.sign(), lepton1.sign(), lepton2.sign(),
                                 lepton1.tpcNSigmaEl(), lepton1.tpcNSigmaPi(), lepton1.tpcNSigmaPr(), lepton1.tpcNClsFound(),
                                 lepton2.tpcNSigmaEl(), lepton2.tpcNSigmaPi(), lepton2.tpcNSigmaPr(), lepton2.tpcNClsFound(),
-                                fValuesQuadruplet[VarManager::kDitrackMass], fValuesQuadruplet[VarManager::kDitrackPt], track1.pt(), track2.pt(), track1.eta(), track2.eta(), track1.phi(), track2.phi(), track1.sign(), track2.sign(), track1.tpcNSigmaPi(), track2.tpcNSigmaPi(), track1.tpcNSigmaKa(), track2.tpcNSigmaKa(), track1.tpcNSigmaPr(), track1.tpcNSigmaPr(), track1.tpcNClsFound(), track2.tpcNClsFound(),
+                                fValuesQuadruplet[VarManager::kDitrackMass], fValuesQuadruplet[VarManager::kDitrackPt], track1.pt(), track2.pt(), track1.eta(), track2.eta(), track1.phi(), track2.phi(), track1.sign(), track2.sign(), track1.tpcNSigmaPi(), track2.tpcNSigmaPi(), track1.tpcNSigmaKa(), track2.tpcNSigmaKa(), track1.tpcNSigmaPr(), track2.tpcNSigmaPr(), track1.tpcNClsFound(), track2.tpcNClsFound(),
                                 fValuesQuadruplet[VarManager::kKFMass], fValuesQuadruplet[VarManager::kVertexingProcCode], fValuesQuadruplet[VarManager::kVertexingChi2PCA], fValuesQuadruplet[VarManager::kCosPointingAngle], fValuesQuadruplet[VarManager::kKFDCAxyzBetweenProngs], fValuesQuadruplet[VarManager::kKFChi2OverNDFGeo],
                                 fValuesQuadruplet[VarManager::kVertexingLz], fValuesQuadruplet[VarManager::kVertexingLxy], fValuesQuadruplet[VarManager::kVertexingLxyz], fValuesQuadruplet[VarManager::kVertexingTauz], fValuesQuadruplet[VarManager::kVertexingTauxy], fValuesQuadruplet[VarManager::kVertexingLzErr], fValuesQuadruplet[VarManager::kVertexingLxyzErr],
                                 fValuesQuadruplet[VarManager::kVertexingTauzErr], fValuesQuadruplet[VarManager::kVertexingLzProjected], fValuesQuadruplet[VarManager::kVertexingLxyProjected], fValuesQuadruplet[VarManager::kVertexingLxyzProjected], fValuesQuadruplet[VarManager::kVertexingTauzProjected], fValuesQuadruplet[VarManager::kVertexingTauxyProjected]);
+        if (fConfigExtraTables.value) {
+          DileptonTrackTrackExtraTable(event.runNumber(), event.posX(), event.posY(), event.posZ(), event.numContrib(), fValuesQuadruplet[VarManager::kCentFT0C], 0, CutDecision, fValuesQuadruplet[VarManager::kQuadDefaultDileptonMass],
+                                       lepton1.pt(), lepton2.pt(), lepton1.eta(), lepton2.eta(), lepton1.phi(), lepton2.phi(),
+                                       fValuesQuadruplet[VarManager::kDeltaRLeptonTrackMin], fValuesQuadruplet[VarManager::kDeltaRLeptonTrackMax], fValuesQuadruplet[VarManager::kDeltaPhiDileptonDitrack], fValuesQuadruplet[VarManager::kPtBalanceDileptonDitrack],
+                                       fValuesQuadruplet[VarManager::kCosThetaDileptonQuadHelicity], fValuesQuadruplet[VarManager::kCosThetaTrackDitrackHelicity], fValuesQuadruplet[VarManager::kPhiDecayPlanes],
+                                       fValuesQuadruplet[VarManager::kCosOpenDileptonTrackMax], fValuesQuadruplet[VarManager::kCosOpenDileptonTrackMin], fValuesQuadruplet[VarManager::kCosOpenTracksQuadRest],
+                                       lepton1.tofNSigmaEl(), lepton2.tofNSigmaEl(), track1.tofNSigmaPi(), track2.tofNSigmaPi(),
+                                       lepton1.dcaXY(), lepton1.dcaZ(), lepton2.dcaXY(), lepton2.dcaZ(), track1.dcaXY(), track1.dcaZ(), track2.dcaXY(), track2.dcaZ(),
+                                       lepton1.itsClusterMap(), lepton2.itsClusterMap(), track1.itsClusterMap(), track2.itsClusterMap());
+        }
       }
     }
   }

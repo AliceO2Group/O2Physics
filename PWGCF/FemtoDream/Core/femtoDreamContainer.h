@@ -370,7 +370,7 @@ class FemtoDreamContainer
   template <bool isMC, bool isHF = false, typename T1, typename T2>
   void setPair(T1 const& part1, T2 const& part2, const int mult, const float multPercentile, bool use4dplots, bool extendedplots, bool smearingByOrigin = false)
   {
-    float femtoObs, femtoObsMC;
+    float femtoObs = NAN, femtoObsMC = NAN;
     // Calculate femto observable and the mT with reconstructed information
     if constexpr (mFemtoObs == femtoDreamContainer::Observable::kstar) {
       femtoObs = FemtoDreamMath::getkstar(part1, mMassOne, part2, mMassTwo);
@@ -434,7 +434,7 @@ class FemtoDreamContainer
   template <bool isMC, typename T1, typename T2>
   void setPair_EP(T1 const& part1, T2 const& part2, const float multPercentile, const bool doQnSeparation, float myEPObs)
   {
-    float femtoObs, femtoObsMC;
+    float femtoObs = NAN, femtoObsMC = NAN;
     // Calculate femto observable and the mT with reconstructed information
     if constexpr (mFemtoObs == femtoDreamContainer::Observable::kstar) {
       femtoObs = FemtoDreamMath::getkstar(part1, mMassOne, part2, mMassTwo);
@@ -478,7 +478,7 @@ class FemtoDreamContainer
   template <bool isMC, typename T1, typename T2>
   void setPair_EP(T1 const& part1, T2 const& part2, const float multPercentile, const bool doQnSeparation, float EP1, float EP2)
   {
-    float femtoObs, femtoObsMC;
+    float femtoObs = NAN, femtoObsMC = NAN;
     // Calculate femto observable and the mT with reconstructed information
     if constexpr (mFemtoObs == femtoDreamContainer::Observable::kstar) {
       femtoObs = FemtoDreamMath::getkstar(part1, mMassOne, part2, mMassTwo);

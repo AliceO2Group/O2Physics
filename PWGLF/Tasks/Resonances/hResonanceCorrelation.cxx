@@ -80,9 +80,9 @@ using AssocKstars = soa::Join<aod::AssocKstars>;
 
 struct HResonanceCorrelation {
   // for efficiency corrections if requested
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
   o2::pwglf::ParticleCounter<o2::framework::O2DatabasePDG> mCounter;
 
   HistogramRegistry histos{"Histos", {}, OutputObjHandlingPolicy::AnalysisObject};
@@ -317,7 +317,7 @@ struct HResonanceCorrelation {
     std::vector<ValidParticle> assocParticles;
     void addValidParticle(float eta, float phi, float pt, int region, float efficiency, float efficiencyError, int type, float mass = 0.f)
     {
-      ValidParticle particle{eta, phi, pt, region, efficiency, efficiencyError, mass};
+      ValidParticle particle{.eta = eta, .phi = phi, .pt = pt, .region = region, .efficiency = efficiency, .efficiencyError = efficiencyError, .mass = mass};
 
       if (type == -1) {
         trigParticles.push_back(particle);
@@ -1202,7 +1202,7 @@ struct HResonanceCorrelation {
   }
   void fillCorrelationHistogram(std::shared_ptr<THn> const& hist, double binFillThn[], float etaWeight, float efficiency, float totalEffUncert, float purity, float totalPurityUncert)
   {
-    float previousContent, previousError2, currentContent, currentError2;
+    float previousContent = NAN, previousError2 = NAN, currentContent = NAN, currentError2 = NAN;
     int bin = hist->GetBin(binFillThn);
     previousContent = hist->GetBinContent(bin);
     previousError2 = hist->GetBinError2(bin);
@@ -1445,7 +1445,7 @@ struct HResonanceCorrelation {
       auto postrack = assocCandidate.posTrackDaughter_as<TracksComplete>();
       auto negtrack = assocCandidate.negTrackDaughter_as<TracksComplete>();
 
-      CachedPhi c;
+      CachedPhi c{};
       c.phi = assocCandidate.phi();
       c.eta = assocCandidate.eta();
       c.pt = assocCandidate.pt();
@@ -1807,7 +1807,7 @@ struct HResonanceCorrelation {
       auto postrack = assocCandidate.posTrackDaughter_as<TracksComplete>();
       auto negtrack = assocCandidate.negTrackDaughter_as<TracksComplete>();
 
-      CachedKstar c;
+      CachedKstar c{};
       c.phi = assocCandidate.phi();
       c.eta = assocCandidate.eta();
       c.pt = assocCandidate.pt();

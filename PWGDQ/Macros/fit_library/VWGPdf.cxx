@@ -20,8 +20,6 @@
 #include <Rtypes.h>
 #include <RtypesCore.h>
 
-#include <math.h>
-
 ClassImp(VWGPdf);
 
 VWGPdf::VWGPdf(const char* name, const char* title,

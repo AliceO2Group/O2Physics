@@ -162,6 +162,7 @@ std::string MetadataHelper::getGenerator() const
 
   // MC production tag (LPMProductionTag) -> generator name, for AO2Ds without the generator in the metadata
   static const std::map<std::string, std::string> mcGeneratorMap = {
+    {"LHC25f3c", "EPOS"},
     {"LHC26f3", "EPOS"},
     {"LHC26k3", "EPOS"}};
 

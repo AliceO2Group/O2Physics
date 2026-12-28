@@ -58,7 +58,7 @@ struct FwdTrackPropagation {
   Produces<o2::aod::UDFwdTracksProp> propFwdTracks;
   Produces<o2::aod::UDFwdTracksCovProp> propFwdTracksCov;
 
-  Service<o2::ccdb::BasicCCDBManager> fCCDB;
+  Service<o2::ccdb::BasicCCDBManager> fCCDB{};
   o2::ccdb::CcdbApi fCCDBApi;
 
   o2::globaltracking::MatchGlobalFwd fMatching;

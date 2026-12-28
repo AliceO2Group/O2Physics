@@ -368,10 +368,10 @@ void FlowJSPCAnalysis::calculateCorrelators(const int fCentBin)
   // Declare the arrays to later fill all the needed bins for the correlators
   // and the error terms.
   double* dataCorrelation = new double[3]; // cosine, weight, sine.
-  double correlationNum = 0.;
-  double weightCorrelationNum = 0.;
-  double correlationDenom = 0.;
-  double weightCorrelationDenom = 0.;
+  double correlationNum = NAN;
+  double weightCorrelationNum = NAN;
+  double correlationDenom = NAN;
+  double weightCorrelationDenom = NAN;
 
   for (int i = 0; i < 14; ++i) {
     fCorrelDenoms[i] = 0;

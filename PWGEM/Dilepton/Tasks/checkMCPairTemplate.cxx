@@ -319,10 +319,10 @@ struct checkMCPairTemplate {
 
   o2::aod::rctsel::RCTFlagsChecker rctChecker;
   o2::ccdb::CcdbApi ccdbApi;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::base::Propagator::MatCorrType matCorr = o2::base::Propagator::MatCorrType::USEMatCorrNONE;
-  int mRunNumber;
-  float d_bz;
+  int mRunNumber{};
+  float d_bz{};
 
   struct : ConfigurableGroup {
     std::string prefix = "mctrackcut_group";
@@ -362,7 +362,7 @@ struct checkMCPairTemplate {
   }; // unordered_map is better, but cannot be constexpr.
   static constexpr std::string_view unfolding_dilepton_source_types[3] = {"sm/", "ccbar/", "bbbar/"};
 
-  ~checkMCPairTemplate() {}
+  ~checkMCPairTemplate() = default;
 
   void addhistograms()
   {

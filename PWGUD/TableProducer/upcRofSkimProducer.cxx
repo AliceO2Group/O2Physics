@@ -86,6 +86,9 @@ constexpr int StoreModeDropAAndC = 2; // drop ROFs with large FT0A and FT0C
 constexpr int RofBCModeCollOrActive = 1;
 constexpr int RofBCModeColl = 2;
 constexpr int RofBCModeActive = 3;
+// storeTPCOnlyNoVtxRof values (TPC-only tracks in ROFs without vertices)
+constexpr int TPCOnlyNoVtxRofTimed = 1; // with a TOF or TRD match
+constexpr int TPCOnlyNoVtxRofAll = 2;
 
 // FIT / ZDC information of one BC
 struct BCInfo {
@@ -136,6 +139,8 @@ struct UpcRofSkimProducer {
   Configurable<float> vetoAmpA{"vetoAmpA", 150.f, "FT0A sum amplitude for the veto BC list (UPCRofs::vetoBCs)"};
   Configurable<float> vetoAmpC{"vetoAmpC", 50.f, "FT0C sum amplitude for the veto BC list (UPCRofs::vetoBCs)"};
   Configurable<bool> storeTPCOnlyTracks{"storeTPCOnlyTracks", false, "Store TPC-only tracks (never PV contributors; time range ~30 us > ITS ROF). If false they are only counted (UPCRofs::nTPCOnly)"};
+  Configurable<int> storeTPCOnlyNoVtxRof{"storeTPCOnlyNoVtxRof", 0, "Store TPC-only tracks whose own time falls in a ROF without vertices: 0 none, 1 those with a TOF or TRD match (measured time), 2 all. Not counted in UPCRofs::nOrphans"};
+  Configurable<float> minPtTPCOnlyNoVtxRof{"minPtTPCOnlyNoVtxRof", 0.8f, "Min pT (GeV/c) of the tracks of storeTPCOnlyNoVtxRof"};
   Configurable<int> rofBCMode{"rofBCMode", 0, "UPCRofBCs rows: 0 every BC with a FIT/ZDC entry, 1 colliding or active BCs, 2 colliding BCs, 3 active BCs (ZN in the BB window, FT0 above vetoAmpA/C, FV0A above fv0ActiveAmp)"};
   Configurable<float> fv0ActiveAmp{"fv0ActiveAmp", 150.f, "FV0A sum amplitude of an active BC (rofBCMode 1, 3)"};
   Configurable<bool> storeOnlyRCT{"storeOnlyRCT", true, "Store ROF content only for TFs passing the RCT selection"};
@@ -220,6 +225,18 @@ struct UpcRofSkimProducer {
     return trk.hasTPC() && !trk.hasITS();
   }
 
+  /// TPC-only track to be stored as an orphan if its own time falls in a ROF without vertices (storeTPCOnlyNoVtxRof). Use: pairs of TPC tracks
+  /// without any ITS track (events lost by the ITS). The collision index is ignored: the time range of a track without a TOF or TRD match is
+  /// ~ +-30 us, so that it is often associated to an unrelated collision
+  template <typename T>
+  bool isNoVtxRofCandidate(T const& trk)
+  {
+    if (storeTPCOnlyTracks || storeTPCOnlyNoVtxRof <= 0 || !isTPCOnly(trk) || trk.pt() < minPtTPCOnlyNoVtxRof) {
+      return false;
+    }
+    return storeTPCOnlyNoVtxRof == TPCOnlyNoVtxRofAll || (storeTPCOnlyNoVtxRof == TPCOnlyNoVtxRofTimed && (trk.hasTOF() || trk.hasTRD()));
+  }
+
   /// centre and error of the track time (ns, w.r.t. the reference BC of the AO2D) and the range flags (bit 2 range, bit 3 TPC-only):
   /// TPC-only tracks store time0 and the encoded backward / forward deltas (TrackTimeAsym)
   template <typename T>
@@ -231,6 +248,19 @@ struct UpcRofSkimProducer {
       return {trk.trackTime() + 0.5f * (fwd - bwd), 0.5f * (fwd + bwd), static_cast<uint8_t>(4 | 8)};
     }
     return {trk.trackTime(), trk.trackTimeRes(), static_cast<uint8_t>((trk.flags() & o2::aod::track::TrackTimeResIsRange) ? 4 : 0)};
+  }
+
+  /// track time written to UPCTracks: trackTimeCentre, but the tracks of storeTPCOnlyNoVtxRof without a TOF or TRD match keep the TPC time0 (the
+  /// time, and the z of the track parameters, of a track from z ~ 0: a few us from the true time; the centre of the range is not), bit 4
+  template <typename T>
+  std::tuple<float, float, uint8_t> trackTimeStored(T const& trk)
+  {
+    auto t = trackTimeCentre(trk);
+    if (!storeTPCOnlyTracks && isTPCOnly(trk) && (trk.flags() & o2::aod::track::TrackTimeAsym)) {
+      std::get<0>(t) = trk.trackTime();
+      std::get<2>(t) |= o2::aod::upctrk::kTrkTpcTime0;
+    }
+    return t;
   }
 
   template <bool isMC, typename CollisionsT, typename TracksT, typename PresliceT>
@@ -400,7 +430,7 @@ struct UpcRofSkimProducer {
         sliceStartBC[amb.trackId()] = bcs.iteratorAt(ids[0]).globalBC();
       }
     }
-    // orphan -> (iTF, ROF, time in ROF in ns), -1 if not placed
+    // orphan (or TPC-only track of storeTPCOnlyNoVtxRof) -> (iTF, ROF, time in ROF in ns), -1 if not placed
     struct Placement {
       int32_t iTF = -1, k = -1;
       float tInRof = 0.f;
@@ -432,6 +462,15 @@ struct UpcRofSkimProducer {
     };
     for (const auto& trk : tracks) {
       hCounters->Fill(6);
+      if (isNoVtxRofCandidate(trk)) {
+        if (trk.collisionId() >= 0) { // its time refers to the BC of the collision
+          sliceStartBC[trk.globalIndex()] = trk.template collision_as<CollisionsT>().template bc_as<BCsWithSels>().globalBC();
+        }
+        const auto p = placeOrphan(trk.globalIndex(), std::get<0>(trackTimeStored(trk)));
+        if (p.k >= 1 && rofs[p.iTF][p.k].nStd + rofs[p.iTF][p.k].nUpc == 0) {
+          orphanAt[trk.globalIndex()] = p;
+        }
+      }
       if (trk.collisionId() >= 0) {
         if (isTPCOnly(trk)) {
           const auto [iTF, k] = collRof[trk.collisionId()];
@@ -444,10 +483,12 @@ struct UpcRofSkimProducer {
       }
       hCounters->Fill(8);
       if (!storeTPCOnlyTracks && isTPCOnly(trk)) {
-        hCounters->Fill(14);
-        continue; // not placed, not stored
+        if (orphanAt[trk.globalIndex()].k < 0) {
+          hCounters->Fill(14);
+        }
+        continue; // not stored, except the tracks of storeTPCOnlyNoVtxRof; not counted in nOrphans
       }
-      const auto p = placeOrphan(trk.globalIndex(), std::get<0>(trackTimeCentre(trk)));
+      const auto p = placeOrphan(trk.globalIndex(), std::get<0>(trackTimeStored(trk)));
       orphanAt[trk.globalIndex()] = p;
       if (p.k < 0) {
         hCounters->Fill(10);
@@ -592,8 +633,8 @@ struct UpcRofSkimProducer {
       for (const auto& trk : tracks) {
         const int64_t row = trk.collisionId() >= 0 ? vtxRow[trk.collisionId()] : -1;
         const auto& oa = orphanAt[trk.globalIndex()];
-        const bool placed = row >= 0 || (trk.collisionId() < 0 && oa.k >= 1 && rofs[oa.iTF][oa.k].stored);
-        const bool stored = placed && (storeTPCOnlyTracks || !isTPCOnly(trk));
+        const bool storedOrphan = oa.k >= 1 && rofs[oa.iTF][oa.k].stored;
+        const bool stored = storedOrphan || (row >= 0 && (storeTPCOnlyTracks || !isTPCOnly(trk)));
         if (stored && trk.has_mcParticle()) {
           keep[trk.mcParticleId()] = 1;
         }
@@ -641,14 +682,14 @@ struct UpcRofSkimProducer {
       int64_t rofRow = -1, vRow = -1;
       float tInRof = 0.f;
       uint8_t flags = 0;
-      if (trk.collisionId() >= 0) {
+      if (trk.collisionId() >= 0 && orphanAt[trk.globalIndex()].k < 1) {
         vRow = vtxRow[trk.collisionId()];
         if (vRow < 0 || (!storeTPCOnlyTracks && isTPCOnly(trk))) {
           continue;
         }
         const auto [iTF, k] = vtxRof[trk.collisionId()];
         rofRow = rofs[iTF][k].row;
-        tInRof = static_cast<float>((vtxBcInTF[trk.collisionId()] - rt.rofStartInTF(k)) * o2::constants::lhc::LHCBunchSpacingNS + std::get<0>(trackTimeCentre(trk)));
+        tInRof = static_cast<float>((vtxBcInTF[trk.collisionId()] - rt.rofStartInTF(k)) * o2::constants::lhc::LHCBunchSpacingNS + std::get<0>(trackTimeStored(trk)));
         flags |= trk.isPVContributor() ? 1 : 0;
       } else {
         const auto& p = orphanAt[trk.globalIndex()];
@@ -660,7 +701,7 @@ struct UpcRofSkimProducer {
         flags |= 2;
         hCounters->Fill(9);
       }
-      [[maybe_unused]] const auto [tCentre, tErr, tFlags] = trackTimeCentre(trk);
+      [[maybe_unused]] const auto [tCentre, tErr, tFlags] = trackTimeStored(trk);
       flags |= tFlags;
       outTracks(rofRow, vRow, flags, tInRof, tErr, trk.x(), trk.alpha(), trk.y(), trk.z(), trk.snp(), trk.tgl(), trk.signed1Pt());
       outTracksCov(trk.sigmaY(), trk.sigmaZ(), trk.sigmaSnp(), trk.sigmaTgl(), trk.sigma1Pt(), trk.rhoZY(), trk.rhoSnpY(), trk.rhoSnpZ(), trk.rhoTglY(),

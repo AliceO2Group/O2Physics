@@ -84,8 +84,8 @@ bool isTrackGoodMatchForTOFPID(const Run3Trks::iterator& tr)
 /// Task to produce the TOF signal from the trackTime information
 struct tofSignal {
   // Detector response and input parameters
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  Service<o2::pid::tof::TOFResponse> tofResponse;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  Service<o2::pid::tof::TOFResponse> tofResponse{};
   // Tables to produce
   o2::framework::Produces<o2::aod::TOFSignal> table;
   o2::framework::Produces<o2::aod::pidTOFFlags> tableFlags;
@@ -240,8 +240,8 @@ o2::tof::eventTimeContainer evTimeMakerForTracks(const trackTypeContainer& track
 /// Task to produce the TOF event time table
 struct tofEventTime {
   // Detector response and input parameters
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  Service<o2::pid::tof::TOFResponse> tofResponse;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  Service<o2::pid::tof::TOFResponse> tofResponse{};
   // Tables to produce
   Produces<o2::aod::TOFEvTime> tableEvTime;
   Produces<o2::aod::EvTimeTOFOnly> tableEvTimeTOFOnly;
@@ -574,8 +574,8 @@ static constexpr int kDefaultParEnabled[nSpecies][kParEnabledN]{{-1, -1},
 /// Task to produce the response table
 struct tofPidMerge {
   // Detector response and input parameters
-  Service<o2::pid::tof::TOFResponse> tofResponse;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::pid::tof::TOFResponse> tofResponse{};
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // Tables to produce
   Produces<o2::aod::pidTOFEl> tablePIDEl;

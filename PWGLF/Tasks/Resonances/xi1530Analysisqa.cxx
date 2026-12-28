@@ -38,12 +38,8 @@
 #include <Math/GenVector/RotationZ.h>
 #include <Math/Vector4D.h> // IWYU pragma: keep (do not replace with Math/Vector4Dfwd.h)
 #include <Math/Vector4Dfwd.h>
+#include <TH1.h>
 #include <TPDGCode.h>
-
-#include <arrow/array/concatenate.h>
-#include <arrow/chunked_array.h>
-#include <arrow/result.h>
-#include <arrow/table.h>
 
 #include <array>
 #include <cmath>
@@ -51,9 +47,11 @@
 #include <cstdint>
 #include <deque>
 #include <map>
-#include <memory>
+#include <string>
+#include <string_view>
 #include <tuple>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 using namespace o2;
@@ -73,7 +71,9 @@ struct Xi1530Analysisqa {
   using ResoTracks = soa::Join<aod::ResoTracks, aod::ResoTrackTracks>;
   using ResoMicroTracks = aod::ResoMicroTracks_001;
   using ResoMCCols = soa::Join<ResoCollisions, aod::ResoMCCollisions_001>;
+  using TaggedParents = soa::Join<aod::ResoMCParents_001, aod::ResoMCParentOrigins>;
   using MCCascades = soa::Join<aod::ResoCascades, aod::ResoMCCascades>;
+  using MCCascadesWithFlags = soa::Join<aod::ResoCascades, aod::ResoMCCascades, aod::ResoMCCascadeFlags>;
   using MCTracks = soa::Join<aod::ResoTracks, aod::ResoTrackTracks, aod::ResoMCTracks>;
   using MCMicroTracks = soa::Join<ResoMicroTracks, aod::ResoMCMicroTracks_001>;
 
@@ -85,26 +85,38 @@ struct Xi1530Analysisqa {
     double mass;
   };
   std::vector<MassResidualCandidate> massResidualCandidates;
+  std::vector<std::pair<float, ROOT::Math::RotationZ>> backgroundRotations;
+  // Reduced collision, original MC particle and signed PDG. IDs are local to a dataframe.
+  std::map<std::tuple<int64_t, int, int>, RecoDecay::OriginType> xic0Origins;
+  bool rejectInjectedCollisionMismatch = false;
 
   // This native generator status is a production-specific injection tag.
   static constexpr auto IsInjectedParent = [](auto const& mcparent) {
-    constexpr int InjectedGeneratorStatus = -11;
-    return o2::mcgenstatus::getGenStatusCode(mcparent.statusCode()) == InjectedGeneratorStatus;
+    return o2::mcgenstatus::getGenStatusCode(mcparent.statusCode()) == aod::resomcorigin::InjectionTagStatus;
   };
 
-  // Own just the event rows: zero-copy slices would retain entire DF buffers.
+  // Keep only event metadata and the selected pion kinematics across DFs.
   struct MixingCollision {
     float x, y, z, centrality, multiplicity;
     int64_t index;
-    bool recINELgt0;
     [[nodiscard]] float posX() const { return x; }
     [[nodiscard]] float posY() const { return y; }
     [[nodiscard]] float posZ() const { return z; }
     [[nodiscard]] int64_t globalIndex() const { return index; }
   };
+  struct LambdaCandidate {
+    ROOT::Math::PxPyPzMVector momentum;
+    std::array<int, 2> daughters{};
+    int sign = 0;
+  };
+  struct MixingPion {
+    float pt, eta, phi;
+    int charge;
+  };
   struct MixingEvent {
     MixingCollision collision{};
-    std::shared_ptr<arrow::Table> tracks;
+    std::vector<MixingPion> pions;
+    std::size_t rawCount = 0; // Mixed-event QA counts tracks before cuts.
   };
   std::map<int, std::deque<MixingEvent>> mixingPools;
   float mixingBField = 0.f;
@@ -127,6 +139,8 @@ struct Xi1530Analysisqa {
     ConfigurableAxis multNTracksAxis{"multNTracksAxis", {500, 0, 500}, "N_{tracks}"};
     ConfigurableAxis binsRapidity{"binsRapidity", {60, -1.5, 1.5}, "Rapidity binning"};
     ConfigurableAxis binsMCMassResidual{"binsMCMassResidual", {200, -0.05, 0.05}, "MC mass residual binning (GeV/c^2)"};
+    Configurable<bool> massCorrelation2DOnly{"massCorrelation2DOnly", false, "Book integrated TH2D mass maps instead of THnSparseD (5-bin grouping)"};
+    Configurable<bool> fillMassCorrelationME{"fillMassCorrelationME", true, "Fill mass correlations in processMassCorrelationMEDF; standard mixed-event spectra are always filled"};
 
     Configurable<float> cInvMassStart{"cInvMassStart", 1.4, "Invariant mass start"};
     Configurable<float> cInvMassEnd{"cInvMassEnd", 3.0, "Invariant mass end"};
@@ -269,6 +283,8 @@ struct Xi1530Analysisqa {
     Configurable<float> nsigmaCutCombinedPionFirst{"nsigmaCutCombinedPionFirst", -4.0, "Combined nSigma cut for Pion First"};
 
     Configurable<bool> cByPassTOFPionFirst{"cByPassTOFPionFirst", true, "By pass TOF Pion First PID selection"};
+    Configurable<bool> cKaonVetoPionFirst{"cKaonVetoPionFirst", false, "Reject primary pion candidates compatible with a kaon in TPC and, if available, TOF"};
+    Configurable<float> cKaonVetoNSigma{"cKaonVetoNSigma", 2.f, "Strict upper bound on |nSigmaKa| for each detector in the veto (Micro001: 2 to 3.5 in steps of 0.25)"};
 
     // PID Selections for Pion Bachelor
     Configurable<float> cMintpcnSigmaPionBachelor{"cMintpcnSigmaPionBachelor", -4.0, "Strict lower TPC (nSigma - mean) bound for Pion Bachelor"};
@@ -336,6 +352,8 @@ struct Xi1530Analysisqa {
     Configurable<int> cfgNrotBkg{"cfgNrotBkg", 4, "Number of rotated copies (background) per each original candidate"};
 
     Configurable<bool> cMCInjection{"cMCInjection", false, "Select generated MC parents with native status -11 (production-specific injection tag)"};
+    Configurable<bool> cRejectInjectedCollisionMismatch{"cRejectInjectedCollisionMismatch", true, "Exclude injected signal from DS when its mother and reco PV have different MC collisions (requires cMCInjection and a WithMotherFlags process)"};
+    Configurable<bool> cAcceptTrackDecay{"cAcceptTrackDecay", false, "Include external pion decays to muons in the MC numerator; always fill their dedicated QA"};
     Configurable<bool> cUseTruthpT{"cUseTruthpT", false, "Fill truth-matched Xi(1530) histograms with generated pT"};
   } additionalConfig;
 
@@ -354,13 +372,37 @@ struct Xi1530Analysisqa {
 
   void init(o2::framework::InitContext&)
   {
-    if (doprocessMEDF && doprocessMEMicro) {
-      LOGF(fatal, "Enable only one mixing process: processMEDF or processMEMicro");
+    const int mixingProcesses = static_cast<int>(doprocessMEDF.value) + static_cast<int>(doprocessMEMicro.value) + static_cast<int>(doprocessMassCorrelationMEDF.value);
+    if (mixingProcesses > 1) {
+      LOGF(fatal, "Enable only one mixing process: processMEDF, processMEMicro or processMassCorrelationMEDF");
     }
-    const bool processRecoMC = doprocessMC || doprocessMCMicro;
+    const bool withMotherFlags = doprocessMCWithMotherFlags || doprocessMCMicroWithMotherFlags;
+    rejectInjectedCollisionMismatch = withMotherFlags && additionalConfig.cMCInjection && additionalConfig.cRejectInjectedCollisionMismatch;
+    const bool processRecoMC = doprocessMC || doprocessMCMicro || withMotherFlags;
+    if (doprocessMCXic0Origin && !processRecoMC && !doprocessMCTrue) {
+      LOGF(fatal, "processMCXic0Origin requires a reconstructed MC process or processMCTrue");
+    }
+    if (doprocessMassCorrelation && (doprocessData || doprocessDataMicro || processRecoMC)) {
+      LOGF(fatal, "processMassCorrelation already fills Micro001 same-event histograms; disable other same-event processes");
+    }
+    if (withMotherFlags && (doprocessMC || doprocessMCMicro || (doprocessMCWithMotherFlags && doprocessMCMicroWithMotherFlags))) {
+      LOGF(fatal, "Select only one reconstructed MC process when using mother flags");
+    }
     if (doprocessMCMassResidual && !processRecoMC) {
-      LOGF(fatal, "processMCMassResidual requires processMC or processMCMicro");
+      LOGF(fatal, "processMCMassResidual requires a reconstructed MC process");
     }
+
+    const int nRotations = additionalConfig.cfgNrotBkg;
+    if (additionalConfig.cfgFillRotBkg && nRotations > 0) {
+      const float minAngle = additionalConfig.cfgMinRot;
+      const float maxAngle = additionalConfig.cfgMaxRot;
+      backgroundRotations.reserve(nRotations);
+      for (int i = 0; i < nRotations; ++i) {
+        const float angle = nRotations == 1 ? 0.5f * (minAngle + maxAngle) : minAngle + i * ((maxAngle - minAngle) / (nRotations - 1));
+        backgroundRotations.emplace_back(angle, ROOT::Math::RotationZ(angle));
+      }
+    }
+
     AxisSpec centAxis = {histoConfig.binsCent, "FT0M (%)"};
     AxisSpec dcaxyAxis = {primarytrackConfig.cDCAtoPVBins, "|DCA_{#it{xy}}| (cm)"};
     AxisSpec dcazAxis = {primarytrackConfig.cDCAtoPVBins, "|DCA_{#it{z}}| (cm)"};
@@ -372,7 +414,10 @@ struct Xi1530Analysisqa {
     AxisSpec mcLabelAxis = {6, -1.5, 4.5, "MC Label"};
     AxisSpec ptAxis = {histoConfig.binsPt, "#it{p}_{T} (GeV/#it{c})"};
     AxisSpec ptAxisQA = {histoConfig.binsPtQA, "#it{p}_{T} (GeV/#it{c})"};
-    AxisSpec invMassAxis = {histoConfig.cInvMassBins, histoConfig.cInvMassStart, histoConfig.cInvMassEnd, "Invariant Mass (GeV/#it{c}^2)"};
+    auto massAxis = [this](const char* title, double shift = 0.) {
+      return AxisSpec{histoConfig.cInvMassBins.value, histoConfig.cInvMassStart.value + shift, histoConfig.cInvMassEnd.value + shift, title};
+    };
+    const auto invMassAxis = massAxis("Invariant Mass (GeV/#it{c}^2)");
     AxisSpec invMassAxisCasc = {400, 1.121, 1.521, "Invariant Mass for Casc. (GeV/#it{c}^2)"};
     AxisSpec invMassAxisLambda = {400, 0.921, 1.321, "Invariant Mass for Lambda (GeV/#it{c}^2)"};
     AxisSpec transRadiusAxis = {v0sConfig.cTransRadiusBins, "Transverse radius (cm)"};
@@ -382,13 +427,18 @@ struct Xi1530Analysisqa {
     if (histoConfig.multQA) {
       // multiplicity histograms
       histos.add("multQA/h2MultCent", "Same-event multiplicity vs centrality (one entry per event)", HistType::kTH2F, {centAxis, histoConfig.multNTracksAxis});
-      if (doprocessMEMicro || doprocessMEDF) {
+      if (mixingProcesses > 0) {
         histos.add("multQA/h2MultCentME", "Mixed-event anchor multiplicity vs centrality (one entry per event pair)", HistType::kTH2F, {centAxis, histoConfig.multNTracksAxis});
       }
       histos.add("multQA/h2MultCentMC", "Multiplicity vs Centrality MC", HistType::kTH2F, {centAxis, histoConfig.multNTracksAxis});
     }
 
     // event histograms
+    if (doprocessData || doprocessDataMicro || doprocessMassCorrelation) {
+      const auto lumi = histos.add<TH1>("QAevent/hLumiCollisions", "Data collisions before the analysis INEL cut;Reconstructed INEL>0;Collisions", kTH1D, {{2, -0.5, 1.5}});
+      lumi->GetXaxis()->SetBinLabel(1, "INEL>0 failed");
+      lumi->GetXaxis()->SetBinLabel(2, "INEL>0 passed");
+    }
     if (histoConfig.eventQA) {
       histos.add("QAevent/hCollisionIndexSameE", "coll index sameE", HistType::kTH1F, {{500, 0.0f, 500.0f}});
       histos.add("QAevent/hCollisionIndexMixedE", "coll index mixedE", HistType::kTH1F, {{500, 0.0f, 500.0f}});
@@ -486,12 +536,60 @@ struct Xi1530Analysisqa {
     histos.add("h3Xi1530invmassLSAnti", "Invariant mass of Anti-Xi(1530)0 same sign", kTHnSparseD, {centAxis, ptAxis, invMassAxis, rapidityAxis});
     histos.add("h3Xi1530invmassRotDSAnti", "Invariant mass of Anti-Xi(1530)0 rotated DS", kTHnSparseD, {centAxis, ptAxis, invMassAxis, rapidityAxis});
 
-    if (doprocessMEMicro || doprocessMEDF) {
+    const bool withMixedCorrelations = doprocessMassCorrelationMEDF && histoConfig.fillMassCorrelationME;
+    if (doprocessMassCorrelation || withMixedCorrelations) {
+      const AxisSpec trackSign{2, -2., 2., "External track charge"};
+      const AxisSpec lambdaSign{2, -2., 2., "V0 hypothesis (-1: #bar{#Lambda}, +1: #Lambda)"};
+      // Shift only the axis by the change in the two-body threshold, not the measured mass.
+      constexpr double KaonShift = MassKaonCharged - MassPionCharged;
+      constexpr double LambdaShift = MassLambda - MassXiMinus;
+      const auto xiKMass = massAxis("M(#XiK) (GeV/#it{c}^{2})", KaonShift);
+      const auto lambdaKMass = massAxis("M(#LambdaK) (GeV/#it{c}^{2})", LambdaShift + KaonShift);
+      const auto lambdaPiMass = massAxis("M(#Lambda#pi) (GeV/#it{c}^{2})", LambdaShift);
+      // Group 2 MeV bins into 10 MeV bins by default; keep both axes aligned.
+      auto mapAxis = [](AxisSpec axis) {
+        constexpr int RebinFactor = 5;
+        if (axis.nBins && *axis.nBins % RebinFactor == 0) {
+          *axis.nBins /= RebinFactor;
+        }
+        return axis;
+      };
+      auto addCorrelations = [&](bool mixed) {
+        const std::string folder = mixed ? "MassCorrelationME" : "MassCorrelation";
+        auto add = [&](const char* name, const char* title, const AxisSpec& altMass, bool withLambda = true) {
+          if (histoConfig.massCorrelation2DOnly) {
+            auto xiPiMass = mapAxis(invMassAxis);
+            xiPiMass.title = "M(#Xi#pi) (GeV/#it{c}^{2})";
+            histos.add(folder + "2D/" + name, title, kTH2D, {xiPiMass, mapAxis(altMass)});
+          } else if (withLambda) {
+            histos.add(folder + "/" + name, title, kTHnSparseD, {centAxis, ptAxis, invMassAxis, altMass, trackSign, lambdaSign});
+          } else {
+            histos.add(folder + "/" + name, title, kTHnSparseD, {centAxis, ptAxis, invMassAxis, altMass, trackSign});
+          }
+        };
+        add("hXiPiVsXiK", "Pair #Xi#pi vs #XiK", xiKMass, false);
+        add("hXiPiVsInternalLambdaK", "Same V0 daughters: #Xi#pi vs #LambdaK", lambdaKMass);
+        add("hXiPiVsInternalLambdaPi", "Same V0 daughters: #Xi#pi vs #Lambda#pi", lambdaPiMass);
+      };
+      if (doprocessMassCorrelation) {
+        addCorrelations(false);
+      }
+      if (withMixedCorrelations) {
+        addCorrelations(true);
+      }
+    }
+
+    if (mixingProcesses > 0) {
       histos.add("h3Xi1530invmassME_DS", "Invariant mass of Xi(1530)0 mixed event DS", kTHnSparseD, {centAxis, ptAxis, invMassAxis, rapidityAxis});
       histos.add("h3Xi1530invmassME_DSAnti", "Invariant mass of Xi(1530)0 mixed event DSAnti", kTHnSparseD, {centAxis, ptAxis, invMassAxis, rapidityAxis});
     }
 
     if (processRecoMC) {
+      histos.add("h2RecXi1530PiToMu", "Reconstructed #Xi(1530) and antiparticle with external #pi #rightarrow #mu", kTH2D, {ptAxis, invMassAxis});
+      if (rejectInjectedCollisionMismatch) {
+        histos.add("h3Xi1530invmassCollisionMismatch", "Injected #Xi(1530) with mismatched PV", kTHnSparseD, {centAxis, ptAxis, invMassAxis, rapidityAxis});
+        histos.add("h3Xi1530invmassCollisionMismatchAnti", "Injected anti-#Xi(1530) with mismatched PV", kTHnSparseD, {centAxis, ptAxis, invMassAxis, rapidityAxis});
+      }
       // MC QA
       histos.add("QAMCTrue/trkDCAxy_pi", "DCAxy distribution of pion track candidates", HistType::kTH2F, {ptAxis, dcaxyAxis});
       histos.add("QAMCTrue/trkDCAxy_xi", "DCAxy distribution of Xi- track candidates", HistType::kTH2F, {ptAxis, dcaxyAxis});
@@ -535,6 +633,12 @@ struct Xi1530Analysisqa {
       histos.add("Xi1530Rec", "pT distribution of Reconstructed MC Xi(1530)0", kTHnSparseD, {matchedPtAxis, centAxis, invMassAxis, matchedRapidityAxis});
       histos.add("Xi1530RecAnti", "pT distribution of Reconstructed MC Anti-Xi(1530)0", kTHnSparseD, {matchedPtAxis, centAxis, invMassAxis, matchedRapidityAxis});
       histos.add("Xi1530Recinvmass", "Inv mass distribution of Reconstructed MC Xi(1530)0", kTH1F, {invMassAxis});
+      if (doprocessMCXic0Origin) {
+        histos.add("PromptXic0/Rec", "Reconstructed prompt #Xi_{c}^{0} #rightarrow #Xi^{-}#pi^{+}", kTHnSparseD, {matchedPtAxis, centAxis, invMassAxis, matchedRapidityAxis});
+        histos.add("PromptXic0/RecAnti", "Reconstructed prompt #bar{#Xi}_{c}^{0} #rightarrow #bar{#Xi}^{+}#pi^{-}", kTHnSparseD, {matchedPtAxis, centAxis, invMassAxis, matchedRapidityAxis});
+        histos.add("NonPromptXic0/Rec", "Reconstructed non-prompt #Xi_{c}^{0} #rightarrow #Xi^{-}#pi^{+}", kTHnSparseD, {matchedPtAxis, centAxis, invMassAxis, matchedRapidityAxis});
+        histos.add("NonPromptXic0/RecAnti", "Reconstructed non-prompt #bar{#Xi}_{c}^{0} #rightarrow #bar{#Xi}^{+}#pi^{-}", kTHnSparseD, {matchedPtAxis, centAxis, invMassAxis, matchedRapidityAxis});
+      }
       if (doprocessMCMassResidual) {
         AxisSpec massResidualAxis = {histoConfig.binsMCMassResidual, "#it{M}_{rec}(#Xi#pi) - #it{M}_{gen}(#Xi#pi) (GeV/#it{c}^{2})"};
         histos.add("h4RecXi1530MassResidual", "Mass residual of reconstructed MC Xi(1530)0", kTHnSparseD, {centAxis, matchedPtAxis, invMassAxis, massResidualAxis});
@@ -544,6 +648,12 @@ struct Xi1530Analysisqa {
     if (processRecoMC || doprocessMCTrue) {
       histos.add("h3Xi1530Gen", "pT distribution of True MC Xi(1530)0", kTHnSparseD, {ptAxis, centAxis, histoConfig.multNTracksAxis, rapidityAxis});
       histos.add("h3Xi1530GenAnti", "pT distribution of True MC Anti-Xi(1530)0", kTHnSparseD, {ptAxis, centAxis, histoConfig.multNTracksAxis, rapidityAxis});
+    }
+    if (doprocessMCXic0Origin && doprocessMCTrue) {
+      histos.add("PromptXic0/Gen", "Generated prompt #Xi_{c}^{0} #rightarrow #Xi^{-}#pi^{+}", kTHnSparseD, {ptAxis, centAxis, histoConfig.multNTracksAxis, rapidityAxis});
+      histos.add("PromptXic0/GenAnti", "Generated prompt #bar{#Xi}_{c}^{0} #rightarrow #bar{#Xi}^{+}#pi^{-}", kTHnSparseD, {ptAxis, centAxis, histoConfig.multNTracksAxis, rapidityAxis});
+      histos.add("NonPromptXic0/Gen", "Generated non-prompt #Xi_{c}^{0} #rightarrow #Xi^{-}#pi^{+}", kTHnSparseD, {ptAxis, centAxis, histoConfig.multNTracksAxis, rapidityAxis});
+      histos.add("NonPromptXic0/GenAnti", "Generated non-prompt #bar{#Xi}_{c}^{0} #rightarrow #bar{#Xi}^{+}#pi^{-}", kTHnSparseD, {ptAxis, centAxis, histoConfig.multNTracksAxis, rapidityAxis});
     }
     // QA for topological, kinematical cut for cascades
     if (histoConfig.additionalQAplots) {
@@ -789,6 +899,12 @@ struct Xi1530Analysisqa {
   template <typename T>
   bool selectionPIDPionFirst(const T& candidate)
   {
+    // Use TPC alone without TOF. The pion TOF bypass does not affect the kaon veto.
+    if (pidConfig.cKaonVetoPionFirst &&
+        std::abs(candidate.tpcNSigmaKa()) < pidConfig.cKaonVetoNSigma &&
+        (!candidate.hasTOF() || std::abs(candidate.tofNSigmaKa()) < pidConfig.cKaonVetoNSigma)) {
+      return false;
+    }
 
     const float tpcNsigmaPionFirst = candidate.tpcNSigmaPi();
     const float tofNsigmaPionFirst = candidate.tofNSigmaPi();
@@ -799,48 +915,26 @@ struct Xi1530Analysisqa {
     return pidSelector(tpcNsigmaPionFirst, tofNsigmaPionFirst, pionFirstParams, pidConfig.tofAtHighPt, trackPt, candidate.hasTOF());
   }
 
+  template <typename Candidate>
+  bool selectionPIDLambda(const Candidate& candidate, bool isLambda)
+  {
+    const auto tpcPion = isLambda ? candidate.daughterTPCNSigmaNegPi() : candidate.daughterTPCNSigmaPosPi();
+    const auto tofPion = isLambda ? candidate.daughterTOFNSigmaNegPi() : candidate.daughterTOFNSigmaPosPi();
+    const auto tpcProton = isLambda ? candidate.daughterTPCNSigmaPosPr() : candidate.daughterTPCNSigmaNegPr();
+    const auto tofProton = isLambda ? candidate.daughterTOFNSigmaPosPr() : candidate.daughterTOFNSigmaNegPr();
+    PidSelectionParam pionParams = {.cMinTPCnSigma = pidConfig.cMintpcnSigmaPion, .cMaxTPCnSigma = pidConfig.cMaxtpcnSigmaPion, .cMeanTPCnSigma = pidConfig.cMeantpcnSigmaPion, .cMinTOFnSigma = pidConfig.cMintofnSigmaPion, .cMaxTOFnSigma = pidConfig.cMaxtofnSigmaPion, .cMeanTOFnSigma = pidConfig.cMeantofnSigmaPion, .cByPassTOF = pidConfig.cByPassTOFPion, .nsigmaCutCombined = pidConfig.nsigmaCutCombinedPion};
+    PidSelectionParam protonParams = {.cMinTPCnSigma = pidConfig.cMintpcnSigmaProton, .cMaxTPCnSigma = pidConfig.cMaxtpcnSigmaProton, .cMeanTPCnSigma = pidConfig.cMeantpcnSigmaProton, .cMinTOFnSigma = pidConfig.cMintofnSigmaProton, .cMaxTOFnSigma = pidConfig.cMaxtofnSigmaProton, .cMeanTOFnSigma = pidConfig.cMeantofnSigmaProton, .cByPassTOF = pidConfig.cByPassTOFProton, .nsigmaCutCombined = pidConfig.nsigmaCutCombinedProton};
+    return pidSelector(tpcPion, tofPion, pionParams, pidConfig.tofAtHighPt, candidate.pt(), hasSubsystemInfo(tofPion)) &&
+           pidSelector(tpcProton, tofProton, protonParams, pidConfig.tofAtHighPt, candidate.pt(), hasSubsystemInfo(tofProton));
+  }
+
   template <typename TCascade>
   bool selectionPIDCascades(const TCascade& candidate)
   {
-    bool lConsistentWithXi{false}, lConsistentWithLambda{false}, lConsistentWithPion{false}, lConsistentWithProton{false};
-
-    float tpcNsigmaBachelor = 0.f, tofNsigmaBachelor = 0.f;
-    float tpcNsigmaPion = 0.f, tofNsigmaPion = 0.f;
-    float tpcNsigmaProton = 0.f, tofNsigmaProton = 0.f;
-    float trackPt = candidate.pt();
-
-    if (candidate.sign() < 0) { // Xi- candidates
-      tpcNsigmaBachelor = candidate.daughterTPCNSigmaBachPi();
-      tofNsigmaBachelor = candidate.daughterTOFNSigmaBachPi();
-
-      tpcNsigmaPion = candidate.daughterTPCNSigmaNegPi();
-      tofNsigmaPion = candidate.daughterTOFNSigmaNegPi();
-
-      tpcNsigmaProton = candidate.daughterTPCNSigmaPosPr();
-      tofNsigmaProton = candidate.daughterTOFNSigmaPosPr();
-    } else { // Anti-Xi- candidates
-
-      tpcNsigmaBachelor = candidate.daughterTPCNSigmaBachPi();
-      tofNsigmaBachelor = candidate.daughterTOFNSigmaBachPi();
-
-      tpcNsigmaPion = candidate.daughterTPCNSigmaPosPi();
-      tofNsigmaPion = candidate.daughterTOFNSigmaPosPi();
-
-      tpcNsigmaProton = candidate.daughterTPCNSigmaNegPr();
-      tofNsigmaProton = candidate.daughterTOFNSigmaNegPr();
-    }
-
     PidSelectionParam bachelorParams = {.cMinTPCnSigma = pidConfig.cMintpcnSigmaPionBachelor, .cMaxTPCnSigma = pidConfig.cMaxtpcnSigmaPionBachelor, .cMeanTPCnSigma = pidConfig.cMeantpcnSigmaPionBachelor, .cMinTOFnSigma = pidConfig.cMintofnSigmaPionBachelor, .cMaxTOFnSigma = pidConfig.cMaxtofnSigmaPionBachelor, .cMeanTOFnSigma = pidConfig.cMeantofnSigmaPionBachelor, .cByPassTOF = pidConfig.cByPassTOFPionBachelor, .nsigmaCutCombined = pidConfig.nsigmaCutCombinedPionBachelor};
-    PidSelectionParam pionParams = {.cMinTPCnSigma = pidConfig.cMintpcnSigmaPion, .cMaxTPCnSigma = pidConfig.cMaxtpcnSigmaPion, .cMeanTPCnSigma = pidConfig.cMeantpcnSigmaPion, .cMinTOFnSigma = pidConfig.cMintofnSigmaPion, .cMaxTOFnSigma = pidConfig.cMaxtofnSigmaPion, .cMeanTOFnSigma = pidConfig.cMeantofnSigmaPion, .cByPassTOF = pidConfig.cByPassTOFPion, .nsigmaCutCombined = pidConfig.nsigmaCutCombinedPion};
-    PidSelectionParam protonParams = {.cMinTPCnSigma = pidConfig.cMintpcnSigmaProton, .cMaxTPCnSigma = pidConfig.cMaxtpcnSigmaProton, .cMeanTPCnSigma = pidConfig.cMeantpcnSigmaProton, .cMinTOFnSigma = pidConfig.cMintofnSigmaProton, .cMaxTOFnSigma = pidConfig.cMaxtofnSigmaProton, .cMeanTOFnSigma = pidConfig.cMeantofnSigmaProton, .cByPassTOF = pidConfig.cByPassTOFProton, .nsigmaCutCombined = pidConfig.nsigmaCutCombinedProton};
-
-    lConsistentWithXi = pidSelector(tpcNsigmaBachelor, tofNsigmaBachelor, bachelorParams, pidConfig.tofAtHighPt, trackPt, hasSubsystemInfo(tofNsigmaBachelor));
-    lConsistentWithPion = pidSelector(tpcNsigmaPion, tofNsigmaPion, pionParams, pidConfig.tofAtHighPt, trackPt, hasSubsystemInfo(tofNsigmaPion));
-    lConsistentWithProton = pidSelector(tpcNsigmaProton, tofNsigmaProton, protonParams, pidConfig.tofAtHighPt, trackPt, hasSubsystemInfo(tofNsigmaProton));
-
-    lConsistentWithLambda = lConsistentWithProton && lConsistentWithPion;
-
-    return lConsistentWithXi && lConsistentWithLambda;
+    const auto tofBachelor = candidate.daughterTOFNSigmaBachPi();
+    return pidSelector(candidate.daughterTPCNSigmaBachPi(), tofBachelor, bachelorParams, pidConfig.tofAtHighPt, candidate.pt(), hasSubsystemInfo(tofBachelor)) &&
+           selectionPIDLambda(candidate, candidate.sign() < 0);
   }
 
   template <typename CollisionType, typename TCascade>
@@ -907,10 +1001,150 @@ struct Xi1530Analysisqa {
     return motherIds;
   }
 
+  template <bool IsMicro, typename Track>
+  bool acceptPion(const Track& track)
+  {
+    return selectionPIDPionFirst(track) && primaryTrackCut<IsMicro>(track);
+  }
+
+  template <typename Cascade>
+  bool acceptCascade(const Cascade& cascade, float lifetime)
+  {
+    if (!selectionPIDCascades(cascade) || !cascprimaryTrackCut(cascade) || !casctopCut(cascade)) {
+      return false;
+    }
+    return !(lifetime >= cascadeConfig.cMaxProperLifetimeCut);
+  }
+
+  template <typename Cascade>
+  float xiMass(const Cascade& cascade) const
+  {
+    return additionalConfig.cUseFixedMassXi.value ? cascadeConfig.cMassXiminus.value : cascade.mXi();
+  }
+
+  bool acceptMother(double rapidity, double pt, double mass) const
+  {
+    if (!passesRapidityCut(rapidity)) {
+      return false;
+    }
+    if (additionalConfig.cfgCutsOnMother.value &&
+        (pt >= additionalConfig.cMaxPtMotherCut.value || mass >= additionalConfig.cMaxMinvMotherCut.value)) {
+      return false;
+    }
+    return true;
+  }
+
+  template <typename Collision>
+  void fillMixedEventQA(const Collision& collision, float cent, std::size_t tracks, std::size_t cascades)
+  {
+    histos.fill(HIST("QAevent/hVertexZMixedE"), collision.posZ());
+    histos.fill(HIST("QAevent/hMultiplicityPercentMixedE"), cent);
+    histos.fill(HIST("QAevent/hCollisionIndexMixedE"), collision.globalIndex());
+    histos.fill(HIST("QAevent/hnTrksMixedE"), tracks);
+    histos.fill(HIST("QAevent/hnCascsMixedE"), cascades);
+  }
+
+  void fillRotatedBackground(float cent, int pionCharge, const LorentzVectorPtEtaPhiMass& pion, const LorentzVectorPtEtaPhiMass& xi)
+  {
+    const bool rotatePion = additionalConfig.cfgRotPion;
+    const auto& daughter = rotatePion ? pion : xi;
+    for (const auto& [angle, rotation] : backgroundRotations) {
+      if (histoConfig.eventQA) {
+        histos.fill(HIST("QAevent/hRotBkg"), angle);
+      }
+      const auto p3 = rotation * daughter.Vect();
+      const LorentzVectorPtEtaPhiMass rotated{LorentzVectorSetXYZM(p3.X(), p3.Y(), p3.Z(), daughter.M())};
+      const auto pair = rotatePion ? rotated + xi : pion + rotated;
+      if (additionalConfig.cfgCutsOnMother &&
+          (pair.Pt() >= additionalConfig.cMaxPtMotherCut || pair.M() >= additionalConfig.cMaxMinvMotherCut)) {
+        continue;
+      }
+      if (pionCharge > 0) {
+        histos.fill(HIST("h3Xi1530invmassRotDS"), cent, pair.Pt(), pair.M(), pair.Rapidity());
+      } else {
+        histos.fill(HIST("h3Xi1530invmassRotDSAnti"), cent, pair.Pt(), pair.M(), pair.Rapidity());
+      }
+    }
+  }
+
+  void fillMixedMass(float cent, int charge, const LorentzVectorPtEtaPhiMass& pair)
+  {
+    if (charge > 0) {
+      histos.fill(HIST("h3Xi1530invmassME_DS"), cent, pair.Pt(), pair.M(), pair.Rapidity());
+    } else if (charge < 0) {
+      histos.fill(HIST("h3Xi1530invmassME_DSAnti"), cent, pair.Pt(), pair.M(), pair.Rapidity());
+    }
+  }
+
+  // Recover the internal Lambda from stored V0s. The cascade already passed
+  // the displaced V0-to-PV requirement.
+  std::vector<LambdaCandidate> selectLambdas(const aod::ResoV0s& v0s)
+  {
+    std::vector<LambdaCandidate> selected;
+    for (const auto& v0 : v0s) {
+      const auto& ids = v0.indices();
+      if (ids[0] < 0 || ids[1] < 0 || ids[0] == ids[1]) {
+        continue;
+      }
+      for (const auto& isLambda : {true, false}) {
+        const auto mass = isLambda ? v0.mLambda() : v0.mAntiLambda();
+        if (std::abs(mass - MassLambda) < v0sConfig.cMasswindowV0cut && selectionPIDLambda(v0, isLambda)) {
+          selected.push_back({.momentum = {v0.px(), v0.py(), v0.pz(), mass}, .daughters = {ids[0], ids[1]}, .sign = isLambda ? 1 : -1});
+        }
+      }
+    }
+    return selected;
+  }
+
+  static const LambdaCandidate* findInternalLambda(const aod::ResoCascade& cascade, const std::vector<LambdaCandidate>& lambdas)
+  {
+    const auto& ids = cascade.cascadeIndices();
+    for (const auto& lambda : lambdas) {
+      const auto& [pos, neg] = lambda.daughters;
+      if (pos == ids[0] && neg == ids[1] && lambda.sign == -cascade.sign()) {
+        return &lambda;
+      }
+    }
+    return nullptr;
+  }
+
+  // The Xi and its V0s always come from the same event, even in mixed pairs.
+  template <bool IsMix>
+  void fillMassCorrelations(float cent, const LorentzVectorPtEtaPhiMass& xiPi, const LorentzVectorPtEtaPhiMass& pion,
+                            const LorentzVectorPtEtaPhiMass& xi, int charge, const LambdaCandidate* lambda)
+  {
+    constexpr std::string_view Folder = IsMix ? "MassCorrelationME" : "MassCorrelation";
+    constexpr auto SparseFolder = HIST(Folder) + HIST("/");
+    constexpr auto MapFolder = HIST(Folder) + HIST("2D/");
+    // Only the mass hypothesis changes: no extra kaon PID or rapidity cut.
+    const LorentzVectorPtEtaPhiMass kaon(pion.Pt(), pion.Eta(), pion.Phi(), MassKaonCharged);
+    const auto xiPiMass = xiPi.M();
+    if (histoConfig.massCorrelation2DOnly) {
+      histos.fill(MapFolder + HIST("hXiPiVsXiK"), xiPiMass, (xi + kaon).M());
+    } else {
+      histos.fill(SparseFolder + HIST("hXiPiVsXiK"), cent, xiPi.Pt(), xiPiMass, (xi + kaon).M(), charge);
+    }
+
+    if (!lambda) {
+      return;
+    }
+    const auto lambdaKMass = (lambda->momentum + kaon).M();
+    const auto lambdaPiMass = (lambda->momentum + pion).M();
+    if (histoConfig.massCorrelation2DOnly) {
+      histos.fill(MapFolder + HIST("hXiPiVsInternalLambdaK"), xiPiMass, lambdaKMass);
+      histos.fill(MapFolder + HIST("hXiPiVsInternalLambdaPi"), xiPiMass, lambdaPiMass);
+    } else {
+      histos.fill(SparseFolder + HIST("hXiPiVsInternalLambdaK"), cent, xiPi.Pt(), xiPiMass, lambdaKMass, charge, lambda->sign);
+      histos.fill(SparseFolder + HIST("hXiPiVsInternalLambdaPi"), cent, xiPi.Pt(), xiPiMass, lambdaPiMass, charge, lambda->sign);
+    }
+  }
+
   template <bool IsResoMicrotrack, bool IsMC, bool IsMix, typename CollisionType, typename centType, typename TracksType, typename TracksTypeCasc>
   void fillHistograms(const CollisionType& collision, const centType& inCent, const TracksType& dTracks1, const TracksTypeCasc& dTracks2,
                       const MixingCollision* cascadeCollision = nullptr,
-                      const std::unordered_set<int>& injectedMotherIds = {}) // Order: ResoColl, ResoTrack, ResoCascTrack
+                      const std::unordered_set<int>& injectedMotherIds = {},
+                      aod::ResoMCTrackOrigins const* trackOrigins = nullptr,
+                      const std::vector<LambdaCandidate>* lambdas = nullptr)
   {
     auto cent = inCent;
 
@@ -922,15 +1156,11 @@ struct Xi1530Analysisqa {
         histos.fill(HIST("QAevent/hnTrksSameE"), dTracks1.size());
         histos.fill(HIST("QAevent/hnCascsSameE"), dTracks2.size());
       } else {
-        histos.fill(HIST("QAevent/hVertexZMixedE"), collision.posZ());
-        histos.fill(HIST("QAevent/hMultiplicityPercentMixedE"), cent);
-        histos.fill(HIST("QAevent/hCollisionIndexMixedE"), collision.globalIndex());
-        histos.fill(HIST("QAevent/hnTrksMixedE"), dTracks1.size());
-        histos.fill(HIST("QAevent/hnCascsMixedE"), dTracks2.size());
+        fillMixedEventQA(collision, cent, dTracks1.size(), dTracks2.size());
       }
     }
 
-    LorentzVectorPtEtaPhiMass lDecayDaughter1, lDecayDaughter2, lResonance, lDaughterRot, lResonanceRot;
+    LorentzVectorPtEtaPhiMass lDecayDaughter1, lDecayDaughter2, lResonance;
     std::vector<int64_t> pionCandateIndicies = {};
     std::vector<int64_t> xiCandateIndicies = {};
     pionCandateIndicies.reserve(dTracks1.size());
@@ -957,10 +1187,7 @@ struct Xi1530Analysisqa {
           histos.fill(HIST("QAbefore/trkDCAz_pi"), trk1ptPi, std::abs(trk1DCAZ));
         }
       }
-      if (!selectionPIDPionFirst(trk1)) { // PID selection for the first pion
-        continue;
-      }
-      if (!primaryTrackCut<IsResoMicrotrack>(trk1)) { // Primary track selections
+      if (!acceptPion<IsResoMicrotrack>(trk1)) {
         continue;
       }
 
@@ -1076,13 +1303,7 @@ struct Xi1530Analysisqa {
         }
       }
 
-      if (!selectionPIDCascades(trk2)) {
-        continue;
-      }
-      if (!cascprimaryTrackCut(trk2) || !casctopCut(trk2)) { // Primary track selections
-        continue;
-      }
-      if (trk2ProperLifetime >= cascadeConfig.cMaxProperLifetimeCut) {
+      if (!acceptCascade(trk2, trk2ProperLifetime)) {
         continue;
       }
 
@@ -1167,6 +1388,11 @@ struct Xi1530Analysisqa {
       xiCandateIndicies.push_back(trk2.index());
     }
 
+    // Keep single-particle QA even when no pair can be formed.
+    if (pionCandateIndicies.empty() || xiCandateIndicies.empty()) {
+      return;
+    }
+
     for (const auto& trk1cand : pionCandateIndicies) {
       auto pionCand = dTracks1.iteratorAt(trk1cand);
       for (const auto& trk2cand : xiCandateIndicies) {
@@ -1180,10 +1406,7 @@ struct Xi1530Analysisqa {
         }
         auto pionCandPt = pionCand.pt();
         auto xiCandPt = xiCand.pt();
-        float massXiCand = xiCand.mXi();
-        if (additionalConfig.cUseFixedMassXi) {
-          massXiCand = cascadeConfig.cMassXiminus;
-        }
+        const float massXiCand = xiMass(xiCand);
 
         lDecayDaughter1 = LorentzVectorPtEtaPhiMass(pionCandPt, pionCand.eta(), pionCand.phi(), massPi);
         lDecayDaughter2 = LorentzVectorPtEtaPhiMass(xiCandPt, xiCand.eta(), xiCand.phi(), massXiCand);
@@ -1193,106 +1416,99 @@ struct Xi1530Analysisqa {
         auto lResonancePt = lResonance.Pt();
         const auto lResonanceRapidity = lResonance.Rapidity();
 
-        if (!passesRapidityCut(lResonanceRapidity)) {
+        if (!acceptMother(lResonanceRapidity, lResonancePt, lResonanceMass)) {
           continue;
         }
 
-        if (additionalConfig.cfgCutsOnMother) {
-          if (lResonancePt >= additionalConfig.cMaxPtMotherCut) { // excluding candidates in overflow
-            continue;
-          }
-          if (lResonanceMass >= additionalConfig.cMaxMinvMotherCut) { // excluding candidates in overflow
-            continue;
-          }
-        }
-
         if (pionCand.sign() * xiCand.sign() < 0) { // Signal candidates
-
+          bool directMatch = false;
+          bool pionDecay = false;
+          bool rejectFromDS = false;
+          if constexpr (IsMC) {
+            const int motherPDG = xiCand.motherPDG();
+            const int motherSign = motherPDG > 0 ? 1 : -1;
+            const int motherId = xiCand.motherId();
+            const auto xic0Origin = getXic0Origin(collision.globalIndex(), motherId, motherPDG);
+            const bool isXic0 = xic0Origin != RecoDecay::OriginType::None;
+            const bool xiFromResonance = motherId >= 0 && (std::abs(motherPDG) == XiStar || isXic0) && xiCand.pdgCode() == motherSign * kXiMinus;
+            const bool matchedPion = xiFromResonance && pionCand.pdgCode() == motherSign * kPiPlus &&
+                                     pionCand.motherPDG() == motherPDG && pionCand.motherId() == motherId;
+            bool matchedDecay = false;
+            // The muon's direct mother is the pion. The collision-local sparse
+            // links identify the resonance without changing the track label.
+            if (xiFromResonance && pionCand.pdgCode() == motherSign * kMuonPlus && pionCand.trackId() >= 0 && trackOrigins) {
+              for (auto const& origin : *trackOrigins) {
+                if (origin.trackId() == pionCand.trackId() && origin.parentId() == motherId &&
+                    origin.decayDepth() == 1 && origin.daughterPDG() == motherSign * kPiPlus) {
+                  matchedDecay = true;
+                  break;
+                }
+              }
+            }
+            // Both Xi_c origins are still background for Xi(1530).
+            if (isXic0) {
+              if (matchedPion || (matchedDecay && additionalConfig.cAcceptTrackDecay)) {
+                const auto pt = additionalConfig.cUseTruthpT ? xiCand.motherPt() : lResonancePt;
+                const auto y = additionalConfig.cUseTruthRapidity ? xiCand.motherRap() : lResonanceRapidity;
+                if (motherSign > 0) {
+                  fillXic0(xic0Origin, HIST("Rec"), pt, cent, lResonanceMass, y);
+                } else {
+                  fillXic0(xic0Origin, HIST("RecAnti"), pt, cent, lResonanceMass, y);
+                }
+              }
+            } else {
+              directMatch = matchedPion;
+              pionDecay = matchedDecay;
+            }
+            if constexpr (requires { xiCand.hasValidMotherOrigin(); }) {
+              // Veto only a confirmed injected common mother from another MC
+              // collision. Keep natural signals, random combinations and rotation.
+              rejectFromDS = rejectInjectedCollisionMismatch && directMatch && xiCand.hasValidMotherOrigin() &&
+                             xiCand.hasMotherInjectionTag() && !xiCand.isMotherFromSameCollision();
+            }
+          }
+          if constexpr (IsResoMicrotrack && !IsMC) {
+            if (lambdas) {
+              fillMassCorrelations<IsMix>(cent, lResonance, lDecayDaughter1, lDecayDaughter2, pionCand.sign(), findInternalLambda(xiCand, *lambdas));
+            }
+          }
           if constexpr (!IsMix) {
             if (pionCand.sign() > 0) {
-              if (histoConfig.invMass1D) {
-                histos.fill(HIST("Xi1530invmassDS"), lResonanceMass);
-              }
-              histos.fill(HIST("h3Xi1530invmassDS"), cent, lResonancePt, lResonanceMass, lResonanceRapidity);
-              if (additionalConfig.cfgFillRotBkg) {
-                for (int i = 0; i < additionalConfig.cfgNrotBkg; i++) {
-                  const auto lRotAngle = additionalConfig.cfgNrotBkg == 1
-                                           ? 0.5f * (additionalConfig.cfgMinRot + additionalConfig.cfgMaxRot)
-                                           : additionalConfig.cfgMinRot + i * ((additionalConfig.cfgMaxRot - additionalConfig.cfgMinRot) / (additionalConfig.cfgNrotBkg - 1));
-                  if (histoConfig.eventQA) {
-                    histos.fill(HIST("QAevent/hRotBkg"), lRotAngle);
-                  }
-                  if (additionalConfig.cfgRotPion) {
-                    lDaughterRot = lDecayDaughter1;
-                    ROOT::Math::RotationZ rot(lRotAngle);
-                    auto p3 = rot * lDaughterRot.Vect();
-                    lDaughterRot = LorentzVectorSetXYZM(p3.X(), p3.Y(), p3.Z(), lDaughterRot.M());
-                    lResonanceRot = lDaughterRot + lDecayDaughter2;
-                  } else {
-                    lDaughterRot = lDecayDaughter2;
-                    ROOT::Math::RotationZ rot(lRotAngle);
-                    auto p3 = rot * lDaughterRot.Vect();
-                    lDaughterRot = LorentzVectorSetXYZM(p3.X(), p3.Y(), p3.Z(), lDaughterRot.M());
-                    lResonanceRot = lDecayDaughter1 + lDaughterRot;
-                  }
-                  if (additionalConfig.cfgCutsOnMother &&
-                      (lResonanceRot.Pt() >= additionalConfig.cMaxPtMotherCut || lResonanceRot.M() >= additionalConfig.cMaxMinvMotherCut)) {
-                    continue;
-                  }
-                  histos.fill(HIST("h3Xi1530invmassRotDS"), cent, lResonanceRot.Pt(), lResonanceRot.M(), lResonanceRot.Rapidity());
+              if (rejectFromDS) {
+                histos.fill(HIST("h3Xi1530invmassCollisionMismatch"), cent, lResonancePt, lResonanceMass, lResonanceRapidity);
+              } else {
+                if (histoConfig.invMass1D) {
+                  histos.fill(HIST("Xi1530invmassDS"), lResonanceMass);
                 }
+                histos.fill(HIST("h3Xi1530invmassDS"), cent, lResonancePt, lResonanceMass, lResonanceRapidity);
               }
-
             } else if (pionCand.sign() < 0) {
-              if (histoConfig.invMass1D) {
-                histos.fill(HIST("Xi1530invmassDSAnti"), lResonanceMass);
-              }
-              histos.fill(HIST("h3Xi1530invmassDSAnti"), cent, lResonancePt, lResonanceMass, lResonanceRapidity);
-              if (additionalConfig.cfgFillRotBkg) {
-                for (int i = 0; i < additionalConfig.cfgNrotBkg; i++) {
-                  const auto lRotAngle = additionalConfig.cfgNrotBkg == 1
-                                           ? 0.5f * (additionalConfig.cfgMinRot + additionalConfig.cfgMaxRot)
-                                           : additionalConfig.cfgMinRot + i * ((additionalConfig.cfgMaxRot - additionalConfig.cfgMinRot) / (additionalConfig.cfgNrotBkg - 1));
-                  if (histoConfig.eventQA) {
-                    histos.fill(HIST("QAevent/hRotBkg"), lRotAngle);
-                  }
-                  if (additionalConfig.cfgRotPion) {
-                    lDaughterRot = lDecayDaughter1;
-                    ROOT::Math::RotationZ rot(lRotAngle);
-                    auto p3 = rot * lDaughterRot.Vect();
-                    lDaughterRot = LorentzVectorSetXYZM(p3.X(), p3.Y(), p3.Z(), lDaughterRot.M());
-                    lResonanceRot = lDaughterRot + lDecayDaughter2;
-                  } else {
-                    lDaughterRot = lDecayDaughter2;
-                    ROOT::Math::RotationZ rot(lRotAngle);
-                    auto p3 = rot * lDaughterRot.Vect();
-                    lDaughterRot = LorentzVectorSetXYZM(p3.X(), p3.Y(), p3.Z(), lDaughterRot.M());
-                    lResonanceRot = lDecayDaughter1 + lDaughterRot;
-                  }
-                  if (additionalConfig.cfgCutsOnMother &&
-                      (lResonanceRot.Pt() >= additionalConfig.cMaxPtMotherCut || lResonanceRot.M() >= additionalConfig.cMaxMinvMotherCut)) {
-                    continue;
-                  }
-                  histos.fill(HIST("h3Xi1530invmassRotDSAnti"), cent, lResonanceRot.Pt(), lResonanceRot.M(), lResonanceRot.Rapidity());
+              if (rejectFromDS) {
+                histos.fill(HIST("h3Xi1530invmassCollisionMismatchAnti"), cent, lResonancePt, lResonanceMass, lResonanceRapidity);
+              } else {
+                if (histoConfig.invMass1D) {
+                  histos.fill(HIST("Xi1530invmassDSAnti"), lResonanceMass);
                 }
+                histos.fill(HIST("h3Xi1530invmassDSAnti"), cent, lResonancePt, lResonanceMass, lResonanceRapidity);
               }
             }
+            fillRotatedBackground(cent, pionCand.sign(), lDecayDaughter1, lDecayDaughter2);
           } else {
-            if (pionCand.sign() > 0) {
-              histos.fill(HIST("h3Xi1530invmassME_DS"), cent, lResonancePt, lResonanceMass, lResonanceRapidity);
-            } else if (pionCand.sign() < 0) {
-              histos.fill(HIST("h3Xi1530invmassME_DSAnti"), cent, lResonancePt, lResonanceMass, lResonanceRapidity);
-            }
+            fillMixedMass(cent, pionCand.sign(), lResonance);
           }
 
           if constexpr (IsMC) {
             const int motherPDG = xiCand.motherPDG();
             const int motherSign = motherPDG > 0 ? 1 : -1;
             const int motherId = xiCand.motherId();
-            const bool truthMatched = std::abs(motherPDG) == XiStar && pionCand.motherPDG() == motherPDG &&
-                                      pionCand.pdgCode() == motherSign * kPiPlus && xiCand.pdgCode() == motherSign * kXiMinus &&
-                                      motherId >= 0 && pionCand.motherId() == motherId;
-            if (!truthMatched) {
+            const bool passesMotherCuts = (directMatch || pionDecay) &&
+                                          (!additionalConfig.cMCInjection || injectedMotherIds.contains(motherId)) &&
+                                          passesRapidityCut(xiCand.motherRap());
+            if (pionDecay && passesMotherCuts) {
+              histos.fill(HIST("h2RecXi1530PiToMu"), lResonancePt, lResonanceMass);
+            }
+            const bool acceptDecay = pionDecay && passesMotherCuts && additionalConfig.cAcceptTrackDecay;
+            if (!directMatch && !acceptDecay) {
               if (pionCand.sign() > 0) {
                 histos.fill(HIST("h3RecXi1530invmassBkg"), cent, lResonancePt, lResonanceMass, lResonanceRapidity);
               } else {
@@ -1300,14 +1516,11 @@ struct Xi1530Analysisqa {
               }
               continue;
             }
-            if (additionalConfig.cMCInjection && !injectedMotherIds.contains(motherId)) {
+            if (!passesMotherCuts) {
               continue;
             }
             const auto lResonancePtMC = xiCand.motherPt();
             const auto lResonanceRapidityMC = xiCand.motherRap();
-            if (!passesRapidityCut(lResonanceRapidityMC)) {
-              continue;
-            }
             if (histoConfig.truthQA) {
               const float trk1DCAXY = pionCand.dcaXY();
               const float trk1DCAZ = pionCand.dcaZ();
@@ -1446,6 +1659,7 @@ struct Xi1530Analysisqa {
                    ResoTracks const& resoTracks,
                    aod::ResoCascades const& cascTracks)
   {
+    histos.fill(HIST("QAevent/hLumiCollisions"), static_cast<int>(resoCollision.isRecINELgt0()));
     auto inCent = resoCollision.cent();
     // Version 001 stores the estimator chosen by cfgMultiplicityEstimator in the producer.
     const auto multiplicity = resoCollision.multiplicity();
@@ -1459,10 +1673,50 @@ struct Xi1530Analysisqa {
     fillHistograms<false, false, false>(resoCollision, inCent, resoTracks, cascTracks);
   }
 
+  // Only this optional input needs the row-aligned charm-origin extension.
+  void processMCXic0Origin(TaggedParents const& parents)
+  {
+    xic0Origins.clear();
+    for (const auto& parent : parents) {
+      if (std::abs(parent.pdgCode()) != Pdg::kXiC0 ||
+          (parent.charmOrigin() != RecoDecay::OriginType::Prompt && parent.charmOrigin() != RecoDecay::OriginType::NonPrompt) ||
+          (additionalConfig.cMCInjection && !IsInjectedParent(parent)) || !passesRapidityCut(parent.y())) {
+        continue;
+      }
+      const int sign = parent.pdgCode() > 0 ? 1 : -1;
+      const int first = parent.daughterPDG1();
+      const int second = parent.daughterPDG2();
+      if ((first == sign * kXiMinus && second == sign * kPiPlus) ||
+          (second == sign * kXiMinus && first == sign * kPiPlus)) {
+        const auto key = std::make_tuple(parent.resoCollisionId(), parent.originalMcParticleId(), parent.pdgCode());
+        xic0Origins.emplace(key, static_cast<RecoDecay::OriginType>(parent.charmOrigin()));
+      }
+    }
+  }
+
+  [[nodiscard]] RecoDecay::OriginType getXic0Origin(int64_t collisionId, int motherId, int motherPDG) const
+  {
+    if (std::abs(motherPDG) != Pdg::kXiC0 || xic0Origins.empty()) {
+      return RecoDecay::OriginType::None;
+    }
+    const auto it = xic0Origins.find({collisionId, motherId, motherPDG});
+    return it == xic0Origins.end() ? RecoDecay::OriginType::None : it->second;
+  }
+
+  template <typename HistName, typename... Values>
+  void fillXic0(RecoDecay::OriginType origin, HistName name, Values... values)
+  {
+    if (origin == RecoDecay::OriginType::Prompt) {
+      histos.fill(HIST("PromptXic0/") + name, values...);
+    } else if (origin == RecoDecay::OriginType::NonPrompt) {
+      histos.fill(HIST("NonPromptXic0/") + name, values...);
+    }
+  }
+
   // Calculate numerator for the Acceptance x Efficiency
-  template <bool IsMicro, typename Tracks>
-  void fillRecoMC(ResoMCCols::iterator const& resoCollision, MCCascades const& cascTracks,
-                  Tracks const& resoTracks, aod::ResoMCParents_001 const& resoParents)
+  template <bool IsMicro, typename Tracks, typename Cascades>
+  void fillRecoMC(ResoMCCols::iterator const& resoCollision, Cascades const& cascTracks,
+                  Tracks const& resoTracks, aod::ResoMCParents_001 const& resoParents, aod::ResoMCTrackOrigins const& origins)
   {
     auto inCent = resoCollision.cent();
     const auto multiplicity = resoCollision.multiplicity();
@@ -1475,19 +1729,33 @@ struct Xi1530Analysisqa {
     if (histoConfig.multQA) {
       histos.fill(HIST("multQA/h2MultCent"), inCent, multiplicity);
     }
-    fillHistograms<IsMicro, true, false>(resoCollision, inCent, resoTracks, cascTracks, nullptr, getInjectedMotherIds(resoParents));
+    fillHistograms<IsMicro, true, false>(resoCollision, inCent, resoTracks, cascTracks, nullptr, getInjectedMotherIds(resoParents), &origins);
   }
 
   void processMC(ResoMCCols::iterator const& collision, MCCascades const& cascades,
-                 MCTracks const& tracks, aod::ResoMCParents_001 const& parents)
+                 MCTracks const& tracks, aod::ResoMCParents_001 const& parents, aod::ResoMCTrackOrigins const& origins)
   {
-    fillRecoMC<false>(collision, cascades, tracks, parents);
+    fillRecoMC<false>(collision, cascades, tracks, parents, origins);
   }
 
   void processMCMicro(ResoMCCols::iterator const& collision, MCCascades const& cascades,
-                      MCMicroTracks const& tracks, aod::ResoMCParents_001 const& parents)
+                      MCMicroTracks const& tracks, aod::ResoMCParents_001 const& parents, aod::ResoMCTrackOrigins const& origins)
   {
-    fillRecoMC<true>(collision, cascades, tracks, parents);
+    fillRecoMC<true>(collision, cascades, tracks, parents, origins);
+  }
+
+  // A common direct mother needs only one flag lookup. Use the smaller cascade
+  // extension so neither Full nor Micro001 requires a track flag table here.
+  void processMCWithMotherFlags(ResoMCCols::iterator const& collision, MCCascadesWithFlags const& cascades,
+                                MCTracks const& tracks, aod::ResoMCParents_001 const& parents, aod::ResoMCTrackOrigins const& origins)
+  {
+    fillRecoMC<false>(collision, cascades, tracks, parents, origins);
+  }
+
+  void processMCMicroWithMotherFlags(ResoMCCols::iterator const& collision, MCCascadesWithFlags const& cascades,
+                                     MCMicroTracks const& tracks, aod::ResoMCParents_001 const& parents, aod::ResoMCTrackOrigins const& origins)
+  {
+    fillRecoMC<true>(collision, cascades, tracks, parents, origins);
   }
 
   void processMCMassResidual(aod::StoredMcParticles const& particles)
@@ -1522,6 +1790,14 @@ struct Xi1530Analysisqa {
     }
 
     for (const auto& part : resoParents) { // loop over all pre-filtered MC particles
+      const auto origin = getXic0Origin(resoCollision.globalIndex(), part.originalMcParticleId(), part.pdgCode());
+      if (origin != RecoDecay::OriginType::None) {
+        if (part.pdgCode() > 0) {
+          fillXic0(origin, HIST("Gen"), part.pt(), inCent, multiplicity, part.y());
+        } else {
+          fillXic0(origin, HIST("GenAnti"), part.pt(), inCent, multiplicity, part.y());
+        }
+      }
       if (std::abs(part.pdgCode()) != XiStar) {
         continue;
       }
@@ -1546,10 +1822,13 @@ struct Xi1530Analysisqa {
     }
   }
 
-  void processDataMicro(ResoCollisions::iterator const& resoCollision,
-                        ResoMicroTracks const& resomicrotracks,
-                        aod::ResoCascades const& cascTracks)
+  void fillDataMicro(ResoCollisions::iterator const& resoCollision, ResoMicroTracks const& resomicrotracks,
+                     aod::ResoCascades const& cascTracks, const aod::ResoV0s* v0s)
   {
+    // Full owns the count when both same-event data paths are enabled.
+    if (!doprocessData) {
+      histos.fill(HIST("QAevent/hLumiCollisions"), static_cast<int>(resoCollision.isRecINELgt0()));
+    }
     const auto multiplicity = resoCollision.multiplicity();
     auto inCent = resoCollision.cent();
     if (additionalConfig.cRecoINELgt0 && !resoCollision.isRecINELgt0()) { // Check reco INELgt0 (at least one PV track in |eta| < 1) about the collision
@@ -1558,7 +1837,22 @@ struct Xi1530Analysisqa {
     if (histoConfig.multQA) {
       histos.fill(HIST("multQA/h2MultCent"), inCent, multiplicity);
     }
-    fillHistograms<true, false, false>(resoCollision, inCent, resomicrotracks, cascTracks);
+    std::vector<LambdaCandidate> lambdas;
+    if (v0s && resomicrotracks.size() > 0 && cascTracks.size() > 0) {
+      lambdas = selectLambdas(*v0s);
+    }
+    fillHistograms<true, false, false>(resoCollision, inCent, resomicrotracks, cascTracks, nullptr, {}, nullptr, v0s ? &lambdas : nullptr);
+  }
+
+  void processDataMicro(ResoCollisions::iterator const& collision, ResoMicroTracks const& tracks, aod::ResoCascades const& cascades)
+  {
+    fillDataMicro(collision, tracks, cascades, nullptr);
+  }
+
+  void processMassCorrelation(ResoCollisions::iterator const& collision, ResoMicroTracks const& tracks,
+                              aod::ResoCascades const& cascades, aod::ResoV0s const& v0s)
+  {
+    fillDataMicro(collision, tracks, cascades, &v0s);
   }
 
   using BinningTypeVtxZT0M = ColumnBinningPolicy<aod::collision::PosZ, aod::resocollision::Cent>;
@@ -1587,30 +1881,66 @@ struct Xi1530Analysisqa {
       if (histoConfig.multQA) {
         histos.fill(HIST("multQA/h2MultCentME"), inCent, multiplicity);
       }
-      const MixingCollision cascadeCollision{.x = collision2.posX(), .y = collision2.posY(), .z = collision2.posZ(), .centrality = collision2.cent(), .multiplicity = collision2.multiplicity(), .index = collision2.globalIndex(), .recINELgt0 = collision2.isRecINELgt0()};
+      const MixingCollision cascadeCollision{.x = collision2.posX(), .y = collision2.posY(), .z = collision2.posZ(), .centrality = collision2.cent(), .multiplicity = collision2.multiplicity(), .index = collision2.globalIndex()};
       fillHistograms<true, false, true>(collision1, inCent, tracks1, tracks2, &cascadeCollision);
     }
   }
-  static std::shared_ptr<arrow::Table> copyMixingTracks(ResoMicroTracks const& tracks)
+
+  std::vector<MixingPion> prepareMixingPions(const ResoMicroTracks& tracks)
   {
-    const auto source = tracks.asArrowTableConstrained();
-    if (source->num_rows() == 0) {
-      return arrow::Table::MakeEmpty(source->schema()).ValueOrDie();
+    std::vector<MixingPion> pions;
+    pions.reserve(tracks.size());
+    for (const auto& track : tracks) {
+      if (acceptPion<true>(track)) {
+        pions.push_back({.pt = track.pt(), .eta = track.eta(), .phi = track.phi(), .charge = track.sign()});
+      }
     }
-    std::vector<std::shared_ptr<arrow::ChunkedArray>> columns;
-    columns.reserve(source->num_columns());
-    for (const auto& column : source->columns()) {
-      // Concatenate copies only the slice's rows, releasing the source DF buffers.
-      columns.push_back(std::make_shared<arrow::ChunkedArray>(arrow::Concatenate(column->chunks()).ValueOrDie()));
+    return pions;
+  }
+
+  // Local to this collision: the Lambda pointer never enters the mixing pool.
+  struct MixingCascade {
+    LorentzVectorPtEtaPhiMass momentum;
+    int charge = 0;
+    const LambdaCandidate* lambda = nullptr;
+  };
+
+  std::vector<MixingCascade> selectMixingCascades(const MixingCollision& current, const aod::ResoCascades& cascades,
+                                                  const std::vector<LambdaCandidate>& lambdas)
+  {
+    std::vector<MixingCascade> selected;
+    selected.reserve(cascades.size());
+    for (const auto& cascade : cascades) {
+      if (acceptCascade(cascade, properLifetime(current, cascade))) {
+        const auto* lambda = lambdas.empty() ? nullptr : findInternalLambda(cascade, lambdas);
+        selected.push_back({.momentum = {cascade.pt(), cascade.eta(), cascade.phi(), xiMass(cascade)}, .charge = cascade.sign(), .lambda = lambda});
+      }
     }
-    return arrow::Table::Make(source->schema(), columns);
+    return selected;
+  }
+
+  void fillSelectedMixedPairs(const MixingEvent& previous, const std::vector<MixingCascade>& selected, bool withCorrelations)
+  {
+    const auto cent = previous.collision.centrality;
+    for (const auto& track : previous.pions) {
+      const LorentzVectorPtEtaPhiMass pion(track.pt, track.eta, track.phi, massPi);
+      for (const auto& [xi, charge, lambda] : selected) {
+        const auto pair = pion + xi;
+        if (!acceptMother(pair.Rapidity(), pair.Pt(), pair.M()) || track.charge * charge >= 0) {
+          continue;
+        }
+        if (withCorrelations) {
+          fillMassCorrelations<true>(cent, pair, pion, xi, track.charge, lambda);
+        }
+        fillMixedMass(cent, track.charge, pair);
+      }
+    }
   }
 
   // Cross-DF mixing on module v001 input; no legacy Reso*DF merger is needed.
   // History is local to this task instance. Use inputs from one run/condition set.
-  void processMEDF(ResoCollisions::iterator const& collision,
-                   ResoMicroTracks const& tracks,
-                   aod::ResoCascades const& cascades)
+  void mixAcrossDF(ResoCollisions::iterator const& collision, ResoMicroTracks const& tracks,
+                   aod::ResoCascades const& cascades, aod::ResoV0s const* v0s)
   {
     if (mixingConfig.nEvtMixing <= 0 || !std::isfinite(collision.bMagField())) {
       return;
@@ -1619,40 +1949,69 @@ struct Xi1530Analysisqa {
       mixingPools.clear();
       mixingBField = collision.bMagField();
     }
+    // Rejected collisions must not evict eligible partners from the FIFO.
+    if (additionalConfig.cRecoINELgt0 && !collision.isRecINELgt0()) {
+      return;
+    }
     BinningTypeVtxZT0M binning{{mixingConfig.cfgVtxBins, mixingConfig.cfgMultBins}};
     const int bin = binning.getBin(std::make_tuple(collision.posZ(), collision.cent()));
     if (bin < 0) {
       return;
     }
-    const MixingCollision current{.x = collision.posX(), .y = collision.posY(), .z = collision.posZ(), .centrality = collision.cent(), .multiplicity = collision.multiplicity(), .index = collision.globalIndex(), .recINELgt0 = collision.isRecINELgt0()};
+    const MixingCollision current{.x = collision.posX(), .y = collision.posY(), .z = collision.posZ(), .centrality = collision.cent(), .multiplicity = collision.multiplicity(), .index = collision.globalIndex()};
+    // Only the current cascade side needs V0s. Reuse them across mixing partners.
+    std::vector<LambdaCandidate> lambdas;
+    if (v0s && cascades.size() > 0) {
+      lambdas = selectLambdas(*v0s);
+    }
+    // The Xi cuts and lifetime use only the current collision and its own PV.
+    const auto selected = selectMixingCascades(current, cascades, lambdas);
     auto& pool = mixingPools[bin];
     for (const auto& previous : pool) {
       const auto& anchor = previous.collision;
-      if (additionalConfig.cRecoINELgt0 && (!anchor.recINELgt0 || !current.recINELgt0)) {
-        continue;
-      }
       if (histoConfig.multQA) {
         histos.fill(HIST("multQA/h2MultCentME"), anchor.centrality, anchor.multiplicity);
       }
-      // Preserve the old pion -> new Cascade direction and the Cascade's own PV.
-      fillHistograms<true, false, true>(anchor, anchor.centrality, ResoMicroTracks{previous.tracks}, cascades, &current);
+      if (histoConfig.eventQA) {
+        fillMixedEventQA(anchor, anchor.centrality, previous.rawCount, cascades.size());
+      }
+      if (!selected.empty() && !previous.pions.empty()) {
+        fillSelectedMixedPairs(previous, selected, v0s != nullptr);
+      }
     }
     // Insert after mixing: DF-local row IDs may repeat, but no event mixes with itself.
-    pool.push_back({current, copyMixingTracks(tracks)});
+    pool.push_back({.collision = current, .pions = prepareMixingPions(tracks), .rawCount = static_cast<std::size_t>(tracks.size())});
     while (pool.size() > static_cast<std::size_t>(mixingConfig.nEvtMixing.value)) {
       pool.pop_front();
     }
   }
 
+  void processMEDF(ResoCollisions::iterator const& collision, ResoMicroTracks const& tracks, aod::ResoCascades const& cascades)
+  {
+    mixAcrossDF(collision, tracks, cascades, nullptr);
+  }
+
+  void processMassCorrelationMEDF(ResoCollisions::iterator const& collision, ResoMicroTracks const& tracks,
+                                  aod::ResoCascades const& cascades, aod::ResoV0s const& v0s)
+  {
+    mixAcrossDF(collision, tracks, cascades, histoConfig.fillMassCorrelationME ? &v0s : nullptr);
+  }
+
   PROCESS_SWITCH(Xi1530Analysisqa, processData, "Process Event for Data", false);
+  // Keep the original switch name. Prepare both origin tags before the reco and generated callbacks.
+  PROCESS_SWITCH(Xi1530Analysisqa, processMCXic0Origin, "Separate prompt and non-prompt Xi_c0 and anti-Xi_c0 -> Xi pi in the enabled MC processes (requires RESOMCPARORIGIN)", false);
   PROCESS_SWITCH(Xi1530Analysisqa, processMC, "Process Event for MC (Reconstructed)", false);
   PROCESS_SWITCH(Xi1530Analysisqa, processMCMicro, "Process Event for MC (Reconstructed MicroTrack 001)", false);
+  PROCESS_SWITCH(Xi1530Analysisqa, processMCWithMotherFlags, "Full MC with cascade flags for optional rejection of injected collision mismatches", false);
+  PROCESS_SWITCH(Xi1530Analysisqa, processMCMicroWithMotherFlags, "Micro001 MC with cascade flags for optional rejection of injected collision mismatches", false);
   // DPL runs switches in declaration order. Consume matched candidates after reco, within the same dataframe.
   PROCESS_SWITCH(Xi1530Analysisqa, processMCMassResidual, "Fill the daughter-pair mass residual using original MC particles", false);
   PROCESS_SWITCH(Xi1530Analysisqa, processMCTrue, "Process Event for MC (Generated)", false);
   PROCESS_SWITCH(Xi1530Analysisqa, processDataMicro, "Process Event for Data (MicroTrack)", false);
+  PROCESS_SWITCH(Xi1530Analysisqa, processMassCorrelation, "Micro001 data with XiK and internal Lambda mass correlations instead of processDataMicro", false);
   PROCESS_SWITCH(Xi1530Analysisqa, processMEMicro, "Process EventMixing (MicroTrack) ", false);
   PROCESS_SWITCH(Xi1530Analysisqa, processMEDF, "Process cross-DF EventMixing (MicroTrack 001)", false);
+  PROCESS_SWITCH(Xi1530Analysisqa, processMassCorrelationMEDF, "Cross-DF mixing with mass correlations instead of processMEDF (MicroTrack 001)", false);
 };
 
 WorkflowSpec defineDataProcessing(ConfigContext const& context)
