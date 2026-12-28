@@ -901,10 +901,16 @@ struct AnalysisTrackSelection {
     runTrackSelection<gkEventFillMapWithMults, gkTrackFillMapWithCovNoTOF>(assocs, bcs, events, tracksWithTOFservice);
   }
 
+  void processWithCovAndGlobalMult(TrackAssoc const& assocs, BCsWithTimestamps const& bcs, MyEventsGlobalMultSelected const& events, MyBarrelTracksWithCov const& tracks)
+  {
+    runTrackSelection<gkEventFillMapWithMults, gkTrackFillMapWithCovPIDExtra>(assocs, bcs, events, tracks);
+  }
+
   void processDummy(MyEvents&) {}
 
   PROCESS_SWITCH(AnalysisTrackSelection, processWithCov, "Run barrel track selection on DQ skimmed tracks w/ cov matrix associations", false);
   PROCESS_SWITCH(AnalysisTrackSelection, processWithCovTOFService, "Run barrel track selection on DQ skimmed tracks w/ cov matrix associations, with TOF service", false);
+  PROCESS_SWITCH(AnalysisTrackSelection, processWithCovAndGlobalMult, "Run barrel track selection with global track multiplicity", false);
   PROCESS_SWITCH(AnalysisTrackSelection, processDummy, "Dummy function", true);
 };
 
