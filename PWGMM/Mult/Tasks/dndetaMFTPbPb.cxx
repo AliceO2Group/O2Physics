@@ -300,6 +300,7 @@ struct DndetaMFTPbPb {
     Configurable<int> multEstimator{"multEstimator", 1, "0: without multiplicity; 1: MultFT0C; 2: MultFT0M; 3: MultTPC, 4: MultMFT"};
     Configurable<bool> useMultMCatMidRapidity{"useMultMCatMidRapidity", true, "use generated Nch in ∣eta∣ < 0.8"};
     Configurable<bool> useMultMCatMFTacc{"useMultMCatMFTacc", false, "use generated Nch in MFT acceptance"};
+    Configurable<bool> useImpactParameter{"useImpactParameter", false, "use impact parameter #it{b} (fm)"};
   } gConf;
 
   struct : ConfigurableGroup {
@@ -3426,6 +3427,8 @@ struct DndetaMFTPbPb {
       multMC = mcCollision.multMCNParticlesEta05();
     } else if (gConf.useMultMCatMFTacc) {
       multMC = multMCNParticlesEtaMFT;
+    } else if (gConf.useImpactParameter) {
+      multMC = mcCollision.impactParameter();
     } else {
       multMC = getMultMC(mcCollision);
     }
