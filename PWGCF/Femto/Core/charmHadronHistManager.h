@@ -483,7 +483,7 @@ class CharmHadronHistManager
   void fillDaughters(T1 const& charmHadronCandidate, T2 const& daughters, Ts const&... mc)
   {
     // in mc processing (mc = col, mcParticles) the daughters are also compared to their expected pdg code
-    auto fillDaughter = [&](auto& manager, decaykinematics::PtEtaPhi const& kinematics, auto const& daughter, int expectedPdgCode) {
+    auto fillDaughter = [&](auto& manager, decaykinematics::PtEtaPhi const& kinematics, auto const& daughter, [[maybe_unused]] int expectedPdgCode) {
       if constexpr (sizeof...(Ts) == 0) {
         manager.template fill<mode>(kinematics.pt, kinematics.eta, kinematics.phi, daughter);
       } else {

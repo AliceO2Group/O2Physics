@@ -304,9 +304,9 @@ class CharmHadronSelection : public baseselection::BaseSelection<float, o2::anal
 
     // decay channel
     if constexpr (isThreeProng<hadronType>()) {
-      p = (candidate.hfflag() & (1 << o2::aod::hf_cand_3prong::DecayType::LcToPKPi)) != 0;
+      p = (candidate.hfflag() & (1U << static_cast<unsigned>(o2::aod::hf_cand_3prong::DecayType::LcToPKPi))) != 0U;
     } else {
-      p = (candidate.hfflag() & (1 << o2::aod::hf_cand_2prong::DecayType::D0ToPiK)) != 0;
+      p = (candidate.hfflag() & (1U << static_cast<unsigned>(o2::aod::hf_cand_2prong::DecayType::D0ToPiK))) != 0U;
     }
     this->template fillFilter<FilterHistName>(kDecayChannel, p);
     pass &= p;

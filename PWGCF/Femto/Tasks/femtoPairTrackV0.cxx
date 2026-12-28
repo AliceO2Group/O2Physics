@@ -242,7 +242,7 @@ struct FemtoPairTrackV0 {
                      << "device (with processTrackV0 enabled) tagging this device (" << ownDevice.name
                      << ") was found in this workflow.";
         }
-        confTaggingLambda.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << bit;
+        confTaggingLambda.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << static_cast<unsigned>(bit);
         LOG(info) << "Collision tagger bit for " << ownDevice.name << " (Lambda): " << bit;
       }
       if (doprocessK0shortMixedEventWithTagging || doprocessK0shortMixedEventMcWithTagging) {
@@ -252,7 +252,7 @@ struct FemtoPairTrackV0 {
                      << "device (with processTrackV0 enabled) tagging this device (" << ownDevice.name
                      << ") was found in this workflow.";
         }
-        confTaggingK0short.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << bit;
+        confTaggingK0short.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << static_cast<unsigned>(bit);
         LOG(info) << "Collision tagger bit for " << ownDevice.name << " (K0short): " << bit;
       }
     }

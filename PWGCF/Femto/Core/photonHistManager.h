@@ -460,10 +460,10 @@ class PhotonHistManager
     mHistogramRegistry->fill(HIST(Prefix) + HIST(QaDir) + HIST(getHistName(kPosDauItsNCls, HistTable)), photon.posDauItsNCls());
     mHistogramRegistry->fill(HIST(Prefix) + HIST(QaDir) + HIST(getHistName(kNegDauItsNCls, HistTable)), photon.negDauItsNCls());
     for (int layer = 0; layer < NItsLayers; layer++) {
-      if (photon.posDauItsClusterMap() & (1 << layer)) {
+      if ((photon.posDauItsClusterMap() & (1U << static_cast<unsigned>(layer))) != 0U) {
         mHistogramRegistry->fill(HIST(Prefix) + HIST(QaDir) + HIST(getHistName(kPosDauItsLayerHits, HistTable)), layer);
       }
-      if (photon.negDauItsClusterMap() & (1 << layer)) {
+      if ((photon.negDauItsClusterMap() & (1U << static_cast<unsigned>(layer))) != 0U) {
         mHistogramRegistry->fill(HIST(Prefix) + HIST(QaDir) + HIST(getHistName(kNegDauItsLayerHits, HistTable)), layer);
       }
     }
