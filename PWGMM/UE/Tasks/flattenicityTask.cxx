@@ -78,7 +78,7 @@ struct FlattenicityTask {
   static constexpr float FT0AEtaMax = 4.9;
   static constexpr float FT0CEtaMin = -3.3;
   static constexpr float FT0CEtaMax = -2.1;
-  static constexpr int NPhysicalPrimaryBit = 0x4;
+  static constexpr uint32_t NPhysicalPrimaryBit = 0x4;
   static constexpr float ChargeEpsilon = 1e-6f;
 
   // ------------------------------------------------------------------------
