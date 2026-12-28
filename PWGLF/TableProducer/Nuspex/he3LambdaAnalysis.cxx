@@ -101,8 +101,10 @@ struct he3LambdaAnalysis {
   Produces<o2::aod::LFEvents> lfHe3V0Collision;
   Produces<o2::aod::LFHe3_001> lfHe3;
   Produces<o2::aod::LFLambda_001> lfLambda;
+  Produces<o2::aod::LFLambdaDaughters> lfLambdaDaughters;
   Produces<o2::aod::LFK0s> lfK0s;
 
+  Configurable<bool> cfgStoreLambdaPairs{"cfgStoreLambdaPairs", false, "Also store events with two Lambdas or two anti-Lambdas without requiring He3"};
   Configurable<bool> cfgStoreK0s{"cfgStoreK0s", false, "Select and store K0s candidates, including He3-K0s events without a selected Lambda"};
 
   // Configurables for event selection
@@ -213,6 +215,9 @@ struct he3LambdaAnalysis {
     }
 
     mRegistry.add("hCentralityAll", "Centrality All", {HistType::kTH1L, {{100, 0., 100.}}});
+    mRegistry.add("hCentralityAfterCuts", "Centrality after event cuts before candidate selection", {HistType::kTH1L, {{100, 0., 100.}}});
+    mRegistry.add("hCentralityLambdaPairs", "Centrality with same-sign Lambda pairs when enabled", {HistType::kTH1L, {{100, 0., 100.}}});
+    mRegistry.add("hCentralityStored", "Centrality of all stored events", {HistType::kTH1L, {{100, 0., 100.}}});
     mRegistry.add("hCentralitySelected", "Centrality Selected", {HistType::kTH1L, {{100, 0., 100.}}});
 
     hTPCsignalAll = mRegistry.add<TH2>("hTPCsignalAll", "TPC Signal All", {HistType::kTH2D, {{400, -10, 10}, {1000, 0, 2000}}});
@@ -278,6 +283,8 @@ struct he3LambdaAnalysis {
     }
     mRegistry.get<TH1>(HIST("hEventSelection"))->Fill(3); // Additional event selections
 
+    mRegistry.fill(HIST("hCentralityAfterCuts"), collision.centFT0C());
+
     // Process He3 candidates
     std::vector<he3Candidate> he3Candidates;
     o2::track::TrackParCov trackParCov;
@@ -316,11 +323,15 @@ struct he3LambdaAnalysis {
       candidate.sign = track.sign() > 0 ? 1 : -1;
       he3Candidates.push_back(candidate);
     }
-    if (he3Candidates.empty()) {
-      return; // No valid He3 candidates found
+    const bool hasHe3 = !he3Candidates.empty();
+    if (hasHe3) {
+      mRegistry.fill(HIST("hEventSelection"), 4);
+    } else if (!cfgStoreLambdaPairs || v0s.size() < 2) {
+      return;
     }
-    mRegistry.get<TH1>(HIST("hEventSelection"))->Fill(4); // He3 candidates found
 
+    int nLambda = 0;
+    int nAntiLambda = 0;
     // Fit each V0 once and evaluate the K0s and Lambda hypotheses independently.
     std::vector<lambdaCandidate> lambdaCandidates;
     std::vector<k0sCandidate> k0sCandidates;
@@ -332,7 +343,7 @@ struct he3LambdaAnalysis {
       const auto negTrack = v0.negTrack_as<TracksFull>();
 
       const bool lambdaTrackQuality = posTrack.tpcNClsFound() >= cfgLambda.tpcNClsMin && negTrack.tpcNClsFound() >= cfgLambda.tpcNClsMin;
-      const bool k0sTrackQuality = cfgStoreK0s && posTrack.tpcNClsFound() >= cfgK0s.tpcNClsMin && negTrack.tpcNClsFound() >= cfgK0s.tpcNClsMin;
+      const bool k0sTrackQuality = hasHe3 && cfgStoreK0s && posTrack.tpcNClsFound() >= cfgK0s.tpcNClsMin && negTrack.tpcNClsFound() >= cfgK0s.tpcNClsMin;
       if (!lambdaTrackQuality && !k0sTrackQuality) {
         continue; // Skip V0s with insufficient TPC clusters
       }
@@ -434,13 +445,28 @@ struct he3LambdaAnalysis {
       candidate.protonNSigmaTPC = protonTrack.tpcNSigmaPr();
       candidate.pionNSigmaTPC = pionTrack.tpcNSigmaPi();
       candidate.sign = matter ? 1 : -1; // Positive sign for Lambda, negative for anti-Lambda
+      candidate.posDaughterId = v0.posTrackId();
+      candidate.negDaughterId = v0.negTrackId();
       lambdaCandidates.push_back(candidate);
+      if (matter) {
+        ++nLambda;
+      } else {
+        ++nAntiLambda;
+      }
     }
-    if (lambdaCandidates.empty() && (!cfgStoreK0s || k0sCandidates.empty())) {
-      return; // Require a Lambda, or a K0s when cfgStoreK0s is enabled
+    const bool keepHe3 = hasHe3 && (!lambdaCandidates.empty() || !k0sCandidates.empty());
+    const bool keepPair = cfgStoreLambdaPairs && (nLambda >= 2 || nAntiLambda >= 2);
+    if (!keepHe3 && !keepPair) {
+      return;
     }
-    mRegistry.get<TH1>(HIST("hEventSelection"))->Fill(5); // He3 and V0 candidates found
-    mRegistry.get<TH1>(HIST("hCentralitySelected"))->Fill(collision.centFT0C());
+    if (keepHe3) {
+      mRegistry.fill(HIST("hEventSelection"), 5);
+      mRegistry.fill(HIST("hCentralitySelected"), collision.centFT0C());
+    }
+    if (keepPair) {
+      mRegistry.fill(HIST("hCentralityLambdaPairs"), collision.centFT0C());
+    }
+    mRegistry.fill(HIST("hCentralityStored"), collision.centFT0C());
 
     // Fill output tables
     lfHe3V0Collision(collision.posZ(), collision.centFT0C());
@@ -455,6 +481,7 @@ struct he3LambdaAnalysis {
     for (const auto& lambda : lambdaCandidates) {
       lfLambda(lfHe3V0Collision.lastIndex(), lambda.momentum.Pt(), lambda.momentum.Eta(), lambda.momentum.Phi(),
                lambda.mass, lambda.cosPA, lambda.dcaV0Daughters, lambda.dcaProtonToPV, lambda.dcaPionToPV, lambda.v0Radius, lambda.protonNSigmaTPC, lambda.pionNSigmaTPC, lambda.sign);
+      lfLambdaDaughters(lambda.posDaughterId, lambda.negDaughterId);
     }
 
     for (const auto& he3 : he3Candidates) {
