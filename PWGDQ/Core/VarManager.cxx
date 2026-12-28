@@ -31,6 +31,7 @@
 
 #include <Math/Vector4D.h> // IWYU pragma: keep (do not replace with Math/Vector4Dfwd.h)
 #include <Math/Vector4Dfwd.h>
+#include <TH2.h>
 #include <TH3.h>
 #include <THn.h>
 #include <TObject.h>
@@ -1874,10 +1875,16 @@ void VarManager::SetDefaultVarNames()
   fgVariableUnits[kAbsCosThetaStarFT0C] = "";
   fgVariableNames[kCos2ThetaStarFT0C] = "cos^{2}#it{#theta}^{*}_{FT0C}";
   fgVariableUnits[kCos2ThetaStarFT0C] = "";
+  fgVariableNames[kDeltaPhiPairFT0C] = "#Delta#phi_{pair, FT0C}";
+  fgVariableUnits[kDeltaPhiPairFT0C] = "rad.";
   fgVariableNames[kCosThetaStarRandom] = "cos#it{#theta}^{*}_{Random}";
   fgVariableUnits[kCosThetaStarRandom] = "";
+  fgVariableNames[kAbsCosThetaStarRandom] = "|cos#it{#theta}^{*}_{Random}|";
+  fgVariableUnits[kAbsCosThetaStarRandom] = "";
   fgVariableNames[kCos2ThetaStarRandom] = "cos^{2}#it{#theta}^{*}_{Random}";
   fgVariableUnits[kCos2ThetaStarRandom] = "";
+  fgVariableNames[kDeltaPhiPairRandom] = "#Delta#phi_{pair, Random}";
+  fgVariableUnits[kDeltaPhiPairRandom] = "rad.";
   fgVariableNames[kMCCosThetaStar] = "cos#it{#theta}^{*}_{MC}";
   fgVariableUnits[kMCCosThetaStar] = "";
   fgVariableNames[kPairWeight] = "weight";
@@ -2860,8 +2867,11 @@ void VarManager::SetDefaultVarNames()
   fgVarNamesMap["kCosThetaStarFT0C"] = kCosThetaStarFT0C;
   fgVarNamesMap["kAbsCosThetaStarFT0C"] = kAbsCosThetaStarFT0C;
   fgVarNamesMap["kCos2ThetaStarFT0C"] = kCos2ThetaStarFT0C;
+  fgVarNamesMap["kDeltaPhiPairFT0C"] = kDeltaPhiPairFT0C;
   fgVarNamesMap["kCosThetaStarRandom"] = kCosThetaStarRandom;
+  fgVarNamesMap["kAbsCosThetaStarRandom"] = kAbsCosThetaStarRandom;
   fgVarNamesMap["kCos2ThetaStarRandom"] = kCos2ThetaStarRandom;
+  fgVarNamesMap["kDeltaPhiPairRandom"] = kDeltaPhiPairRandom;
   fgVarNamesMap["kMCCosThetaStar"] = kMCCosThetaStar;
   fgVarNamesMap["kPairWeight"] = kPairWeight;
   fgVarNamesMap["kCosPhiVP"] = kCosPhiVP;
