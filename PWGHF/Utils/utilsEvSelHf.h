@@ -157,28 +157,27 @@ int getUpcZdcNeutronClass(TBc const& bc, const float zdcTimeMin, const float zdc
 template <typename Histo>
 void setEventRejectionLabels(Histo& hRejection, std::string const& softwareTriggerLabel = "")
 {
-  const std::array<std::string, EventRejection::NEventRejection> eventRejectionLabels = {
-    "All",                              // EventRejection::None
-    "RCT",                              // EventRejection::Rct
-    softwareTriggerLabel,               // EventRejection::SoftwareTrigger
-    "Centrality",                       // EventRejection::Centrality
-    "Trigger",                          // EventRejection::Trigger
-    "TVX Trigger",                      // EventRejection::TvxTrigger
-    "TF border",                        // EventRejection::TimeFrameBorderCut
-    "ITS ROF border",                   // EventRejection::ItsRofBorderCut
-    "PV #it{z} consistency FT0 timing", // EventRejection::IsGoodZvtxFT0vsPV
-    "No same-bunch pile-up",            // EventRejection::NoSameBunchPileup (POTENTIALLY BAD FOR BEAUTY ANALYSES)
-    "Occupancy",                        // EventRejection::Occupancy
-    "INEL > 0",                         // EventRejection::Inel0
-    "# of PV contributors",             // EventRejection::NContrib
-    "No coll timerange narrow",         // EventRejection::NoCollInTimeRangeNarrow
-    "No coll timerange strict",         // EventRejection::NoCollInTimeRangeStandard
-    "No coll in ROF std",               // EventRejection::NoCollInRofStandard
-    "UPC event",                        // EventRejection::UpcEventCut
-    "UPC ZDC 0nXn/Xn0n",                // EventRejection::UpcZdcNeutronClass
-    "PV #it{#chi}^{2}",                 // EventRejection::Chi2
-    "PV #it{z}"                         // EventRejection::PositionZ
-  };
+  std::array<std::string, EventRejection::NEventRejection> eventRejectionLabels;
+  eventRejectionLabels[EventRejection::None] = "All";
+  eventRejectionLabels[EventRejection::Rct] = "RCT";
+  eventRejectionLabels[EventRejection::SoftwareTrigger] = softwareTriggerLabel;
+  eventRejectionLabels[EventRejection::Centrality] = "Centrality";
+  eventRejectionLabels[EventRejection::Trigger] = "Trigger";
+  eventRejectionLabels[EventRejection::TvxTrigger] = "TVX Trigger";
+  eventRejectionLabels[EventRejection::TimeFrameBorderCut] = "TF border";
+  eventRejectionLabels[EventRejection::ItsRofBorderCut] = "ITS ROF border";
+  eventRejectionLabels[EventRejection::IsGoodZvtxFT0vsPV] = "PV #it{z} consistency FT0 timing";
+  eventRejectionLabels[EventRejection::NoSameBunchPileup] = "No same-bunch pile-up";
+  eventRejectionLabels[EventRejection::Occupancy] = "Occupancy";
+  eventRejectionLabels[EventRejection::Inel0] = "INEL > 0";
+  eventRejectionLabels[EventRejection::NContrib] = "# of PV contributors";
+  eventRejectionLabels[EventRejection::NoCollInTimeRangeNarrow] = "No coll timerange narrow";
+  eventRejectionLabels[EventRejection::NoCollInTimeRangeStandard] = "No coll timerange strict";
+  eventRejectionLabels[EventRejection::NoCollInRofStandard] = "No coll in ROF std";
+  eventRejectionLabels[EventRejection::UpcEventCut] = "UPC event";
+  eventRejectionLabels[EventRejection::UpcZdcNeutronClass] = "UPC ZDC 0nXn/Xn0n";
+  eventRejectionLabels[EventRejection::Chi2] = "PV #it{#chi}^{2}";
+  eventRejectionLabels[EventRejection::PositionZ] = "PV #it{z}";
 
   for (int i = 0; i < EventRejection::NEventRejection; ++i) {
     hRejection->GetXaxis()->SetBinLabel(i + 1, eventRejectionLabels[i].data());
