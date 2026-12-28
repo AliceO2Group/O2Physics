@@ -71,7 +71,7 @@ class FlowJSPCAnalysis
 
   void correlation(int c_nPart, int c_nHarmo, int* harmo, double* correlData);
   /// 2-sub: average unique harmonic bipartitions + wing swap; skip duplicate groupings.
-  void correlationTwoSub(int c_nPart, int* harmo, double* correlData);
+  void correlationTwoSub(int c_nPart, const int* harmo, double* correlData);
   void calculateCorrelators(const int fCentBin);
   void fillHistograms(const int fCentBin, int ind, double cNum, double cDenom, double wNum, double wDenom);
   void fillQAHistograms(const int fCentBin, double phi, double phiWeight);
@@ -79,7 +79,7 @@ class FlowJSPCAnalysis
   TComplex recursionSub(int isub, int n, int* harmonic, int mult = 1, int skip = 0);
   TComplex q(const int harmN, const int p);
   TComplex qSub(const int isub, const int harmN, const int p) const;
-  bool regionCorrelator(int isub, int nPart, int* harmo, TComplex& corr, double& weight);
+  bool regionCorrelator(int isub, int nPart, const int* harmo, TComplex& corr, double& weight);
 
   void createHistos()
   {

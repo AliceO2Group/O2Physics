@@ -16,6 +16,7 @@
 
 #include <TComplex.h>
 
+#include <array>
 #include <cmath>
 
 using namespace o2;
@@ -25,7 +26,7 @@ using namespace std;
 TComplex FlowJSPCAnalysis::q(const int harmN, const int p)
 {
   if (!qvecs) {
-    return TComplex(0., 0.);
+    return {0., 0.};
   }
   if (harmN >= 0) {
     return qvecs->QvectorQC[harmN][p];
@@ -36,7 +37,7 @@ TComplex FlowJSPCAnalysis::q(const int harmN, const int p)
 TComplex FlowJSPCAnalysis::qSub(const int isub, const int harmN, const int p) const
 {
   if (!qvecs || isub < 0 || isub > 1) {
-    return TComplex(0., 0.);
+    return {0., 0.};
   }
   if (harmN >= 0) {
     return qvecs->QvectorQCgap[isub][harmN][p];
@@ -54,11 +55,13 @@ TComplex FlowJSPCAnalysis::recursion(int n, int* harmonic, int mult, int skip)
 {
   int nm1 = n - 1;
   TComplex c(q(harmonic[nm1], mult));
-  if (nm1 == 0)
+  if (nm1 == 0) {
     return c;
+  }
   c *= recursion(nm1, harmonic);
-  if (nm1 == skip)
+  if (nm1 == skip) {
     return c;
+  }
 
   int multp1 = mult + 1;
   int nm2 = n - 2;
@@ -82,8 +85,9 @@ TComplex FlowJSPCAnalysis::recursion(int n, int* harmonic, int mult, int skip)
   harmonic[nm2] = harmonic[counter1];
   harmonic[counter1] = hhold;
 
-  if (mult == 1)
+  if (mult == 1) {
     return c - c2;
+  }
   return c - static_cast<double>(mult) * c2;
 } // End of recursion
 
@@ -128,20 +132,20 @@ TComplex FlowJSPCAnalysis::recursionSub(int isub, int n, int* harmonic, int mult
   return c - static_cast<double>(mult) * c2;
 }
 
-bool FlowJSPCAnalysis::regionCorrelator(int isub, int nPart, int* harmo, TComplex& corr, double& weight)
+bool FlowJSPCAnalysis::regionCorrelator(int isub, int nPart, const int* harmo, TComplex& corr, double& weight)
 {
   if (nPart <= 0) {
-    corr = TComplex(1., 0.);
+    corr = {1., 0.};
     weight = 1.;
     return true;
   }
   if (isub < 0 || isub > 1 || nPart > 14) {
-    corr = TComplex(0., 0.);
+    corr = {0., 0.};
     weight = 0.;
     return false;
   }
 
-  int harmCopy[14] = {0};
+  std::array<int, 14> harmCopy{};
   for (int i = 0; i < nPart; ++i) {
     harmCopy[i] = harmo[i];
   }
@@ -150,16 +154,16 @@ bool FlowJSPCAnalysis::regionCorrelator(int isub, int nPart, int* harmo, TComple
   // but indexed by (isub, nPart) because each eta wing has its own multiplicity.
   double& denCached = fCorrelDenomsSub[isub][nPart - 1];
   if (denCached == 0.) {
-    int harmZero[14] = {0};
-    denCached = recursionSub(isub, nPart, harmZero).Re();
+    std::array<int, 14> harmZero{};
+    denCached = recursionSub(isub, nPart, harmZero.data()).Re();
   }
   if (denCached == 0.) {
-    corr = TComplex(0., 0.);
+    corr = {0., 0.};
     weight = 0.;
     return false;
   }
 
-  TComplex num = recursionSub(isub, nPart, harmCopy);
+  TComplex num = recursionSub(isub, nPart, harmCopy.data());
   corr = num / denCached;
   weight = denCached;
   return true;
@@ -167,6 +171,9 @@ bool FlowJSPCAnalysis::regionCorrelator(int isub, int nPart, int* harmo, TComple
 
 namespace
 {
+constexpr int kNHarmMax = 14;
+constexpr int kMaxSeen = 128;
+
 /// Next k-subset of {0,...,n-1} in lexicographic order. c must start as 0,1,...,k-1.
 bool nextCombination(int* c, int k, int n)
 {
@@ -216,18 +223,18 @@ int compareHarmArrays(const int* a, const int* b, int n)
 /// double-counting complements before the wing-orientation loop.
 void makePartitionKey(const int* harmA, int nA, const int* harmB, int nB, int* key)
 {
-  int a[14] = {0};
-  int b[14] = {0};
+  std::array<int, kNHarmMax> a{};
+  std::array<int, kNHarmMax> b{};
   for (int i = 0; i < nA; ++i) {
     a[i] = harmA[i];
   }
   for (int i = 0; i < nB; ++i) {
     b[i] = harmB[i];
   }
-  sortHarmonicsInPlace(a, nA);
-  sortHarmonicsInPlace(b, nB);
+  sortHarmonicsInPlace(a.data(), nA);
+  sortHarmonicsInPlace(b.data(), nB);
 
-  if (nA == nB && compareHarmArrays(a, b, nA) > 0) {
+  if (nA == nB && compareHarmArrays(a.data(), b.data(), nA) > 0) {
     for (int i = 0; i < nA; ++i) {
       const int tmp = a[i];
       a[i] = b[i];
@@ -243,7 +250,7 @@ void makePartitionKey(const int* harmA, int nA, const int* harmB, int nB, int* k
   }
 }
 
-bool partitionKeySeen(const int* key, int nKey, const int seen[][14], int nSeen)
+bool partitionKeySeen(const int* key, int nKey, const std::array<std::array<int, kNHarmMax>, kMaxSeen>& seen, int nSeen)
 {
   for (int s = 0; s < nSeen; ++s) {
     bool same = true;
@@ -265,7 +272,7 @@ bool partitionKeySeen(const int* key, int nKey, const int seen[][14], int nSeen)
 /// Averages over unique harmonic bipartitions (nA|nB with nA=ceil(m/2)) and
 /// both wing orientations (a|b, b|a). Repeated groupings from identical
 /// harmonics are skipped before recursion to avoid wasted CPU and bias.
-void FlowJSPCAnalysis::correlationTwoSub(int c_nPart, int* harmo, double* correlData)
+void FlowJSPCAnalysis::correlationTwoSub(int c_nPart, const int* harmo, double* correlData)
 {
   correlData[0] = 0.;
   correlData[1] = 0.;
@@ -280,8 +287,7 @@ void FlowJSPCAnalysis::correlationTwoSub(int c_nPart, int* harmo, double* correl
   const int nKey = c_nPart;
 
   // At most C(m,nA) combinations; SPC uses small m. Fixed table for unique keys.
-  constexpr int kMaxSeen = 128;
-  int seenKeys[kMaxSeen][14] = {{0}};
+  std::array<std::array<int, kNHarmMax>, kMaxSeen> seenKeys{};
   int nSeen = 0;
 
   double sumRe = 0.;
@@ -289,16 +295,16 @@ void FlowJSPCAnalysis::correlationTwoSub(int c_nPart, int* harmo, double* correl
   double sumW = 0.;
   int nOk = 0;
 
-  int choose[14] = {0};
+  std::array<int, kNHarmMax> choose{};
   for (int i = 0; i < nA; ++i) {
     choose[i] = i;
   }
 
   bool more = true;
   while (more) {
-    int harmLeft[14] = {0};
-    int harmRight[14] = {0};
-    bool inA[14] = {false};
+    std::array<int, kNHarmMax> harmLeft{};
+    std::array<int, kNHarmMax> harmRight{};
+    std::array<bool, kNHarmMax> inA{};
     for (int i = 0; i < nA; ++i) {
       inA[choose[i]] = true;
       harmLeft[i] = harmo[choose[i]];
@@ -310,9 +316,9 @@ void FlowJSPCAnalysis::correlationTwoSub(int c_nPart, int* harmo, double* correl
       }
     }
 
-    int key[14] = {0};
-    makePartitionKey(harmLeft, nA, harmRight, nB, key);
-    if (!partitionKeySeen(key, nKey, seenKeys, nSeen)) {
+    std::array<int, kNHarmMax> key{};
+    makePartitionKey(harmLeft.data(), nA, harmRight.data(), nB, key.data());
+    if (!partitionKeySeen(key.data(), nKey, seenKeys, nSeen)) {
       if (nSeen < kMaxSeen) {
         for (int i = 0; i < nKey; ++i) {
           seenKeys[nSeen][i] = key[i];
@@ -324,14 +330,14 @@ void FlowJSPCAnalysis::correlationTwoSub(int c_nPart, int* harmo, double* correl
         const int regLeft = ori;
         const int regRight = 1 - ori;
 
-        TComplex cLeft(0., 0.);
-        TComplex cRight(0., 0.);
+        TComplex cLeft{0., 0.};
+        TComplex cRight{0., 0.};
         double wLeft = 0.;
         double wRight = 0.;
-        if (!regionCorrelator(regLeft, nA, harmLeft, cLeft, wLeft)) {
+        if (!regionCorrelator(regLeft, nA, harmLeft.data(), cLeft, wLeft)) {
           continue;
         }
-        if (!regionCorrelator(regRight, nB, harmRight, cRight, wRight)) {
+        if (!regionCorrelator(regRight, nB, harmRight.data(), cRight, wRight)) {
           continue;
         }
 
@@ -344,7 +350,7 @@ void FlowJSPCAnalysis::correlationTwoSub(int c_nPart, int* harmo, double* correl
       }
     }
 
-    more = nextCombination(choose, nA, c_nPart);
+    more = nextCombination(choose.data(), nA, c_nPart);
   }
 
   if (nOk == 0) {
@@ -362,10 +368,10 @@ void FlowJSPCAnalysis::calculateCorrelators(const int fCentBin)
   // Declare the arrays to later fill all the needed bins for the correlators
   // and the error terms.
   double* dataCorrelation = new double[3]; // cosine, weight, sine.
-  double correlationNum;
-  double weightCorrelationNum;
-  double correlationDenom;
-  double weightCorrelationDenom;
+  double correlationNum = 0.;
+  double weightCorrelationNum = 0.;
+  double correlationDenom = 0.;
+  double weightCorrelationDenom = 0.;
 
   for (int i = 0; i < 14; ++i) {
     fCorrelDenoms[i] = 0;
@@ -400,16 +406,12 @@ void FlowJSPCAnalysis::calculateCorrelators(const int fCentBin)
     weightCorrelationDenom = dataCorrelation[1];
 
     // Check if the values are real numbers before filling.
-    if (std::isnan(correlationNum) || std::isnan(correlationDenom) || std::isnan(weightCorrelationNum) || std::isnan(weightCorrelationDenom))
+    if (std::isnan(correlationNum) || std::isnan(correlationDenom) || std::isnan(weightCorrelationNum) || std::isnan(weightCorrelationDenom)) {
       continue;
+    }
 
     // Histogram filling
     fillHistograms(fCentBin, j, correlationNum, correlationDenom, weightCorrelationNum, weightCorrelationDenom);
-
-    correlationNum = 0.;
-    weightCorrelationNum = 0.;
-    correlationDenom = 0.;
-    weightCorrelationDenom = 0.;
   }
 
   // Effective multiplicity N_m (arXiv:2606.10258 Eq. IV.2 / manuscript eq:Neff):
@@ -580,7 +582,7 @@ void FlowJSPCAnalysis::correlation(int c_nPart, int c_nHarmo, int* harmo, double
       int harmonicsTwoNum[2] = {harmo[0], harmo[1]};
       int harmonicsTwoDen[2] = {0, 0};
 
-      if (!fCorrelDenoms[1]) {
+      if (fCorrelDenoms[1] == 0.) {
         fCorrelDenoms[1] = recursion(2, harmonicsTwoDen).Re();
       }
 
@@ -594,7 +596,7 @@ void FlowJSPCAnalysis::correlation(int c_nPart, int c_nHarmo, int* harmo, double
       int harmonicsThreeNum[3] = {harmo[0], harmo[1], harmo[2]};
       int harmonicsThreeDen[3] = {0, 0, 0};
 
-      if (!fCorrelDenoms[2]) {
+      if (fCorrelDenoms[2] == 0.) {
         fCorrelDenoms[2] = recursion(3, harmonicsThreeDen).Re();
       }
 
@@ -608,7 +610,7 @@ void FlowJSPCAnalysis::correlation(int c_nPart, int c_nHarmo, int* harmo, double
       int harmonicsFourNum[4] = {harmo[0], harmo[1], harmo[2], harmo[3]};
       int harmonicsFourDen[4] = {0, 0, 0, 0};
 
-      if (!fCorrelDenoms[3]) {
+      if (fCorrelDenoms[3] == 0.) {
         fCorrelDenoms[3] = recursion(4, harmonicsFourDen).Re();
       }
 
@@ -622,7 +624,7 @@ void FlowJSPCAnalysis::correlation(int c_nPart, int c_nHarmo, int* harmo, double
       int harmonicsFiveNum[5] = {harmo[0], harmo[1], harmo[2], harmo[3], harmo[4]};
       int harmonicsFiveDen[5] = {0, 0, 0, 0, 0};
 
-      if (!fCorrelDenoms[4]) {
+      if (fCorrelDenoms[4] == 0.) {
         fCorrelDenoms[4] = recursion(5, harmonicsFiveDen).Re();
       }
 
@@ -636,7 +638,7 @@ void FlowJSPCAnalysis::correlation(int c_nPart, int c_nHarmo, int* harmo, double
       int harmonicsSixNum[6] = {harmo[0], harmo[1], harmo[2], harmo[3], harmo[4], harmo[5]};
       int harmonicsSixDen[6] = {0, 0, 0, 0, 0, 0};
 
-      if (!fCorrelDenoms[5]) {
+      if (fCorrelDenoms[5] == 0.) {
         fCorrelDenoms[5] = recursion(6, harmonicsSixDen).Re();
       }
 
@@ -650,7 +652,7 @@ void FlowJSPCAnalysis::correlation(int c_nPart, int c_nHarmo, int* harmo, double
       int harmonicsSevenNum[7] = {harmo[0], harmo[1], harmo[2], harmo[3], harmo[4], harmo[5], harmo[6]};
       int harmonicsSevenDen[7] = {0, 0, 0, 0, 0, 0, 0};
 
-      if (!fCorrelDenoms[6]) {
+      if (fCorrelDenoms[6] == 0.) {
         fCorrelDenoms[6] = recursion(7, harmonicsSevenDen).Re();
       }
 
@@ -665,7 +667,7 @@ void FlowJSPCAnalysis::correlation(int c_nPart, int c_nHarmo, int* harmo, double
                                   harmo[4], harmo[5], harmo[6], harmo[7]};
       int harmonicsEightDen[8] = {0, 0, 0, 0, 0, 0, 0, 0};
 
-      if (!fCorrelDenoms[7]) {
+      if (fCorrelDenoms[7] == 0.) {
         fCorrelDenoms[7] = recursion(8, harmonicsEightDen).Re();
       }
 
@@ -680,7 +682,7 @@ void FlowJSPCAnalysis::correlation(int c_nPart, int c_nHarmo, int* harmo, double
                                  harmo[5], harmo[6], harmo[7], harmo[8]};
       int harmonicsNineDen[9] = {0, 0, 0, 0, 0, 0, 0, 0, 0};
 
-      if (!fCorrelDenoms[8]) {
+      if (fCorrelDenoms[8] == 0.) {
         fCorrelDenoms[8] = recursion(9, harmonicsNineDen).Re();
       }
 
@@ -695,7 +697,7 @@ void FlowJSPCAnalysis::correlation(int c_nPart, int c_nHarmo, int* harmo, double
                                  harmo[5], harmo[6], harmo[7], harmo[8], harmo[9]};
       int harmonicsTenDen[10] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
-      if (!fCorrelDenoms[9]) {
+      if (fCorrelDenoms[9] == 0.) {
         fCorrelDenoms[9] = recursion(10, harmonicsTenDen).Re();
       }
 
@@ -710,7 +712,7 @@ void FlowJSPCAnalysis::correlation(int c_nPart, int c_nHarmo, int* harmo, double
                                     harmo[6], harmo[7], harmo[8], harmo[9], harmo[10], harmo[11]};
       int harmonicsTwelveDen[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
-      if (!fCorrelDenoms[11]) {
+      if (fCorrelDenoms[11] == 0.) {
         fCorrelDenoms[11] = recursion(12, harmonicsTwelveDen).Re();
       }
 
@@ -725,7 +727,7 @@ void FlowJSPCAnalysis::correlation(int c_nPart, int c_nHarmo, int* harmo, double
                                       harmo[7], harmo[8], harmo[9], harmo[10], harmo[11], harmo[12], harmo[13]};
       int harmonicsFourteenDen[14] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
-      if (!fCorrelDenoms[13]) {
+      if (fCorrelDenoms[13] == 0.) {
         fCorrelDenoms[13] = recursion(14, harmonicsFourteenDen).Re();
       }
 
@@ -735,6 +737,8 @@ void FlowJSPCAnalysis::correlation(int c_nPart, int c_nHarmo, int* harmo, double
       correlData[1] = fCorrelDenoms[13];
       correlData[2] = fourteenRecursion.Im();
     } break;
+    default:
+      break;
   }
 }
 int FlowJSPCAnalysis::getCentBin(float cValue)
@@ -743,9 +747,8 @@ int FlowJSPCAnalysis::getCentBin(float cValue)
   for (int i = 0; i < 8; i++) {
     if (cValue >= centClasses[i]) {
       continue;
-    } else {
-      return i - 1;
     }
+    return i - 1;
   }
 
   // We went through all centrality edges without returning at all.
