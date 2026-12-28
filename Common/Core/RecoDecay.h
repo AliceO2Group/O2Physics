@@ -870,6 +870,10 @@ struct RecoDecay {
       arrDaughtersIndex[iProng] = particleI.globalIndex();
       // Get the list of daughter indices from the mother of the first prong.
       if (iProng == 0) {
+        const auto pdgParticleI = std::abs(particleI.pdgCode());
+        if (std::none_of(arrPdgDaughters.begin(), arrPdgDaughters.end(), [pdgParticleI](int pdg) { return std::abs(pdg) == pdgParticleI; })) {
+          return -1;
+        }
         // Get the mother index and its sign.
         // PDG code of the first daughter's mother determines whether the expected mother is a particle or antiparticle.
         indexMother = getMother(particlesMC, particleI, pdgMother, acceptAntiParticles, &sgn, depthMax, searchUpToQuark);
