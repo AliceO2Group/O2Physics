@@ -59,6 +59,7 @@ struct PhiPhiMCTrigger {
   using ParticleId = std::int64_t;
 
   struct KaonCandidate {
+    KaonVector p4;
     ParticleId mcParticleId{-1};
     ParticleId phiMotherId{-1};                         // Direct true phi -> K+K-.
     std::vector<std::pair<ParticleId, int>> phiParents; // direct mothers of this phi, (global ID, signed PDG)
@@ -596,8 +597,8 @@ struct PhiPhiMCTrigger {
     // Cache accepted KK pairs once, as in opti5. Keep both allowed pairings
     // of the same four reconstructed tracks because the data veto is disabled.
     struct PhiCandidate {
-      std::size_t plusIndex;
-      std::size_t minusIndex;
+      std::size_t plusIndex{0};
+      std::size_t minusIndex{0};
       KaonVector p4;
     };
     std::vector<PhiCandidate> phiCandidates;
