@@ -577,33 +577,35 @@ struct RecoDecay {
       return;
     }
 
-    if (particle.mothersIds().front() == particle.globalIndex()) {
+    const auto mothersIds = particle.mothersIds();
+
+    if (mothersIds.front() == particle.globalIndex()) {
       return;
     }
 
     if (!searchUpToQuark) {
-      motherIdsOrdered.push_back(particle.mothersIds().front());
+      motherIdsOrdered.push_back(mothersIds.front());
     } else {
-      if (particle.mothersIds().size() == 2) {
-        if (particle.mothersIds().front() == particle.mothersIds().back()) {
-          motherIdsOrdered.push_back(particle.mothersIds().front());
-        } else if (particle.mothersIds().front() < particle.mothersIds().back()) {
+      if (mothersIds.size() == 2) {
+        if (mothersIds.front() == mothersIds.back()) {
+          motherIdsOrdered.push_back(mothersIds.front());
+        } else if (mothersIds.front() < mothersIds.back()) {
           auto absStatusCode = std::abs(particle.getGenStatusCode());
           if ((absStatusCode >= StatusCodePrimaryMin && absStatusCode <= StatusCodePrimaryMax) || (absStatusCode >= StatusCodeRhadronMin && absStatusCode <= StatusCodeRhadronMax)) {
-            motherIdsOrdered.resize(particle.mothersIds().back() - particle.mothersIds().front() + 1);
-            std::iota(motherIdsOrdered.begin(), motherIdsOrdered.end(), particle.mothersIds().front());
+            motherIdsOrdered.resize(mothersIds.back() - mothersIds.front() + 1);
+            std::iota(motherIdsOrdered.begin(), motherIdsOrdered.end(), mothersIds.front());
           } else {
-            motherIdsOrdered.push_back(particle.mothersIds().front());
-            motherIdsOrdered.push_back(particle.mothersIds().back());
+            motherIdsOrdered.push_back(mothersIds.front());
+            motherIdsOrdered.push_back(mothersIds.back());
           }
-        } else if (particle.mothersIds().front() > particle.mothersIds().back()) {
-          if (particle.mothersIds().back() != 0) {
-            motherIdsOrdered.push_back(particle.mothersIds().back());
+        } else if (mothersIds.front() > mothersIds.back()) {
+          if (mothersIds.back() != 0) {
+            motherIdsOrdered.push_back(mothersIds.back());
           }
-          motherIdsOrdered.push_back(particle.mothersIds().front());
+          motherIdsOrdered.push_back(mothersIds.front());
         }
-      } else if (particle.mothersIds().size() == 1) {
-        motherIdsOrdered.push_back(particle.mothersIds().front());
+      } else if (mothersIds.size() == 1) {
+        motherIdsOrdered.push_back(mothersIds.front());
       }
     }
   }
