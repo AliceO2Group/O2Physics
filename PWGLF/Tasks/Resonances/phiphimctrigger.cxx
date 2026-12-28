@@ -59,7 +59,6 @@ struct PhiPhiMCTrigger {
   using ParticleId = std::int64_t;
 
   struct KaonCandidate {
-    KaonVector p4{};
     ParticleId mcParticleId{-1};
     ParticleId phiMotherId{-1};                         // Direct true phi -> K+K-.
     std::vector<std::pair<ParticleId, int>> phiParents; // direct mothers of this phi, (global ID, signed PDG)
@@ -617,7 +616,7 @@ struct PhiPhiMCTrigger {
           registry.fill(HIST("QA/Pair/hKKMassComb"), pKK.M());
         }
         if (passesResponsePhi(pKK)) {
-          phiCandidates.push_back({ip, im, pKK});
+          phiCandidates.push_back({.plusIndex = ip, .minusIndex = im, .p4 = pKK});
         }
       }
     }
