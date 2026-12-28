@@ -561,10 +561,10 @@ struct FlattenicityTask {
   // collision with the standard reco event selection. Geometry: real FT0
   // module positions (see kModule* / kChannelToModule* above).
   // ========================================================================
-      void processMC(aod::McCollisions::iterator const& mcCollision,
-               ColMCRecTable const& recCols,
-               aod::McParticles const& mcParticles,
-               aod::FT0s const&)
+  void processMC(aod::McCollisions::iterator const& mcCollision,
+                 ColMCRecTable const& recCols,
+                 aod::McParticles const& mcParticles,
+                 aod::FT0s const&)
   {
     if (std::abs(mcCollision.posZ()) > cfgVzMax)
       return;
@@ -749,8 +749,8 @@ struct FlattenicityTask {
   // processDataFull  (Hyperloop production schema)
   // ========================================================================
   void processDataFull(CollisionsWithMult::iterator const& collision,
-                     aod::FT0s const&,
-                     FullTracks const& tracks)
+                       aod::FT0s const&,
+                       FullTracks const& tracks)
   {
     if (cfgRequireInelGt0 && !collision.isInelGt0())
       return;
@@ -800,8 +800,8 @@ struct FlattenicityTask {
   // processDataNoMult  (local truth-only MC — no O2mult / O2pvmult)
   // ========================================================================
   void processDataNoMult(CollisionsNoMult::iterator const& collision,
-                       aod::FT0s const&,
-                       FullTracks const& tracks)
+                         aod::FT0s const&,
+                         FullTracks const& tracks)
   {
     if (cfgApplySel8 && !collision.sel8())
       return;
