@@ -37,8 +37,10 @@
 #include <Framework/InitContext.h>
 #include <Framework/Logger.h>
 #include <Framework/O2DatabasePDGPlugin.h>
+#include <Framework/OutputObjHeader.h>
 #include <Framework/runDataProcessing.h>
 
+#include <TH1.h>
 #include <TPDGCode.h>
 
 #include <algorithm>
@@ -164,7 +166,7 @@ struct HfTaskCorrelationHfHadronsMcGen {
     AxisSpec const axisCentrality = storeCentrality ? AxisSpec{binsCentrality, "centrality (%)"} : AxisSpec{1, -0.5, 0.5, "centrality (%)"};
 
     // events (hEventsVsCentrality is used for the per-event normalisation)
-    auto hEvents = registry.add<TH1>("hEvents", "MC collisions;;entries", {HistType::kTH1F, {{kNEventSteps, -0.5, kNEventSteps - 0.5}}});
+    auto hEvents = registry.add<TH1>("hEvents", "MC collisions;;entries", {HistType::kTH1F, {{kNEventSteps, -0.5, +kNEventSteps - 0.5}}});
     hEvents->GetXaxis()->SetBinLabel(kEventAll + 1, "all");
     hEvents->GetXaxis()->SetBinLabel(kEventPosZ + 1, "|z_{vtx}| < z_{max}");
     hEvents->GetXaxis()->SetBinLabel(kEventCentrality + 1, "in centrality range");
