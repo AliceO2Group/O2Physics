@@ -631,15 +631,15 @@ struct FlowGenericFramework {
     }
 
     // Setup event cuts
-    eventcutflags.push_back({cfgEventCutFlags.cfgNoSameBunchPileupCut, NoSameBunchPileup, o2::aod::evsel::kNoSameBunchPileup});
-    eventcutflags.push_back({cfgEventCutFlags.cfgIsGoodZvtxFT0vsPV, IsGoodZvtxFT0vsPV, o2::aod::evsel::kIsGoodZvtxFT0vsPV});
-    eventcutflags.push_back({cfgEventCutFlags.cfgNoCollInTimeRangeStandard, NoCollInTimeRangeStandard, o2::aod::evsel::kNoCollInTimeRangeStandard});
-    eventcutflags.push_back({cfgEventCutFlags.cfgNoCollInRofStandard, NoCollInRofStandard, o2::aod::evsel::kNoCollInRofStandard});
-    eventcutflags.push_back({cfgEventCutFlags.cfgNoHighMultCollInPrevRof, NoHighMultCollInPrevRof, o2::aod::evsel::kNoHighMultCollInPrevRof});
-    eventcutflags.push_back({cfgEventCutFlags.cfgNoTimeFrameBorder, NoTimeFrameBorder, o2::aod::evsel::kNoTimeFrameBorder});
-    eventcutflags.push_back({cfgEventCutFlags.cfgNoITSROFrameBorder, NoITSROFrameBorder, o2::aod::evsel::kNoITSROFrameBorder});
-    eventcutflags.push_back({cfgEventCutFlags.cfgIsVertexITSTPC, IsVertexITSTPC, o2::aod::evsel::kIsVertexITSTPC});
-    eventcutflags.push_back({cfgEventCutFlags.cfgIsGoodITSLayersAll, IsGoodITSLayersAll, o2::aod::evsel::kIsGoodITSLayersAll});
+    eventcutflags.push_back({.enabled = cfgEventCutFlags.cfgNoSameBunchPileupCut, .histBin = NoSameBunchPileup, .flag = o2::aod::evsel::kNoSameBunchPileup});
+    eventcutflags.push_back({.enabled = cfgEventCutFlags.cfgIsGoodZvtxFT0vsPV, .histBin = IsGoodZvtxFT0vsPV, .flag = o2::aod::evsel::kIsGoodZvtxFT0vsPV});
+    eventcutflags.push_back({.enabled = cfgEventCutFlags.cfgNoCollInTimeRangeStandard, .histBin = NoCollInTimeRangeStandard, .flag = o2::aod::evsel::kNoCollInTimeRangeStandard});
+    eventcutflags.push_back({.enabled = cfgEventCutFlags.cfgNoCollInRofStandard, .histBin = NoCollInRofStandard, .flag = o2::aod::evsel::kNoCollInRofStandard});
+    eventcutflags.push_back({.enabled = cfgEventCutFlags.cfgNoHighMultCollInPrevRof, .histBin = NoHighMultCollInPrevRof, .flag = o2::aod::evsel::kNoHighMultCollInPrevRof});
+    eventcutflags.push_back({.enabled = cfgEventCutFlags.cfgNoTimeFrameBorder, .histBin = NoTimeFrameBorder, .flag = o2::aod::evsel::kNoTimeFrameBorder});
+    eventcutflags.push_back({.enabled = cfgEventCutFlags.cfgNoITSROFrameBorder, .histBin = NoITSROFrameBorder, .flag = o2::aod::evsel::kNoITSROFrameBorder});
+    eventcutflags.push_back({.enabled = cfgEventCutFlags.cfgIsVertexITSTPC, .histBin = IsVertexITSTPC, .flag = o2::aod::evsel::kIsVertexITSTPC});
+    eventcutflags.push_back({.enabled = cfgEventCutFlags.cfgIsGoodITSLayersAll, .histBin = IsGoodITSLayersAll, .flag = o2::aod::evsel::kIsGoodITSLayersAll});
     for (const auto& cut : eventcutflags) {
       LOGF(info, "Flag %d is %senabled", cut.histBin, (cut.enabled) ? "" : "not ");
     }
@@ -1386,8 +1386,9 @@ struct FlowGenericFramework {
       const uint64_t selection = track.trackSel();
       int identified = -1;
       for (int species = Pions; species <= Protons; ++species) {
-        const auto tpcBit = static_cast<uint64_t>(aod::gfwtrack::kTpcPi) << (shift + species);
-        const auto tofBit = static_cast<uint64_t>(aod::gfwtrack::kTofPi) << (shift + species);
+        const auto bitOffset = static_cast<unsigned int>(shift + species);
+        const auto tpcBit = static_cast<uint64_t>(aod::gfwtrack::kTpcPi) << bitOffset;
+        const auto tofBit = static_cast<uint64_t>(aod::gfwtrack::kTofPi) << bitOffset;
         bool accepted = (selection & tpcBit) != 0;
         if (track.pt() > cfgPIDCuts.cfgTofPtCut) {
           accepted = accepted && track.hasTOF() && (selection & tofBit) != 0;
@@ -3034,13 +3035,13 @@ struct FlowGenericFramework {
         fGFW->Fill(track.eta(), fPtAxis->FindBin(track.pt()) - 1, track.phi(), waccRef, 1);
       }
       if (withinPtPOI && pid_index) {
-        fGFW->Fill(track.eta(), fPtAxis->FindBin(track.pt()) - 1, track.phi(), waccPOI, (1 << (pid_index + 1)));
+        fGFW->Fill(track.eta(), fPtAxis->FindBin(track.pt()) - 1, track.phi(), waccPOI, static_cast<int>(1u << static_cast<unsigned int>(pid_index + 1)));
       }
       if (withinPtNch) {
         fGFW->Fill(track.eta(), fPtAxis->FindBin(track.pt()) - 1, track.phi(), waccPOI, 2);
       }
       if (withinPtPOI && withinPtRef && pid_index) {
-        fGFW->Fill(track.eta(), fPtAxis->FindBin(track.pt()) - 1, track.phi(), waccPOI, (1 << (pid_index + 5)));
+        fGFW->Fill(track.eta(), fPtAxis->FindBin(track.pt()) - 1, track.phi(), waccPOI, static_cast<int>(1u << static_cast<unsigned int>(pid_index + 5)));
       }
       if (withinPtNch && withinPtRef) {
         fGFW->Fill(track.eta(), fPtAxis->FindBin(track.pt()) - 1, track.phi(), waccPOI, 32);
