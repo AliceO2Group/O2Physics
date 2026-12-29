@@ -154,6 +154,7 @@ struct StrangenessInJetsIons {
   Configurable<int> centrEstimator{"centrEstimator", 1, "Select centrality estimator. Options: 0 = FT0C, 1 = FT0M. CCDB objects available only for FT0M."};
   Configurable<bool> calculateFeeddownMatrix{"calculateFeeddownMatrix", true, "Fill feeddown matrix for Lambda if MC"};
   Configurable<bool> useV0inJetRec{"useV0inJetRec", true, "Include V0s in jet reconstruction"};
+  Configurable<bool> useBuilderMcMatching{"useBuilderMcMatching", true, "MC matching of V0s and cascades. true: labels of the strangeness builder; false: direct mothers of the daughter tracks (old method)"};
   Configurable<bool> doThermalToyModel{"doThermalToyModel", false, "Use the thermal toy model to embed background particles to the jet finder input list"};
   Configurable<bool> doPlotRho{"doPlotRho", false, "Plot rho distributions computed with perpendicular cone and area median method."};
   Configurable<bool> doRandomConeSys{"doRandomConeSys", false, "Study particle contribution outside jets using random cones with same pseudorapidity and phi generated in [pi/3, 2*pi/3]."};
@@ -1726,21 +1727,39 @@ struct StrangenessInJetsIons {
         const auto& neg = v0.template negTrack_as<DaughterTracksMC>();
         TVector3 v0dir(v0.px(), v0.py(), v0.pz());
 
-        // Get MC particles
-        if (!pos.has_mcParticle() || !neg.has_mcParticle())
-          continue;
-        auto posParticle = pos.template mcParticle_as<aod::McParticles>();
-        auto negParticle = neg.template mcParticle_as<aod::McParticles>();
-        if (!posParticle.has_mothers() || !negParticle.has_mothers())
-          continue;
+        int mcV0Id = -1;
+        if (useBuilderMcMatching) {
+          // MC particle associated to the V0 by the strangeness builder (McV0Labels): common origin of the two daughters.
+          // If a daughter pion decays to a muon (pi -> mu + nu), the muon is traced back to the V0
+          // (builder option v0BuilderOpts.mc_treatPiToMuDecays, on by default)
+          if (!v0.has_mcParticle())
+            continue;
+          mcV0Id = v0.mcParticleId();
+        } else {
+          // Old method: common direct mother of the two daughters (V0s with a pi -> mu + nu decay are lost)
+          // Get MC particles
+          if (!pos.has_mcParticle() || !neg.has_mcParticle())
+            continue;
+          auto posParticle = pos.template mcParticle_as<aod::McParticles>();
+          auto negParticle = neg.template mcParticle_as<aod::McParticles>();
+          if (!posParticle.has_mothers() || !negParticle.has_mothers())
+            continue;
 
-        // Get Mothers
-        auto motherPos = mcParticles.iteratorAt(posParticle.mothersIds()[0]);
-        auto motherNeg = mcParticles.iteratorAt(negParticle.mothersIds()[0]);
-        if (motherPos != motherNeg)
-          continue;
+          // Get Mothers
+          auto motherPos = mcParticles.iteratorAt(posParticle.mothersIds()[0]);
+          auto motherNeg = mcParticles.iteratorAt(negParticle.mothersIds()[0]);
+          if (motherPos != motherNeg)
+            continue;
+          mcV0Id = motherPos.globalIndex();
+        }
+        const auto& mcV0 = mcParticles.iteratorAt(mcV0Id);
+        // Debug: uncomment to compare the two MC matching methods (useBuilderMcMatching)
+        // LOG(info) << "[McMatching] V0_MB collision=" << collision.globalIndex() << " candidate=" << v0.globalIndex()
+        //           << " mcId=" << mcV0Id << " pdg=" << mcV0.pdgCode()
+        //           << " pdgPos=" << pos.template mcParticle_as<aod::McParticles>().pdgCode()
+        //           << " pdgNeg=" << neg.template mcParticle_as<aod::McParticles>().pdgCode();
 
-        if (std::abs(motherPos.eta()) > 0.8)
+        if (std::abs(mcV0.eta()) > 0.8)
           continue;
 
         // Vertex position vector
@@ -1751,39 +1770,39 @@ struct StrangenessInJetsIons {
 
         // K0s
         if (passedK0ShortSelection(v0, pos, neg, vtxPos) &&
-            motherPos.pdgCode() == kK0Short &&
+            mcV0.pdgCode() == kK0Short &&
             passedRapidityCut(v0.yK0Short(), configV0.rapidityMax)) {
           registryMC.fill(HIST("K0s_reconstructed_MB_incl"), multiplicity, v0.pt());
         }
         // Lambda
         if (passedLambdaSelection(v0, pos, neg, vtxPos) &&
-            motherPos.pdgCode() == kLambda0 &&
+            mcV0.pdgCode() == kLambda0 &&
             passedRapidityCut(v0.yLambda(), configV0.rapidityMax)) {
           registryMC.fill(HIST("Lambda_reconstructed_MB_incl"), multiplicity, v0.pt());
           passedLambda = true;
         }
         // AntiLambda
         if (passedAntiLambdaSelection(v0, pos, neg, vtxPos) &&
-            motherPos.pdgCode() == kLambda0Bar &&
+            mcV0.pdgCode() == kLambda0Bar &&
             passedRapidityCut(v0.yLambda(), configV0.rapidityMax)) {
           registryMC.fill(HIST("AntiLambda_reconstructed_MB_incl"), multiplicity, v0.pt());
           passedAntiLambda = true;
         }
 
         if (calculateFeeddownMatrix) {
-          double ptGen = motherPos.pt();
+          double ptGen = mcV0.pt();
           fillFeeddownMatrix(v0, ptGen, multiplicity, passedLambda, passedAntiLambda);
         }
 
-        if (!motherPos.isPhysicalPrimary())
+        if (!mcV0.isPhysicalPrimary())
           continue;
 
         // Rapidity generated particle
-        double yGen = motherPos.y();
+        double yGen = mcV0.y();
 
         // Histograms below are filled only for PhysicalPrimary particles
         // K0s (primary)
-        if (motherPos.pdgCode() == kK0Short) {
+        if (mcV0.pdgCode() == kK0Short) {
           if (passedRapidityCut(yGen, configV0.rapidityMax)) {
             registryMC.fill(HIST("K0s_gen_recoEvent_MB"), multiplicity, v0.pt());
           }
@@ -1792,7 +1811,7 @@ struct StrangenessInJetsIons {
           }
         }
         // Lambda (primary)
-        if (motherPos.pdgCode() == kLambda0) {
+        if (mcV0.pdgCode() == kLambda0) {
           if (passedRapidityCut(yGen, configV0.rapidityMax)) {
             registryMC.fill(HIST("Lambda_gen_recoEvent_MB"), multiplicity, v0.pt());
           }
@@ -1801,7 +1820,7 @@ struct StrangenessInJetsIons {
           }
         }
         // AntiLambda (primary)
-        if (motherPos.pdgCode() == kLambda0Bar) {
+        if (mcV0.pdgCode() == kLambda0Bar) {
           if (passedRapidityCut(yGen, configV0.rapidityMax)) {
             registryMC.fill(HIST("AntiLambda_gen_recoEvent_MB"), multiplicity, v0.pt());
           }
@@ -1819,60 +1838,79 @@ struct StrangenessInJetsIons {
         auto pos = casc.template posTrack_as<DaughterTracksMC>();
         auto neg = casc.template negTrack_as<DaughterTracksMC>();
 
-        // Get MC particles
-        if (!bach.has_mcParticle() || !pos.has_mcParticle() || !neg.has_mcParticle())
-          continue;
-        auto posParticle = pos.template mcParticle_as<aod::McParticles>();
-        auto negParticle = neg.template mcParticle_as<aod::McParticles>();
-        auto bachParticle = bach.template mcParticle_as<aod::McParticles>();
-        if (!posParticle.has_mothers() || !negParticle.has_mothers() || !bachParticle.has_mothers())
-          continue;
+        int mcCascId = -1;
+        if (useBuilderMcMatching) {
+          // MC particle associated to the cascade by the strangeness builder (McCascLabels). pi -> mu + nu decays are traced back
+          // (builder option cascadeBuilderOpts.mc_treatPiToMuDecays, on by default).
+          // It is a Xi or Omega only if the V0 and the bachelor come from the same cascade (otherwise it is the V0 itself)
+          if (!casc.has_mcParticle())
+            continue;
+          mcCascId = casc.mcParticleId();
+        } else {
+          // Old method: direct mother of the bachelor
+          // Get MC particles
+          if (!bach.has_mcParticle() || !pos.has_mcParticle() || !neg.has_mcParticle())
+            continue;
+          auto posParticle = pos.template mcParticle_as<aod::McParticles>();
+          auto negParticle = neg.template mcParticle_as<aod::McParticles>();
+          auto bachParticle = bach.template mcParticle_as<aod::McParticles>();
+          if (!posParticle.has_mothers() || !negParticle.has_mothers() || !bachParticle.has_mothers())
+            continue;
 
-        // Select particles originating from the same parent
-        auto motherPos = mcParticles.iteratorAt(posParticle.mothersIds()[0]);
-        auto motherNeg = mcParticles.iteratorAt(negParticle.mothersIds()[0]);
-        auto motherBach = mcParticles.iteratorAt(bachParticle.mothersIds()[0]);
-        if (motherPos != motherNeg)
-          continue;
-        if (std::abs(motherPos.pdgCode()) != kLambda0)
-          continue;
-        if (std::abs(motherBach.eta()) > 0.8)
+          // Select particles originating from the same parent
+          auto motherPos = mcParticles.iteratorAt(posParticle.mothersIds()[0]);
+          auto motherNeg = mcParticles.iteratorAt(negParticle.mothersIds()[0]);
+          auto motherBach = mcParticles.iteratorAt(bachParticle.mothersIds()[0]);
+          if (motherPos != motherNeg)
+            continue;
+          if (std::abs(motherPos.pdgCode()) != kLambda0)
+            continue;
+          mcCascId = motherBach.globalIndex();
+        }
+        const auto& mcCasc = mcParticles.iteratorAt(mcCascId);
+        // Debug: uncomment to compare the two MC matching methods (useBuilderMcMatching)
+        // LOG(info) << "[McMatching] Casc_MB collision=" << collision.globalIndex() << " candidate=" << casc.globalIndex()
+        //           << " mcId=" << mcCascId << " pdg=" << mcCasc.pdgCode()
+        //           << " pdgPos=" << pos.template mcParticle_as<aod::McParticles>().pdgCode()
+        //           << " pdgNeg=" << neg.template mcParticle_as<aod::McParticles>().pdgCode()
+        //           << " pdgBach=" << bach.template mcParticle_as<aod::McParticles>().pdgCode();
+        if (std::abs(mcCasc.eta()) > 0.8)
           continue;
 
         // Xi+
         if (passedXiSelection(casc, pos, neg, bach, collision) && bach.sign() > 0 &&
-            motherBach.pdgCode() == kXiPlusBar &&
+            mcCasc.pdgCode() == kXiPlusBar &&
             passedRapidityCut(casc.yXi(), configV0.rapidityMax)) {
           registryMC.fill(HIST("XiPos_reconstructed_MB_incl"), multiplicity, casc.pt());
         }
         // Xi-
         if (passedXiSelection(casc, pos, neg, bach, collision) && bach.sign() < 0 &&
-            motherBach.pdgCode() == kXiMinus &&
+            mcCasc.pdgCode() == kXiMinus &&
             passedRapidityCut(casc.yXi(), configV0.rapidityMax)) {
           registryMC.fill(HIST("XiNeg_reconstructed_MB_incl"), multiplicity, casc.pt());
         }
         // Omega+
         if (passedOmegaSelection(casc, pos, neg, bach, collision) && bach.sign() > 0 &&
-            motherBach.pdgCode() == kOmegaPlusBar &&
+            mcCasc.pdgCode() == kOmegaPlusBar &&
             passedRapidityCut(casc.yOmega(), configV0.rapidityMax)) {
           registryMC.fill(HIST("OmegaPos_reconstructed_MB_incl"), multiplicity, casc.pt());
         }
         // Omega-
         if (passedOmegaSelection(casc, pos, neg, bach, collision) && bach.sign() < 0 &&
-            motherBach.pdgCode() == kOmegaMinus &&
+            mcCasc.pdgCode() == kOmegaMinus &&
             passedRapidityCut(casc.yOmega(), configV0.rapidityMax)) {
           registryMC.fill(HIST("OmegaNeg_reconstructed_MB_incl"), multiplicity, casc.pt());
         }
 
-        if (!motherBach.isPhysicalPrimary())
+        if (!mcCasc.isPhysicalPrimary())
           continue;
 
         // Rapidity generated particle
-        double yGen = motherBach.y();
+        double yGen = mcCasc.y();
 
         // Histograms below are filled only for PhysicalPrimary particles
         // Xi+ (primary)
-        if (motherBach.pdgCode() == kXiPlusBar) {
+        if (mcCasc.pdgCode() == kXiPlusBar) {
           if (passedRapidityCut(yGen, configV0.rapidityMax)) {
             registryMC.fill(HIST("XiPos_gen_recoEvent_MB"), multiplicity, casc.pt());
           }
@@ -1882,7 +1920,7 @@ struct StrangenessInJetsIons {
           }
         }
         // Xi- (primary)
-        if (motherBach.pdgCode() == kXiMinus) {
+        if (mcCasc.pdgCode() == kXiMinus) {
           if (passedRapidityCut(yGen, configV0.rapidityMax)) {
             registryMC.fill(HIST("XiNeg_gen_recoEvent_MB"), multiplicity, casc.pt());
           }
@@ -1892,7 +1930,7 @@ struct StrangenessInJetsIons {
           }
         }
         // Omega+ (primary)
-        if (motherBach.pdgCode() == kOmegaPlusBar) {
+        if (mcCasc.pdgCode() == kOmegaPlusBar) {
           if (passedRapidityCut(yGen, configV0.rapidityMax)) {
             registryMC.fill(HIST("OmegaPos_gen_recoEvent_MB"), multiplicity, casc.pt());
           }
@@ -1902,7 +1940,7 @@ struct StrangenessInJetsIons {
           }
         }
         // Omega- (primary)
-        if (motherBach.pdgCode() == kOmegaMinus) {
+        if (mcCasc.pdgCode() == kOmegaMinus) {
           if (passedRapidityCut(yGen, configV0.rapidityMax)) {
             registryMC.fill(HIST("OmegaNeg_gen_recoEvent_MB"), multiplicity, casc.pt());
           }
@@ -2159,23 +2197,39 @@ struct StrangenessInJetsIons {
       const auto& pos = v0.template posTrack_as<DaughterTracksMC>();
       const auto& neg = v0.template negTrack_as<DaughterTracksMC>();
 
-      // Get MC particles
-      if (!pos.has_mcParticle() || !neg.has_mcParticle()) {
-        continue;
-      }
-      const auto& posParticle = pos.template mcParticle_as<aod::McParticles>();
-      const auto& negParticle = neg.template mcParticle_as<aod::McParticles>();
-      if (!posParticle.has_mothers() || !negParticle.has_mothers()) {
-        continue;
-      }
+      int mcV0Id = -1;
+      if (useBuilderMcMatching) {
+        // MC particle associated to the V0 by the strangeness builder (McV0Labels): common origin of the two daughters.
+        // If a daughter pion decays to a muon (pi -> mu + nu), the muon is traced back to the V0
+        // (builder option v0BuilderOpts.mc_treatPiToMuDecays, on by default)
+        if (!v0.has_mcParticle())
+          continue;
+        mcV0Id = v0.mcParticleId();
+      } else {
+        // Old method: common direct mother of the two daughters (V0s with a pi -> mu + nu decay are lost)
+        // Get MC particles
+        if (!pos.has_mcParticle() || !neg.has_mcParticle()) {
+          continue;
+        }
+        const auto& posParticle = pos.template mcParticle_as<aod::McParticles>();
+        const auto& negParticle = neg.template mcParticle_as<aod::McParticles>();
+        if (!posParticle.has_mothers() || !negParticle.has_mothers()) {
+          continue;
+        }
 
-      // Select particles originating from the same parent
-      int motherId = GetCommonMotherId(mcParticles, posParticle, negParticle);
-      if (motherId < 0)
-        continue; // if motherId is -1, it means no common mother was found
-      const auto& mother = mcParticles.iteratorAt(motherId);
-      const bool isPhysPrim = mother.isPhysicalPrimary();
-      int pdgParent = mother.pdgCode();
+        // Select particles originating from the same parent
+        mcV0Id = GetCommonMotherId(mcParticles, posParticle, negParticle);
+        if (mcV0Id < 0)
+          continue; // if mcV0Id is -1, it means no common mother was found
+      }
+      const auto& mcV0 = mcParticles.iteratorAt(mcV0Id);
+      const bool isPhysPrim = mcV0.isPhysicalPrimary();
+      int pdgParent = mcV0.pdgCode();
+      // Debug: uncomment to compare the two MC matching methods (useBuilderMcMatching)
+      // LOG(info) << "[McMatching] V0_jetRec collision=" << v0.collisionId() << " candidate=" << v0.globalIndex()
+      //           << " mcId=" << mcV0Id << " pdg=" << pdgParent << " isPhysPrim=" << isPhysPrim
+      //           << " pdgPos=" << pos.template mcParticle_as<aod::McParticles>().pdgCode()
+      //           << " pdgNeg=" << neg.template mcParticle_as<aod::McParticles>().pdgCode();
 
       /// NOTE: V0s are required to be primary particles;
       bool isK0S = false, isLambda = false, isAntiLambda = false;
@@ -3214,7 +3268,7 @@ struct StrangenessInJetsIons {
   void processMCreconstructed(SimCollisions const& collisions,
                               soa::Join<aod::McCollisions, aod::McCentFT0Ms, aod::McCentFT0Cs> const&,
                               DaughterTracksMC const& mcTracks, soa::Join<aod::V0Datas, aod::McV0Labels> const& fullV0s,
-                              aod::CascDataExt const& Cascades, aod::McParticles const& mcParticles)
+                              soa::Join<aod::CascDataExt, aod::McCascLabels> const& Cascades, aod::McParticles const& mcParticles)
   {
     // Define per-event containers
     std::vector<fastjet::PseudoJet> fjParticles;
@@ -3547,22 +3601,34 @@ struct StrangenessInJetsIons {
             const auto& neg = v0.negTrack_as<DaughterTracksMC>();
             TVector3 v0dir(v0.px(), v0.py(), v0.pz());
 
-            // Get MC particles
-            if (!pos.has_mcParticle() || !neg.has_mcParticle())
-              continue;
-            auto posParticle = pos.mcParticle_as<aod::McParticles>();
-            auto negParticle = neg.mcParticle_as<aod::McParticles>();
-            if (!posParticle.has_mothers() || !negParticle.has_mothers())
-              continue;
-
-            // Select particles originating from the same parent
             int pdgParent(0);
             bool isPhysPrim = false;
-            for (const auto& particleMotherOfNeg : negParticle.mothers_as<aod::McParticles>()) {
-              for (const auto& particleMotherOfPos : posParticle.mothers_as<aod::McParticles>()) {
-                if (particleMotherOfNeg == particleMotherOfPos) {
-                  pdgParent = particleMotherOfNeg.pdgCode();
-                  isPhysPrim = particleMotherOfNeg.isPhysicalPrimary();
+            if (useBuilderMcMatching) {
+              // MC particle associated to the V0 by the strangeness builder (McV0Labels): common origin of the two daughters.
+              // If a daughter pion decays to a muon (pi -> mu + nu), the muon is traced back to the V0
+              // (builder option v0BuilderOpts.mc_treatPiToMuDecays, on by default)
+              if (!v0.has_mcParticle())
+                continue;
+              const auto& mcV0 = v0.mcParticle_as<aod::McParticles>();
+              pdgParent = mcV0.pdgCode();
+              isPhysPrim = mcV0.isPhysicalPrimary();
+            } else {
+              // Old method: common direct mother of the two daughters (V0s with a pi -> mu + nu decay are lost)
+              // Get MC particles
+              if (!pos.has_mcParticle() || !neg.has_mcParticle())
+                continue;
+              auto posParticle = pos.mcParticle_as<aod::McParticles>();
+              auto negParticle = neg.mcParticle_as<aod::McParticles>();
+              if (!posParticle.has_mothers() || !negParticle.has_mothers())
+                continue;
+
+              // Select particles originating from the same parent
+              for (const auto& particleMotherOfNeg : negParticle.mothers_as<aod::McParticles>()) {
+                for (const auto& particleMotherOfPos : posParticle.mothers_as<aod::McParticles>()) {
+                  if (particleMotherOfNeg == particleMotherOfPos) {
+                    pdgParent = particleMotherOfNeg.pdgCode();
+                    isPhysPrim = particleMotherOfNeg.isPhysicalPrimary();
+                  }
                 }
               }
             }
@@ -3685,27 +3751,39 @@ struct StrangenessInJetsIons {
             auto pos = casc.posTrack_as<DaughterTracksMC>();
             auto neg = casc.negTrack_as<DaughterTracksMC>();
 
-            // Get MC particles
-            if (!bach.has_mcParticle() || !pos.has_mcParticle() || !neg.has_mcParticle())
-              continue;
-            auto posParticle = pos.mcParticle_as<aod::McParticles>();
-            auto negParticle = neg.mcParticle_as<aod::McParticles>();
-            auto bachParticle = bach.mcParticle_as<aod::McParticles>();
-            if (!posParticle.has_mothers() || !negParticle.has_mothers() || !bachParticle.has_mothers())
-              continue;
-
-            // Select particles originating from the same parent
             int pdgParent(0);
             bool isPhysPrim = false;
-            for (const auto& particleMotherOfNeg : negParticle.mothers_as<aod::McParticles>()) {
-              for (const auto& particleMotherOfPos : posParticle.mothers_as<aod::McParticles>()) {
-                for (const auto& particleMotherOfBach : bachParticle.mothers_as<aod::McParticles>()) {
-                  if (particleMotherOfNeg != particleMotherOfPos)
-                    continue;
-                  if (std::abs(particleMotherOfNeg.pdgCode()) != kLambda0)
-                    continue;
-                  isPhysPrim = particleMotherOfBach.isPhysicalPrimary();
-                  pdgParent = particleMotherOfBach.pdgCode();
+            if (useBuilderMcMatching) {
+              // MC particle associated to the cascade by the strangeness builder (McCascLabels). pi -> mu + nu decays are traced back
+              // (builder option cascadeBuilderOpts.mc_treatPiToMuDecays, on by default).
+              // It is a Xi or Omega only if the V0 and the bachelor come from the same cascade (otherwise it is the V0 itself)
+              if (!casc.has_mcParticle())
+                continue;
+              const auto& mcCasc = casc.mcParticle_as<aod::McParticles>();
+              pdgParent = mcCasc.pdgCode();
+              isPhysPrim = mcCasc.isPhysicalPrimary();
+            } else {
+              // Old method: direct mother of the bachelor. NOTE: the Lambda is not required to come from the same cascade
+              // Get MC particles
+              if (!bach.has_mcParticle() || !pos.has_mcParticle() || !neg.has_mcParticle())
+                continue;
+              auto posParticle = pos.mcParticle_as<aod::McParticles>();
+              auto negParticle = neg.mcParticle_as<aod::McParticles>();
+              auto bachParticle = bach.mcParticle_as<aod::McParticles>();
+              if (!posParticle.has_mothers() || !negParticle.has_mothers() || !bachParticle.has_mothers())
+                continue;
+
+              // Select particles originating from the same parent
+              for (const auto& particleMotherOfNeg : negParticle.mothers_as<aod::McParticles>()) {
+                for (const auto& particleMotherOfPos : posParticle.mothers_as<aod::McParticles>()) {
+                  for (const auto& particleMotherOfBach : bachParticle.mothers_as<aod::McParticles>()) {
+                    if (particleMotherOfNeg != particleMotherOfPos)
+                      continue;
+                    if (std::abs(particleMotherOfNeg.pdgCode()) != kLambda0)
+                      continue;
+                    isPhysPrim = particleMotherOfBach.isPhysicalPrimary();
+                    pdgParent = particleMotherOfBach.pdgCode();
+                  }
                 }
               }
             }
