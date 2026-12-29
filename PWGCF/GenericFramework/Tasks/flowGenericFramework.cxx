@@ -1484,7 +1484,7 @@ struct FlowGenericFramework {
     }
     // Cut on multiplicity correlations - data driven
     if (cfgEventSelection.cfgMultCut) {
-      if (!selectMultiplicityCorrelation(collision, multTrk, centrality, run)) {
+      if (!selectMultiplicityCorrelation(collision, multTrk, run)) {
         return false;
       }
     }
