@@ -65,7 +65,9 @@
 #include <ReconstructionDataFormats/Track.h>
 
 #include <Math/Vector3Dfwd.h>
+#include <TAxis.h>
 #include <TH1.h>
+#include <TH3.h>
 #include <TMath.h>
 #include <TPDGCode.h>
 #include <TVector3.h>
@@ -148,12 +150,30 @@ struct QuarkoniaToHyperons {
 
   Configurable<bool> buildSameSignPairs{"buildSameSignPairs", false, "If true: build same-sign pairs, otherwise consider only opposite-sign pairs"};
 
+  // combinatorial background estimation
+  struct : ConfigurableGroup {
+    // rotational background: the 2nd hyperon of each same-event pair is rotated in azimuth around the beam axis
+    Configurable<bool> doRotation{"bkgEstimation.doRotation", false, "Build the rotational background?"};
+    Configurable<int> nRotations{"bkgEstimation.nRotations", 10, "Number of rotations per same-event pair, evenly spaced in [minRotationAngle, maxRotationAngle]"};
+    Configurable<float> minRotationAngle{"bkgEstimation.minRotationAngle", 5.f * o2::constants::math::PI / 6.f, "Minimum rotation angle (rad)"};
+    Configurable<float> maxRotationAngle{"bkgEstimation.maxRotationAngle", 7.f * o2::constants::math::PI / 6.f, "Maximum rotation angle (rad)"};
+    // mixed-event background: the hyperons of a collision are paired with those of previous, similar collisions
+    Configurable<bool> doEventMixing{"bkgEstimation.doEventMixing", false, "Build the mixed-event background?"};
+    Configurable<int> nMixedEvents{"bkgEstimation.nMixedEvents", 10, "Number of previous collisions (with at least one selected hyperon) to mix with"};
+    Configurable<bool> mixSameRunOnly{"bkgEstimation.mixSameRunOnly", true, "Mix only collisions of the same run (always the case if doPairPropagationToDCA)"};
+    ConfigurableAxis axisMixingVtxZ{"bkgEstimation.axisMixingVtxZ", {10, -10.0f, 10.0f}, "PV z bins for event mixing (cm)"};
+    ConfigurableAxis axisMixingCentrality{"bkgEstimation.axisMixingCentrality", {VARIABLE_WIDTH, 0.0f, 1.0f, 5.0f, 10.0f, 20.0f, 30.0f, 40.0f, 50.0f, 70.0f, 100.0f}, "Centrality bins for event mixing (%)"};
+  } bkgEstimation;
+
   // fast check on occupancy
   Configurable<float> minOccupancy{"minOccupancy", -1, "minimum occupancy from neighbouring collisions"};
   Configurable<float> maxOccupancy{"maxOccupancy", -1, "maximum occupancy from neighbouring collisions"};
 
   // rapidity cut on the hyperon-antiHyperon pair
   Configurable<float> rapidityCut{"rapidityCut", 0.5, "rapidity cut on the hyp-antiHyp pair"};
+
+  // decay angle of the hyperon in the hyp-antiHyp pair rest frame, w.r.t. the pair direction of flight
+  Configurable<float> maxCosThetaStar{"maxCosThetaStar", 1.1, "maximum |cos(theta*)| of the hyperon in the hyp-antiHyp pair rest frame (> 1: no cut)"};                              
 
   struct : ConfigurableGroup {
     Configurable<int> v0TypeSelection{"v0Selections.v0TypeSelection", 1, "select on a certain V0 type (leave negative if no selection desired)"};
@@ -165,7 +185,7 @@ struct QuarkoniaToHyperons {
     // Standard 6 topological criteria
     Configurable<float> v0cospa{"v0Selections.v0cospa", 0.97, "min V0 CosPA"};
     Configurable<float> dcav0dau{"v0Selections.dcav0dau", 1.0, "max DCA V0 Daughters (cm)"};
-    Configurable<float> dcav0topv{"v0Selections.dcav0topv", .05, "min DCA V0 to PV (cm)"};
+    Configurable<float> dcav0topv{"v0Selections.dcav0topv", .05, "max DCA V0 to PV (cm), rejects secondary V0s"};
     Configurable<float> dcapiontopv{"v0Selections.dcapiontopv", .05, "min DCA Pion To PV (cm)"};
     Configurable<float> dcaprotontopv{"v0Selections.dcaprotontopv", .05, "min DCA Proton To PV (cm)"};
     Configurable<float> v0radius{"v0Selections.v0radius", 1.2, "minimum V0 radius (cm)"};
@@ -362,6 +382,7 @@ struct QuarkoniaToHyperons {
     ConfigurableAxis axisHypPairRadius2D{"axisHypPairRadius2D", {500, 0, 1}, "Hyperon pair XY distance to PV (cm)"};
     ConfigurableAxis axisHypPairZ{"axisHypPairZ", {500, -2, 2}, "Hyperon pair longitudinal distance to PV (cm)"};
     ConfigurableAxis axisDCAHypPair{"axisDCAHypPair", {500, 0, 2}, "DCA between the hyperon pair (cm)"};
+    ConfigurableAxis axisHypPairCosThetaStar{"axisHypPairCosThetaStar", {200, -1, 1}, "cos(#theta*) of the hyperon in the pair rest frame"};
     ConfigurableAxis axisHypPairCosPA{"axisHypPairCosPA", {500, 0, 1}, "Hyperon pair cosine of pointing angle"};
     ConfigurableAxis axisHypPairOpAngle{"axisHypPairOpAngle", {360, 0, o2::constants::math::TwoPI}, "Hyperon pair momentum opening angle (rad)"};
     ConfigurableAxis axisHypPairEta{"axisHypPairEta", {20, -2, 2}, "Hyperon pair pseudo-rapidity"};
@@ -380,11 +401,23 @@ struct QuarkoniaToHyperons {
   // For manual sliceBy
   PresliceUnsorted<soa::Join<aod::StraCollisions, aod::StraCents, aod::StraEvSels, aod::StraEvSelExtras, aod::StraCollLabels>> perMcCollision = aod::v0data::straMCCollisionId;
 
+  // event mixing: selected hyperons of each collision
+  struct MixingCandidates {
+    std::vector<int> hyperons;
+    std::vector<int> antiHyperons;
+    float centrality = -1.f;
+    int gapSide = -1;
+  };
+  std::vector<MixingCandidates> mixingCandidates;
+  double hyperonMass = 0.; // mass of the paired hyperons                                  
+
   enum Selection : uint64_t { selCosPA = 0,
                               selRadius,
                               selRadiusMax,
-                              selDCANegToPV,
-                              selDCAPosToPV,
+                              selDCANegPionToPV,          
+                              selDCAPosPionToPV,          
+                              selDCANegProtonToPV,         
+                              selDCAPosProtonToPV,
                               selDCAV0ToPV,
                               selDCAV0Dau,
                               selK0ShortRapidity,
@@ -430,12 +463,6 @@ struct QuarkoniaToHyperons {
   };
 
   uint64_t maskTopological{};
-  uint64_t maskTopoNoV0Radius{};
-  uint64_t maskTopoNoDCANegToPV{};
-  uint64_t maskTopoNoDCAPosToPV{};
-  uint64_t maskTopoNoCosPA{};
-  uint64_t maskTopoNoDCAV0Dau{};
-  uint64_t maskTopoNoDCAV0ToPV{};
   uint64_t maskTrackProperties{};
 
   uint64_t maskK0ShortSpecific{};
@@ -452,17 +479,11 @@ struct QuarkoniaToHyperons {
   void init(InitContext const&)
   {
     // initialise bit masks
-    maskTopological = (static_cast<uint64_t>(1) << selCosPA) | (static_cast<uint64_t>(1) << selRadius) | (static_cast<uint64_t>(1) << selDCANegToPV) | (static_cast<uint64_t>(1) << selDCAPosToPV) | (static_cast<uint64_t>(1) << selDCAV0ToPV) | (static_cast<uint64_t>(1) << selDCAV0Dau) | (static_cast<uint64_t>(1) << selRadiusMax);
-    maskTopoNoV0Radius = (static_cast<uint64_t>(1) << selCosPA) | (static_cast<uint64_t>(1) << selDCANegToPV) | (static_cast<uint64_t>(1) << selDCAPosToPV) | (static_cast<uint64_t>(1) << selDCAV0ToPV) | (static_cast<uint64_t>(1) << selDCAV0Dau) | (static_cast<uint64_t>(1) << selRadiusMax);
-    maskTopoNoDCANegToPV = (static_cast<uint64_t>(1) << selCosPA) | (static_cast<uint64_t>(1) << selRadius) | (static_cast<uint64_t>(1) << selDCAPosToPV) | (static_cast<uint64_t>(1) << selDCAV0ToPV) | (static_cast<uint64_t>(1) << selDCAV0Dau) | (static_cast<uint64_t>(1) << selRadiusMax);
-    maskTopoNoDCAPosToPV = (static_cast<uint64_t>(1) << selCosPA) | (static_cast<uint64_t>(1) << selRadius) | (static_cast<uint64_t>(1) << selDCANegToPV) | (static_cast<uint64_t>(1) << selDCAV0ToPV) | (static_cast<uint64_t>(1) << selDCAV0Dau) | (static_cast<uint64_t>(1) << selRadiusMax);
-    maskTopoNoCosPA = (static_cast<uint64_t>(1) << selRadius) | (static_cast<uint64_t>(1) << selDCANegToPV) | (static_cast<uint64_t>(1) << selDCAPosToPV) | (static_cast<uint64_t>(1) << selDCAV0ToPV) | (static_cast<uint64_t>(1) << selDCAV0Dau) | (static_cast<uint64_t>(1) << selRadiusMax);
-    maskTopoNoDCAV0Dau = (static_cast<uint64_t>(1) << selCosPA) | (static_cast<uint64_t>(1) << selRadius) | (static_cast<uint64_t>(1) << selDCANegToPV) | (static_cast<uint64_t>(1) << selDCAPosToPV) | (static_cast<uint64_t>(1) << selDCAV0ToPV) | (static_cast<uint64_t>(1) << selRadiusMax);
-    maskTopoNoDCAV0ToPV = (static_cast<uint64_t>(1) << selCosPA) | (static_cast<uint64_t>(1) << selRadius) | (static_cast<uint64_t>(1) << selDCANegToPV) | (static_cast<uint64_t>(1) << selDCAPosToPV) | (static_cast<uint64_t>(1) << selDCAV0Dau) | (static_cast<uint64_t>(1) << selRadiusMax);
+    maskTopological = (static_cast<uint64_t>(1) << selCosPA) | (static_cast<uint64_t>(1) << selRadius) | (static_cast<uint64_t>(1) << selDCAV0ToPV) | (static_cast<uint64_t>(1) << selDCAV0Dau) | (static_cast<uint64_t>(1) << selRadiusMax);
 
-    maskK0ShortSpecific = (static_cast<uint64_t>(1) << selK0ShortRapidity) | (static_cast<uint64_t>(1) << selK0ShortCTau) | (static_cast<uint64_t>(1) << selK0ShortArmenteros) | (static_cast<uint64_t>(1) << selConsiderK0Short) | (static_cast<uint64_t>(1) << selK0ShortMassWindow) | (static_cast<uint64_t>(1) << selLambdaMassRejection);
-    maskLambdaSpecific = (static_cast<uint64_t>(1) << selLambdaRapidity) | (static_cast<uint64_t>(1) << selLambdaCTau) | (static_cast<uint64_t>(1) << selConsiderLambda) | (static_cast<uint64_t>(1) << selLambdaMassWindow) | (static_cast<uint64_t>(1) << selK0ShortMassRejection);
-    maskAntiLambdaSpecific = (static_cast<uint64_t>(1) << selLambdaRapidity) | (static_cast<uint64_t>(1) << selLambdaCTau) | (static_cast<uint64_t>(1) << selConsiderAntiLambda) | (static_cast<uint64_t>(1) << selAntiLambdaMassWindow) | (static_cast<uint64_t>(1) << selK0ShortMassRejection);
+    maskK0ShortSpecific = (static_cast<uint64_t>(1) << selK0ShortRapidity) | (static_cast<uint64_t>(1) << selK0ShortCTau) | (static_cast<uint64_t>(1) << selK0ShortArmenteros) | (static_cast<uint64_t>(1) << selConsiderK0Short) | (static_cast<uint64_t>(1) << selK0ShortMassWindow) | (static_cast<uint64_t>(1) << selLambdaMassRejection) | (static_cast<uint64_t>(1) << selDCANegPionToPV) | (static_cast<uint64_t>(1) << selDCAPosPionToPV);
+    maskLambdaSpecific = (static_cast<uint64_t>(1) << selLambdaRapidity) | (static_cast<uint64_t>(1) << selLambdaCTau) | (static_cast<uint64_t>(1) << selConsiderLambda) | (static_cast<uint64_t>(1) << selLambdaMassWindow) | (static_cast<uint64_t>(1) << selK0ShortMassRejection) | (static_cast<uint64_t>(1) << selDCANegPionToPV) | (static_cast<uint64_t>(1) << selDCAPosProtonToPV);
+    maskAntiLambdaSpecific = (static_cast<uint64_t>(1) << selLambdaRapidity) | (static_cast<uint64_t>(1) << selLambdaCTau) | (static_cast<uint64_t>(1) << selConsiderAntiLambda) | (static_cast<uint64_t>(1) << selAntiLambdaMassWindow) | (static_cast<uint64_t>(1) << selK0ShortMassRejection) | (static_cast<uint64_t>(1) << selDCANegProtonToPV) | (static_cast<uint64_t>(1) << selDCAPosPionToPV);
 
     // ask for specific TPC/TOF PID selections
     maskTrackProperties = 0;
@@ -614,6 +635,7 @@ struct QuarkoniaToHyperons {
         histos.add("QA/K0sK0s/h3dMassK0sK0sVsPairZ", "h3dMassK0sK0sVsPairZ", kTH3D, {axes.axisHypPairZ, axes.axisPt, axes.axisQuarkoniumMass});
         histos.add("QA/K0sK0s/h3dMassK0sK0sVsDCAPair", "h3dMassK0sK0sVsDCAPair", kTH3D, {axes.axisDCAHypPair, axes.axisPt, axes.axisQuarkoniumMass});
         histos.add("QA/K0sK0s/h3dMassK0sK0sVsPairCosPA", "h3dMassK0sK0sVsPairCosPA", kTH3D, {axes.axisHypPairCosPA, axes.axisPt, axes.axisQuarkoniumMass});
+        histos.add("QA/K0sK0s/h3dMassK0sK0sVsPairCosThetaStar", "h3dMassK0sK0sVsPairCosThetaStar", kTH3D, {axes.axisHypPairCosThetaStar, axes.axisPt, axes.axisQuarkoniumMass});
         histos.add("QA/K0sK0s/h3dMassK0sK0sVsPairOpAngle", "h3dMassK0sK0sVsPairOpAngle", kTH3D, {axes.axisHypPairOpAngle, axes.axisPt, axes.axisQuarkoniumMass});
         histos.add("QA/K0sK0s/h3dMassK0sK0sVsPairEta", "h3dMassK0sK0sVsPairEta", kTH3D, {axes.axisHypPairEta, axes.axisPt, axes.axisQuarkoniumMass});
         histos.add("QA/K0sK0s/h3dMassK0sK0sVsPairPhi", "h3dMassK0sK0sVsPairPhi", kTH3D, {axes.axisHypPairPhi, axes.axisPt, axes.axisQuarkoniumMass});
@@ -693,6 +715,7 @@ struct QuarkoniaToHyperons {
         histos.add("QA/LaLaBar/h3dMassLaLaBarVsPairZ", "h3dMassLaLaBarVsPairZ", kTH3D, {axes.axisHypPairZ, axes.axisPt, axes.axisQuarkoniumMass});
         histos.add("QA/LaLaBar/h3dMassLaLaBarVsDCAPair", "h3dMassLaLaBarVsDCAPair", kTH3D, {axes.axisDCAHypPair, axes.axisPt, axes.axisQuarkoniumMass});
         histos.add("QA/LaLaBar/h3dMassLaLaBarVsPairCosPA", "h3dMassLaLaBarVsPairCosPA", kTH3D, {axes.axisHypPairCosPA, axes.axisPt, axes.axisQuarkoniumMass});
+        histos.add("QA/LaLaBar/h3dMassLaLaBarVsPairCosThetaStar", "h3dMassLaLaBarVsPairCosThetaStar", kTH3D, {axes.axisHypPairCosThetaStar, axes.axisPt, axes.axisQuarkoniumMass});
         histos.add("QA/LaLaBar/h3dMassLaLaBarVsPairOpAngle", "h3dMassLaLaBarVsPairOpAngle", kTH3D, {axes.axisHypPairOpAngle, axes.axisPt, axes.axisQuarkoniumMass});
         histos.add("QA/LaLaBar/h3dMassLaLaBarVsPairEta", "h3dMassLaLaBarVsPairEta", kTH3D, {axes.axisHypPairEta, axes.axisPt, axes.axisQuarkoniumMass});
         histos.add("QA/LaLaBar/h3dMassLaLaBarVsPairPhi", "h3dMassLaLaBarVsPairPhi", kTH3D, {axes.axisHypPairPhi, axes.axisPt, axes.axisQuarkoniumMass});
@@ -793,6 +816,7 @@ struct QuarkoniaToHyperons {
         histos.add("QA/XiXiBar/h3dMassXiXiBarVsPairZ", "h3dMassXiXiBarVsPairZ", kTH3D, {axes.axisHypPairZ, axes.axisPt, axes.axisQuarkoniumMass});
         histos.add("QA/XiXiBar/h3dMassXiXiBarVsDCAPair", "h3dMassXiXiBarVsDCAPair", kTH3D, {axes.axisDCAHypPair, axes.axisPt, axes.axisQuarkoniumMass});
         histos.add("QA/XiXiBar/h3dMassXiXiBarVsPairCosPA", "h3dMassXiXiBarVsPairCosPA", kTH3D, {axes.axisHypPairCosPA, axes.axisPt, axes.axisQuarkoniumMass});
+        histos.add("QA/XiXiBar/h3dMassXiXiBarVsPairCosThetaStar", "h3dMassXiXiBarVsPairCosThetaStar", kTH3D, {axes.axisHypPairCosThetaStar, axes.axisPt, axes.axisQuarkoniumMass});
         histos.add("QA/XiXiBar/h3dMassXiXiBarVsPairOpAngle", "h3dMassXiXiBarVsPairOpAngle", kTH3D, {axes.axisHypPairOpAngle, axes.axisPt, axes.axisQuarkoniumMass});
         histos.add("QA/XiXiBar/h3dMassXiXiBarVsPairEta", "h3dMassXiXiBarVsPairEta", kTH3D, {axes.axisHypPairEta, axes.axisPt, axes.axisQuarkoniumMass});
         histos.add("QA/XiXiBar/h3dMassXiXiBarVsPairPhi", "h3dMassXiXiBarVsPairPhi", kTH3D, {axes.axisHypPairPhi, axes.axisPt, axes.axisQuarkoniumMass});
@@ -887,12 +911,37 @@ struct QuarkoniaToHyperons {
         histos.add("QA/OmOmBar/h3dMassOmOmBarVsPairZ", "h3dMassOmOmBarVsPairZ", kTH3D, {axes.axisHypPairZ, axes.axisPt, axes.axisQuarkoniumMass});
         histos.add("QA/OmOmBar/h3dMassOmOmBarVsDCAPair", "h3dMassOmOmBarVsDCAPair", kTH3D, {axes.axisDCAHypPair, axes.axisPt, axes.axisQuarkoniumMass});
         histos.add("QA/OmOmBar/h3dMassOmOmBarVsPairCosPA", "h3dMassOmOmBarVsPairCosPA", kTH3D, {axes.axisHypPairCosPA, axes.axisPt, axes.axisQuarkoniumMass});
+        histos.add("QA/OmOmBar/h3dMassOmOmBarVsPairCosThetaStar", "h3dMassOmOmBarVsPairCosThetaStar", kTH3D, {axes.axisHypPairCosThetaStar, axes.axisPt, axes.axisQuarkoniumMass});
         histos.add("QA/OmOmBar/h3dMassOmOmBarVsPairOpAngle", "h3dMassOmOmBarVsPairOpAngle", kTH3D, {axes.axisHypPairOpAngle, axes.axisPt, axes.axisQuarkoniumMass});
         histos.add("QA/OmOmBar/h3dMassOmOmBarVsPairEta", "h3dMassOmOmBarVsPairEta", kTH3D, {axes.axisHypPairEta, axes.axisPt, axes.axisQuarkoniumMass});
         histos.add("QA/OmOmBar/h3dMassOmOmBarVsPairPhi", "h3dMassOmOmBarVsPairPhi", kTH3D, {axes.axisHypPairPhi, axes.axisPt, axes.axisQuarkoniumMass});
         histos.add("QA/OmOmBar/h3dDeltaEtaOmOmBarVsPairEta", "h3dDeltaEtaOmOmBarVsPairEta", kTH3D, {axes.axisHypPairEta, axes.axisPt, axes.axisHypPairEta});
         histos.add("QA/OmOmBar/h3dDeltaPhiOmOmBarVsPairPhi", "h3dDeltaPhiOmOmBarVsPairPhi", kTH3D, {axes.axisHypPairPhi, axes.axisPt, axes.axisHypPairPhi});
       }
+    }
+
+    
+    // combinatorial background
+    if (bkgEstimation.doRotation || bkgEstimation.doEventMixing) {
+      if (buildK0sK0sPairs + buildLaLaBarPairs + buildXiXiBarPairs + buildOmOmBarPairs != 1) {
+        LOG(fatal) << "Background estimation: exactly one type of pair must be enabled";
+      }
+      hyperonMass = buildK0sK0sPairs ? o2::constants::physics::MassKaonNeutral : buildLaLaBarPairs ? o2::constants::physics::MassLambda0
+                                                                               : buildXiXiBarPairs ? o2::constants::physics::MassXiMinus
+                                                                                                   : o2::constants::physics::MassOmegaMinus;
+      auto addBackgroundHistos = [&](std::string const& name) {
+        histos.add(name.c_str(), "", kTH3D, {axes.axisCentrality, axes.axisPt, axes.axisQuarkoniumMass});
+        if (!isPP) {
+          histos.add((name + "Hadronic").c_str(), "", kTH3D, {axes.axisCentrality, axes.axisPt, axes.axisQuarkoniumMass});
+          histos.add((name + "SGA").c_str(), "", kTH3D, {axes.axisCentrality, axes.axisPt, axes.axisQuarkoniumMass});
+          histos.add((name + "SGC").c_str(), "", kTH3D, {axes.axisCentrality, axes.axisPt, axes.axisQuarkoniumMass});
+          histos.add((name + "DG").c_str(), "", kTH3D, {axes.axisCentrality, axes.axisPt, axes.axisQuarkoniumMass});
+        }
+      };
+      if (bkgEstimation.doRotation)
+        addBackgroundHistos("Background/h3dMassRotation");
+      if (bkgEstimation.doEventMixing)
+        addBackgroundHistos("Background/h3dMassMixedEvent");
     }
 
     if (cfgSkimmedProcessing) {
@@ -1054,6 +1103,7 @@ struct QuarkoniaToHyperons {
   // ______________________________________________________
   // Struct to store V0Pair properties
   struct PairTopoInfo {
+    // position of the pair PCA relative to the primary vertex
     float X = -999.f;
     float Y = -999.f;
     float Z = -999.f;
@@ -1062,6 +1112,8 @@ struct QuarkoniaToHyperons {
     float DCADau = -999.f;
     float CosPA = -1.f;
     float OpAngle = -999.f;
+    float CosThetaStar = -999.f; // hyperon decay angle in the pair rest frame
+    bool isValid = false;        // false if the pair could not be propagated (momenta not available)
     float Eta() const
     {
       return RecoDecay::eta(std::array{hyperonMomentum[0] + antiHyperonMomentum[0], hyperonMomentum[1] + antiHyperonMomentum[1], hyperonMomentum[2] + antiHyperonMomentum[2]});
@@ -1094,6 +1146,25 @@ struct QuarkoniaToHyperons {
     ROOT::Math::XYZVector cross = v01momentum.Cross(v02momentum);
 
     float d = 1.0f - TMath::Power(v01momentumNorm.Dot(v02momentumNorm), 2);
+
+    // neutral particles: momenta are unchanged by the propagation
+    pairInfo.hyperonMomentum[0] = v01.px();
+    pairInfo.hyperonMomentum[1] = v01.py();
+    pairInfo.hyperonMomentum[2] = v01.pz();
+    pairInfo.antiHyperonMomentum[0] = v02.px();
+    pairInfo.antiHyperonMomentum[1] = v02.py();
+    pairInfo.antiHyperonMomentum[2] = v02.pz();
+    pairInfo.isValid = true;
+
+    TVector3 hyp1Momentum(pairInfo.hyperonMomentum[0], pairInfo.hyperonMomentum[1], pairInfo.hyperonMomentum[2]);
+    TVector3 hyp2Momentum(pairInfo.antiHyperonMomentum[0], pairInfo.antiHyperonMomentum[1], pairInfo.antiHyperonMomentum[2]);
+    pairInfo.OpAngle = hyp1Momentum.Angle(hyp2Momentum);
+
+    if (d < 1e-5f) { // Parallel or nearly parallel lines: no well-defined PCA, keep dummy X, Y, Z and CosPA
+      pairInfo.DCADau = posdiff.Cross(v01momentumNorm).R();
+      return pairInfo;
+    }
+
     float t = posdiff.Dot(v01momentumNorm - v01momentumNorm.Dot(v02momentumNorm) * v02momentumNorm) / d;
     float s = -posdiff.Dot(v02momentumNorm - v01momentumNorm.Dot(v02momentumNorm) * v01momentumNorm) / d;
 
@@ -1101,15 +1172,8 @@ struct QuarkoniaToHyperons {
     ROOT::Math::XYZVector pointOn2 = v02position + s * v02momentumNorm;
     ROOT::Math::XYZVector PCA = 0.5 * (pointOn1 + pointOn2);
 
-    pairInfo.hyperonMomentum[0] = v01.px();
-    pairInfo.hyperonMomentum[1] = v01.py();
-    pairInfo.hyperonMomentum[2] = v01.pz();
-    pairInfo.antiHyperonMomentum[0] = v02.px();
-    pairInfo.antiHyperonMomentum[1] = v02.py();
-    pairInfo.antiHyperonMomentum[2] = v02.pz();
-
     // Calculate properties and fill struct
-    pairInfo.DCADau = (cross.Mag2() > 0) ? std::abs(posdiff.Dot(cross)) / cross.R() : 999.f;
+    pairInfo.DCADau = std::abs(posdiff.Dot(cross)) / cross.R();
 
     pairInfo.CosPA = RecoDecay::cpa(
       std::array{pvX, pvY, pvZ},
@@ -1118,19 +1182,10 @@ struct QuarkoniaToHyperons {
                  v01.py() + v02.py(),
                  v01.pz() + v02.pz()});
 
-    TVector3 hyp1Momentum(pairInfo.hyperonMomentum[0], pairInfo.hyperonMomentum[1], pairInfo.hyperonMomentum[2]);
-    TVector3 hyp2Momentum(pairInfo.antiHyperonMomentum[0], pairInfo.antiHyperonMomentum[1], pairInfo.antiHyperonMomentum[2]);
-    pairInfo.OpAngle = hyp1Momentum.Angle(hyp2Momentum);
-
-    if (d < 1e-5f) {                                 // Parallel or nearly parallel lines
-      pairInfo.X = pairInfo.Y = pairInfo.Z = -999.f; // should we use another dummy value? Perhaps 999.f?
-      return pairInfo;
-    }
-
-    pairInfo.X = PCA.X();
-    pairInfo.Y = PCA.Y();
-    pairInfo.Z = PCA.Z();
-
+    pairInfo.X = PCA.X() - pvX;
+    pairInfo.Y = PCA.Y() - pvY;
+    pairInfo.Z = PCA.Z() - pvZ;
+    
     return pairInfo;
   }
 
@@ -1177,14 +1232,17 @@ struct QuarkoniaToHyperons {
     lCasc1Track.getPxPyPzGlo(pairInfo.hyperonMomentum);
     lCasc2Track.getPxPyPzGlo(pairInfo.antiHyperonMomentum);
 
-    // DCA between cascade daughters
+    pairInfo.isValid = true;
+
+    // distance between the two cascades at their PCA
+    // with abs. DCA minimisation and unweighted PCA (mid-point), chi2 = 2 * (d/2)^2 = d^2/2
     pairInfo.DCADau = std::sqrt(fitter.getChi2AtPCACandidate());
 
-    // get decay vertex coordinates
+    // get decay vertex coordinates (relative to the PV)
     const auto& vtx = fitter.getPCACandidate();
-    pairInfo.X = vtx[0];
-    pairInfo.Y = vtx[1];
-    pairInfo.Z = vtx[2];
+    pairInfo.X = vtx[0] - pvX;
+    pairInfo.Y = vtx[1] - pvY;
+    pairInfo.Z = vtx[2] - pvZ;
 
     pairInfo.CosPA = RecoDecay::cpa(
       std::array{pvX, pvY, pvZ},
@@ -1351,16 +1409,15 @@ struct QuarkoniaToHyperons {
       BITSET(bitMap, selRadius);
     if (v0.v0radius() < v0Selections.v0radiusMax)
       BITSET(bitMap, selRadiusMax);
-    // DCA proton and pion to PV for Lambda and AntiLambda decay hypotheses
-    if (std::fabs(v0.dcapostopv()) > v0Selections.dcaprotontopv &&
-        std::fabs(v0.dcanegtopv()) > v0Selections.dcapiontopv) {
-      BITSET(bitMap, selDCAPosToPV);
-      BITSET(bitMap, selDCANegToPV);
-    } else if (std::fabs(v0.dcapostopv()) > v0Selections.dcapiontopv &&
-               std::fabs(v0.dcanegtopv()) > v0Selections.dcaprotontopv) {
-      BITSET(bitMap, selDCAPosToPV);
-      BITSET(bitMap, selDCANegToPV);
-    }
+    // DCA pion to PV for the K0Short decay hypothesis
+    if (std::fabs(v0.dcapostopv()) > v0Selections.dcapiontopv)
+      BITSET(bitMap, selDCAPosPionToPV);
+    if (std::fabs(v0.dcanegtopv()) > v0Selections.dcapiontopv)
+      BITSET(bitMap, selDCANegPionToPV);
+    if (std::fabs(v0.dcapostopv()) > v0Selections.dcaprotontopv)
+      BITSET(bitMap, selDCAPosProtonToPV);
+    if (std::fabs(v0.dcanegtopv()) > v0Selections.dcaprotontopv)
+      BITSET(bitMap, selDCANegProtonToPV);
     // V0 cosine of pointing angle
     if (v0.v0cosPA() > v0Selections.v0cospa)
       BITSET(bitMap, selCosPA);
@@ -1793,13 +1850,13 @@ struct QuarkoniaToHyperons {
       } else {
         lambdaScore = v0.lambdaBDTScore();
       }
-      if (lambdaScore > mlConfigurations.thresholdK0Short.value) {
+      if (lambdaScore > mlConfigurations.thresholdLambda.value) {
         passLambdaSelections = true;
       }
     } else {
       passLambdaSelections = verifyMask(selMap, maskSelectionLambda);
     }
-    if (mlConfigurations.useLambdaScores) {
+    if (mlConfigurations.useAntiLambdaScores) {
       float antiLambdaScore = -1;
       if (mlConfigurations.calculateAntiLambdaScores) {
         // evaluate machine-learning scores
@@ -1808,7 +1865,7 @@ struct QuarkoniaToHyperons {
       } else {
         antiLambdaScore = v0.antiLambdaBDTScore();
       }
-      if (antiLambdaScore > mlConfigurations.thresholdK0Short.value) {
+      if (antiLambdaScore > mlConfigurations.thresholdAntiLambda.value) {
         passAntiLambdaSelections = true;
       }
     } else {
@@ -1870,16 +1927,16 @@ struct QuarkoniaToHyperons {
         histos.fill(HIST("K0sK0s/K0s/h2dNegativeITSvsTPCpts"), negTrackExtraAntiHyperon.tpcCrossedRows(), negTrackExtraAntiHyperon.itsNCls());
 
         if (doQA) {
-          histos.fill(HIST("QA/K0sK0s/h3dMassK0sK0sVsPosDCAToPV"), std::min(hyperon.dcapostopv(), antiHyperon.dcapostopv()), pt, invmass);
-          histos.fill(HIST("QA/K0sK0s/h3dMassK0sK0sVsNegDCAToPV"), std::min(hyperon.dcanegtopv(), antiHyperon.dcanegtopv()), pt, invmass);
+          histos.fill(HIST("QA/K0sK0s/h3dMassK0sK0sVsPosDCAToPV"), std::min(std::abs(hyperon.dcapostopv()), std::abs(antiHyperon.dcapostopv())), pt, invmass);
+          histos.fill(HIST("QA/K0sK0s/h3dMassK0sK0sVsNegDCAToPV"), std::min(std::abs(hyperon.dcanegtopv()), std::abs(antiHyperon.dcanegtopv())), pt, invmass);
           histos.fill(HIST("QA/K0sK0s/h3dMassK0sK0sVsDCAV0Daughters"), std::max(hyperon.dcaV0daughters(), antiHyperon.dcaV0daughters()), pt, invmass);
           histos.fill(HIST("QA/K0sK0s/h3dMassK0sK0sVsDCAV0ToPV"), std::max(hyperon.dcav0topv(), antiHyperon.dcav0topv()), pt, invmass);
           histos.fill(HIST("QA/K0sK0s/h3dMassK0sK0sVsV0PointingAngle"), std::min(hyperon.v0cosPA(), antiHyperon.v0cosPA()), pt, invmass);
           histos.fill(HIST("QA/K0sK0s/h3dMassK0sK0sVsV0Radius"), std::min(hyperon.v0radius(), antiHyperon.v0radius()), pt, invmass);
           histos.fill(HIST("QA/K0sK0s/h3dMassK0sK0sVsDecayLength"), std::max(hyperonDecayLength, antiHyperonDecayLength), pt, invmass);
           histos.fill(HIST("QA/K0sK0s/h3dMassK0sK0sVsInvMassWindow"), std::max(std::abs(hyperon.mK0Short() - o2::constants::physics::MassK0Short), std::abs(antiHyperon.mK0Short() - o2::constants::physics::MassK0Short)), pt, invmass);
-          histos.fill(HIST("QA/K0sK0s/h3dMassK0sK0sVsPosTPCNsigma"), std::max(posTrackExtraHyperon.tpcNSigmaPi(), posTrackExtraAntiHyperon.tpcNSigmaPi()), pt, invmass);
-          histos.fill(HIST("QA/K0sK0s/h3dMassK0sK0sVsNegTPCNsigma"), std::max(negTrackExtraHyperon.tpcNSigmaPi(), negTrackExtraAntiHyperon.tpcNSigmaPi()), pt, invmass);
+          histos.fill(HIST("QA/K0sK0s/h3dMassK0sK0sVsPosTPCNsigma"), std::max(std::abs(posTrackExtraHyperon.tpcNSigmaPi()), std::abs(posTrackExtraAntiHyperon.tpcNSigmaPi())), pt, invmass);
+          histos.fill(HIST("QA/K0sK0s/h3dMassK0sK0sVsNegTPCNsigma"), std::max(std::abs(negTrackExtraHyperon.tpcNSigmaPi()), std::abs(negTrackExtraAntiHyperon.tpcNSigmaPi())), pt, invmass);
           histos.fill(HIST("QA/K0sK0s/h3dMassK0sK0sVsPosITSclusters"), std::min(posTrackExtraHyperon.itsNCls(), posTrackExtraAntiHyperon.itsNCls()), pt, invmass);
           histos.fill(HIST("QA/K0sK0s/h3dMassK0sK0sVsNegITSclusters"), std::min(negTrackExtraHyperon.itsNCls(), negTrackExtraAntiHyperon.itsNCls()), pt, invmass);
           histos.fill(HIST("QA/K0sK0s/h3dMassK0sK0sVsPosNbrCrossedRows"), std::min(posTrackExtraHyperon.tpcCrossedRows(), posTrackExtraAntiHyperon.tpcCrossedRows()), pt, invmass);
@@ -1889,6 +1946,7 @@ struct QuarkoniaToHyperons {
           histos.fill(HIST("QA/K0sK0s/h3dMassK0sK0sVsPairZ"), pair.Z, pt, invmass);
           histos.fill(HIST("QA/K0sK0s/h3dMassK0sK0sVsDCAPair"), pair.DCADau, pt, invmass);
           histos.fill(HIST("QA/K0sK0s/h3dMassK0sK0sVsPairCosPA"), pair.CosPA, pt, invmass);
+          histos.fill(HIST("QA/K0sK0s/h3dMassK0sK0sVsPairCosThetaStar"), pair.CosThetaStar, pt, invmass);
           histos.fill(HIST("QA/K0sK0s/h3dMassK0sK0sVsPairOpAngle"), pair.OpAngle, pt, invmass);
           histos.fill(HIST("QA/K0sK0s/h3dMassK0sK0sVsPairEta"), pair.Eta(), pt, invmass);
           histos.fill(HIST("QA/K0sK0s/h3dMassK0sK0sVsPairPhi"), pair.Phi(), pt, invmass);
@@ -1924,7 +1982,7 @@ struct QuarkoniaToHyperons {
         histos.fill(HIST("LaLaBar/Lambda/h2dNegativeITSvsTPCpts"), negTrackExtraHyperon.tpcCrossedRows(), negTrackExtraHyperon.itsNCls());
         // Candidates after AntiLambda selections
         histos.fill(HIST("LaLaBar/AntiLambda/hPosDCAToPV"), antiHyperon.dcapostopv());
-        histos.fill(HIST("LaLaBar/AntiLambda/hNegDCAToPV"), antiHyperon.dcapostopv());
+        histos.fill(HIST("LaLaBar/AntiLambda/hNegDCAToPV"), antiHyperon.dcanegtopv());
         histos.fill(HIST("LaLaBar/AntiLambda/hDCAV0Daughters"), antiHyperon.dcaV0daughters());
         histos.fill(HIST("LaLaBar/AntiLambda/hDCAV0ToPV"), antiHyperon.dcav0topv());
         histos.fill(HIST("LaLaBar/AntiLambda/hV0PointingAngle"), antiHyperon.v0cosPA());
@@ -1938,16 +1996,16 @@ struct QuarkoniaToHyperons {
         histos.fill(HIST("LaLaBar/AntiLambda/h2dNegativeITSvsTPCpts"), negTrackExtraAntiHyperon.tpcCrossedRows(), negTrackExtraAntiHyperon.itsNCls());
 
         if (doQA) {
-          histos.fill(HIST("QA/LaLaBar/h3dMassLaLaBarVsPosDCAToPV"), std::min(hyperon.dcapostopv(), antiHyperon.dcanegtopv()), pt, invmass);
-          histos.fill(HIST("QA/LaLaBar/h3dMassLaLaBarVsNegDCAToPV"), std::min(hyperon.dcanegtopv(), antiHyperon.dcapostopv()), pt, invmass);
+          histos.fill(HIST("QA/LaLaBar/h3dMassLaLaBarVsPosDCAToPV"), std::min(std::abs(hyperon.dcapostopv()), std::abs(antiHyperon.dcanegtopv())), pt, invmass);
+          histos.fill(HIST("QA/LaLaBar/h3dMassLaLaBarVsNegDCAToPV"), std::min(std::abs(hyperon.dcanegtopv()), std::abs(antiHyperon.dcapostopv())), pt, invmass);
           histos.fill(HIST("QA/LaLaBar/h3dMassLaLaBarVsDCAV0Daughters"), std::max(hyperon.dcaV0daughters(), antiHyperon.dcaV0daughters()), pt, invmass);
           histos.fill(HIST("QA/LaLaBar/h3dMassLaLaBarVsDCAV0ToPV"), std::max(hyperon.dcav0topv(), antiHyperon.dcav0topv()), pt, invmass);
           histos.fill(HIST("QA/LaLaBar/h3dMassLaLaBarVsV0PointingAngle"), std::min(hyperon.v0cosPA(), antiHyperon.v0cosPA()), pt, invmass);
           histos.fill(HIST("QA/LaLaBar/h3dMassLaLaBarVsV0Radius"), std::min(hyperon.v0radius(), antiHyperon.v0radius()), pt, invmass);
           histos.fill(HIST("QA/LaLaBar/h3dMassLaLaBarVsDecayLength"), std::max(hyperonDecayLength, antiHyperonDecayLength), pt, invmass);
           histos.fill(HIST("QA/LaLaBar/h3dMassLaLaBarVsInvMassWindow"), std::max(std::abs(hyperon.mLambda() - o2::constants::physics::MassLambda0), std::abs(antiHyperon.mAntiLambda() - o2::constants::physics::MassLambda0)), pt, invmass);
-          histos.fill(HIST("QA/LaLaBar/h3dMassLaLaBarVsPosTPCNsigma"), std::max(posTrackExtraHyperon.tpcNSigmaPr(), negTrackExtraAntiHyperon.tpcNSigmaPr()), pt, invmass);
-          histos.fill(HIST("QA/LaLaBar/h3dMassLaLaBarVsNegTPCNsigma"), std::max(negTrackExtraHyperon.tpcNSigmaPi(), posTrackExtraAntiHyperon.tpcNSigmaPi()), pt, invmass);
+          histos.fill(HIST("QA/LaLaBar/h3dMassLaLaBarVsPosTPCNsigma"), std::max(std::abs(posTrackExtraHyperon.tpcNSigmaPr()), std::abs(negTrackExtraAntiHyperon.tpcNSigmaPr())), pt, invmass);
+          histos.fill(HIST("QA/LaLaBar/h3dMassLaLaBarVsNegTPCNsigma"), std::max(std::abs(negTrackExtraHyperon.tpcNSigmaPi()), std::abs(posTrackExtraAntiHyperon.tpcNSigmaPi())), pt, invmass);
           histos.fill(HIST("QA/LaLaBar/h3dMassLaLaBarVsPosITSclusters"), std::min(posTrackExtraHyperon.itsNCls(), negTrackExtraAntiHyperon.itsNCls()), pt, invmass);
           histos.fill(HIST("QA/LaLaBar/h3dMassLaLaBarVsNegITSclusters"), std::min(negTrackExtraHyperon.itsNCls(), posTrackExtraAntiHyperon.itsNCls()), pt, invmass);
           histos.fill(HIST("QA/LaLaBar/h3dMassLaLaBarVsPosNbrCrossedRows"), std::min(posTrackExtraHyperon.tpcCrossedRows(), negTrackExtraAntiHyperon.tpcCrossedRows()), pt, invmass);
@@ -1957,6 +2015,7 @@ struct QuarkoniaToHyperons {
           histos.fill(HIST("QA/LaLaBar/h3dMassLaLaBarVsPairZ"), pair.Z, pt, invmass);
           histos.fill(HIST("QA/LaLaBar/h3dMassLaLaBarVsDCAPair"), pair.DCADau, pt, invmass);
           histos.fill(HIST("QA/LaLaBar/h3dMassLaLaBarVsPairCosPA"), pair.CosPA, pt, invmass);
+          histos.fill(HIST("QA/LaLaBar/h3dMassLaLaBarVsPairCosThetaStar"), pair.CosThetaStar, pt, invmass);
           histos.fill(HIST("QA/LaLaBar/h3dMassLaLaBarVsPairOpAngle"), pair.OpAngle, pt, invmass);
           histos.fill(HIST("QA/LaLaBar/h3dMassLaLaBarVsPairEta"), pair.Eta(), pt, invmass);
           histos.fill(HIST("QA/LaLaBar/h3dMassLaLaBarVsPairPhi"), pair.Phi(), pt, invmass);
@@ -2022,9 +2081,9 @@ struct QuarkoniaToHyperons {
         histos.fill(HIST("XiXiBar/AntiXi/h2dNegativeITSvsTPCpts"), negTrackExtraAntiHyperon.tpcCrossedRows(), negTrackExtraAntiHyperon.itsNCls());
 
         if (doQA) {
-          histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsBachDCAToPV"), std::min(hyperon.dcabachtopv(), antiHyperon.dcabachtopv()), pt, invmass);
-          histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsPosDCAToPV"), std::min(hyperon.dcapostopv(), antiHyperon.dcanegtopv()), pt, invmass);
-          histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsNegDCAToPV"), std::min(hyperon.dcanegtopv(), antiHyperon.dcapostopv()), pt, invmass);
+          histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsBachDCAToPV"), std::min(std::abs(hyperon.dcabachtopv()), std::abs(antiHyperon.dcabachtopv())), pt, invmass);
+          histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsPosDCAToPV"), std::min(std::abs(hyperon.dcapostopv()), std::abs(antiHyperon.dcanegtopv())), pt, invmass);
+          histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsNegDCAToPV"), std::min(std::abs(hyperon.dcanegtopv()), std::abs(antiHyperon.dcapostopv())), pt, invmass);
           histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsDCACascDaughters"), std::max(hyperon.dcacascdaughters(), antiHyperon.dcacascdaughters()), pt, invmass);
           histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsDCAV0Daughters"), std::max(hyperon.dcaV0daughters(), antiHyperon.dcaV0daughters()), pt, invmass);
           histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsDCAV0ToPV"), std::max(hyperon.dcav0topv(collision.posX(), collision.posY(), collision.posZ()), antiHyperon.dcav0topv(collision.posX(), collision.posY(), collision.posZ())), pt, invmass);
@@ -2035,9 +2094,9 @@ struct QuarkoniaToHyperons {
           histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsDecayLength"), std::max(hyperonDecayLength, antiHyperonDecayLength), pt, invmass);
           histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsV0InvMassWindow"), std::max(std::abs(hyperon.mLambda() - o2::constants::physics::MassLambda0), std::abs(antiHyperon.mLambda() - o2::constants::physics::MassLambda0)), pt, invmass);
           histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsCascInvMassWindow"), std::max(std::abs(hyperon.mXi() - o2::constants::physics::MassXiMinus), std::abs(antiHyperon.mXi() - o2::constants::physics::MassXiMinus)), pt, invmass);
-          histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsBachTPCNsigma"), std::max(bachTrackExtraHyperon.tpcNSigmaPi(), bachTrackExtraAntiHyperon.tpcNSigmaPi()), pt, invmass);
-          histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsPosTPCNsigma"), std::max(posTrackExtraHyperon.tpcNSigmaPr(), negTrackExtraAntiHyperon.tpcNSigmaPr()), pt, invmass);
-          histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsNegTPCNsigma"), std::max(negTrackExtraHyperon.tpcNSigmaPi(), posTrackExtraAntiHyperon.tpcNSigmaPi()), pt, invmass);
+          histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsBachTPCNsigma"), std::max(std::abs(bachTrackExtraHyperon.tpcNSigmaPi()), std::abs(bachTrackExtraAntiHyperon.tpcNSigmaPi())), pt, invmass);
+          histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsPosTPCNsigma"), std::max(std::abs(posTrackExtraHyperon.tpcNSigmaPr()), std::abs(negTrackExtraAntiHyperon.tpcNSigmaPr())), pt, invmass);
+          histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsNegTPCNsigma"), std::max(std::abs(negTrackExtraHyperon.tpcNSigmaPi()), std::abs(posTrackExtraAntiHyperon.tpcNSigmaPi())), pt, invmass);
           histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsBachITSclusters"), std::min(bachTrackExtraHyperon.itsNCls(), bachTrackExtraAntiHyperon.itsNCls()), pt, invmass);
           histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsPosITSclusters"), std::min(posTrackExtraHyperon.itsNCls(), negTrackExtraAntiHyperon.itsNCls()), pt, invmass);
           histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsNegITSclusters"), std::min(negTrackExtraHyperon.itsNCls(), posTrackExtraAntiHyperon.itsNCls()), pt, invmass);
@@ -2049,6 +2108,7 @@ struct QuarkoniaToHyperons {
           histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsPairZ"), pair.Z, pt, invmass);
           histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsDCAPair"), pair.DCADau, pt, invmass);
           histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsPairCosPA"), pair.CosPA, pt, invmass);
+          histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsPairCosThetaStar"), pair.CosThetaStar, pt, invmass);
           histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsPairOpAngle"), pair.OpAngle, pt, invmass);
           histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsPairEta"), pair.Eta(), pt, invmass);
           histos.fill(HIST("QA/XiXiBar/h3dMassXiXiBarVsPairPhi"), pair.Phi(), pt, invmass);
@@ -2114,9 +2174,9 @@ struct QuarkoniaToHyperons {
         histos.fill(HIST("OmOmBar/AntiOmega/h2dNegativeITSvsTPCpts"), negTrackExtraAntiHyperon.tpcCrossedRows(), negTrackExtraAntiHyperon.itsNCls());
 
         if (doQA) {
-          histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsBachDCAToPV"), std::min(hyperon.dcabachtopv(), antiHyperon.dcabachtopv()), pt, invmass);
-          histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsPosDCAToPV"), std::min(hyperon.dcapostopv(), antiHyperon.dcanegtopv()), pt, invmass);
-          histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsNegDCAToPV"), std::min(hyperon.dcanegtopv(), antiHyperon.dcapostopv()), pt, invmass);
+          histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsBachDCAToPV"), std::min(std::abs(hyperon.dcabachtopv()), std::abs(antiHyperon.dcabachtopv())), pt, invmass);
+          histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsPosDCAToPV"), std::min(std::abs(hyperon.dcapostopv()), std::abs(antiHyperon.dcanegtopv())), pt, invmass);
+          histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsNegDCAToPV"), std::min(std::abs(hyperon.dcanegtopv()), std::abs(antiHyperon.dcapostopv())), pt, invmass);
           histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsDCACascDaughters"), std::max(hyperon.dcacascdaughters(), antiHyperon.dcacascdaughters()), pt, invmass);
           histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsDCAV0Daughters"), std::max(hyperon.dcaV0daughters(), antiHyperon.dcaV0daughters()), pt, invmass);
           histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsDCAV0ToPV"), std::max(hyperon.dcav0topv(collision.posX(), collision.posY(), collision.posZ()), antiHyperon.dcav0topv(collision.posX(), collision.posY(), collision.posZ())), pt, invmass);
@@ -2127,9 +2187,9 @@ struct QuarkoniaToHyperons {
           histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsDecayLength"), std::max(hyperonDecayLength, antiHyperonDecayLength), pt, invmass);
           histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsV0InvMassWindow"), std::max(std::abs(hyperon.mLambda() - o2::constants::physics::MassLambda0), std::abs(antiHyperon.mLambda() - o2::constants::physics::MassLambda0)), pt, invmass);
           histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsCascInvMassWindow"), std::max(std::abs(hyperon.mOmega() - o2::constants::physics::MassOmegaMinus), std::abs(antiHyperon.mOmega() - o2::constants::physics::MassOmegaMinus)), pt, invmass);
-          histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsBachTPCNsigma"), std::max(bachTrackExtraHyperon.tpcNSigmaPi(), bachTrackExtraAntiHyperon.tpcNSigmaPi()), pt, invmass);
-          histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsPosTPCNsigma"), std::max(posTrackExtraHyperon.tpcNSigmaPr(), negTrackExtraAntiHyperon.tpcNSigmaPr()), pt, invmass);
-          histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsNegTPCNsigma"), std::max(negTrackExtraHyperon.tpcNSigmaPi(), posTrackExtraAntiHyperon.tpcNSigmaPi()), pt, invmass);
+          histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsBachTPCNsigma"), std::max(std::abs(bachTrackExtraHyperon.tpcNSigmaKa()), std::abs(bachTrackExtraAntiHyperon.tpcNSigmaKa())), pt, invmass);
+          histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsPosTPCNsigma"), std::max(std::abs(posTrackExtraHyperon.tpcNSigmaPr()), std::abs(negTrackExtraAntiHyperon.tpcNSigmaPr())), pt, invmass);
+          histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsNegTPCNsigma"), std::max(std::abs(negTrackExtraHyperon.tpcNSigmaPi()), std::abs(posTrackExtraAntiHyperon.tpcNSigmaPi())), pt, invmass);
           histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsBachITSclusters"), std::min(bachTrackExtraHyperon.itsNCls(), bachTrackExtraAntiHyperon.itsNCls()), pt, invmass);
           histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsPosITSclusters"), std::min(posTrackExtraHyperon.itsNCls(), negTrackExtraAntiHyperon.itsNCls()), pt, invmass);
           histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsNegITSclusters"), std::min(negTrackExtraHyperon.itsNCls(), posTrackExtraAntiHyperon.itsNCls()), pt, invmass);
@@ -2141,6 +2201,7 @@ struct QuarkoniaToHyperons {
           histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsPairZ"), pair.Z, pt, invmass);
           histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsDCAPair"), pair.DCADau, pt, invmass);
           histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsPairCosPA"), pair.CosPA, pt, invmass);
+          histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsPairCosThetaStar"), pair.CosThetaStar, pt, invmass);
           histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsPairOpAngle"), pair.OpAngle, pt, invmass);
           histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsPairEta"), pair.Eta(), pt, invmass);
           histos.fill(HIST("QA/OmOmBar/h3dMassOmOmBarVsPairPhi"), pair.Phi(), pt, invmass);
@@ -2148,6 +2209,79 @@ struct QuarkoniaToHyperons {
           histos.fill(HIST("QA/OmOmBar/h3dDeltaPhiOmOmBarVsPairPhi"), pair.Phi(), pt, std::abs(hyperon.phi() - antiHyperon.phi()));
         }
       }
+    }
+  }
+
+  // apply the pair selections and fill the background histograms
+  template <typename THistName>
+  void fillBackgroundPair(THistName const& histName, std::array<float, 3> const& p1, std::array<float, 3> const& p2, float centrality, uint8_t gapSide)
+  {
+    const std::array momenta{p1, p2};
+    const std::array masses{hyperonMass, hyperonMass};
+    const auto pairMomentum = RecoDecay::pVec(p1, p2);
+    const float invmass = RecoDecay::m(momenta, masses);
+
+    if (std::fabs(RecoDecay::y(pairMomentum, invmass)) > rapidityCut || std::fabs(RecoDecay::cosThetaStar(momenta, masses, invmass, 0)) > maxCosThetaStar)
+      return;
+
+    const float pt = RecoDecay::pt(pairMomentum);
+    histos.fill(histName, centrality, pt, invmass);
+    if (!isPP) { // in case of PbPb data
+      if (gapSide == 0)
+        histos.fill(histName + HIST("SGA"), centrality, pt, invmass);
+      else if (gapSide == 1)
+        histos.fill(histName + HIST("SGC"), centrality, pt, invmass);
+      else if (gapSide == 2)
+        histos.fill(histName + HIST("DG"), centrality, pt, invmass);
+      else
+        histos.fill(histName + HIST("Hadronic"), centrality, pt, invmass);
+    }
+  }
+
+  // rotational background: rotate the 2nd hyperon of a same-event pair around the beam axis
+  template <typename THyperon>
+  void buildRotatedPairs(THyperon const& hyperon, THyperon const& antiHyperon, float centrality, uint8_t gapSide)
+  {
+    for (int i = 0; i < bkgEstimation.nRotations; i++) {
+      const float angle = o2::constants::math::PI + bkgEstimation.rotationWindow * ((2.f * i + 1.f) / bkgEstimation.nRotations - 1.f);
+      const std::array<float, 3> rotated = {antiHyperon.px() * std::cos(angle) - antiHyperon.py() * std::sin(angle),
+                                            antiHyperon.px() * std::sin(angle) + antiHyperon.py() * std::cos(angle),
+                                            antiHyperon.pz()};
+      fillBackgroundPair(HIST("Background/h3dMassRotation"), {hyperon.px(), hyperon.py(), hyperon.pz()}, rotated, centrality, gapSide);
+    }
+  }
+
+  // mixed-event background: pair the hyperons of different collisions with similar PV z and centrality
+  template <typename TCollisions, typename THyperons>
+  void buildMixedEventPairs(TCollisions const& collisions, THyperons const& fullHyperons)
+  {
+    // collisions without any selected hyperon get a centrality of -1, i.e. they are ignored
+    auto getCentrality = [this](auto const& collision) {
+      const auto& candidates = mixingCandidates[collision.globalIndex()];
+      return candidates.hyperons.empty() && candidates.antiHyperons.empty() ? -1.f : candidates.centrality;
+    };
+    using BinningType = FlexibleBinningPolicy<std::tuple<decltype(getCentrality)>, aod::collision::PosZ, decltype(getCentrality)>;
+    const BinningType binning{{getCentrality}, {bkgEstimation.axisMixingVtxZ, bkgEstimation.axisMixingCentrality}, true};
+
+    for (const auto& [collision1, collision2] : selfCombinations(binning, bkgEstimation.nMixedEvents, -1, collisions, collisions)) {
+      const auto& event1 = mixingCandidates[collision1.globalIndex()];
+      const auto& event2 = mixingCandidates[collision2.globalIndex()];
+      // the same collision can be reconstructed twice
+      if (collision1.globalBC() == collision2.globalBC() || event1.gapSide != event2.gapSide)
+        continue;
+
+      auto mix = [&](std::vector<int> const& indices1, std::vector<int> const& indices2) {
+        for (const auto& index1 : indices1) {
+          for (const auto& index2 : indices2) {
+            auto hyperon1 = fullHyperons.rawIteratorAt(index1);
+            auto hyperon2 = fullHyperons.rawIteratorAt(index2);
+            fillBackgroundPair(HIST("Background/h3dMassMixedEvent"), {hyperon1.px(), hyperon1.py(), hyperon1.pz()}, {hyperon2.px(), hyperon2.py(), hyperon2.pz()}, event1.centrality, event1.gapSide);
+          }
+        }
+      };
+      const bool pairSameSpecies = buildK0sK0sPairs || buildSameSignPairs;
+      mix(event1.hyperons, pairSameSpecies ? event2.hyperons : event2.antiHyperons);
+      mix(event1.antiHyperons, pairSameSpecies ? event2.antiHyperons : event2.hyperons);
     }
   }
 
@@ -2174,24 +2308,40 @@ struct QuarkoniaToHyperons {
       pair.antiHyperonMomentum[0] = antiHyperon.px();
       pair.antiHyperonMomentum[1] = antiHyperon.py();
       pair.antiHyperonMomentum[2] = antiHyperon.pz();
+      pair.isValid = true;
     }
+
+    // propagation failed: momenta are not available, skip the pair
+    if (!pair.isValid)
+      return;
 
     float pt = RecoDecay::pt(pair.hyperonMomentum[0] + pair.antiHyperonMomentum[0], pair.hyperonMomentum[1] + pair.antiHyperonMomentum[1]);
 
-    float invmass = -1;
+    std::array<double, 2> daughterMasses = {0., 0.};
     if (type == 0)
-      invmass = RecoDecay::m(std::array{pair.hyperonMomentum, pair.antiHyperonMomentum}, std::array{o2::constants::physics::MassKaonNeutral, o2::constants::physics::MassKaonNeutral});
+      daughterMasses = {o2::constants::physics::MassKaonNeutral, o2::constants::physics::MassKaonNeutral};
     if (type == 1)
-      invmass = RecoDecay::m(std::array{pair.hyperonMomentum, pair.antiHyperonMomentum}, std::array{o2::constants::physics::MassLambda0, o2::constants::physics::MassLambda0Bar});
+      daughterMasses = {o2::constants::physics::MassLambda0, o2::constants::physics::MassLambda0Bar};
     if (type == 2)
-      invmass = RecoDecay::m(std::array{pair.hyperonMomentum, pair.antiHyperonMomentum}, std::array{o2::constants::physics::MassXiMinus, o2::constants::physics::MassXiPlusBar});
+      daughterMasses = {o2::constants::physics::MassXiMinus, o2::constants::physics::MassXiPlusBar};
     if (type == 3)
-      invmass = RecoDecay::m(std::array{pair.hyperonMomentum, pair.antiHyperonMomentum}, std::array{o2::constants::physics::MassOmegaMinus, o2::constants::physics::MassOmegaPlusBar});
+      daughterMasses = {o2::constants::physics::MassOmegaMinus, o2::constants::physics::MassOmegaPlusBar};
+    const auto pairMomenta = std::array{pair.hyperonMomentum, pair.antiHyperonMomentum};
+    float invmass = RecoDecay::m(pairMomenta, daughterMasses);
+
+    // decay angle of the hyperon in the pair rest frame, evaluated at the measured pair mass
+    // (no assumption on the mother mass, so that the cut does not shape the mass spectrum around a given state)
+    pair.CosThetaStar = RecoDecay::cosThetaStar(pairMomenta, daughterMasses, invmass, 0);
 
     float rapidity = RecoDecay::y(std::array{pair.hyperonMomentum[0] + pair.antiHyperonMomentum[0], pair.hyperonMomentum[1] + pair.antiHyperonMomentum[1], pair.hyperonMomentum[2] + pair.antiHyperonMomentum[2]}, invmass);
 
     // rapidity cut on the quarkonium mother
-    if (!doMCAssociation && std::fabs(rapidity) > rapidityCut)
+    // with MC association, the cut is applied on the generated rapidity instead (see below)
+    // MC association is only possible in processMonteCarlo: on real data, always cut on the reconstructed rapidity
+    if (!(doMCAssociation && doprocessMonteCarlo) && std::fabs(rapidity) > rapidityCut)
+      return;
+
+    if (std::fabs(pair.CosThetaStar) > maxCosThetaStar)
       return;
 
     // fillV0sInfo(lambda, antiLambda, centrality);
@@ -2442,12 +2592,15 @@ struct QuarkoniaToHyperons {
   template <typename TCollision, typename THyperons>
   void buildHyperonAntiHyperonPairs(TCollision const& collision, THyperons const& fullHyperons, std::vector<int> selHypIndices, std::vector<int> selAntiHypIndices, float centrality, uint8_t gapSide, int type)
   {
+    // K0s K0s and same-sign pairs: both lists are identical, so count each pair only once
+    const bool isSameList = (type == 0 || buildSameSignPairs);
+          
     // 1st loop over all v0s/cascades
     for (std::size_t iHyp = 0; iHyp < selHypIndices.size(); iHyp++) {
       auto hyperon = fullHyperons.rawIteratorAt(selHypIndices[iHyp]);
 
       // 2nd loop over all v0s/cascade
-      for (std::size_t iAntiHyp = 0; iAntiHyp < selAntiHypIndices.size(); iAntiHyp++) {
+      for (std::size_t iAntiHyp = isSameList ? iHyp + 1 : 0; iAntiHyp < selAntiHypIndices.size(); iAntiHyp++) {
         // check we don't look at the same v0s/cascades
         if (selHypIndices[iHyp] == selAntiHypIndices[iAntiHyp]) {
           continue;
@@ -2461,6 +2614,10 @@ struct QuarkoniaToHyperons {
 
         // form V0 pairs and fill histograms
         analyseHyperonPairCandidate(collision, hyperon, antiHyperon, centrality, gapSide, type);
+
+        if (bkgEstimation.doRotation) {
+          buildRotatedPairs(hyperon, antiHyperon, centrality, gapSide);
+        }
       } // end antiHyperon loop
     } // end hyperon loop
 
@@ -2504,6 +2661,7 @@ struct QuarkoniaToHyperons {
     cascadesGrouped.clear();
     v0sGrouped.resize(collisions.size());
     cascadesGrouped.resize(collisions.size());
+    mixingCandidates.assign(collisions.size(), {});
 
     for (const auto& v0 : fullV0s) {
       v0sGrouped[v0.straCollisionId()].push_back(v0.globalIndex());
@@ -2573,6 +2731,7 @@ struct QuarkoniaToHyperons {
           if (nK0Shorts >= 2) { // consider K0s K0s pairs
             buildHyperonAntiHyperonPairs(collision, fullV0s, selK0ShortIndices, selK0ShortIndices, centrality, selGapSide, 0);
           }
+          mixingCandidates[collision.globalIndex()] = {selK0ShortIndices, {}, centrality, selGapSide};
         }
 
         if (buildLaLaBarPairs) {
@@ -2591,6 +2750,7 @@ struct QuarkoniaToHyperons {
           if (buildSameSignPairs && nAntiLambdas > 1) { // consider antiLambda antiLambda pairs
             buildHyperonAntiHyperonPairs(collision, fullV0s, selAntiLambdaIndices, selAntiLambdaIndices, centrality, selGapSide, 1);
           }
+          mixingCandidates[collision.globalIndex()] = {selLambdaIndices, selAntiLambdaIndices, centrality, selGapSide};
         }
       }
 
@@ -2651,6 +2811,7 @@ struct QuarkoniaToHyperons {
           if (buildSameSignPairs && nAntiXis > 1) {
             buildHyperonAntiHyperonPairs(collision, fullCascades, selAntiXiIndices, selAntiXiIndices, centrality, selGapSide, 2);
           }
+          mixingCandidates[collision.globalIndex()] = {selXiIndices, selAntiXiIndices, centrality, selGapSide};
         }
         if (buildOmOmBarPairs) {
           histos.fill(HIST("OmOmBar/h2dNbrOfOmegaVsCentrality"), centrality, nOmegas);
@@ -2667,8 +2828,16 @@ struct QuarkoniaToHyperons {
           if (buildSameSignPairs && nAntiOmegas > 1) {
             buildHyperonAntiHyperonPairs(collision, fullCascades, selAntiOmIndices, selAntiOmIndices, centrality, selGapSide, 3);
           }
+          mixingCandidates[collision.globalIndex()] = {selOmIndices, selAntiOmIndices, centrality, selGapSide};
         }
       }
+    }
+    
+    if (bkgEstimation.doEventMixing) {
+      if (buildK0sK0sPairs || buildLaLaBarPairs)
+        buildMixedEventPairs(collisions, fullV0s);
+      else
+        buildMixedEventPairs(collisions, fullCascades);
     }
   }
 
@@ -2681,6 +2850,7 @@ struct QuarkoniaToHyperons {
     cascadesGrouped.clear();
     v0sGrouped.resize(collisions.size());
     cascadesGrouped.resize(collisions.size());
+    mixingCandidates.assign(collisions.size(), {});
 
     for (const auto& v0 : fullV0s) {
       v0sGrouped[v0.straCollisionId()].push_back(v0.globalIndex());
@@ -2765,6 +2935,7 @@ struct QuarkoniaToHyperons {
           if (nK0Shorts >= 2) { // consider K0s K0s pairs
             buildHyperonAntiHyperonPairs(collision, fullV0s, selK0ShortIndices, selK0ShortIndices, centrality, selGapSide, 0);
           }
+          mixingCandidates[collision.globalIndex()] = {selK0ShortIndices, {}, centrality, selGapSide};
         }
 
         if (buildLaLaBarPairs) {
@@ -2781,6 +2952,7 @@ struct QuarkoniaToHyperons {
           if (buildSameSignPairs && nAntiLambdas > 1) { // consider antiLambda antiLambda pairs
             buildHyperonAntiHyperonPairs(collision, fullV0s, selAntiLambdaIndices, selAntiLambdaIndices, centrality, selGapSide, 1);
           }
+          mixingCandidates[collision.globalIndex()] = {selLambdaIndices, selAntiLambdaIndices, centrality, selGapSide};
         }
       }
 
@@ -2852,6 +3024,7 @@ struct QuarkoniaToHyperons {
           if (buildSameSignPairs && nAntiXis > 1) {
             buildHyperonAntiHyperonPairs(collision, fullCascades, selAntiXiIndices, selAntiXiIndices, centrality, selGapSide, 2);
           }
+          mixingCandidates[collision.globalIndex()] = {selXiIndices, selAntiXiIndices, centrality, selGapSide};
         }
         if (buildOmOmBarPairs) {
           histos.fill(HIST("OmOmBar/h2dNbrOfOmegaVsCentrality"), centrality, nOmegas);
@@ -2868,8 +3041,16 @@ struct QuarkoniaToHyperons {
           if (buildSameSignPairs && nAntiOmegas > 1) {
             buildHyperonAntiHyperonPairs(collision, fullCascades, selAntiOmIndices, selAntiOmIndices, centrality, selGapSide, 3);
           }
+          mixingCandidates[collision.globalIndex()] = {selOmIndices, selAntiOmIndices, centrality, selGapSide};
         }
       }
+    }
+    
+    if (bkgEstimation.doEventMixing) {
+      if (buildK0sK0sPairs || buildLaLaBarPairs)
+        buildMixedEventPairs(collisions, fullV0s);
+      else
+        buildMixedEventPairs(collisions, fullCascades);
     }
   }
 
