@@ -80,6 +80,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <functional>
 #include <limits>
 #include <map>
 #include <tuple>
@@ -1343,6 +1344,105 @@ class VarManager : public TObject
     kUPCITSUPCMode,
     kNEventTagBits
   };
+
+  struct OccupancyEstimators {
+    std::map<int32_t, float> oMeanTimeShortA;
+    std::map<int32_t, float> oMeanTimeShortC;
+    std::map<int32_t, float> oMeanTimeLongA;
+    std::map<int32_t, float> oMeanTimeLongC;
+    std::map<int32_t, float> oMedianTimeShortA;
+    std::map<int32_t, float> oMedianTimeShortC;
+    std::map<int32_t, float> oMedianTimeLongA;
+    std::map<int32_t, float> oMedianTimeLongC;
+    std::map<int32_t, int> oContribShortA;
+    std::map<int32_t, int> oContribShortC;
+    std::map<int32_t, int> oContribLongA;
+    std::map<int32_t, int> oContribLongC;
+    std::map<int32_t, uint64_t> oITSROFinTF;
+    int nOrbitsPerTF = 0;
+  };
+
+  struct CollisionMergingTag {
+    std::map<int32_t, float> bimodalityCoeffDCAz;               // Bimodality coefficient of the DCAz distribution of tracks associated to a collision
+    std::map<int32_t, float> bimodalityCoeffDCAzBinned;         // Bimodality coefficient of the DCAz distribution of tracks associated to a collision, binned
+    std::map<int32_t, float> bimodalityCoeffDCAzBinnedTrimmed1; // Bimodality coefficient of the DCAz distribution of tracks associated to a collision, binned and trimmed 1
+    std::map<int32_t, float> bimodalityCoeffDCAzBinnedTrimmed2; // Bimodality coefficient of the DCAz distribution of tracks associated to a collision, binned and trimmed 2
+    std::map<int32_t, float> bimodalityCoeffDCAzBinnedTrimmed3; // Bimodality coefficient of the DCAz distribution of tracks associated to a collision, binned and trimmed 3
+    std::map<int32_t, float> meanDCAz;
+    std::map<int32_t, float> meanDCAzBinnedTrimmed1;
+    std::map<int32_t, float> meanDCAzBinnedTrimmed2;
+    std::map<int32_t, float> meanDCAzBinnedTrimmed3;
+    std::map<int32_t, float> rmsDCAz;
+    std::map<int32_t, float> rmsDCAzBinnedTrimmed1;
+    std::map<int32_t, float> rmsDCAzBinnedTrimmed2;
+    std::map<int32_t, float> rmsDCAzBinnedTrimmed3;
+    std::map<int32_t, float> skewnessDCAz;
+    std::map<int32_t, float> kurtosisDCAz;
+    std::map<int32_t, float> fraction100umDCAz; // fraction of tracks with |DCAz|>100um
+    std::map<int32_t, float> fraction200umDCAz; // fraction of tracks with |DCAz|>200um
+    std::map<int32_t, float> fraction500umDCAz; // fraction of tracks with |DCAz|>500um
+    std::map<int32_t, float> fraction1mmDCAz;   // fraction of tracks with |DCAz|>1mm
+    std::map<int32_t, float> fraction2mmDCAz;   // fraction of tracks with |DCAz|>2mm
+    std::map<int32_t, float> fraction5mmDCAz;   // fraction of tracks with |DCAz|>5mm
+    std::map<int32_t, float> fraction10mmDCAz;  // fraction of tracks with |DCAz|>10mm
+    std::map<int32_t, int> nPeaksDCAz;          // number of peaks in the DCAz distribution of tracks associated to a collision
+    std::map<int32_t, int> nPeaksDCAzTrimmed1;  // number of peaks in the binned DCAz distribution (trimmed 1)
+    std::map<int32_t, int> nPeaksDCAzTrimmed2;  // number of peaks in the binned DCAz distribution (trimmed 2)
+    std::map<int32_t, int> nPeaksDCAzTrimmed3;  // number of peaks in the binned DCAz distribution (trimmed 3)
+  };
+
+  struct EstimatorCollision {
+    int32_t index;
+    int64_t globalBC;
+    float posZ;
+    bool hadronic;
+    int32_t multPos = 0;
+    int32_t multNeg = 0;
+  };
+
+  static void ComputeITSROFTags(std::vector<EstimatorCollision> const& collisions, int64_t firstBC, int64_t lastBC, std::map<int32_t, uint64_t>& tags);
+  static void ComputeOccupancyEstimators(std::vector<EstimatorCollision> const& collisions, float shortPast, float shortFuture, float longPast, float longFuture, bool excludeShort, OccupancyEstimators& result);
+  static void ComputeCollMergingTag(std::vector<int32_t> const& collisionIndices, std::function<void(int32_t)> const& fillTracks, CollisionMergingTag& result);
+
+  // The small adapters below translate the different SOA joins into inputs for the non-template calculations.
+  template <typename TEvents, typename TBCs>
+  static void ComputeITSROFTags(TEvents const& collisions, TBCs const& bcs, std::map<int32_t, uint64_t>& tags)
+  {
+    tags.clear();
+    if (bcs.size() == 0) {
+      return;
+    }
+    std::vector<EstimatorCollision> input;
+    input.reserve(collisions.size());
+    for (const auto& collision : collisions) {
+      input.push_back({static_cast<int32_t>(collision.globalIndex()), static_cast<int64_t>(collision.template foundBC_as<TBCs>().globalBC()), collision.posZ(), collision.selection_bit(o2::aod::evsel::kIsTriggerTVX)});
+    }
+    ComputeITSROFTags(input, static_cast<int64_t>(bcs.begin().globalBC()), static_cast<int64_t>(bcs.iteratorAt(bcs.size() - 1).globalBC()), tags);
+  }
+
+  template <typename TEvents, typename TTracks, typename TPreslice, typename TBCs>
+  static void ComputeOccupancyEstimators(TEvents const& collisions, TTracks const& tracksPos, TTracks const& tracksNeg, TPreslice& preslice, TBCs const&, float shortPast, float shortFuture, float longPast, float longFuture, bool excludeShort, OccupancyEstimators& result)
+  {
+    std::vector<EstimatorCollision> input;
+    input.reserve(collisions.size());
+    for (const auto& collision : collisions) {
+      auto pos = tracksPos.sliceBy(preslice, collision.globalIndex());
+      auto neg = tracksNeg.sliceBy(preslice, collision.globalIndex());
+      input.push_back({static_cast<int32_t>(collision.globalIndex()), static_cast<int64_t>(collision.template foundBC_as<TBCs>().globalBC()), collision.posZ(), false, static_cast<int32_t>(pos.size()), static_cast<int32_t>(neg.size())});
+    }
+    ComputeOccupancyEstimators(input, shortPast, shortFuture, longPast, longFuture, excludeShort, result);
+  }
+
+  template <typename TEvents, typename TTracks, typename TPreslice>
+  static void ComputeCollMergingTag(TEvents const& collisions, TTracks const& tracks, TPreslice& preslice, CollisionMergingTag& result)
+  {
+    std::vector<int32_t> indices;
+    indices.reserve(collisions.size());
+    for (const auto& collision : collisions) {
+      indices.push_back(collision.globalIndex());
+    }
+    ComputeCollMergingTag(indices, [&](int32_t index) { FillEventTracks(tracks.sliceBy(preslice, index)); }, result);
+  }
 
   static TString fgVariableNames[kNVars];      // variable names
   static TString fgVariableUnits[kNVars];      // variable units
