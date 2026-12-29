@@ -456,7 +456,7 @@ struct AnalysisEventSelection {
     fCCDB->setCreatedNotAfter(fConfigNoLaterThan.value);
     fCCDBApi.init(fConfigCcdbUrl.value);
 
-    if (cfgUseRCT.value) {
+    if (cfgUseRCT.value || VarManager::GetUsedVar(VarManager::kIsRCTSelected)) {
       if (cfgRCTLabel.value != "CBT" && cfgRCTLabel.value != "CBT_hadronPID" && cfgRCTLabel.value != "CBT_electronPID" && cfgRCTLabel.value != "CBT_calo" && cfgRCTLabel.value != "CBT_muon" && cfgRCTLabel.value != "CBT_muon_glo") {
         LOGF(fatal, "RCT Label \"%s\" is unknown.", cfgRCTLabel.value.c_str());
       }
@@ -495,10 +495,6 @@ struct AnalysisEventSelection {
 
   bool passesRCT(int run, uint64_t timestamp)
   {
-    if (!cfgUseRCT.value) {
-      return true;
-    }
-
     if (run != rctRun) {
       loadRCT(run, timestamp);
     }
@@ -525,10 +521,16 @@ struct AnalysisEventSelection {
     fSelMap.clear();
     fBCCollMap.clear();
 
+    const bool evaluateRCT = cfgUseRCT.value || VarManager::GetUsedVar(VarManager::kIsRCTSelected);
     for (auto const& event : events) {
       // Reset the fValues array and fill event observables
       VarManager::ResetValues(0, VarManager::kNEventWiseVariables);
       VarManager::FillEvent<TEventFillMap>(event);
+      bool rctSelected = false;
+      if (evaluateRCT) {
+        rctSelected = passesRCT(event.runNumber(), event.timestamp());
+        VarManager::fgValues[VarManager::kIsRCTSelected] = static_cast<float>(rctSelected);
+      }
 
       bool mcDecision = false;
 
@@ -551,7 +553,7 @@ struct AnalysisEventSelection {
           fHistMan->FillHistClass("EventMC_BeforeCuts", dqefficiency_helpers::varValues());
         }
       }
-      if (fEventCut->isSelected(dqefficiency_helpers::varValues()) && passesRCT(event.runNumber(), event.timestamp())) {
+      if (fEventCut->isSelected(dqefficiency_helpers::varValues()) && (!cfgUseRCT.value || rctSelected)) {
         if (fConfigQA) {
           fHistMan->FillHistClass("Event_AfterCuts", dqefficiency_helpers::varValues());
           if (mcDecision) {

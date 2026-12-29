@@ -459,7 +459,7 @@ struct AnalysisEventSelection {
     fCCDB->setCreatedNotAfter(fConfigNoLaterThan.value);
     fCCDBApi.init(fConfigCcdbUrl.value);
 
-    if (fConfigRCT.fConfigUseRCT.value) {
+    if (fConfigRCT.fConfigUseRCT.value || VarManager::GetUsedVar(VarManager::kIsRCTSelected)) {
       rctChecker.init(fConfigRCT.fConfigRCTLabel, fConfigRCT.fCheckZDC.value);
     }
   }
@@ -488,6 +488,7 @@ struct AnalysisEventSelection {
     fBCCollMap.clear();
     // int iEvent = 0;
 
+    const bool evaluateRCT = fConfigRCT.fConfigUseRCT.value || VarManager::GetUsedVar(VarManager::kIsRCTSelected);
     for (const auto& event : events) {
 
       auto bc = event.template bc_as<BCsWithTimestamps>();
@@ -498,6 +499,11 @@ struct AnalysisEventSelection {
       VarManager::ResetValues(VarManager::kNTFWiseVariables, VarManager::kNEventWiseVariables);
       VarManager::FillBC(bc);
       VarManager::FillEvent<TEventFillMap>(event);
+      bool rctSelected = false;
+      if (evaluateRCT) {
+        rctSelected = rctChecker(event);
+        VarManager::fgValues[VarManager::kIsRCTSelected] = static_cast<float>(rctSelected);
+      }
 
       bool mcDecision = false;
 
@@ -520,7 +526,7 @@ struct AnalysisEventSelection {
           fHistMan->FillHistClass("EventMC_BeforeCuts", dqefficiency_helpers::varValues());
         }
       }
-      if (fEventCut->isSelected(dqefficiency_helpers::varValues()) && (!fConfigRCT.fConfigUseRCT.value || rctChecker(event))) {
+      if (fEventCut->isSelected(dqefficiency_helpers::varValues()) && (!fConfigRCT.fConfigUseRCT.value || rctSelected)) {
         if (fConfigQA) {
           fHistMan->FillHistClass("Event_AfterCuts", dqefficiency_helpers::varValues());
 

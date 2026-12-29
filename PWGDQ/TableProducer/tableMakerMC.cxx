@@ -476,7 +476,7 @@ struct TableMakerMC {
       // make an entry for this MC event only if it was not already added to the table
       if (!(fEventLabels.find(mcCollision.globalIndex()) != fEventLabels.end())) {
         eventMC(mcCollision.generatorsID(), mcCollision.posX(), mcCollision.posY(), mcCollision.posZ(),
-                mcCollision.t(), mcCollision.weight(), mcCollision.impactParameter(), 1, 1, 1, 1);
+                mcCollision.t(), mcCollision.weight(), mcCollision.impactParameter(), 1, 1, 1, 1, uint64_t{0});
         fEventLabels[mcCollision.globalIndex()] = fCounters[1];
         fCounters[1]++;
       }
@@ -937,7 +937,7 @@ struct TableMakerMC {
     // Loop over the label map, create the mother/daughter relationships if these exist and write the skimmed MC stack
     for (const auto& [newLabel, oldLabel] : fNewLabelsReversed) {
       auto mctrack = mcTracks.iteratorAt(oldLabel);
-      uint16_t mcflags = fMCFlags.find(oldLabel)->second;
+      mcflags = fMCFlags.find(oldLabel)->second;
 
       std::vector<int> mothers;
       if (mctrack.has_mothers()) {
@@ -1113,7 +1113,7 @@ struct TableMakerMC {
       // make an entry for this MC event only if it was not already added to the table
       if (!(fEventLabels.find(mcCollision.globalIndex()) != fEventLabels.end())) {
         eventMC(mcCollision.generatorsID(), mcCollision.posX(), mcCollision.posY(), mcCollision.posZ(),
-                mcCollision.t(), mcCollision.weight(), mcCollision.impactParameter(), 1, 1, 1, 1);
+                mcCollision.t(), mcCollision.weight(), mcCollision.impactParameter(), 1, 1, 1, 1, uint64_t{0});
         fEventLabels[mcCollision.globalIndex()] = fCounters[1];
         fCounters[1]++;
       }
@@ -1312,7 +1312,6 @@ struct TableMakerMC {
         int idxPrev = -1;
         std::map<int, int> newEntryNb;
         std::map<int, int> newMatchIndex;
-        std::map<int, int> newMFTMatchIndex;
 
         for (auto& muonId : fwdtrackIdsThisCollision) {
           auto muon = muonId.template fwdtrack_as<TMuons>();
@@ -1476,7 +1475,7 @@ struct TableMakerMC {
     // Loop over the label map, create the mother/daughter relationships if these exist and write the skimmed MC stack
     for (const auto& [newLabel, oldLabel] : fNewLabelsReversed) {
       auto mctrack = mcTracks.iteratorAt(oldLabel);
-      uint16_t mcflags = fMCFlags.find(oldLabel)->second;
+      mcflags = fMCFlags.find(oldLabel)->second;
 
       std::vector<int> mothers;
       if (mctrack.has_mothers()) {
@@ -1584,7 +1583,7 @@ struct TableMakerMC {
     for (auto label = eventLabels.begin(); label != eventLabels.end(); label++, ib++) {
       histEvents->GetXaxis()->SetBinLabel(ib, (*label).Data());
     }
-    for (int ib = 1; ib <= kNaliases; ib++) {
+    for (ib = 1; ib <= kNaliases; ib++) {
       histEvents->GetYaxis()->SetBinLabel(ib, aliasLabels[ib - 1].data());
     }
     histEvents->GetYaxis()->SetBinLabel(kNaliases + 1, "Total");
@@ -1597,7 +1596,7 @@ struct TableMakerMC {
       histTracks->GetXaxis()->SetBinLabel(ib, (*cut).GetName());
     }
     const char* v0TagNames[5] = {"Photon conversion", "K^{0}_{s}", "#Lambda", "#bar{#Lambda}", "#Omega"};
-    for (int ib = 0; ib < 5; ib++) {
+    for (ib = 0; ib < 5; ib++) {
       histTracks->GetXaxis()->SetBinLabel(fTrackCuts.size() + 1 + ib, v0TagNames[ib]);
     }
     fStatsList->Add(histTracks);

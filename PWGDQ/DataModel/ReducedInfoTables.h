@@ -281,7 +281,14 @@ DECLARE_SOA_TABLE_VERSIONED(ReducedMCEvents_001, "AOD", "REDUCEDMCEVENT", 1, //!
                             mccollision::T, mccollision::Weight, mccollision::ImpactParameter, cent::CentFT0C,
                             mult::MultMCNParticlesEta05, mult::MultMCNParticlesEta08, mult::MultMCNParticlesEta10);
 
-using ReducedMCEvents = ReducedMCEvents_001;
+DECLARE_SOA_TABLE_VERSIONED(ReducedMCEvents_002, "AOD", "REDUCEDMCEVENT", 2, //!   Event level MC truth information
+                            o2::soa::Index<>,
+                            mccollision::GeneratorsID, reducedevent::MCPosX, reducedevent::MCPosY, reducedevent::MCPosZ,
+                            mccollision::T, mccollision::Weight, mccollision::ImpactParameter, cent::CentFT0C,
+                            mult::MultMCNParticlesEta05, mult::MultMCNParticlesEta08, mult::MultMCNParticlesEta10,
+                            reducedevent::Tag);
+
+using ReducedMCEvents = ReducedMCEvents_002;
 
 DECLARE_SOA_TABLE(ReducedMCEventBCs, "AOD", "REDUCEDMCEVBC", //! MC truth bunch crossing, row-aligned with ReducedMCEvents
                   bc::RunNumber, bc::GlobalBC, reducedevent::HasMCEventBC);
