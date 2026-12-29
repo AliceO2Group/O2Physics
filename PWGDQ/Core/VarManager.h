@@ -231,6 +231,7 @@ class VarManager : public TObject
     kBCOrbit,
     kCollisionRandom, // random number generated per collision (if required, can be used to perform random selections at the collision level)
     kIsPhysicsSelection,
+    kIsRCTSelected,
     kIsTVXTriggered,             // Is trigger TVX
     kIsNoTFBorder,               // No time frame border
     kIsNoITSROFBorder,           // No ITS read out frame border (from event selection)
@@ -1332,6 +1333,7 @@ class VarManager : public TObject
 
   enum EventTagBits {
     kDifferentBCFound = 0,
+    kZorroSelected,
     kHasCollisionInITSROF,
     kHasCollisionInPreviousITSROF,
     kHasCollisionInNextITSROF,

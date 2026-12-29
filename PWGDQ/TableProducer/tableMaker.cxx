@@ -457,7 +457,7 @@ struct TableMaker {
       zorro.populateExternalHists(fCurrentRun, dynamic_cast<TH2D*>(fStatsList->At(3)), dynamic_cast<TH2D*>(fStatsList->At(4)));
       bool zorroSel = zorro.isSelected(bc.globalBC(), useZorro.fBcTolerance, dynamic_cast<TH2D*>(fStatsList->At(4)));
       if (zorroSel) {
-        tag |= (static_cast<uint64_t>(true) << 56); // the same bit is used for this zorro selections from ccdb
+        tag |= (uint64_t{1} << VarManager::EventTagBits::kZorroSelected);
       }
       if (useZorro.fConfigRunZorroSel && (!zorroSel || !fEventCut->isSelected(VarManager::fgValues))) {
         return;
@@ -929,7 +929,7 @@ struct TableMaker {
       zorro.populateExternalHists(fCurrentRun, dynamic_cast<TH2D*>(fStatsList->At(3)), dynamic_cast<TH2D*>(fStatsList->At(4)));
       bool zorroSel = zorro.isSelected(bc.globalBC(), useZorro.fBcTolerance, dynamic_cast<TH2D*>(fStatsList->At(4)));
       if (zorroSel) {
-        tag |= (static_cast<uint64_t>(true) << 56); // the same bit is used for this zorro selections from ccdb
+        tag |= (uint64_t{1} << VarManager::EventTagBits::kZorroSelected);
       }
       if (useZorro.fConfigRunZorroSel && (!zorroSel || !fEventCut->isSelected(VarManager::fgValues))) {
         return;

@@ -49,7 +49,7 @@ inline constexpr auto IsDCAInvalid = [](float value) constexpr -> bool {
 };
 
 inline constexpr auto IsStdDevValid = [](float value) constexpr -> bool {
-  return value < 0.f;
+  return value >= 0.f;
 };
 
 inline constexpr auto IsProcCodeInvalid = [](int procCode) constexpr -> bool {

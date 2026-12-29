@@ -451,7 +451,7 @@ struct TableMakerMC {
       matchingMlResponse.init();
     }
 
-    if (fConfigRCT.fConfigUseRCT.value) {
+    if (fConfigRCT.fConfigUseRCT.value || VarManager::GetUsedVar(VarManager::kIsRCTSelected)) {
       rctChecker.init(fConfigRCT.fConfigRCTLabel, fConfigRCT.fCheckZDC.value);
     }
   }
@@ -683,6 +683,7 @@ struct TableMakerMC {
     float centFT0A = -1.0;
     float centFT0M = -1.0;
 
+    const bool evaluateRCT = fConfigRCT.fConfigUseRCT.value || VarManager::GetUsedVar(VarManager::kIsRCTSelected);
     // Loop over collisions
     for (const auto& collision : collisions) {
 
@@ -716,6 +717,11 @@ struct TableMakerMC {
       VarManager::ResetValues(0, VarManager::kNEventWiseVariables);
       VarManager::FillBC(bc);
       VarManager::FillEvent<TEventFillMap>(collision); // extract event information and place it in the fValues array
+      bool rctSelected = false;
+      if (evaluateRCT) {
+        rctSelected = rctChecker(collision);
+        VarManager::fgValues[VarManager::kIsRCTSelected] = static_cast<float>(rctSelected);
+      }
       if (collision.has_mcCollision()) {
         auto mcCollision = collision.template mcCollision_as<MyEventsMcWithMults>();
         VarManager::FillEvent<gkEventMcFillMapWithCent>(mcCollision);
@@ -768,7 +774,7 @@ struct TableMakerMC {
       (dynamic_cast<TH2I*>(fStatsList->At(0)))->Fill(2.0, static_cast<float>(o2::aod::evsel::kNsel));
 
       // Apply the user specified event selection
-      if (!fEventCut->isSelected(dqtablemakermc_helpers::varValues()) || (fConfigRCT.fConfigUseRCT.value && !(rctChecker(collision)))) {
+      if (!fEventCut->isSelected(dqtablemakermc_helpers::varValues()) || (fConfigRCT.fConfigUseRCT.value && !rctSelected)) {
         continue;
       }
 

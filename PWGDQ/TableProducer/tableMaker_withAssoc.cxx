@@ -524,7 +524,7 @@ struct TableMaker {
       matchingMlResponse.init();
     }
 
-    if (fConfigRCT.fConfigUseRCT.value) {
+    if (fConfigRCT.fConfigUseRCT.value || VarManager::GetUsedVar(VarManager::kIsRCTSelected)) {
       rctChecker.init(fConfigRCT.fConfigRCTLabel, fConfigRCT.fCheckZDC.value);
     }
   }
@@ -740,6 +740,7 @@ struct TableMaker {
     float centFT0A = -1.0;
     float centFT0M = -1.0;
 
+    const bool evaluateRCT = fConfigRCT.fConfigUseRCT.value || VarManager::GetUsedVar(VarManager::kIsRCTSelected);
     for (const auto& collision : collisions) {
 
       for (int i = 0; i < o2::aod::evsel::kNsel; i++) {
@@ -762,7 +763,6 @@ struct TableMaker {
       // store some more information in the tag
       // if the BC found by event selection does not coincide with the collision.bc()
       auto bcEvSel = collision.template foundBC_as<TBCs>();
-      LOG(info) << "skimCollisions Found BC with global index: " << bcEvSel.globalIndex();
       if (bcEvSel.globalIndex() != bc.globalIndex()) {
         tag |= (static_cast<uint64_t>(1) << VarManager::EventTagBits::kDifferentBCFound);
       }
@@ -773,7 +773,6 @@ struct TableMaker {
       // get the bits from the ITS ROF occupancy evaluation and store them in the tag
       auto occIt = fOccup.oITSROFinTF.find(collision.globalIndex());
       auto occ = occIt != fOccup.oITSROFinTF.end() ? occIt->second : uint64_t{0};
-      LOG(info) << "skimCollisions ITS-ROF occupancy for collision with global index " << collision.globalIndex() << ": " << occ;
       if (occ & (static_cast<uint64_t>(1) << VarManager::EventTagBits::kHasCollisionInITSROF)) {
         tag |= (static_cast<uint64_t>(1) << VarManager::EventTagBits::kHasCollisionInITSROF);
       }
@@ -792,11 +791,15 @@ struct TableMaker {
       if (occ & (static_cast<uint64_t>(1) << VarManager::EventTagBits::kHasHadronicCollisionInNextITSROF)) {
         tag |= (static_cast<uint64_t>(1) << VarManager::EventTagBits::kHasHadronicCollisionInNextITSROF);
       }
-      LOG(info) << "skimCollisions Event tag for collision with global index: " << tag;
 
       VarManager::ResetValues(0, VarManager::kNEventWiseVariables);
       VarManager::FillBC(bc);
       VarManager::FillEvent<TEventFillMap>(collision); // extract event information and place it in the fValues array
+      bool rctSelected = false;
+      if (evaluateRCT) {
+        rctSelected = rctChecker(collision);
+        VarManager::fgValues[VarManager::kIsRCTSelected] = static_cast<float>(rctSelected);
+      }
       if constexpr ((TEventFillMap & VarManager::ObjTypes::CollisionQvectCentr) > 0) {
         VarManager::FillQVectorFromCentralFW(collision);
       }
@@ -826,10 +829,6 @@ struct TableMaker {
           }
         }
       }
-      /*if constexpr ((TEventFillMap & VarManager::ObjTypes::CollisionMultExtra) > 0 && (TTrackFillMap & VarManager::ObjTypes::Track) > 0 && (TTrackFillMap & VarManager::ObjTypes::TrackDCA) > 0) {
-        auto groupedTrackIndices = trackAssocs.sliceBy(trackIndicesPerCollision, collision.globalIndex());
-        VarManager::FillEventTrackEstimators<TTrackFillMap>(collision, groupedTrackIndices, tracks);
-      }*/
       // Exceptionally fill the TPC occupancy quantities here
       if constexpr ((TEventFillMap & VarManager::ObjTypes::CollisionMultExtra) > 0) {
         VarManager::fgValues[VarManager::kNTPCcontribLongA] = fOccup.oContribLongA[collision.globalIndex()];
@@ -870,19 +869,19 @@ struct TableMaker {
         zorro.initCCDB(fCCDB.service, fCurrentRun, bc.timestamp(), fConfigZorro.fConfigZorroTrigMask.value);
         zorro.populateExternalHists(fCurrentRun, dynamic_cast<TH2D*>(fStatsList->At(kStatsZorroInfo)), dynamic_cast<TH2D*>(fStatsList->At(kStatsZorroSel)));
 
-        if (!fEventCut->isSelected(dqtablemaker_helpers::varValues()) || (fConfigRCT.fConfigUseRCT.value && !rctChecker(collision))) {
+        if (!fEventCut->isSelected(dqtablemaker_helpers::varValues()) || (fConfigRCT.fConfigUseRCT.value && !rctSelected)) {
           continue;
         }
 
         bool zorroSel = zorro.isSelected(bc.globalBC(), fConfigZorro.fBcTolerance, dynamic_cast<TH2D*>(fStatsList->At(kStatsZorroSel)));
         if (zorroSel) {
-          tag |= (static_cast<uint64_t>(true) << 56); // the same bit is used for this zorro selections from ccdb
+          tag |= (uint64_t{1} << VarManager::EventTagBits::kZorroSelected);
         }
         if (fConfigZorro.fConfigRunZorroSel && (!zorroSel)) {
           continue;
         }
       } else {
-        if (!fEventCut->isSelected(dqtablemaker_helpers::varValues()) || (fConfigRCT.fConfigUseRCT.value && !rctChecker(collision))) {
+        if (!fEventCut->isSelected(dqtablemaker_helpers::varValues()) || (fConfigRCT.fConfigUseRCT.value && !rctSelected)) {
           continue;
         }
       }
@@ -1836,6 +1835,8 @@ struct TableMaker {
   {
     updateCCDB(bcs);
     VarManager::ComputeITSROFTags(collisions, bcs, fOccup.oITSROFinTF);
+    VarManager::ComputeOccupancyEstimators(collisions, tracksPosWithCov, tracksNegWithCov, presliceWithCov, bcs, fConfigVariousOptions.fTPCShortPast, fConfigVariousOptions.fTPCShortFuture, fConfigVariousOptions.fTPCLongPast, fConfigVariousOptions.fTPCLongFuture, fConfigVariousOptions.fExcludeShort, fOccup);
+    VarManager::ComputeCollMergingTag(collisions, tracksBarrel, presliceWithCov, fCollMergingTag);
     fullSkimming<gkEventFillMapWithCentAndMultsQvectZdc, gkTrackFillMapWithCov, gkMuonFillMapWithCov, gkMFTFillMap>(collisions, bcs, zdcs, tracksBarrel, muons, mftTracks, trackAssocs, fwdTrackAssocs, mftAssocs, nullptr, ft0s, fv0as, fdds);
   }
 

@@ -1065,6 +1065,8 @@ void VarManager::SetDefaultVarNames()
   fgVariableUnits[kCollisionRandom] = "";
   fgVariableNames[kIsPhysicsSelection] = "Physics selection";
   fgVariableUnits[kIsPhysicsSelection] = "";
+  fgVariableNames[kIsRCTSelected] = "RCT selected";
+  fgVariableUnits[kIsRCTSelected] = "";
   fgVariableNames[kVtxX] = "Vtx X ";
   fgVariableUnits[kVtxX] = "cm";
   fgVariableNames[kVtxY] = "Vtx Y ";
@@ -2557,6 +2559,7 @@ void VarManager::SetDefaultVarNames()
   fgVarNamesMap["kBCOrbit"] = kBCOrbit;
   fgVarNamesMap["kCollisionRandom"] = kCollisionRandom;
   fgVarNamesMap["kIsPhysicsSelection"] = kIsPhysicsSelection;
+  fgVarNamesMap["kIsRCTSelected"] = kIsRCTSelected;
   fgVarNamesMap["kIsTVXTriggered"] = kIsTVXTriggered;
   fgVarNamesMap["kIsNoTFBorder"] = kIsNoTFBorder;
   fgVarNamesMap["kIsNoITSROFBorder"] = kIsNoITSROFBorder;

@@ -261,7 +261,7 @@ struct AnalysisEventSelection {
         eventSel(0);
       }
     } else {
-      if (fEventCut->isSelected(VarManager::fgValues) && event.tag_bit(56)) { // This is the bit used for the software trigger event selections [TO BE DONE: find a more clear way to use it]
+      if (fEventCut->isSelected(VarManager::fgValues) && event.tag_bit(VarManager::EventTagBits::kZorroSelected)) {
         if (fConfigQA) {
           fHistMan->FillHistClass("Event_AfterCuts", VarManager::fgValues);
         }
