@@ -499,11 +499,11 @@ struct jetDrift {
     if (static_cast<int>(qvecAmp.size()) > epRefAId && static_cast<int>(qvecAmp.size()) > epRefBId &&
         static_cast<int>(qvecRe.size()) > refAInd + 3 && static_cast<int>(qvecRe.size()) > refBInd + 3 &&
         qvecAmp[epRefAId] > qvecAmpMin && qvecAmp[epRefBId] > qvecAmpMin) {
-      double psiRefA = helperEP.GetEventPlane(qvecRe[refAInd + 3], qvecIm[refAInd + 3], 2);
-      double psiRefB = helperEP.GetEventPlane(qvecRe[refBInd + 3], qvecIm[refBInd + 3], 2);
-      registry.fill(HIST("QA/h2_ep2_res_sig_refA"), helperEP.GetResolution(psiReco, psiRefA, 2), cent);
-      registry.fill(HIST("QA/h2_ep2_res_sig_refB"), helperEP.GetResolution(psiReco, psiRefB, 2), cent);
-      registry.fill(HIST("QA/h2_ep2_res_refA_refB"), helperEP.GetResolution(psiRefA, psiRefB, 2), cent);
+      double psiTpcPos = helperEP.GetEventPlane(qvecRe[refAInd + 3], qvecIm[refAInd + 3], 2);
+      double psiTpcNeg = helperEP.GetEventPlane(qvecRe[refBInd + 3], qvecIm[refBInd + 3], 2);
+      registry.fill(HIST("QA/h2_ep2_res_sig_refA"), helperEP.GetResolution(psiReco, psiTpcPos, 2), cent);
+      registry.fill(HIST("QA/h2_ep2_res_sig_refB"), helperEP.GetResolution(psiReco, psiTpcNeg, 2), cent);
+      registry.fill(HIST("QA/h2_ep2_res_refA_refB"), helperEP.GetResolution(psiTpcPos, psiTpcNeg, 2), cent);
     }
 
     registry.fill(HIST("QA/h2_rho_cent"), cent, collision.rho());
@@ -541,7 +541,7 @@ struct jetDrift {
 
       for (int a = 0; a < 2; ++a) {
         if (pt >= assocPtMin->at(a) && pt < assocPtMax->at(a)) {
-          curTracks[a].push_back({eta, phi, pt});
+          curTracks[a].push_back({.eta = eta, .phi = phi, .pt = pt});
         }
       }
     }
