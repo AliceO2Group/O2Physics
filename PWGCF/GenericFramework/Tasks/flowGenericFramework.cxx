@@ -1512,19 +1512,19 @@ struct FlowGenericFramework {
   }
 
   template <typename TCollision>
-  bool selectMultiplicityCorrelation(const TCollision& collision, const int multTrk, const float& centrality, const int run)
+  bool selectMultiplicityCorrelation(const TCollision& collision, const int multTrk, const int run)
   {
     auto multNTracksPV = collision.multNTracksPV();
-    if (multNTracksPV < fMultPVCutLow->Eval(centrality)) {
+    if (multNTracksPV < fMultPVCutLow->Eval(collision.centFT0C())) {
       return false;
     }
-    if (multNTracksPV > fMultPVCutHigh->Eval(centrality)) {
+    if (multNTracksPV > fMultPVCutHigh->Eval(collision.centFT0C())) {
       return false;
     }
-    if (multTrk < fMultCutLow->Eval(centrality)) {
+    if (multTrk < fMultCutLow->Eval(collision.centFT0C())) {
       return false;
     }
-    if (multTrk > fMultCutHigh->Eval(centrality)) {
+    if (multTrk > fMultCutHigh->Eval(collision.centFT0C())) {
       return false;
     }
     if (multTrk > fMultPVGlobalCutHigh->Eval(collision.multNTracksPV())) {
