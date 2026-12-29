@@ -61,7 +61,7 @@ using ColMCTrueTable = soa::Join<aod::McCollisions, aod::MultMCExtras>;
 using TrackDataTable = soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::TrackSelection>;
 using TrackMCRecTable = soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::McTrackLabels, aod::TrackSelection>;
 using TrackMCTrueTable = aod::McParticles;
-
+using BCsWithSel = soa::Join<aod::BCs, aod::BcSels>;
 enum {
   kTrackTypebegin = 0,
   kGlobalplusITS,
@@ -124,6 +124,9 @@ const AxisSpec axisGenTrkType = {kGenTrkTypeend - 1, +kGenTrkTypebegin + 0.5, +k
 const AxisSpec axisRecTrkType = {kRecTrkTypeend - 1, +kRecTrkTypebegin + 0.5, +kRecTrkTypeend - 0.5, "", "RecTrackTypeAxis"};
 const AxisSpec axisTrackType = {kTrackTypeend - 1, +kTrackTypebegin + 0.5, +kTrackTypeend - 0.5, "", "TrackTypeAxis"};
 
+// class axis: 1 INEL, 2 INEL>0, 3 TVX, 4 TVX && INEL>0
+const AxisSpec axisGenClass{4, 0.5, 4.5, "gen class", "GenClassAxis"};
+
 // DCAxy template classes (bin index = value)
 enum {
   kTplbegin = 0,
@@ -135,7 +138,7 @@ enum {
 };
 const AxisSpec axisTplClass = {kTplend - 1, +kTplbegin + 0.5, +kTplend - 0.5, "", "TplClassAxis"};
 auto static constexpr KminCharge = 3.f;
-static constexpr float kZeroFloat{0.f};
+static constexpr float ZeroFloat{0.f};
 
 struct PtmultCorr {
 
@@ -177,6 +180,8 @@ struct PtmultCorr {
   Configurable<std::vector<double>> cfgDcaXYRegionWidths{"cfgDcaXYRegionWidths", {0.001, 0.01}, "DCAxy binning: bin width in each region (cm)"};
   Configurable<bool> cfgFillFineDca{"cfgFillFineDca", false, "fill the fine DCAxy histograms of primaries (sigma(pT) extraction, MC only)"};
 
+  Configurable<bool> useMCWeight{"useMCWeight", true, "Apply mcCollision.weight() to MC fills"};
+
   // Fine DCAxy vs reco pT of primaries (sigma(pT) extraction, MC only)
   ConfigurableAxis binsDcaXYFine{"binsDcaXYFine", {4000, -0.4, 0.4}, "fine DCAxy binning for sigma(pT) (cm)"};
   ConfigurableAxis binsPtDcaFine{"binsPtDcaFine", {VARIABLE_WIDTH, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1.0, 1.1, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.2, 3.6, 4.0, 5.0, 6.0, 8.0, 10.0, 13.0, 20.0, 30.0, 50.0}, "reco pT binning of the fine DCAxy histograms"};
@@ -200,7 +205,7 @@ struct PtmultCorr {
 
   bool passDcaXY(float pt, float dcaXY) const
   {
-    if (pt <= kZeroFloat) {
+    if (pt <= ZeroFloat) {
       return false;
     }
     const float sigma = cfgDcaXYSigmaA.value + cfgDcaXYSigmaB.value / std::pow(pt, cfgDcaXYSigmaC.value);
@@ -217,21 +222,21 @@ struct PtmultCorr {
     for (size_t i = 0; i < regionEdges.size(); ++i) {
       const double xMax = regionEdges[i];
       const double w = regionWidths[i];
-      if (xMax <= x0 || w <= kZeroFloat) {
+      if (xMax <= x0 || w <= ZeroFloat) {
         LOGF(fatal, "DCAxy binning: region %zu invalid (edge %g after %g, width %g)", i, xMax, x0, w);
       }
       const int n = std::max(1, static_cast<int>(std::lround((xMax - x0) / w)));
       for (int j = 1; j <= n; ++j) {
         pos.push_back(x0 + j * (xMax - x0) / n); // integer steps: region edges are exact
       }
-      if (std::fabs((xMax - x0) / n - w) > kWidthRelTol * w) {
+      if (std::fabs((xMax - x0) / n - w) > WidthRelTol * w) {
         LOGF(warning, "DCAxy binning: region %zu width adjusted from %g to %g cm to fit the range", i, w, (xMax - x0) / n);
       }
       x0 = xMax;
     }
     std::vector<double> edges;
     for (auto it = pos.rbegin(); it != pos.rend(); ++it) {
-      if (*it > kZeroFloat) {
+      if (*it > ZeroFloat) {
         edges.push_back(-*it);
       }
     }
@@ -271,9 +276,9 @@ struct PtmultCorr {
   // RCT checker instance
   RCTFlagsChecker rctChecker;
 
-  static constexpr int kZeroInt{0};
-  static constexpr float kOne{1.0f};
-  static constexpr double kWidthRelTol{1e-3};
+  static constexpr int ZeroInt{0};
+  static constexpr float One{1.0f};
+  static constexpr double WidthRelTol{1e-3};
 
   void init(InitContext const&)
   {
@@ -313,102 +318,108 @@ struct PtmultCorr {
     }
 
     if (doprocessMCeffPbPb) {
-      histos.add("hPbPbGenMCvtxz", "hPbPbGenMCvtxz", kTH1D, {axisVtxZ}, false);
-      histos.add("hPbPbGenMCvtxzcent", "hPbPbGenMCvtxzcent", kTH2D, {axisVtxZ, centAxis}, false);
-      histos.add("hPbPbGenMCAssoRecvtxz", "hPbPbGenMCAssoRecvtxz", kTH1D, {axisVtxZ}, false);
-      histos.add("hPbPbGenMCAssoRecvtxzcent", "hPbPbGenMCAssoRecvtxzcent", kTH2D, {axisVtxZ, centAxis}, false);
-      histos.add("hPbPbGenMCdndpt", "hPbPbGenMCdndpt", kTH2D, {centAxis, axisPt}, false);
+      histos.add("hPbPbGenMCvtxz", "hPbPbGenMCvtxz", kTH1D, {axisVtxZ}, true);
+      histos.add("hPbPbGenMCvtxzcent", "hPbPbGenMCvtxzcent", kTH2D, {axisVtxZ, centAxis}, true);
+      histos.add("hPbPbGenMCAssoRecvtxz", "hPbPbGenMCAssoRecvtxz", kTH1D, {axisVtxZ}, true);
+      histos.add("hPbPbGenMCAssoRecvtxzcent", "hPbPbGenMCAssoRecvtxzcent", kTH2D, {axisVtxZ, centAxis}, true);
+      histos.add("hPbPbGenMCdndpt", "hPbPbGenMCdndpt", kTH2D, {centAxis, axisPt}, true);
       // axisGenTrkType now has 6 bins: kGenAll(1)…kGenOther(5), kGenAllCharged(6)
-      histos.add("hPbPbGenMCAssoRecdndpt", "hPbPbGenMCAssoRecdndpt", kTHnD, {centAxis, axisPt, axisGenTrkType, axisGenPtVary}, false);
+      histos.add("hPbPbGenMCAssoRecdndpt", "hPbPbGenMCAssoRecdndpt", kTHnD, {centAxis, axisPt, axisGenTrkType, axisGenPtVary}, true);
 
-      histos.add("hPbPbRecMCvtxz", "hPbPbRecMCvtxz", kTH1D, {axisVtxZ}, false);
-      histos.add("hPbPbRecMCvtxzcent", "hPbPbRecMCvtxzcent", kTH2D, {axisVtxZ, centAxis}, false);
-      histos.add("hPbPbRecMCcent", "hPbPbRecMCcent", kTH1D, {axisCent}, false);
+      histos.add("hPbPbRecMCvtxz", "hPbPbRecMCvtxz", kTH1D, {axisVtxZ}, true);
+      histos.add("hPbPbRecMCvtxzcent", "hPbPbRecMCvtxzcent", kTH2D, {axisVtxZ, centAxis}, true);
+      histos.add("hPbPbRecMCcent", "hPbPbRecMCcent", kTH1D, {axisCent}, true);
       // classes filled with MC pT for has-MC classes (as before), reco pT otherwise
-      histos.add("hPbPbRecMCdndpt", "hPbPbRecMCdndpt", kTHnD, {centAxis, axisPt, axisRecTrkType, axisTrackType}, false);
+      histos.add("hPbPbRecMCdndpt", "hPbPbRecMCdndpt", kTHnD, {centAxis, axisPt, axisRecTrkType, axisTrackType}, true);
       // reconstructed primaries vs RECO pT (efficiency including pT migration)
-      histos.add("hPbPbRecMCPrimRecPt", "hPbPbRecMCPrimRecPt", kTH3D, {centAxis, axisPt, axisTrackType}, false);
+      histos.add("hPbPbRecMCPrimRecPt", "hPbPbRecMCPrimRecPt", kTH3D, {centAxis, axisPt, axisTrackType}, true);
       if (cfgApplyPtDepDcaXY) {
-        histos.add("hPbPbRecMCdndptDcaCut", "hPbPbRecMCdndptDcaCut", kTHnD, {centAxis, axisPt, axisRecTrkType, axisTrackType}, false);
-        histos.add("hPbPbRecMCPrimRecPtDcaCut", "hPbPbRecMCPrimRecPtDcaCut", kTH3D, {centAxis, axisPt, axisTrackType}, false);
+        histos.add("hPbPbRecMCdndptDcaCut", "hPbPbRecMCdndptDcaCut", kTHnD, {centAxis, axisPt, axisRecTrkType, axisTrackType}, true);
+        histos.add("hPbPbRecMCPrimRecPtDcaCut", "hPbPbRecMCPrimRecPtDcaCut", kTH3D, {centAxis, axisPt, axisTrackType}, true);
       }
       // DCAxy templates: global tracks, reco pT; class 1 all, 2 primary, 3 weak decay, 4 material
-      histos.add("hDcaTplMCPbPb", "hDcaTplMCPbPb", kTHnD, {axisPtDcaFine, axisDCAxy, centAxis, axisTplClass}, false);
-      histos.add("hPbPbEtaReso", "hPbPbEtaReso", kTH2D, {axisPt, axisDeltaPt});
+      histos.add("hDcaTplMCPbPb", "hDcaTplMCPbPb", kTHnD, {axisPtDcaFine, axisDCAxy, centAxis, axisTplClass}, true);
+      histos.add("hPbPbEtaReso", "hPbPbEtaReso", kTH2D, {axisPt, axisDeltaPt}, true);
       // DCAxy of reco primaries (global tracks, same MC collision) vs RECO pT and centrality
       if (cfgFillFineDca) {
-        histos.add("hPbPbDcaXYPrimFine", "hPbPbDcaXYPrimFine", kTH3D, {axisPtDcaFine, axisDcaXYFine, centAxis}, false);
+        histos.add("hPbPbDcaXYPrimFine", "hPbPbDcaXYPrimFine", kTH3D, {axisPtDcaFine, axisDcaXYFine, centAxis}, true);
         // primaries whose MC particle belongs to another MC collision (mis-association)
-        histos.add("hPbPbDcaXYPrimWrongColl", "hPbPbDcaXYPrimWrongColl", kTH2D, {axisPtDcaFine, axisDcaXYFine}, false);
+        histos.add("hPbPbDcaXYPrimWrongColl", "hPbPbDcaXYPrimWrongColl", kTH2D, {axisPtDcaFine, axisDcaXYFine}, true);
       }
     }
 
     if (doprocessMCeffpp) {
-      histos.add("hppGenMCvtxz", "hppGenMCvtxz", kTH1D, {axisVtxZ}, false);
-      histos.add("hppGenMCAssoRecvtxz", "hppGenMCAssoRecvtxz", kTH1D, {axisVtxZ}, false);
-      histos.add("hppGenMCdndpt", "hppGenMCdndpt", kTH1D, {axisPt}, false);
+      histos.add("hppGenMCvtxz", "hppGenMCvtxz", kTH1D, {axisVtxZ}, true);
+      histos.add("hppGenMCAssoRecvtxz", "hppGenMCAssoRecvtxz", kTH1D, {axisVtxZ}, true);
+      histos.add("hppGenMCdndpt", "hppGenMCdndpt", kTH1D, {axisPt}, true);
       // axisGenTrkType now has 6 bins: kGenAll(1)…kGenOther(5), kGenAllCharged(6)
-      histos.add("hppGenMCAssoRecdndpt", "hppGenMCAssoRecdndpt", kTH3D, {axisPt, axisGenTrkType, axisGenPtVary}, false);
+      histos.add("hppGenMCAssoRecdndpt", "hppGenMCAssoRecdndpt", kTH3D, {axisPt, axisGenTrkType, axisGenPtVary}, true);
 
-      histos.add("hppRecMCvtxz", "hppRecMCvtxz", kTH1D, {axisVtxZ}, false);
-      histos.add("hppRecMCdndpt", "hppRecMCdndpt", kTH3D, {axisPt, axisRecTrkType, axisTrackType}, false);
-      histos.add("hppRecMCPrimRecPt", "hppRecMCPrimRecPt", kTH2D, {axisPt, axisTrackType}, false);
+      histos.add("hppRecMCvtxz", "hppRecMCvtxz", kTH1D, {axisVtxZ}, true);
+      histos.add("hppRecMCdndpt", "hppRecMCdndpt", kTH3D, {axisPt, axisRecTrkType, axisTrackType}, true);
+      histos.add("hppRecMCPrimRecPt", "hppRecMCPrimRecPt", kTH2D, {axisPt, axisTrackType}, true);
       if (cfgApplyPtDepDcaXY) {
-        histos.add("hppRecMCdndptDcaCut", "hppRecMCdndptDcaCut", kTH3D, {axisPt, axisRecTrkType, axisTrackType}, false);
-        histos.add("hppRecMCPrimRecPtDcaCut", "hppRecMCPrimRecPtDcaCut", kTH2D, {axisPt, axisTrackType}, false);
+        histos.add("hppRecMCdndptDcaCut", "hppRecMCdndptDcaCut", kTH3D, {axisPt, axisRecTrkType, axisTrackType}, true);
+        histos.add("hppRecMCPrimRecPtDcaCut", "hppRecMCPrimRecPtDcaCut", kTH2D, {axisPt, axisTrackType}, true);
       }
-      histos.add("hDcaTplMCpp", "hDcaTplMCpp", kTH3D, {axisPtDcaFine, axisDCAxy, axisTplClass}, false);
-      histos.add("hppEtaReso", "hppEtaReso", kTH2D, {axisPt, axisDeltaPt});
+      histos.add("hDcaTplMCpp", "hDcaTplMCpp", kTH3D, {axisPtDcaFine, axisDCAxy, axisTplClass}, true);
+      histos.add("hppEtaReso", "hppEtaReso", kTH2D, {axisPt, axisDeltaPt}, true);
       if (cfgFillFineDca) {
-        histos.add("hppDcaXYPrimFine", "hppDcaXYPrimFine", kTH2D, {axisPtDcaFine, axisDcaXYFine}, false);
-        histos.add("hppDcaXYPrimWrongColl", "hppDcaXYPrimWrongColl", kTH2D, {axisPtDcaFine, axisDcaXYFine}, false);
+        histos.add("hppDcaXYPrimFine", "hppDcaXYPrimFine", kTH2D, {axisPtDcaFine, axisDcaXYFine}, true);
+        histos.add("hppDcaXYPrimWrongColl", "hppDcaXYPrimWrongColl", kTH2D, {axisPtDcaFine, axisDcaXYFine}, true);
       }
     }
 
     if (doprocessEvtLossSigLossMCpp || doprocessEvtLossSigLossMCPbPb) {
-      histos.add("MCEventHist", "MCEventHist", kTH1F, {axisEvent}, false);
+      // generator-level event classes (1 INEL, 2 INEL>0, 3 TVX, 4 TVX && INEL>0), read-out MC collisions, |z_gen| < vtxRange
+      histos.add("hGenEvt", "generated events per class", kTH2F, {{500, 0, 500, "Gen N_{ch} |#eta|<0.8"}, axisGenClass}, true);
+      histos.add("hGenEvtSel", "generated events per class with a selected best collision", kTH2F, {{500, 0, 500, "Gen N_{ch} |#eta|<0.8"}, axisGenClass}, true);
+      histos.add("hGenPart", "generated primaries per event class", kTH3F, {axisPt, {500, 0, 500, "Gen N_{ch} |#eta|<0.8"}, axisGenClass}, true);
+      histos.add("hGenPartSel", "generated primaries per event class, selected best collision", kTH3F, {axisPt, {500, 0, 500, "Gen N_{ch} |#eta|<0.8"}, axisGenClass}, true);
+
+      histos.add("MCEventHist", "MCEventHist", kTH1F, {axisEvent}, true);
       auto hstat = histos.get<TH1>(HIST("MCEventHist"));
       auto* x = hstat->GetXaxis();
       x->SetBinLabel(1, "All MC events");
       x->SetBinLabel(2, "MC events with atleast one reco event");
-      histos.add("hgenptBeforeEvtSel", "hgenptBeforeEvtSel", kTH1F, {axisPt}, false);
-      histos.add("hgenptAfterEvtSel", "hgenptAfterEvtSel", kTH1F, {axisPt}, false);
-      histos.add("hgenptBeforeEvtSelPbPb", "hgenptBeforeEvtSelPbPb", kTH2F, {axisPt, impactParAxis}, false);
-      histos.add("hgenptAfterEvtSelPbPb", "hgenptAfterEvtSelPbPb", kTH2F, {axisPt, impactParAxis}, false);
-      histos.add("hImpactParameterGen", "Impact parameter of generated MC events", kTH1F, {impactParAxis});
-      histos.add("hImpactParameterRec", "Impact parameter of selected MC events", kTH1F, {impactParAxis});
-      histos.add("hImpactParvsCentrRec", "Impact parameter of selected MC events vs centrality", kTH2F, {axisCent, impactParAxis});
+      histos.add("hgenptBeforeEvtSel", "hgenptBeforeEvtSel", kTH1F, {axisPt}, true);
+      histos.add("hgenptAfterEvtSel", "hgenptAfterEvtSel", kTH1F, {axisPt}, true);
+      histos.add("hgenptBeforeEvtSelPbPb", "hgenptBeforeEvtSelPbPb", kTH2F, {axisPt, impactParAxis}, true);
+      histos.add("hgenptAfterEvtSelPbPb", "hgenptAfterEvtSelPbPb", kTH2F, {axisPt, impactParAxis}, true);
+      histos.add("hImpactParameterGen", "Impact parameter of generated MC events", kTH1F, {impactParAxis}, true);
+      histos.add("hImpactParameterRec", "Impact parameter of selected MC events", kTH1F, {impactParAxis}, true);
+      histos.add("hImpactParvsCentrRec", "Impact parameter of selected MC events vs centrality", kTH2F, {axisCent, impactParAxis}, true);
 
       // CO map: centrality vs generated Nch (for N_rec_at_least_once events)
       histos.add("hNchVsCent_WithRecoEvt", "hNchVsCent_WithRecoEvt",
-                 kTH2F, {axisCent, {500, 0, 500, "Gen N_{ch} |#eta|<0.8"}});
+                 kTH2F, {axisCent, {500, 0, 500, "Gen N_{ch} |#eta|<0.8"}}, true);
 
       // Event loss denominator: Nch distribution of all generated events
       histos.add("hNchMC_AllGen", "hNchMC_AllGen",
-                 kTH1F, {{500, 0, 500, "Gen N_{ch} |#eta|<0.8"}});
+                 kTH1F, {{500, 0, 500, "Gen N_{ch} |#eta|<0.8"}}, true);
 
       // Event loss numerator: Nch distribution of N_rec_at_least_once events
       histos.add("hNchMC_WithRecoEvt", "hNchMC_WithRecoEvt",
-                 kTH1F, {{500, 0, 500, "Gen N_{ch} |#eta|<0.8"}});
+                 kTH1F, {{500, 0, 500, "Gen N_{ch} |#eta|<0.8"}}, true);
 
       // Event splitting: centrality distributions
-      histos.add("hCent_WRecoEvtWSelCri", "N_rec_at_least_once (with sel)", kTH1F, {axisCent});
-      histos.add("hCent_AllRecoEvt", "N_rec (with sel)", kTH1F, {axisCent});
+      histos.add("hCent_WRecoEvtWSelCri", "N_rec_at_least_once (with sel)", kTH1F, {axisCent}, true);
+      histos.add("hCent_AllRecoEvt", "N_rec (with sel)", kTH1F, {axisCent}, true);
 
       // Signal loss: pT vs Nch (2D), for all gen events and N_rec_at_least_once
       histos.add("hPtVsNchMC_AllGen", "hPtVsNchMC_AllGen",
-                 kTH2F, {{axisPt}, {500, 0, 500, "Gen N_{ch} |#eta|<0.8"}});
+                 kTH2F, {{axisPt}, {500, 0, 500, "Gen N_{ch} |#eta|<0.8"}}, true);
       histos.add("hPtVsNchMC_WithRecoEvt", "hPtVsNchMC_WithRecoEvt",
-                 kTH2F, {{axisPt}, {500, 0, 500, "Gen N_{ch} |#eta|<0.8"}});
+                 kTH2F, {{axisPt}, {500, 0, 500, "Gen N_{ch} |#eta|<0.8"}}, true);
     }
 
     if (doprocessEvtLossSigLossMCpp) {
       histos.add("hNch_AllRecoEvt",
                  "All reco collisions passing partial cuts (event split denom pp)",
-                 kTH1F, {{500, 0, 500, "N_{ch}  |#eta|<0.8"}});
+                 kTH1F, {{500, 0, 500, "N_{ch}  |#eta|<0.8"}}, true);
       histos.add("hNch_WRecoEvtWSelCri",
                  "Best reco collision passing full selection (event split num pp)",
-                 kTH1F, {{500, 0, 500, "N_{ch}  |#eta|<0.8"}});
+                 kTH1F, {{500, 0, 500, "N_{ch}  |#eta|<0.8"}}, true);
     }
     if (doprocessDatapp || doprocessDataPbPb) {
       histos.add("RCTSel", "All=1 | RCT passed=2", kTH1F, {{2, 0.5, 2.5}});
@@ -596,12 +607,11 @@ struct PtmultCorr {
     return true;
   }
 
-  // ── CHANGE 2 ──────────────────────────────────────────────────────────────
   // New helper: selects ALL charged particles in acceptance (denominator).
   // Identical to isGenTrackSelected but WITHOUT the isPhysicalPrimary() check,
   // so secondaries (weak-decay daughters, material interactions) also pass.
   // Used to fill kGenAllCharged → primary fraction = kGenAll / kGenAllCharged.
-  // ──────────────────────────────────────────────────────────────────────────
+
   template <typename CheckGenTrack>
   bool isGenChargedTrackSelected(CheckGenTrack const& track)
   {
@@ -696,6 +706,8 @@ struct PtmultCorr {
 
   void processMCeffPbPb(ColMCTrueTable::iterator const& mcCollision, ColMCRecTablePbPb const& RecCols, TrackMCTrueTable const& GenParticles, TrackMCRecTable const& RecTracks)
   {
+
+    const float w = useMCWeight ? mcCollision.weight() : 1.f; // generator weight (Angantyr impact-parameter sampling); 1 if unweighted
     float gencent = -999.f;
     bool atLeastOne = false;
     int bestCollisionIndex = -1;
@@ -719,11 +731,11 @@ struct PtmultCorr {
       atLeastOne = true;
       gencent = RecCol.centFT0C();
     }
-    histos.fill(HIST("hPbPbGenMCvtxz"), mcCollision.posZ());
-    histos.fill(HIST("hPbPbGenMCvtxzcent"), mcCollision.posZ(), gencent);
+    histos.fill(HIST("hPbPbGenMCvtxz"), mcCollision.posZ(), w);
+    histos.fill(HIST("hPbPbGenMCvtxzcent"), mcCollision.posZ(), gencent, w);
     if (atLeastOne) {
-      histos.fill(HIST("hPbPbGenMCAssoRecvtxz"), mcCollision.posZ());
-      histos.fill(HIST("hPbPbGenMCAssoRecvtxzcent"), mcCollision.posZ(), gencent);
+      histos.fill(HIST("hPbPbGenMCAssoRecvtxz"), mcCollision.posZ(), w);
+      histos.fill(HIST("hPbPbGenMCAssoRecvtxzcent"), mcCollision.posZ(), gencent, w);
     }
 
     // ── CHANGE 3 ────────────────────────────────────────────────────────────
@@ -745,22 +757,22 @@ struct PtmultCorr {
       }
       // Fill denominator: all charged particles (primaries + secondaries)
       if (atLeastOne) {
-        histos.fill(HIST("hPbPbGenMCAssoRecdndpt"), gencent, particle.pt(), static_cast<double>(kGenAllCharged), kNoGenpTVar);
+        histos.fill(HIST("hPbPbGenMCAssoRecdndpt"), gencent, particle.pt(), static_cast<double>(kGenAllCharged), kNoGenpTVar, w);
       }
       // Tight check: physical primaries only — skip secondaries from this point on
       if (!particle.isPhysicalPrimary()) {
         continue;
       }
       // Fill primary-only histograms (numerator + species breakdown)
-      histos.fill(HIST("hPbPbGenMCdndpt"), gencent, particle.pt());
+      histos.fill(HIST("hPbPbGenMCdndpt"), gencent, particle.pt(), w);
       if (atLeastOne) {
-        histos.fill(HIST("hPbPbGenMCAssoRecdndpt"), gencent, particle.pt(), static_cast<double>(kGenAll), kNoGenpTVar);
+        histos.fill(HIST("hPbPbGenMCAssoRecdndpt"), gencent, particle.pt(), static_cast<double>(kGenAll), kNoGenpTVar, w);
         if (particle.pt() < cfgPtCutMin) {
-          histos.fill(HIST("hPbPbGenMCAssoRecdndpt"), gencent, particle.pt(), static_cast<double>(kGenAll), kGenpTup, -10.0 * particle.pt() + 2);
-          histos.fill(HIST("hPbPbGenMCAssoRecdndpt"), gencent, particle.pt(), static_cast<double>(kGenAll), kGenpTdown, 5.0 * particle.pt() + 0.5);
+          histos.fill(HIST("hPbPbGenMCAssoRecdndpt"), gencent, particle.pt(), static_cast<double>(kGenAll), kGenpTup, (-10.0 * particle.pt() + 2) * w);
+          histos.fill(HIST("hPbPbGenMCAssoRecdndpt"), gencent, particle.pt(), static_cast<double>(kGenAll), kGenpTdown, (5.0 * particle.pt() + 0.5) * w);
         } else {
-          histos.fill(HIST("hPbPbGenMCAssoRecdndpt"), gencent, particle.pt(), static_cast<double>(kGenAll), kGenpTup);
-          histos.fill(HIST("hPbPbGenMCAssoRecdndpt"), gencent, particle.pt(), static_cast<double>(kGenAll), kGenpTdown);
+          histos.fill(HIST("hPbPbGenMCAssoRecdndpt"), gencent, particle.pt(), static_cast<double>(kGenAll), kGenpTup, w);
+          histos.fill(HIST("hPbPbGenMCAssoRecdndpt"), gencent, particle.pt(), static_cast<double>(kGenAll), kGenpTdown, w);
         }
         int pid = 0;
         switch (std::abs(particle.pdgCode())) {
@@ -777,7 +789,7 @@ struct PtmultCorr {
             pid = kGenOther;
             break;
         }
-        histos.fill(HIST("hPbPbGenMCAssoRecdndpt"), gencent, particle.pt(), static_cast<double>(pid), kNoGenpTVar);
+        histos.fill(HIST("hPbPbGenMCAssoRecdndpt"), gencent, particle.pt(), static_cast<double>(pid), kNoGenpTVar, w);
       } // Associated with reco col
     } // track (mcgen) loop
 
@@ -791,9 +803,9 @@ struct PtmultCorr {
         continue;
       }
 
-      histos.fill(HIST("hPbPbRecMCvtxz"), RecCol.posZ());
-      histos.fill(HIST("hPbPbRecMCcent"), RecCol.centFT0C());
-      histos.fill(HIST("hPbPbRecMCvtxzcent"), RecCol.posZ(), RecCol.centFT0C());
+      histos.fill(HIST("hPbPbRecMCvtxz"), RecCol.posZ(), w);
+      histos.fill(HIST("hPbPbRecMCcent"), RecCol.centFT0C(), w);
+      histos.fill(HIST("hPbPbRecMCvtxzcent"), RecCol.posZ(), RecCol.centFT0C(), w);
       auto recTracksPart = RecTracks.sliceBy(perCollision, RecCol.globalIndex());
       std::vector<int> mclabels;
       for (const auto& Rectrack : recTracksPart) {
@@ -807,24 +819,24 @@ struct PtmultCorr {
         // spectra / efficiency numerator (without and with the DCAxy cut), the
         // DCAxy templates (global tracks, reco pT) and the reco-pT primaries
         auto fillRec = [&](float pt, int cls) {
-          histos.fill(HIST("hPbPbRecMCdndpt"), RecCol.centFT0C(), pt, static_cast<double>(cls), kGlobalplusITS);
-          histos.fill(HIST("hPbPbRecMCdndpt"), RecCol.centFT0C(), pt, static_cast<double>(cls), trkType);
+          histos.fill(HIST("hPbPbRecMCdndpt"), RecCol.centFT0C(), pt, static_cast<double>(cls), kGlobalplusITS, w);
+          histos.fill(HIST("hPbPbRecMCdndpt"), RecCol.centFT0C(), pt, static_cast<double>(cls), trkType, w);
           if (passCut) {
-            histos.fill(HIST("hPbPbRecMCdndptDcaCut"), RecCol.centFT0C(), pt, static_cast<double>(cls), kGlobalplusITS);
-            histos.fill(HIST("hPbPbRecMCdndptDcaCut"), RecCol.centFT0C(), pt, static_cast<double>(cls), trkType);
+            histos.fill(HIST("hPbPbRecMCdndptDcaCut"), RecCol.centFT0C(), pt, static_cast<double>(cls), kGlobalplusITS, w);
+            histos.fill(HIST("hPbPbRecMCdndptDcaCut"), RecCol.centFT0C(), pt, static_cast<double>(cls), trkType, w);
           }
           if (cls == kRecoPrimary) {
-            histos.fill(HIST("hPbPbRecMCPrimRecPt"), RecCol.centFT0C(), Rectrack.pt(), kGlobalplusITS);
-            histos.fill(HIST("hPbPbRecMCPrimRecPt"), RecCol.centFT0C(), Rectrack.pt(), trkType);
+            histos.fill(HIST("hPbPbRecMCPrimRecPt"), RecCol.centFT0C(), Rectrack.pt(), kGlobalplusITS, w);
+            histos.fill(HIST("hPbPbRecMCPrimRecPt"), RecCol.centFT0C(), Rectrack.pt(), trkType, w);
             if (passCut) {
-              histos.fill(HIST("hPbPbRecMCPrimRecPtDcaCut"), RecCol.centFT0C(), Rectrack.pt(), kGlobalplusITS);
-              histos.fill(HIST("hPbPbRecMCPrimRecPtDcaCut"), RecCol.centFT0C(), Rectrack.pt(), trkType);
+              histos.fill(HIST("hPbPbRecMCPrimRecPtDcaCut"), RecCol.centFT0C(), Rectrack.pt(), kGlobalplusITS, w);
+              histos.fill(HIST("hPbPbRecMCPrimRecPtDcaCut"), RecCol.centFT0C(), Rectrack.pt(), trkType, w);
             }
           }
           if (Rectrack.hasTPC()) {
             const int tpl = tplClass(cls);
             if (tpl > 0) {
-              histos.fill(HIST("hDcaTplMCPbPb"), Rectrack.pt(), Rectrack.dcaXY(), RecCol.centFT0C(), static_cast<double>(tpl));
+              histos.fill(HIST("hDcaTplMCPbPb"), Rectrack.pt(), Rectrack.dcaXY(), RecCol.centFT0C(), static_cast<double>(tpl), w);
             }
           }
         };
@@ -834,15 +846,15 @@ struct PtmultCorr {
         if (Rectrack.has_mcParticle()) {
           int pid = 0;
           auto mcpart = Rectrack.mcParticle();
-          histos.fill(HIST("hPbPbEtaReso"), Rectrack.pt(), Rectrack.pt() - mcpart.pt());
+          histos.fill(HIST("hPbPbEtaReso"), Rectrack.pt(), Rectrack.pt() - mcpart.pt(), w);
           fillRec(mcpart.pt(), kRecoHasmc);
           if (mcpart.isPhysicalPrimary()) {
             // fine DCAxy for sigma(pT): global tracks, reco pT, no DCAxy cut
             if (cfgFillFineDca && Rectrack.hasTPC()) {
               if (mcpart.mcCollisionId() == mcCollision.globalIndex()) {
-                histos.fill(HIST("hPbPbDcaXYPrimFine"), Rectrack.pt(), Rectrack.dcaXY(), RecCol.centFT0C());
+                histos.fill(HIST("hPbPbDcaXYPrimFine"), Rectrack.pt(), Rectrack.dcaXY(), RecCol.centFT0C(), w);
               } else {
-                histos.fill(HIST("hPbPbDcaXYPrimWrongColl"), Rectrack.pt(), Rectrack.dcaXY());
+                histos.fill(HIST("hPbPbDcaXYPrimWrongColl"), Rectrack.pt(), Rectrack.dcaXY(), w);
               }
             }
             fillRec(mcpart.pt(), kRecoPrimary);
@@ -887,6 +899,8 @@ struct PtmultCorr {
 
   void processMCeffpp(ColMCTrueTable::iterator const& mcCollision, ColMCRecTablepp const& RecCols, TrackMCTrueTable const& GenParticles, TrackMCRecTable const& RecTracks)
   {
+    const float w = useMCWeight ? mcCollision.weight() : 1.f; // generator weight (Angantyr impact-parameter sampling); 1 if unweighted
+
     bool atLeastOne = false;
     int bestCollisionIndex = -1;
     int biggestNContribs = -1;
@@ -908,9 +922,9 @@ struct PtmultCorr {
 
       atLeastOne = true;
     }
-    histos.fill(HIST("hppGenMCvtxz"), mcCollision.posZ());
+    histos.fill(HIST("hppGenMCvtxz"), mcCollision.posZ(), w);
     if (atLeastOne) {
-      histos.fill(HIST("hppGenMCAssoRecvtxz"), mcCollision.posZ());
+      histos.fill(HIST("hppGenMCAssoRecvtxz"), mcCollision.posZ(), w);
     }
 
     // ── CHANGE 4 ────────────────────────────────────────────────────────────
@@ -924,20 +938,20 @@ struct PtmultCorr {
         continue;
       }
       if (atLeastOne) {
-        histos.fill(HIST("hppGenMCAssoRecdndpt"), particle.pt(), static_cast<double>(kGenAllCharged), kNoGenpTVar);
+        histos.fill(HIST("hppGenMCAssoRecdndpt"), particle.pt(), static_cast<double>(kGenAllCharged), kNoGenpTVar, w);
       }
       if (!particle.isPhysicalPrimary()) {
         continue;
       }
-      histos.fill(HIST("hppGenMCdndpt"), particle.pt());
+      histos.fill(HIST("hppGenMCdndpt"), particle.pt(), w);
       if (atLeastOne) {
-        histos.fill(HIST("hppGenMCAssoRecdndpt"), particle.pt(), static_cast<double>(kGenAll), kNoGenpTVar);
+        histos.fill(HIST("hppGenMCAssoRecdndpt"), particle.pt(), static_cast<double>(kGenAll), kNoGenpTVar, w);
         if (particle.pt() < cfgPtCutMin) {
-          histos.fill(HIST("hppGenMCAssoRecdndpt"), particle.pt(), static_cast<double>(kGenAll), kGenpTup, -10.0 * particle.pt() + 2);
-          histos.fill(HIST("hppGenMCAssoRecdndpt"), particle.pt(), static_cast<double>(kGenAll), kGenpTdown, 5.0 * particle.pt() + 0.5);
+          histos.fill(HIST("hppGenMCAssoRecdndpt"), particle.pt(), static_cast<double>(kGenAll), kGenpTup, (-10.0 * particle.pt() + 2) * w);
+          histos.fill(HIST("hppGenMCAssoRecdndpt"), particle.pt(), static_cast<double>(kGenAll), kGenpTdown, (5.0 * particle.pt() + 0.5) * w);
         } else {
-          histos.fill(HIST("hppGenMCAssoRecdndpt"), particle.pt(), static_cast<double>(kGenAll), kGenpTup);
-          histos.fill(HIST("hppGenMCAssoRecdndpt"), particle.pt(), static_cast<double>(kGenAll), kGenpTdown);
+          histos.fill(HIST("hppGenMCAssoRecdndpt"), particle.pt(), static_cast<double>(kGenAll), kGenpTup, w);
+          histos.fill(HIST("hppGenMCAssoRecdndpt"), particle.pt(), static_cast<double>(kGenAll), kGenpTdown, w);
         }
         int pid = 0;
         switch (std::abs(particle.pdgCode())) {
@@ -954,7 +968,7 @@ struct PtmultCorr {
             pid = kGenOther;
             break;
         }
-        histos.fill(HIST("hppGenMCAssoRecdndpt"), particle.pt(), static_cast<double>(pid), kNoGenpTVar);
+        histos.fill(HIST("hppGenMCAssoRecdndpt"), particle.pt(), static_cast<double>(pid), kNoGenpTVar, w);
       } // Associated with reco col
     } // track (mcgen) loop
 
@@ -968,7 +982,7 @@ struct PtmultCorr {
         continue;
       }
 
-      histos.fill(HIST("hppRecMCvtxz"), RecCol.posZ());
+      histos.fill(HIST("hppRecMCvtxz"), RecCol.posZ(), w);
       auto recTracksPart = RecTracks.sliceBy(perCollision, RecCol.globalIndex());
       std::vector<int> mclabels;
       for (const auto& Rectrack : recTracksPart) {
@@ -980,24 +994,24 @@ struct PtmultCorr {
         const bool passCut = cfgApplyPtDepDcaXY && passDcaXY(Rectrack.pt(), Rectrack.dcaXY());
 
         auto fillRec = [&](float pt, int cls) {
-          histos.fill(HIST("hppRecMCdndpt"), pt, static_cast<double>(cls), kGlobalplusITS);
-          histos.fill(HIST("hppRecMCdndpt"), pt, static_cast<double>(cls), trkType);
+          histos.fill(HIST("hppRecMCdndpt"), pt, static_cast<double>(cls), kGlobalplusITS, w);
+          histos.fill(HIST("hppRecMCdndpt"), pt, static_cast<double>(cls), trkType, w);
           if (passCut) {
-            histos.fill(HIST("hppRecMCdndptDcaCut"), pt, static_cast<double>(cls), kGlobalplusITS);
-            histos.fill(HIST("hppRecMCdndptDcaCut"), pt, static_cast<double>(cls), trkType);
+            histos.fill(HIST("hppRecMCdndptDcaCut"), pt, static_cast<double>(cls), kGlobalplusITS, w);
+            histos.fill(HIST("hppRecMCdndptDcaCut"), pt, static_cast<double>(cls), trkType, w);
           }
           if (cls == kRecoPrimary) {
-            histos.fill(HIST("hppRecMCPrimRecPt"), Rectrack.pt(), kGlobalplusITS);
-            histos.fill(HIST("hppRecMCPrimRecPt"), Rectrack.pt(), trkType);
+            histos.fill(HIST("hppRecMCPrimRecPt"), Rectrack.pt(), kGlobalplusITS, w);
+            histos.fill(HIST("hppRecMCPrimRecPt"), Rectrack.pt(), trkType, w);
             if (passCut) {
-              histos.fill(HIST("hppRecMCPrimRecPtDcaCut"), Rectrack.pt(), kGlobalplusITS);
-              histos.fill(HIST("hppRecMCPrimRecPtDcaCut"), Rectrack.pt(), trkType);
+              histos.fill(HIST("hppRecMCPrimRecPtDcaCut"), Rectrack.pt(), kGlobalplusITS, w);
+              histos.fill(HIST("hppRecMCPrimRecPtDcaCut"), Rectrack.pt(), trkType, w);
             }
           }
           if (Rectrack.hasTPC()) {
             const int tpl = tplClass(cls);
             if (tpl > 0) {
-              histos.fill(HIST("hDcaTplMCpp"), Rectrack.pt(), Rectrack.dcaXY(), static_cast<double>(tpl));
+              histos.fill(HIST("hDcaTplMCpp"), Rectrack.pt(), Rectrack.dcaXY(), static_cast<double>(tpl), w);
             }
           }
         };
@@ -1007,15 +1021,15 @@ struct PtmultCorr {
         if (Rectrack.has_mcParticle()) {
           int pid = 0;
           auto mcpart = Rectrack.mcParticle();
-          histos.fill(HIST("hppEtaReso"), Rectrack.pt(), Rectrack.pt() - mcpart.pt());
+          histos.fill(HIST("hppEtaReso"), Rectrack.pt(), Rectrack.pt() - mcpart.pt(), w);
           fillRec(mcpart.pt(), kRecoHasmc);
           if (mcpart.isPhysicalPrimary()) {
             // fine DCAxy for sigma(pT): global tracks, reco pT, no DCAxy cut
             if (cfgFillFineDca && Rectrack.hasTPC()) {
               if (mcpart.mcCollisionId() == mcCollision.globalIndex()) {
-                histos.fill(HIST("hppDcaXYPrimFine"), Rectrack.pt(), Rectrack.dcaXY());
+                histos.fill(HIST("hppDcaXYPrimFine"), Rectrack.pt(), Rectrack.dcaXY(), w);
               } else {
-                histos.fill(HIST("hppDcaXYPrimWrongColl"), Rectrack.pt(), Rectrack.dcaXY());
+                histos.fill(HIST("hppDcaXYPrimWrongColl"), Rectrack.pt(), Rectrack.dcaXY(), w);
               }
             }
             fillRec(mcpart.pt(), kRecoPrimary);
@@ -1055,8 +1069,17 @@ struct PtmultCorr {
       } // track (mcrec) loop
     } // collision loop
   }
-  void processEvtLossSigLossMCpp(ColMCTrueTable::iterator const& mcCollision, ColMCRecTablepp const& RecCols, TrackMCTrueTable const& GenParticles)
+  void processEvtLossSigLossMCpp(ColMCTrueTable::iterator const& mcCollision, ColMCRecTablepp const& RecCols, TrackMCTrueTable const& GenParticles, BCsWithSel const&)
   {
+    const float w = useMCWeight ? mcCollision.weight() : 1.f; // generator weight (Angantyr impact-parameter sampling); 1 if unweighted
+    // ── MC collision must be read out (unread orbit before each TF) and inside |z| ──
+    auto bc = mcCollision.bc_as<BCsWithSel>();
+    if (!bc.selection_bit(o2::aod::evsel::kNoTimeFrameBorder)) {
+      return;
+    }
+    if (isZvtxPosSelMC && std::fabs(mcCollision.posZ()) > vtxRange) {
+      return;
+    }
 
     // ── Count generated Nch in |eta| < etaRange for event loss ──────────────
     int nChMC = 0;
@@ -1075,29 +1098,31 @@ struct PtmultCorr {
       if (std::abs(particle.eta()) < etaRange) {
         nChMC++;
       }
-      if (std::abs(particle.eta()) > kOne) {
+      if (std::abs(particle.eta()) > One) {
         continue;
       }
       nChMCEta1++;
     }
 
-    if (isZvtxPosSelMC && (std::fabs(mcCollision.posZ()) > vtxRange)) {
-      return;
+    // ── Generator classes (after nChMCEta1 is known) ─────────────────────────
+    const bool isTVX = bc.selection_bit(o2::aod::evsel::kIsTriggerTVX);
+    const bool isGt0 = nChMCEta1 > ZeroInt;
+    std::vector<int> cls{1};
+    if (isGt0) {
+      cls.push_back(2);
     }
-
-    //---------------------------
-    // Select only INEL > 0 generated events?
-    //---------------------------
-    if (applyInelgt0) {
-      if (!(nChMCEta1 > kZeroInt)) {
-        return;
-      }
+    if (isTVX) {
+      cls.push_back(3);
+    }
+    if (isTVX && isGt0) {
+      cls.push_back(4);
     }
 
     bool atLeastOne = false;
     int bestCollisionIndex = -1;
     int biggestNContribs = -1;
 
+    const bool keepOld = !applyInelgt0 || isGt0; // old histograms: as before
     for (const auto& RecCol : RecCols) {
 
       if (biggestNContribs < RecCol.numContrib()) {
@@ -1127,7 +1152,9 @@ struct PtmultCorr {
         continue;
       }
 
-      histos.fill(HIST("hNch_AllRecoEvt"), nChMC); // denominator for event splitting
+      if (keepOld) {
+        histos.fill(HIST("hNch_AllRecoEvt"), nChMC, w);
+      } // denominator for event splitting
     }
 
     // ── Find best collision, apply full selection ────────────────────────────
@@ -1141,16 +1168,40 @@ struct PtmultCorr {
         continue;
       }
       atLeastOne = true;
-      histos.fill(HIST("hNch_WRecoEvtWSelCri"), nChMC); // numerator for event splitting
+      if (keepOld) {
+        histos.fill(HIST("hNch_WRecoEvtWSelCri"), nChMC, w); // numerator for event splitting
+      }
     }
 
+    // ── NEW: class histograms (all generator classes, before the INEL>0 return) ──
+    for (const int& c : cls) {
+      histos.fill(HIST("hGenEvt"), nChMC, c, w);
+      if (atLeastOne) {
+        histos.fill(HIST("hGenEvtSel"), nChMC, c, w);
+      }
+    }
+    for (const auto& p : GenParticles) {
+      if (!isGenTrackSelected(p)) {
+        continue;
+      }
+      for (const int& c : cls) {
+        histos.fill(HIST("hGenPart"), p.pt(), nChMC, c, w);
+        if (atLeastOne) {
+          histos.fill(HIST("hGenPartSel"), p.pt(), nChMC, c, w);
+        }
+      }
+    }
+
+    if (!keepOld) {
+      return;
+    }
     // ── Event loss histograms ────────────────────────────────────────────────
-    histos.fill(HIST("MCEventHist"), 1);
-    histos.fill(HIST("hNchMC_AllGen"), nChMC); // denominator for event loss
+    histos.fill(HIST("MCEventHist"), 1, w);
+    histos.fill(HIST("hNchMC_AllGen"), nChMC, w); // denominator for event loss
 
     if (atLeastOne) {
-      histos.fill(HIST("MCEventHist"), 2);
-      histos.fill(HIST("hNchMC_WithRecoEvt"), nChMC); // numerator for event loss
+      histos.fill(HIST("MCEventHist"), 2, w);
+      histos.fill(HIST("hNchMC_WithRecoEvt"), nChMC, w); // numerator for event loss
     }
 
     // ── Signal loss particle loop ────────────────────────────────────────────
@@ -1159,21 +1210,30 @@ struct PtmultCorr {
         continue;
       }
 
-      histos.fill(HIST("hPtVsNchMC_AllGen"), particle.pt(), nChMC); // denominator: all generated events
-      histos.fill(HIST("hgenptBeforeEvtSel"), particle.pt());
+      histos.fill(HIST("hPtVsNchMC_AllGen"), particle.pt(), nChMC, w); // denominator: all generated events
+      histos.fill(HIST("hgenptBeforeEvtSel"), particle.pt(), w);
 
       if (atLeastOne) {
-        histos.fill(HIST("hPtVsNchMC_WithRecoEvt"), particle.pt(), nChMC); // numerator: ≥1 reco collision passing selection
-        histos.fill(HIST("hgenptAfterEvtSel"), particle.pt());
+        histos.fill(HIST("hPtVsNchMC_WithRecoEvt"), particle.pt(), nChMC, w); // numerator: ≥1 reco collision passing selection
+        histos.fill(HIST("hgenptAfterEvtSel"), particle.pt(), w);
       }
     }
   }
 
-  void processEvtLossSigLossMCPbPb(ColMCTrueTable::iterator const& mcCollision, ColMCRecTablePbPb const& RecCols, TrackMCTrueTable const& GenParticles)
+  void processEvtLossSigLossMCPbPb(ColMCTrueTable::iterator const& mcCollision, ColMCRecTablePbPb const& RecCols,
+                                   TrackMCTrueTable const& GenParticles, BCsWithSel const&)
   {
-    // ── Count generated Nch in |eta| < etaRange for event loss ──────────────
-    int nChMC = 0;
+    const float w = useMCWeight ? mcCollision.weight() : 1.f; // generator weight (Angantyr impact-parameter sampling); 1 if unweighted
+    auto bc = mcCollision.bc_as<BCsWithSel>();
+    if (!bc.selection_bit(o2::aod::evsel::kNoTimeFrameBorder)) {
+      return;
+    }
+    if (isZvtxPosSelMC && std::fabs(mcCollision.posZ()) > vtxRange) {
+      return;
+    }
 
+    // ── Count generated Nch ──────────────────────────────────────────────────
+    int nChMC = 0;
     int nChMCEta1 = 0;
     for (const auto& particle : GenParticles) {
       if (!particle.isPhysicalPrimary()) {
@@ -1189,42 +1249,39 @@ struct PtmultCorr {
       if (std::abs(particle.eta()) < etaRange) {
         nChMC++;
       }
-
-      if (std::abs(particle.eta()) > kOne) {
+      if (std::abs(particle.eta()) > One) {
         continue;
       }
       nChMCEta1++;
     }
 
-    if (isZvtxPosSelMC && (std::fabs(mcCollision.posZ()) > vtxRange)) {
-      return;
+    // ── Generator classes (after nChMCEta1 is known) ─────────────────────────
+    const bool isTVX = bc.selection_bit(o2::aod::evsel::kIsTriggerTVX);
+    const bool isGt0 = nChMCEta1 > ZeroInt;
+    std::vector<int> cls{1};
+    if (isGt0) {
+      cls.push_back(2);
+    }
+    if (isTVX) {
+      cls.push_back(3);
+    }
+    if (isTVX && isGt0) {
+      cls.push_back(4);
     }
 
-    //---------------------------
-    // Select only INEL > 0 generated events?
-    //---------------------------
-    if (applyInelgt0) {
-      if (!(nChMCEta1 > kZeroInt)) {
-        return;
-      }
-    }
-
-    // ── Event splitting denominator ──────────────────────────────────────────
+    // ── Best collision, event-split denominator ──────────────────────────────
     bool atLeastOne = false;
     int bestCollisionIndex = -1;
     int biggestNContribs = -1;
-
+    const bool keepOld = !applyInelgt0 || isGt0; // old histograms: as before
     for (const auto& RecCol : RecCols) {
-
       if (biggestNContribs < RecCol.numContrib()) {
         biggestNContribs = RecCol.numContrib();
         bestCollisionIndex = RecCol.globalIndex();
       }
-
       if (!RecCol.sel8()) {
         continue;
       }
-
       if (!RecCol.selection_bit(o2::aod::evsel::kNoITSROFrameBorder)) {
         continue;
       }
@@ -1234,60 +1291,76 @@ struct PtmultCorr {
       if (std::fabs(RecCol.posZ()) > vtxRange) {
         continue;
       }
-      if (isGoodZvtxFT0vsPV &&
-          !RecCol.selection_bit(o2::aod::evsel::kIsGoodZvtxFT0vsPV)) {
+      if (isGoodZvtxFT0vsPV && !RecCol.selection_bit(o2::aod::evsel::kIsGoodZvtxFT0vsPV)) {
         continue;
       }
-      if (isSameBunchPileup &&
-          !RecCol.selection_bit(o2::aod::evsel::kNoSameBunchPileup)) {
+      if (isSameBunchPileup && !RecCol.selection_bit(o2::aod::evsel::kNoSameBunchPileup)) {
         continue;
       }
-
-      histos.fill(HIST("hCent_AllRecoEvt"), RecCol.centFT0C()); // denominator for event splitting
+      if (keepOld) {
+        histos.fill(HIST("hCent_AllRecoEvt"), RecCol.centFT0C(), w); // event split denominator
+      }
     }
 
-    // ── Find best collision, apply full selection ────────────────────────────
-
+    // ── Best collision with full selection ───────────────────────────────────
     auto centrality = -999.f;
     for (const auto& RecCol : RecCols) {
       if (RecCol.globalIndex() != bestCollisionIndex) {
         continue;
       }
-
       if (!isEventSelected(RecCol)) {
         continue;
       }
-
       atLeastOne = true;
       centrality = RecCol.centFT0C();
-      histos.fill(HIST("hCent_WRecoEvtWSelCri"), RecCol.centFT0C()); // numerator for event splitting
+      if (keepOld) {
+        histos.fill(HIST("hCent_WRecoEvtWSelCri"), RecCol.centFT0C(), w); // event split numerator
+      }
     }
 
-    // ── Event loss histograms ────────────────────────────────────────────────
-    histos.fill(HIST("MCEventHist"), 1);
-    histos.fill(HIST("hImpactParameterGen"), mcCollision.impactParameter());
-    histos.fill(HIST("hNchMC_AllGen"), nChMC); // denominator for event loss
+    // ── NEW: class histograms (all generator classes, before the INEL>0 return) ──
+    for (const int& c : cls) {
+      histos.fill(HIST("hGenEvt"), nChMC, c, w);
+      if (atLeastOne) {
+        histos.fill(HIST("hGenEvtSel"), nChMC, c, w);
+      }
+    }
+    for (const auto& p : GenParticles) {
+      if (!isGenTrackSelected(p)) {
+        continue;
+      }
+      for (const int& c : cls) {
+        histos.fill(HIST("hGenPart"), p.pt(), nChMC, c, w);
+        if (atLeastOne) {
+          histos.fill(HIST("hGenPartSel"), p.pt(), nChMC, c, w);
+        }
+      }
+    }
 
+    // ── Old histograms: only INEL>0 events when applyInelgt0 ─────────────────
+    if (!keepOld) {
+      return;
+    }
+
+    histos.fill(HIST("MCEventHist"), 1, w);
+    histos.fill(HIST("hImpactParameterGen"), mcCollision.impactParameter(), w);
+    histos.fill(HIST("hNchMC_AllGen"), nChMC, w); // denominator for event loss
     if (atLeastOne) {
-      histos.fill(HIST("MCEventHist"), 2);
-      histos.fill(HIST("hImpactParameterRec"), mcCollision.impactParameter());
-      histos.fill(HIST("hImpactParvsCentrRec"), centrality, mcCollision.impactParameter());
-      histos.fill(HIST("hNchMC_WithRecoEvt"), nChMC);                 // numerator for event loss
-      histos.fill(HIST("hNchVsCent_WithRecoEvt"), centrality, nChMC); // CO map
+      histos.fill(HIST("MCEventHist"), 2, w);
+      histos.fill(HIST("hImpactParameterRec"), mcCollision.impactParameter(), w);
+      histos.fill(HIST("hImpactParvsCentrRec"), centrality, mcCollision.impactParameter(), w);
+      histos.fill(HIST("hNchMC_WithRecoEvt"), nChMC, w);
+      histos.fill(HIST("hNchVsCent_WithRecoEvt"), centrality, nChMC, w);
     }
-
-    // ── Signal loss particle loop ────────────────────────────────────────────
     for (const auto& particle : GenParticles) {
       if (!isGenTrackSelected(particle)) {
         continue;
       }
-
-      histos.fill(HIST("hPtVsNchMC_AllGen"), particle.pt(), nChMC); // denominator: all generated particles from all events
-      histos.fill(HIST("hgenptBeforeEvtSelPbPb"), particle.pt(), mcCollision.impactParameter());
-
+      histos.fill(HIST("hPtVsNchMC_AllGen"), particle.pt(), nChMC, w);
+      histos.fill(HIST("hgenptBeforeEvtSelPbPb"), particle.pt(), mcCollision.impactParameter(), w);
       if (atLeastOne) {
-        histos.fill(HIST("hPtVsNchMC_WithRecoEvt"), particle.pt(), nChMC); // numerator: particles from events with ≥1 reco collision passing selection
-        histos.fill(HIST("hgenptAfterEvtSelPbPb"), particle.pt(), mcCollision.impactParameter());
+        histos.fill(HIST("hPtVsNchMC_WithRecoEvt"), particle.pt(), nChMC, w);
+        histos.fill(HIST("hgenptAfterEvtSelPbPb"), particle.pt(), mcCollision.impactParameter(), w);
       }
     }
   }
