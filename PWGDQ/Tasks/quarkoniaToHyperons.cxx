@@ -173,7 +173,7 @@ struct QuarkoniaToHyperons {
   Configurable<float> rapidityCut{"rapidityCut", 0.5, "rapidity cut on the hyp-antiHyp pair"};
 
   // decay angle of the hyperon in the hyp-antiHyp pair rest frame, w.r.t. the pair direction of flight
-  Configurable<float> maxCosThetaStar{"maxCosThetaStar", 1.1, "maximum |cos(theta*)| of the hyperon in the hyp-antiHyp pair rest frame (> 1: no cut)"};                              
+  Configurable<float> maxCosThetaStar{"maxCosThetaStar", 1.1, "maximum |cos(theta*)| of the hyperon in the hyp-antiHyp pair rest frame (> 1: no cut)"};
 
   struct : ConfigurableGroup {
     Configurable<int> v0TypeSelection{"v0Selections.v0TypeSelection", 1, "select on a certain V0 type (leave negative if no selection desired)"};
@@ -409,14 +409,14 @@ struct QuarkoniaToHyperons {
     int gapSide = -1;
   };
   std::vector<MixingCandidates> mixingCandidates;
-  double hyperonMass = 0.; // mass of the paired hyperons                                  
+  double hyperonMass = 0.; // mass of the paired hyperons
 
   enum Selection : uint64_t { selCosPA = 0,
                               selRadius,
                               selRadiusMax,
-                              selDCANegPionToPV,          
-                              selDCAPosPionToPV,          
-                              selDCANegProtonToPV,         
+                              selDCANegPionToPV,
+                              selDCAPosPionToPV,
+                              selDCANegProtonToPV,
                               selDCAPosProtonToPV,
                               selDCAV0ToPV,
                               selDCAV0Dau,
@@ -920,7 +920,6 @@ struct QuarkoniaToHyperons {
       }
     }
 
-    
     // combinatorial background
     if (bkgEstimation.doRotation || bkgEstimation.doEventMixing) {
       if (buildK0sK0sPairs + buildLaLaBarPairs + buildXiXiBarPairs + buildOmOmBarPairs != 1) {
@@ -1185,7 +1184,7 @@ struct QuarkoniaToHyperons {
     pairInfo.X = PCA.X() - pvX;
     pairInfo.Y = PCA.Y() - pvY;
     pairInfo.Z = PCA.Z() - pvZ;
-    
+
     return pairInfo;
   }
 
@@ -2594,7 +2593,7 @@ struct QuarkoniaToHyperons {
   {
     // K0s K0s and same-sign pairs: both lists are identical, so count each pair only once
     const bool isSameList = (type == 0 || buildSameSignPairs);
-          
+
     // 1st loop over all v0s/cascades
     for (std::size_t iHyp = 0; iHyp < selHypIndices.size(); iHyp++) {
       auto hyperon = fullHyperons.rawIteratorAt(selHypIndices[iHyp]);
@@ -2832,7 +2831,7 @@ struct QuarkoniaToHyperons {
         }
       }
     }
-    
+
     if (bkgEstimation.doEventMixing) {
       if (buildK0sK0sPairs || buildLaLaBarPairs)
         buildMixedEventPairs(collisions, fullV0s);
@@ -3045,7 +3044,7 @@ struct QuarkoniaToHyperons {
         }
       }
     }
-    
+
     if (bkgEstimation.doEventMixing) {
       if (buildK0sK0sPairs || buildLaLaBarPairs)
         buildMixedEventPairs(collisions, fullV0s);
