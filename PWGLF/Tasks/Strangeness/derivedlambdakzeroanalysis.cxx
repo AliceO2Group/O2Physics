@@ -160,6 +160,7 @@ struct derivedlambdakzeroanalysis {
     Configurable<float> maxZVtxPosition{"maxZVtxPosition", 10., "max Z vtx position"};
 
     Configurable<bool> useEvtSelInDenomEff{"useEvtSelInDenomEff", false, "Consider event selections in the recoed <-> gen collision association for the denominator (or numerator) of the acc. x eff. (or signal loss)?"};
+    Configurable<bool> useEvtSelAfterBestCollisionFinding{"useEvtSelAfterBestCollisionFinding", false, "Apply event selections after finding the best recoed collision or apply event selections during the best collision finding (default)?"};
     Configurable<bool> applyZVtxSelOnMCPV{"applyZVtxSelOnMCPV", false, "Apply Z-vtx cut on the PV of the generated collision?"};
     Configurable<bool> useFT0CbasedOccupancy{"useFT0CbasedOccupancy", false, "Use sum of FT0-C amplitudes for estimating occupancy? (if not, use track-based definition)"};
     // fast check on occupancy
@@ -2803,7 +2804,7 @@ struct derivedlambdakzeroanalysis {
       int bestCollisionIndex = -1;
       for (auto const& collision : groupedCollisions) {
         // consider event selections in the recoed <-> gen collision association, for the denominator (or numerator) of the efficiency (or signal loss)?
-        if (eventSelections.useEvtSelInDenomEff) {
+        if (!eventSelections.useEvtSelAfterBestCollisionFinding && eventSelections.useEvtSelInDenomEff) {
           if (!isEventAccepted(collision, false)) {
             continue;
           }
@@ -2818,6 +2819,12 @@ struct derivedlambdakzeroanalysis {
           }
         } else { // we are in Run 2: there should be only one collision in groupedCollisions
           bestCollisionIndex = collision.globalIndex();
+        }
+      }
+      if (eventSelections.useEvtSelAfterBestCollisionFinding && eventSelections.useEvtSelInDenomEff) {
+        auto const& collision = collisions.iteratorAt(bestCollisionIndex);
+        if (!isEventAccepted(collision, false)) {
+          bestCollisionIndex = -1;
         }
       }
       listBestCollisionIdx[mcCollision.globalIndex()] = bestCollisionIndex;
@@ -2935,6 +2942,7 @@ struct derivedlambdakzeroanalysis {
       // If so, we consider it
       bool atLeastOne = false;
       int biggestNContribs = -1;
+      int bestCollisionIndex = -1;
       float multFT0M = -1.f;
       float multFT0MOuterA = -1.f;
       float multFT0C = -1.f;
@@ -2944,13 +2952,14 @@ struct derivedlambdakzeroanalysis {
       int nCollisions = 0;
       for (auto const& collision : groupedCollisions) {
 
-        if (!isEventAccepted(collision, false)) {
+        if (!eventSelections.useEvtSelAfterBestCollisionFinding && !isEventAccepted(collision, false)) {
           continue;
         }
 
         if constexpr (run3) { // check if we are in Run 3
           if (biggestNContribs < collision.multPVTotalContributors()) {
             biggestNContribs = collision.multPVTotalContributors();
+            bestCollisionIndex = collision.globalIndex();
             centrality = getCentralityRun3(collision, useMcCentrality);
             multFT0M = collision.multFT0A() + collision.multFT0C();
             // multFT0MOuterA = collision.multFT0AOuter() + collision.multFT0C();
@@ -2964,6 +2973,20 @@ struct derivedlambdakzeroanalysis {
         nCollisions++;
 
         atLeastOne = true;
+      }
+
+      if (eventSelections.useEvtSelAfterBestCollisionFinding) {
+        auto const& collision = collisions.iteratorAt(bestCollisionIndex);
+        if (!isEventAccepted(collision, false)) {
+          // reset multiplicity and centrality values if best collision is not selected.
+          multFT0M = -1.f;
+          multFT0MOuterA = -1.f;
+          multFT0C = -1.f;
+          multNGlobal = -1.f;
+          multFV0A = -1.f;
+          centrality = 100.5f;
+          atLeastOne = false;
+        }
       }
 
       histos.fill(HIST("hCentralityVsNcoll_beforeEvSel"), centrality, groupedCollisions.size());
