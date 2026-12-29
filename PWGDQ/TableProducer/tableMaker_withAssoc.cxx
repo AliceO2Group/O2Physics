@@ -713,7 +713,6 @@ struct TableMaker {
     fStatsList->AddAt(histEMCal, kStatsEMCal);
   }
 
-
   template <uint32_t TEventFillMap, typename TEvents, typename TBCs,
             typename TZdcs, typename TFt0s, typename TFv0as, typename TFdds>
   void skimCollisions(TEvents const& collisions, TBCs const& bcs, TZdcs const& /*zdcs*/,
