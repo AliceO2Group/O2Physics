@@ -546,7 +546,8 @@ struct PtmultCorr {
     }
 
     // ITS inner-barrel hit: must fire layer 0 or layer 1
-    if (!(track.itsClusterMap() & 0x01) && !(track.itsClusterMap() & 0x02)) {
+    constexpr uint32_t ItsFirstTwoLayers = 0x3u;
+    if ((static_cast<uint32_t>(track.itsClusterMap()) & ItsFirstTwoLayers) == 0u) {
       return false;
     }
 
