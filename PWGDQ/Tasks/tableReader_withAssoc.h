@@ -3176,7 +3176,6 @@ struct AnalysisSameEventPairing {
       }
       VarManager::fgValues[VarManager::kNSelTracksForPairing] = nSel1;
     }
-    float nSelEvent = VarManager::fgValues[VarManager::kNSelTracksForPairing]; // value for the per-event QA histograms
     if (fConfigOptions.useFlowReso) {
       VarManager::FillTwoMixEventsFlowResoFactor(ResoFlowSP, ResoFlowEP);
     }
