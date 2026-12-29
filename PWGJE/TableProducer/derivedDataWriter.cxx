@@ -87,7 +87,6 @@ struct JetDerivedDataWriter {
     Produces<aod::StoredJMcParticlePIs> storedJParticlesParentIndexTable;
     Produces<aod::StoredJClusters> storedJClustersTable;
     Produces<aod::StoredJClusterPIs> storedJClustersParentIndexTable;
-    Produces<aod::StoredJClusterTracks> storedJClustersMatchedTracksTable;
     Produces<aod::StoredJMcClusterLbs> storedJMcClustersLabelTable;
 
     struct : ProducesGroup {
@@ -298,11 +297,11 @@ struct JetDerivedDataWriter {
     Preslice<aod::CandidatesB0MCP> B0ParticlesPerMcCollision = aod::jcandidateindices::mcCollisionId;
     Preslice<aod::CandidatesBplusMCP> BplusParticlesPerMcCollision = aod::jcandidateindices::mcCollisionId;
     Preslice<aod::CandidatesXicToXiPiPiMCP> XicToXiPiPiParticlesPerMcCollision = aod::jcandidateindices::mcCollisionId;
-    PresliceUnsorted<aod::JEMCTracks> EMCTrackPerTrack = aod::jemctrack::trackId;
+    Preslice<aod::JEMCTracks> EMCTracksPerCluster = aod::jemctrack::clusterId;
   } preslices;
 
-  uint32_t precisionPositionMask;
-  uint32_t precisionMomentumMask;
+  uint32_t precisionPositionMask{};
+  uint32_t precisionMomentumMask{};
 
   void init(InitContext&)
   {
@@ -588,7 +587,7 @@ struct JetDerivedDataWriter {
   }
   PROCESS_SWITCH(JetDerivedDataWriter, processTracks, "write out output tables for tracks", true);
 
-  void processFwdTracks(soa::Join<aod::JCollisions, aod::JCollisionSelections> const& collisions, soa::Join<aod::JFwdTracks, aod::JTrackPIs> const& tracks)
+  void processFwdTracks(soa::Join<aod::JCollisions, aod::JCollisionSelections> const& collisions, soa::Join<aod::JFwdTracks, aod::JFwdTrackPIs> const& tracks)
   {
     fwdTrackMapping.clear();
     fwdTrackMapping.resize(tracks.size(), -1);
@@ -604,9 +603,9 @@ struct JetDerivedDataWriter {
       }
     }
   }
-  PROCESS_SWITCH(JetDerivedDataWriter, processFwdTracks, "write out output tables for forward tracks", true);
+  PROCESS_SWITCH(JetDerivedDataWriter, processFwdTracks, "write out output tables for forward tracks", false);
 
-  void processClusters(soa::Join<aod::JCollisions, aod::JEMCCollisionLbs, aod::JCollisionSelections>::iterator const& collision, aod::JTracks const&, aod::JEMCTracks const& emcTracks, soa::Join<aod::JClusters, aod::JClusterPIs, aod::JClusterTracks> const& clusters)
+  void processClusters(soa::Join<aod::JCollisions, aod::JEMCCollisionLbs, aod::JCollisionSelections>::iterator const& collision, aod::JTracks const&, aod::JEMCTracks const& emcTracks, soa::Join<aod::JClusters, aod::JClusterPIs> const& clusters)
   {
     if (collision.isCollisionSelected()) {
       products.storedJCollisionsEMCalLabelTable(collision.isAmbiguous(), collision.isEmcalReadout());
@@ -615,15 +614,15 @@ struct JetDerivedDataWriter {
                                       cluster.eta(), cluster.phi(), cluster.m02(), cluster.m20(), cluster.nCells(), cluster.time(), cluster.isExotic(), cluster.distanceToBadChannel(),
                                       cluster.nlm(), cluster.definition(), cluster.leadingCellEnergy(), cluster.subleadingCellEnergy(), cluster.leadingCellNumber(), cluster.subleadingCellNumber());
         products.storedJClustersParentIndexTable(cluster.clusterId());
+        const auto storedClusterIndex = products.storedJClustersTable.lastIndex();
 
-        std::vector<int32_t> clusterStoredJTrackIDs;
-        for (const auto& clusterTrack : cluster.matchedTracks_as<aod::JTracks>()) {
-          clusterStoredJTrackIDs.push_back(trackMapping[clusterTrack.globalIndex()]);
-          auto emcTracksPerTrack = emcTracks.sliceBy(preslices.EMCTrackPerTrack, clusterTrack.globalIndex());
-          auto emcTrackPerTrack = emcTracksPerTrack.iteratorAt(0);
-          products.storedJTracksEMCalTable(trackMapping[clusterTrack.globalIndex()], emcTrackPerTrack.etaEmcal(), emcTrackPerTrack.phiEmcal(), emcTrackPerTrack.etaDiff(), emcTrackPerTrack.phiDiff());
+        for (const auto& emcTrack : emcTracks.sliceBy(preslices.EMCTracksPerCluster, cluster.globalIndex())) {
+          const int32_t storedTrackIndex = trackMapping[emcTrack.trackId()];
+          // if matched track fails selection and isn't stored, track should be dropped here as well
+          if (storedTrackIndex < 0)
+            continue;
+          products.storedJTracksEMCalTable(storedClusterIndex, storedTrackIndex, emcTrack.etaEmcal(), emcTrack.phiEmcal(), emcTrack.etaDiff(), emcTrack.phiDiff());
         }
-        products.storedJClustersMatchedTracksTable(clusterStoredJTrackIDs);
       }
     }
   }
@@ -773,7 +772,7 @@ struct JetDerivedDataWriter {
         if (mcCollision.isMcCollisionSelectedForSignalTriggerTrack()) {
           SETBIT(eventSelection, jetderiveddatautilities::JCollisionSel::selTriggerTrackSignal);
         }
-        products.storedJMcCollisionsTable(bcMapping[mcCollision.bcId()], mcCollision.posX(), mcCollision.posY(), mcCollision.posZ(), mcCollision.multFV0A(), mcCollision.multFT0A(), mcCollision.multFT0C(), mcCollision.centFT0M(), mcCollision.weight(), mcCollision.accepted(), mcCollision.attempted(), mcCollision.xsectGen(), mcCollision.xsectErr(), mcCollision.ptHard(), eventSelection, mcCollision.rct_raw(), mcCollision.getGeneratorId(), mcCollision.getSubGeneratorId(), mcCollision.getSourceId(), mcCollision.impactParameter(), mcCollision.eventPlaneAngle());
+        products.storedJMcCollisionsTable(bcMapping[mcCollision.bcId()], mcCollision.posX(), mcCollision.posY(), mcCollision.posZ(), mcCollision.multFV0A(), mcCollision.multFT0A(), mcCollision.multFT0C(), mcCollision.centFT0M(), mcCollision.hadronicRate(), mcCollision.weight(), mcCollision.accepted(), mcCollision.attempted(), mcCollision.xsectGen(), mcCollision.xsectErr(), mcCollision.ptHard(), eventSelection, mcCollision.rct_raw(), mcCollision.getGeneratorId(), mcCollision.getSubGeneratorId(), mcCollision.getSourceId(), mcCollision.impactParameter(), mcCollision.eventPlaneAngle());
         products.storedJMcCollisionsParentIndexTable(mcCollision.mcCollisionId());
         mcCollisionMapping[mcCollision.globalIndex()] = products.storedJMcCollisionsTable.lastIndex();
       }

@@ -105,7 +105,7 @@ struct JetFormationTimeReclustering {
   Configurable<float> beta{"beta", 0.0, "soft drop beta"};
   Configurable<double> genKTp{"genKTp", 0., "select p value for generalized kT alogrithm"}; // CA: p=0, tau: p=0.5
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
   std::vector<fastjet::PseudoJet> jetConstituents;
   std::vector<fastjet::PseudoJet> jetReclustered;
   JetFinder jetReclusterer;
@@ -123,10 +123,10 @@ struct JetFormationTimeReclustering {
   std::vector<float> zgVec;
   std::vector<float> taugVec;
 
-  float leadingConstituentPt;
-  float ptJet;
-  float phiJet;
-  float etaJet;
+  float leadingConstituentPt{};
+  float ptJet{};
+  float phiJet{};
+  float etaJet{};
   HistogramRegistry registry;
 
   void init(InitContext const&)

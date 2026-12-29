@@ -31,7 +31,7 @@ o2physics_add_dpl_workflow(multiharmonic-correlations
 
 o2physics_add_dpl_workflow(multiparticle-cumulants
                     SOURCES multiparticleCumulants.cxx
-                    PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::PWGCFCore
+                    PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::PWGCFCore O2Physics::AnalysisCCDB
                     COMPONENT_NAME Analysis)
 
 o2physics_add_dpl_workflow(multiparticle-correlations-mei

@@ -81,13 +81,12 @@ struct TaskPhotonFlow {
   // configurable for flow
   Configurable<int> harmonic{"harmonic", 2, "harmonic number"};
   Configurable<int> qvecDetector{"qvecDetector", 0, "Detector for Q vector estimation (FT0M: 0, FT0A: 1, FT0C: 2, TPC Pos: 3, TPC Neg: 4, TPC Tot: 5, FV0A: 6)"};
-  Configurable<int> qvecSubADetector{"qvecSubADetector", 3, "Sub A Detector for Q vector estimation for resolution (FT0M: 0, FT0A: 1, FT0C: 2, TPC Pos: 3, TPC Neg: 4, TPC Tot: 5, FV0A: 6)"};
-  Configurable<int> qvecSubBDetector{"qvecSubBDetector", 4, "Sub B Detector for Q vector estimation for resolution (FT0M: 0, FT0A: 1, FT0C: 2, TPC Pos: 3, TPC Neg: 4, TPC Tot: 5, FV0A: 6)"};
   Configurable<int> centEstimator{"centEstimator", 2, "Centrality estimation (FT0A: 1, FT0C: 2, FT0M: 3)"};
   Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
   Configurable<int> cfgEMCalMapLevelSameEvent{"cfgEMCalMapLevelSameEvent", 4, "Different levels of correction for the same event, the smaller number includes the level of the higher number (4: none, 3: only inside EMCal, 2: remove edges, 1: exclude bad channels)"};
   Configurable<int> cfgDistanceToEdge{"cfgDistanceToEdge", 1, "Distance to edge in cells required for rotated cluster to be accepted"};
   Configurable<float> cfgMaxQVector{"cfgMaxQVector", 20.f, "Maximum allowed absolute QVector value."};
+  Configurable<std::vector<int>> cfgQvecDetectorsToCheck{"cfgQvecDetectorsToCheck", {}, "Detectors whose Q vectors must be valid for the event to be accepted (FT0M: 0, FT0A: 1, FT0C: 2, TPC Pos: 3, TPC Neg: 4, TPC Tot: 5, FV0A: 6). Empty: qvecDetector"};
 
   // configurable axis
   ConfigurableAxis thnConfigAxisPt{"thnConfigAxisPt", {100, 0., 20.}, "pT axis for the neutral meson"};
@@ -254,7 +253,11 @@ struct TaskPhotonFlow {
     fEMEventCut.SetRequireGoodQvec(true);
     fEMEventCut.SetQvecHarmonic(harmonic);
     fEMEventCut.SetMaxQvec(cfgMaxQVector);
-    fEMEventCut.SetQvecDetectors({qvecDetector.value, qvecSubADetector.value, qvecSubBDetector.value});
+    if (cfgQvecDetectorsToCheck.value.empty()) {
+      fEMEventCut.SetQvecDetectors({qvecDetector.value});
+    } else {
+      fEMEventCut.SetQvecDetectors(cfgQvecDetectorsToCheck.value);
+    }
   }
 
   void defineEMCCut()
@@ -374,15 +377,6 @@ struct TaskPhotonFlow {
   static constexpr float getAngleDegree(float angle)
   {
     return angle * o2::constants::math::Rad2Deg;
-  }
-
-  /// Compute the delta psi in the range [0, pi/harmonic]
-  /// \param psi1 is the first angle
-  /// \param psi2 is the second angle
-  float getDeltaPsiInRange(float psi1, float psi2)
-  {
-    float deltaPsi = psi1 - psi2;
-    return RecoDecay::constrainAngle(deltaPsi, 0.f, harmonic);
   }
 
   /// Get the centrality

@@ -110,7 +110,7 @@ struct RobustFluctuationObservables {
   float prev_mult = -1;
   float prev_globTrkContrib = -1;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   int64_t bcSOR = -1; // global bc of the start of the first orbit
   int64_t orbitSOR = -1;
@@ -121,10 +121,10 @@ struct RobustFluctuationObservables {
   uint32_t nOrbitsPerTF = 0;
 
   // functions for parametrized cuts on pT vs phi plots
-  TF1* fPhiCutExpPosHigh;
-  TF1* fPhiCutExpPosLow;
-  TF1* fPhiCutExpNegHigh;
-  TF1* fPhiCutExpNegLow;
+  TF1* fPhiCutExpPosHigh{};
+  TF1* fPhiCutExpPosLow{};
+  TF1* fPhiCutExpNegHigh{};
+  TF1* fPhiCutExpNegLow{};
   double constPhiShift = 0.175;
   double ptTPCsectorCut = 0.4;
 
@@ -201,10 +201,10 @@ struct RobustFluctuationObservables {
   vector<std::shared_ptr<TH1>> pHistPtStudy1D;
 
   //
-  TF1* funcCutEventsByMultPVvsV0A;
-  TF1* funcCutEventsByMultPVvsT0C;
+  TF1* funcCutEventsByMultPVvsV0A{};
+  TF1* funcCutEventsByMultPVvsT0C{};
 
-  TF1* funcCutEventsByMultPVvsV0A_anotherTrend; // Pb-Pb
+  TF1* funcCutEventsByMultPVvsV0A_anotherTrend{}; // Pb-Pb
 
   void init(InitContext const&)
   {

@@ -89,6 +89,12 @@ std::array<std::shared_ptr<TH2>, KnEtaHists> dEdxPrV0{};
 std::array<std::shared_ptr<TH2>, KnEtaHists> dEdxElV0{};
 std::array<std::shared_ptr<TH3>, KnEtaHists> dEdx{};
 std::array<std::shared_ptr<TH2>, KnEtaHists> pTVsP{};
+std::array<std::shared_ptr<TH1>, KnEtaHists> pPiPrimaries{};
+std::array<std::shared_ptr<TH1>, KnEtaHists> pKaPrimaries{};
+std::array<std::shared_ptr<TH1>, KnEtaHists> pPrPrimaries{};
+std::array<std::shared_ptr<TH1>, KnEtaHists> ptPiPrimaries{};
+std::array<std::shared_ptr<TH1>, KnEtaHists> ptKaPrimaries{};
+std::array<std::shared_ptr<TH1>, KnEtaHists> ptPrPrimaries{};
 std::array<std::shared_ptr<TH2>, KnEtaHists> nClVsP{};
 std::array<std::shared_ptr<TH2>, KnEtaHists> nClVsPElV0{};
 std::array<std::shared_ptr<TH2>, KnEtaHists> nClVsPPiV0{};
@@ -115,11 +121,14 @@ struct PiKpRAA {
 
   static constexpr int KzeroInt{0};
   static constexpr int KsevenInt{7};
-
   static constexpr float Kzero{0.0f};
   static constexpr float Kone{1.0f};
   static constexpr float KtwoPtGeVSel{2.0f};
   static constexpr float Kthree{3.0f};
+  static constexpr float KNeg0p1{-0.1f};
+  static constexpr float KNeg0p8{-0.8f};
+  static constexpr float KPos0p1{0.1f};
+  static constexpr float KPos0p8{0.8f};
   static constexpr float KtEnToMinusNine{1e-9};
   static constexpr float KminCharge{3.f};
   static constexpr float KminPMIP{0.4f};
@@ -393,6 +402,10 @@ struct PiKpRAA {
     registry.add("dcaVsPtPi", "Primary pions;#it{p}_{T} (GeV/#it{c});DCA_{xy} (cm);Centrality Perc.;", kTH3F, {axisPt, axisDCAxy, axisCent});
     registry.add("dcaVsPtPr", "Primary protons;#it{p}_{T} (GeV/#it{c});DCA_{xy} (cm);Centrality Perc.;", kTH3F, {axisPt, axisDCAxy, axisCent});
 
+    for (int i = 0; i < KnEtaHists; ++i) {
+      pTVsP[i] = registry.add<TH2>(Form("pTVsP_%s", endingEta[i].c_str()), Form("%s;Momentum;#it{p}_{T} (GeV/#it{c});", latexEta[i].c_str()), kTH2F, {axisPt, axisPt});
+    }
+
     auto hPvsPTPC = registry.get<TH2>(HIST("MomentumTPCVsP"));
     hPvsPTPC->GetXaxis()->SetTitle("p (GeV/#it{c})");
     hPvsPTPC->GetYaxis()->SetTitle("p at TPC inner wall (GeV/#it{c})");
@@ -484,7 +497,6 @@ struct PiKpRAA {
 
       for (int i = 0; i < KnEtaHists; ++i) {
         dEdx[i] = registry.add<TH3>(Form("dEdx_%s", endingEta[i].c_str()), Form("%s;Momentum;dE/dx;", latexEta[i].c_str()), kTH3F, {axisPt, axisdEdx, axisCent});
-        pTVsP[i] = registry.add<TH2>(Form("pTVsP_%s", endingEta[i].c_str()), Form("%s;Momentum;#it{p}_{T} (GeV/#it{c});", latexEta[i].c_str()), kTH2F, {axisPt, axisPt});
         dEdxPiTOF[i] = registry.add<TH2>(Form("dEdxPiTOF_%s", endingEta[i].c_str()), Form("#pi^{+} + #pi^{-}, %s;Momentum;dE/dx;", latexEta[i].c_str()), kTH2F, {axisPtV0s, axisdEdx});
         dEdxPiTOF2[i] = registry.add<TH2>(Form("dEdxPiTOF2_%s", endingEta[i].c_str()), Form("#pi^{+} + #pi^{-}, %s;Momentum;dE/dx;", latexEta[i].c_str()), kTH2F, {axisPtV0s, axisdEdx});
         dEdxPiV0[i] = registry.add<TH2>(Form("dEdxPiV0_%s", endingEta[i].c_str()), Form("#pi^{+} + #pi^{-}, %s;Momentum;dE/dx;", latexEta[i].c_str()), kTH2F, {axisPtV0s, axisdEdx});
@@ -506,11 +518,18 @@ struct PiKpRAA {
       registry.add("EventCounterMC", "From 2nd bin, corresponds to number of MC Coll with associated Rec Coll.;;Events", kTH1F, {{7, 0, 7}});
       registry.add("zPosMC", "From the association between the MC event & the Rec. Coll with largest number of PV contributors & NO Evt. Sel.;;Entries;", kTH1F, {axisZpos});
       registry.add("zPosMCAll", "All MC Events;;Entries;", kTH1F, {axisZpos});
-      registry.add("EtaMCParAllMCColl", "#eta from all MC particles in all MC collisions;#eta;Entries;", kTH1F, {{50, -10.0, 10.0}});
-      registry.add("EtaMCParAllMCColl_Pion", "#eta from all MC particles in all MC collisions;#eta;Entries;", kTH1F, {{50, -10.0, 10.0}});
-      registry.add("EtaMCParAllMCColl_Kaon", "#eta from all MC particles in all MC collisions;#eta;Entries;", kTH1F, {{50, -10.0, 10.0}});
-      registry.add("EtaMCParAllMCColl_Proton", "#eta from all MC particles in all MC collisions;#eta;Entries;", kTH1F, {{50, -10.0, 10.0}});
-      registry.add("EtaMCParAllMCColl_Electron", "#eta from all MC particles in all MC collisions;#eta;Entries;", kTH1F, {{50, -10.0, 10.0}});
+      registry.add("EtaMCParAllMCColl", "#eta from all MC particles in all MC collisions;#eta;Entries;", kTH1F, {{50, -0.8, 0.8}});
+      registry.add("EtaMCParAllMCColl_Pion", "#eta from all MC particles in all MC collisions;#eta;Entries;", kTH1F, {{50, -0.8, 0.8}});
+      registry.add("EtaMCParAllMCColl_Kaon", "#eta from all MC particles in all MC collisions;#eta;Entries;", kTH1F, {{50, -0.8, 0.8}});
+      registry.add("EtaMCParAllMCColl_Proton", "#eta from all MC particles in all MC collisions;#eta;Entries;", kTH1F, {{50, -0.8, 0.8}});
+      registry.add("EtaMCParAllMCColl_Electron", "#eta from all MC particles in all MC collisions;#eta;Entries;", kTH1F, {{50, -0.8, 0.8}});
+      registry.add("PtPiToPosRapidity", ";Rapidity;Entries;", kTH1F, {axisPt});
+      registry.add("PtPiToNegRapidity", ";Rapidity;Entries;", kTH1F, {axisPt});
+      registry.add("PtKaToPosRapidity", ";Rapidity;Entries;", kTH1F, {axisPt});
+      registry.add("PtKaToNegRapidity", ";Rapidity;Entries;", kTH1F, {axisPt});
+      registry.add("PtPrToPosRapidity", ";Rapidity;Entries;", kTH1F, {axisPt});
+      registry.add("PtPrToNegRapidity", ";Rapidity;Entries;", kTH1F, {axisPt});
+
       registry.add("EtaMCParAllMCColl_Rest", "#eta from all MC particles in all MC collisions;#eta;Entries;", kTH1F, {{50, -10.0, 10.0}});
       registry.add("dcaVsPtPiDec", "Secondary pions from decays;#it{p}_{T} (GeV/#it{c});DCA_{xy} (cm);Centrality Perc.;", kTH3F, {axisPt, axisDCAxy, axisCent});
       registry.add("dcaVsPtPrDec", "Secondary protons from decays;#it{p}_{T} (GeV/#it{c});DCA_{xy} (cm);Centrality Perc.;", kTH3F, {axisPt, axisDCAxy, axisCent});
@@ -530,6 +549,11 @@ struct PiKpRAA {
       registry.add("PtPiVsCent_WithRecoEvt", "Generated Events With at least One Rec. Collision + Sel. criteria;;;", kTH2F, {axisPt, axisCent});
       registry.add("PtKaVsCent_WithRecoEvt", "Generated Events With at least One Rec. Collision + Sel. criteria;;;", kTH2F, {axisPt, axisCent});
       registry.add("PtPrVsCent_WithRecoEvt", "Generated Events With at least One Rec. Collision + Sel. criteria;;;", kTH2F, {axisPt, axisCent});
+
+      // DISTRIBUTIONS TO CORRECT
+      registry.add("PtPi_WithRecoEvt", "Pions from Gen. Evts W/At least One Rec. Coll + Sel. criteria;;;", kTH1F, {axisPt});
+      registry.add("PtKa_WithRecoEvt", "Kaons from Gen. Evts W/t least One Rec. Coll + Sel. criteria;;;", kTH1F, {axisPt});
+      registry.add("PtPr_WithRecoEvt", "Protons from Gen. Evts W/At least One Rec. Coll + Sel. criteria;;;", kTH1F, {axisPt});
 
       // DENOMINATOR OF THE ACCEPTANCE X EFFICIENCY (TRUE PT)
       registry.add("PtGenPiVsCent_WithRecoEvt", "Generated Events With at least One Rec. Collision + Sel. criteria;;;", kTH2F, {axisPt, axisCent});
@@ -632,6 +656,15 @@ struct PiKpRAA {
       registry.add("PtPiVsNchMC_HasFT0AndTVX_BestCollIdx", "Gen Evts W/best Coll Idx + FT0 Info & TVX triggered;;Gen. Nch;", kTH2F, {axisPt, axisNch});
       registry.add("PtKaVsNchMC_HasFT0AndTVX_BestCollIdx", "Gen Evts W/best Coll Idx + FT0 Info & TVX triggered;;Gen. Nch;", kTH2F, {axisPt, axisNch});
       registry.add("PtPrVsNchMC_HasFT0AndTVX_BestCollIdx", "Gen Evts W/best Coll Idx + FT0 Info & TVX triggered;;Gen. Nch;", kTH2F, {axisPt, axisNch});
+
+      for (int i = 0; i < KnEtaHists; ++i) {
+        pPiPrimaries[i] = registry.add<TH1>(Form("pPiPrimaries_%s", endingEta[i].c_str()), Form("%s;#it{p} (GeV/#it{c});Entries", latexEta[i].c_str()), kTH1F, {axisPt});
+        pKaPrimaries[i] = registry.add<TH1>(Form("pKaPrimaries_%s", endingEta[i].c_str()), Form("%s;#it{p} (GeV/#it{c});Entries", latexEta[i].c_str()), kTH1F, {axisPt});
+        pPrPrimaries[i] = registry.add<TH1>(Form("pPrPrimaries_%s", endingEta[i].c_str()), Form("%s;#it{p} (GeV/#it{c});Entries", latexEta[i].c_str()), kTH1F, {axisPt});
+        ptPiPrimaries[i] = registry.add<TH1>(Form("ptPiPrimaries_%s", endingEta[i].c_str()), Form("%s;#it{p}_{T} (GeV/#it{c});Entries", latexEta[i].c_str()), kTH1F, {axisPt});
+        ptKaPrimaries[i] = registry.add<TH1>(Form("ptKaPrimaries_%s", endingEta[i].c_str()), Form("%s;#it{p}_{T} (GeV/#it{c});Entries", latexEta[i].c_str()), kTH1F, {axisPt});
+        ptPrPrimaries[i] = registry.add<TH1>(Form("ptPrPrimaries_%s", endingEta[i].c_str()), Form("%s;#it{p}_{T} (GeV/#it{c});Entries", latexEta[i].c_str()), kTH1F, {axisPt});
+      }
 
       auto hMcCouter = registry.get<TH1>(HIST("EventCounterMC"));
       auto* xMcCounter = hMcCouter->GetXaxis();
@@ -1302,7 +1335,7 @@ struct PiKpRAA {
   PROCESS_SWITCH(PiKpRAA, processCalibrationAndV0s, "Process QA", true);
 
   Preslice<TracksMC> perCollision = aod::track::collisionId;
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   void processSignalLoss(aod::McCollisions::iterator const& mccollision, soa::SmallGroups<ColEvSelsMC> const& collisions, BCsRun3 const& /*bcs*/, aod::FT0s const& /*ft0s*/, aod::McParticles const& mcParticles, TracksMC const& tracksMC)
   {
@@ -1358,14 +1391,36 @@ struct PiKpRAA {
       }
 
       const float eta{particle.eta()};
+      const float pt{particle.pt()};
+      const bool toPosY{eta > KNeg0p1 && eta < KPos0p8 ? true : false};
+      const bool toNegY{eta > KNeg0p8 && eta < KPos0p1 ? true : false};
+
       registry.fill(HIST("EtaMCParAllMCColl"), eta);
 
       if (particle.pdgCode() == PDG_t::kPiPlus || particle.pdgCode() == PDG_t::kPiMinus) {
         registry.fill(HIST("EtaMCParAllMCColl_Pion"), eta);
+        if (toPosY) {
+          registry.fill(HIST("PtPiToPosRapidity"), pt);
+        }
+        if (toNegY) {
+          registry.fill(HIST("PtPiToNegRapidity"), pt);
+        }
       } else if (particle.pdgCode() == PDG_t::kKPlus || particle.pdgCode() == PDG_t::kKMinus) {
         registry.fill(HIST("EtaMCParAllMCColl_Kaon"), eta);
+        if (toPosY) {
+          registry.fill(HIST("PtKaToPosRapidity"), pt);
+        }
+        if (toNegY) {
+          registry.fill(HIST("PtKaToNegRapidity"), pt);
+        }
       } else if (particle.pdgCode() == PDG_t::kProton || particle.pdgCode() == PDG_t::kProtonBar) {
         registry.fill(HIST("EtaMCParAllMCColl_Proton"), eta);
+        if (toPosY) {
+          registry.fill(HIST("PtPrToPosRapidity"), pt);
+        }
+        if (toNegY) {
+          registry.fill(HIST("PtPrToNegRapidity"), pt);
+        }
       } else if (particle.pdgCode() == PDG_t::kElectron || particle.pdgCode() == PDG_t::kPositron) {
         registry.fill(HIST("EtaMCParAllMCColl_Electron"), eta);
       } else {
@@ -1408,6 +1463,8 @@ struct PiKpRAA {
     // DENOMINATOR OF THE SIGNAL LOSS: ALL MC EVENTS
     //---------------------------
     for (const auto& particle : mcParticles) {
+
+      // Eta selection
       if (particle.eta() < trackSelections.minEta || particle.eta() > trackSelections.maxEta) {
         continue;
       }
@@ -2146,19 +2203,7 @@ struct PiKpRAA {
           registry.fill(HIST("NclVsEtap"), track.eta(), track.tpcNClsFound());
           registry.fill(HIST("NclVsEtaPID"), track.eta(), track.tpcNClsPID());
           registry.fill(HIST("NclVsEtaPIDp"), track.eta(), track.tpcNClsPID());
-
-          // Rejects non-physical primary particle
-          if (!particle.isPhysicalPrimary()) {
-            continue;
-          }
-
-          // Selects particles based on their vertex creation
-          // This is added to reject loopers
-          const float vX{particle.vx()};
-          const float vY{particle.vy()};
-          if (std::hypot(vX, vY) > trackSelections.particleVtxSel) {
-            continue;
-          }
+          pTVsP[indexEta]->Fill(track.p(), track.pt());
 
           bool isPi{false};
           bool isKa{false};
@@ -2174,17 +2219,47 @@ struct PiKpRAA {
             continue;
           }
 
+          // DISTRIBUTIONS TO CORRECT
+          if (isPi && !isKa && !isPr) {
+            registry.fill(HIST("PtPi_WithRecoEvt"), track.pt());
+          }
+          if (isKa && !isPi && !isPr) {
+            registry.fill(HIST("PtKa_WithRecoEvt"), track.pt());
+          }
+          if (isPr && !isPi && !isKa) {
+            registry.fill(HIST("PtPr_WithRecoEvt"), track.pt());
+          }
+
+          // Rejects non-physical primary particle
+          if (!particle.isPhysicalPrimary()) {
+            continue;
+          }
+
+          // Selects particles based on their vertex creation
+          // This is added to reject loopers
+          const float vX{particle.vx()};
+          const float vY{particle.vy()};
+          if (std::hypot(vX, vY) > trackSelections.particleVtxSel) {
+            continue;
+          }
+
           if (isPi && !isKa && !isPr) {
             registry.fill(HIST("PtPiVsCent_WithRecoEvt"), track.pt(), centrality);       // NUMERATOR OF TRACKING EFFICIENCY
             registry.fill(HIST("PtGenPiVsCent_WithRecoEvt"), particle.pt(), centrality); // NUMERATOR OF TRACKING EFFICIENCY
+            pPiPrimaries[indexEta]->Fill(track.p());
+            ptPiPrimaries[indexEta]->Fill(track.pt());
           }
           if (isKa && !isPi && !isPr) {
             registry.fill(HIST("PtKaVsCent_WithRecoEvt"), track.pt(), centrality);
             registry.fill(HIST("PtGenKaVsCent_WithRecoEvt"), particle.pt(), centrality);
+            pKaPrimaries[indexEta]->Fill(track.p());
+            ptKaPrimaries[indexEta]->Fill(track.pt());
           }
           if (isPr && !isPi && !isKa) {
             registry.fill(HIST("PtPrVsCent_WithRecoEvt"), track.pt(), centrality);
             registry.fill(HIST("PtGenPrVsCent_WithRecoEvt"), particle.pt(), centrality);
+            pPrPrimaries[indexEta]->Fill(track.p());
+            ptPrPrimaries[indexEta]->Fill(track.pt());
           }
           registry.fill(HIST("PtResolution"), particle.pt(), (track.pt() - particle.pt()) / particle.pt());
         } // Loop over reconstructed tracks

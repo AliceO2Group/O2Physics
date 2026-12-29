@@ -57,6 +57,11 @@ o2physics_add_dpl_workflow(task-correlation-dstar-hadrons
                     PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
                     COMPONENT_NAME Analysis)
 
+o2physics_add_dpl_workflow(task-correlation-hf-hadrons-mc-gen
+                    SOURCES taskCorrelationHfHadronsMcGen.cxx
+                    PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
+                    COMPONENT_NAME Analysis)
+
 o2physics_add_dpl_workflow(task-correlation-hfe-hadrons
                     SOURCES taskCorrelationHfeHadrons.cxx
                     PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore

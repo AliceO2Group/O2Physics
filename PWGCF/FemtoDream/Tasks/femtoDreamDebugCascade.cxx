@@ -32,6 +32,7 @@
 #include <Framework/SliceCache.h>
 #include <Framework/runDataProcessing.h>
 
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
@@ -97,11 +98,11 @@ struct femtoDreamDebugCascade {
   HistogramRegistry EventRegistry{"Event", {}, OutputObjHandlingPolicy::AnalysisObject};
   HistogramRegistry CascadeRegistry{"FullCascQA", {}, OutputObjHandlingPolicy::AnalysisObject};
 
-  float massProton;
-  float massPion;
-  float massKaon;
-  float massLambda;
-  float massCompetingBach;
+  float massProton{};
+  float massPion{};
+  float massKaon{};
+  float massLambda{};
+  float massCompetingBach{};
 
   void init(InitContext&)
   {
@@ -161,7 +162,7 @@ struct femtoDreamDebugCascade {
 
         // Competing mass rejection
         if (ConfRejectCompetingMass) {
-          float invMassCompetingCasc;
+          float invMassCompetingCasc = NAN;
           if (part.sign() < 0) {
             invMassCompetingCasc = FemtoDreamMath::getInvMassCascade(posChild, massProton, negChild, massPion, bachChild, massCompetingBach, massLambda);
           } else {

@@ -294,7 +294,7 @@ struct TOFSupport : o2::framework::ServicePlugin {
         auto* wrapper = new o2::pid::tof::TOFResponse();
         auto* ptr = new o2::pid::tof::TOFResponseImpl();
         wrapper->setInstance(ptr);
-        return ServiceHandle{TypeIdHelpers::uniqueId<o2::pid::tof::TOFResponse>(), wrapper, ServiceKind::Serial, "database-pdg"};
+        return ServiceHandle{.hash = TypeIdHelpers::uniqueId<o2::pid::tof::TOFResponse>(), .instance = wrapper, .kind = ServiceKind::Serial, .name = "database-pdg"};
       },
       .configure = CommonServices::noConfiguration(),
       .exit = [](ServiceRegistryRef, void* service) {

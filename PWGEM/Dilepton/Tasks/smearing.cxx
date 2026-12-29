@@ -128,7 +128,7 @@ struct ApplySmearing {
   MomentumSmearer smearer_Electron;
   MomentumSmearer smearer_StandaloneMuon;
   MomentumSmearer smearer_GlobalMuon;
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
   int mRunNumber{0};
 
   void init(InitContext&)

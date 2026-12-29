@@ -57,7 +57,7 @@ DECLARE_SOA_TABLE(Rho, "AOD", "RHO",
 struct SGTwoPiAnalyzer {
   Produces<aod::Rho> rhoByRun;
   SGSelector sgSelector;
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
   Configurable<float> FV0_cut{"FV0", 50., "FV0A threshold"};
   Configurable<float> FT0A_cut{"FT0A", 150., "FT0A threshold"};
   Configurable<float> FT0C_cut{"FT0C", 50., "FT0C threshold"};

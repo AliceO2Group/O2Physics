@@ -52,16 +52,22 @@
 #include <Math/Vector3Dfwd.h>
 #include <Math/Vector4D.h> // IWYU pragma: keep (do not replace with Math/Vector4Dfwd.h)
 #include <Math/Vector4Dfwd.h>
+#include <TH1.h>
+#include <TH3.h>
+#include <THnSparse.h>
 #include <TPDGCode.h>
 #include <TRandom3.h>
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <numeric>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 using namespace o2;
@@ -223,13 +229,46 @@ struct HfTaskCharmPolarisation {
   /// Monitoring of phi Euler angle
   Configurable<bool> activateTHnEulerPhiMonitor{"activateTHnEulerPhiMonitor", false, "Flag to switch on the monitoring THnSparse vs. Euler angle phi (Lc -> pKpi)"};
 
-  /// Application of rapidity cut for reconstructed candidates
-  Configurable<float> rapidityCut{"rapidityCut", 999.f, "Max. value of reconstructed candidate rapidity (abs. value)"};
+  struct : ConfigurableGroup {
+    Configurable<float> rapidityCut{"rapidityCut", 999.f, "Max. value of reconstructed candidate rapidity (abs. value)"};
+    Configurable<float> ptMinLcPol{"ptMinLcPol", 1.f, "Minimum Lc transverse momentum"};
+    Configurable<float> ptMaxLcPol{"ptMaxLcPol", 12.f, "Maximum Lc transverse momentum"};
+    Configurable<float> etaMaxProtonLcPol{"etaMaxProtonLcPol", 0.8f, "Maximum absolute proton pseudorapidity"};
+    Configurable<float> etaMaxPionLcPol{"etaMaxPionLcPol", 0.8f, "Maximum absolute K0S daughter pseudorapidity"};
+    Configurable<float> yMaxK0sLcPol{"yMaxK0sLcPol", 0.8f, "Maximum absolute K0S rapidity"};
+    Configurable<float> massWindowK0sLcPol{"massWindowK0sLcPol", 0.015f, "Maximum absolute K0S mass deviation in GeV/c2"};
+    Configurable<float> massVetoLambdaLcPol{"massVetoLambdaLcPol", 0.002f, "Lambda and anti-Lambda mass veto window in GeV/c2"};
+    Configurable<bool> usePdgMassForLcLongBoost{"usePdgMassForLcLongBoost", false, "Use the PDG Lc mass for the longitudinal polarisation boost"};
+
+    // Longitudinal polarisation corrections.
+    Configurable<bool> applyLcLongResolutionCorr{"applyLcLongResolutionCorr", false, "Apply FT0C event-plane resolution correction"};
+    Configurable<bool> applyLcLongAcceptanceCorr{"applyLcLongAcceptanceCorr", false, "Apply Lc longitudinal angular acceptance correction"};
+    Configurable<std::string> ccdbPathLcLongResolution{"ccdbPathLcLongResolution", "", "CCDB path of the FT0C resolution TH1D"};
+    Configurable<std::string> ccdbPathLcLongAcceptancePlus{"ccdbPathLcLongAcceptancePlus", "", "CCDB path of the Lc+ acceptance TH3D (pt,y,centrality)"};
+    Configurable<std::string> ccdbPathLcLongAcceptanceMinus{"ccdbPathLcLongAcceptanceMinus", "", "CCDB path of the anti-Lc acceptance TH3D (pt,y,centrality)"};
+
+    // Optional longitudinal polarisation histograms.
+    Configurable<bool> fillLcLongRawWithCorrections{"fillLcLongRawWithCorrections", false, "Also fill raw polarisation when corrections are enabled"};
+    Configurable<bool> fillLcLongAcceptance{"fillLcLongAcceptance", true, "Fill cos squared theta acceptance calibration"};
+    Configurable<bool> fillLcLongSignedCosTheta{"fillLcLongSignedCosTheta", false, "Fill signed cos theta acceptance QA"};
+    Configurable<bool> fillLcLongDifferential{"fillLcLongDifferential", false, "Fill polarisation versus event-plane-relative azimuth"};
+    Configurable<bool> fillLcLongAcceptanceVsPsi{"fillLcLongAcceptanceVsPsi", false, "Fill azimuth-dependent acceptance QA"};
+    Configurable<bool> fillLcLongNullCos{"fillLcLongNullCos", false, "Fill orthogonal cosine null test"};
+
+    // Optional event-level QA and resolution.
+    Configurable<bool> fillLcLongEventQA{"fillLcLongEventQA", true, "Fill centrality event-selection QA"};
+    Configurable<bool> fillLcLongQvecQA{"fillLcLongQvecQA", false, "Fill Q-vector distributions and calibration moments"};
+    Configurable<bool> fillLcLongShiftQA{"fillLcLongShiftQA", false, "Fill residual event-plane Fourier moments"};
+    Configurable<int> lcLongMaxShiftOrder{"lcLongMaxShiftOrder", 10, "Maximum residual shift harmonic order"};
+    Configurable<bool> fillLcLongResolutionProfiles{"fillLcLongResolutionProfiles", true, "Fill three-subevent resolution profiles"};
+  } lcPolCuts;
 
   SliceCache cache;
   EventPlaneHelper epHelper; // event plane helper
   HfEventSelection hfEvSel;  // event selection and monitoring
   o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  // Runs excluded because of missing longpolarisation corrections.
+  std::unordered_set<int> lcLongRunsWithoutCorrections;
 
   using CollisionsWithMcLabels = soa::SmallGroups<soa::Join<aod::Collisions, aod::EvSels, aod::PVMults, aod::McCollisionLabels>>;
   using CollisionsWithMcLabelsAndCent = soa::SmallGroups<soa::Join<aod::Collisions, aod::EvSels, aod::PVMults, aod::McCollisionLabels, aod::CentFT0Ms, aod::CentFT0Cs>>;
@@ -285,13 +324,26 @@ struct HfTaskCharmPolarisation {
   ConfigurableAxis configThnAxisInvMass{"configThnAxisInvMass", {200, 0.139f, 0.179f}, "#it{M} (GeV/#it{c}^{2})"}; // o2-linter: disable=pdg/explicit-mass (false positive)
   ConfigurableAxis configThnAxisPt{"configThnAxisPt", {100, 0.f, 100.f}, "#it{p}_{T} (GeV/#it{c})"};
   ConfigurableAxis configThnAxisY{"configThnAxisY", {20, -1.f, 1.f}, "#it{y}"};
-  ConfigurableAxis configThnAxisCosThetaStarHelicity{"configThnAxisCosThetaStarHelicity", {20, -1.f, 1.f}, "cos(#vartheta_{helicity})"};
-  ConfigurableAxis configThnAxisCosThetaStarProduction{"configThnAxisCosThetaStarProduction", {20, -1.f, 1.f}, "cos(#vartheta_{production})"};
-  ConfigurableAxis configThnAxisCosThetaStarRandom{"configThnAxisCosThetaStarRandom", {20, -1.f, 1.f}, "cos(#vartheta_{random})"};
-  ConfigurableAxis configThnAxisCosThetaStarBeam{"configThnAxisCosThetaStarBeam", {20, -1.f, 1.f}, "cos(#vartheta_{beam})"};
-  ConfigurableAxis configThnAxisCosThetaStarEP{"configThnAxisCosThetaStarEP", {20, -1.f, 1.f}, "cos(#vartheta_{EP})"};
-  ConfigurableAxis configThnAxisCosPhiStarEP{"configThnAxisCosPhiStarEP", {100, -1.f, 1.f}, "cos(2#varphi_{EP})"};
-  ConfigurableAxis configThnAxisCosSqThetaStarEP{"configThnAxisCosSqThetaStarEP", {100, 0., 1.f}, "cos^{2}(#vartheta_{EP})"};
+  struct : ConfigurableGroup {
+    ConfigurableAxis configThnAxisCosThetaStarHelicity{"configThnAxisCosThetaStarHelicity", {20, -1.f, 1.f}, "cos(#vartheta_{helicity})"};
+    ConfigurableAxis configThnAxisCosThetaStarProduction{"configThnAxisCosThetaStarProduction", {20, -1.f, 1.f}, "cos(#vartheta_{production})"};
+    ConfigurableAxis configThnAxisCosThetaStarRandom{"configThnAxisCosThetaStarRandom", {20, -1.f, 1.f}, "cos(#vartheta_{random})"};
+    ConfigurableAxis configThnAxisCosThetaStarBeam{"configThnAxisCosThetaStarBeam", {20, -1.f, 1.f}, "cos(#vartheta_{beam})"};
+    ConfigurableAxis configThnAxisCosThetaStarEP{"configThnAxisCosThetaStarEP", {20, -1.f, 1.f}, "cos(#vartheta_{EP})"};
+    ConfigurableAxis configThnAxisCosPhiStarEP{"configThnAxisCosPhiStarEP", {100, -1.f, 1.f}, "cos(2#varphi_{EP})"};
+    ConfigurableAxis configThnAxisCosSqThetaStarEP{"configThnAxisCosSqThetaStarEP", {100, 0., 1.f}, "cos^{2}(#vartheta_{EP})"};
+    ConfigurableAxis configThnAxisLcLongPzs2{"configThnAxisLcLongPzs2", {401, -1.f, 1.f}, "Raw longitudinal polarisation moment"};
+    ConfigurableAxis configThnAxisLcLongCosTheta{"configThnAxisLcLongCosTheta", {201, -1.f, 1.f}, "Signed proton cos(theta*)"};
+    ConfigurableAxis configThnAxisLcLongCos2Theta{"configThnAxisLcLongCos2Theta", {100, 0.f, 1.f}, "Proton cos squared(theta*)"};
+    ConfigurableAxis configThnAxisLcLongPsiDiff{"configThnAxisLcLongPsiDiff", {24, 0.f, o2::constants::math::TwoPI}, "2(phi-Psi2)"};
+
+    ConfigurableAxis configThnAxisLcLongCorrected{"configThnAxisLcLongCorrected", {4001, -20.f, 20.f}, "Corrected longitudinal estimator before division by alpha"};
+    ConfigurableAxis configThnAxisLcLongResoCent{"configThnAxisLcLongResoCent", {100, 0.f, 100.f}, "Lc resolution profile centrality"};
+    ConfigurableAxis configThnAxisLcLongQACent{"configThnAxisLcLongQACent", {20, 0.f, 100.f}, "Lc event-plane QA centrality"};
+    ConfigurableAxis configThnAxisLcLongQ{"configThnAxisLcLongQ", {400, -2.f, 2.f}, "Lc Q-vector component QA"};
+    ConfigurableAxis configThnAxisLcLongPsi{"configThnAxisLcLongPsi", {120, -o2::constants::math::PIHalf, o2::constants::math::PIHalf}, "Lc event-plane angle QA"};
+  } angularAxes;
+
   ConfigurableAxis configThnAxisMlBkg{"configThnAxisMlBkg", {100, 0.f, 1.f}, "ML bkg"};
   ConfigurableAxis configThnAxisInvMassD0{"configThnAxisInvMassD0", {250, 1.65f, 2.15f}, "#it{M}(D^{0}) (GeV/#it{c}^{2})"};                           // only for D*+
   ConfigurableAxis configThnAxisInvMassKPiLc{"configThnAxisInvMassKPiLc", {120, 0.65f, 1.25f}, "#it{M}(K#pi) from #Lambda_{c}^{+} (GeV/#it{c}^{2})"}; // only for Lc+->pKpi
@@ -308,10 +360,75 @@ struct HfTaskCharmPolarisation {
 
   HistogramRegistry registry{"registry", {}};
 
+  /// Check the common reconstructed Lc -> pK0S
+  /// selections for polarisation in PbPb.
+  template <typename TCandidate>
+  bool passesLcToPK0SPolSelection(TCandidate const& candidate)
+  {
+    const auto ptLc = candidate.pt();
+    const auto yLc = HfHelper::yLc(candidate);
+
+    // Lc kinematic acceptance
+    if (!std::isfinite(ptLc) ||
+        !std::isfinite(yLc) ||
+        ptLc < lcPolCuts.ptMinLcPol ||
+        ptLc >= lcPolCuts.ptMaxLcPol ||
+        std::abs(yLc) >= lcPolCuts.rapidityCut) {
+      return false;
+    }
+
+    // Proton pseudorapidity
+    const auto etaProton = RecoDecay::eta(std::array{candidate.pxProng0(), candidate.pyProng0(), candidate.pzProng0()});
+    // Positive pion pseudorapidity
+    const auto etaPionPos = RecoDecay::eta(std::array{candidate.pxpos(), candidate.pypos(), candidate.pzpos()});
+    // Negative pion pseudorapidity
+    const auto etaPionNeg = RecoDecay::eta(std::array{candidate.pxneg(), candidate.pyneg(), candidate.pzneg()});
+    // K0S rapidity
+    const auto yK0s = RecoDecay::y(candidate.pVectorProng1(), MassK0Short);
+
+    // Charged-daughter and K0S acceptance
+    if (!std::isfinite(etaProton) ||
+        !std::isfinite(etaPionPos) ||
+        !std::isfinite(etaPionNeg) ||
+        !std::isfinite(yK0s) ||
+        std::abs(etaProton) >= lcPolCuts.etaMaxProtonLcPol ||
+        std::abs(etaPionPos) >= lcPolCuts.etaMaxPionLcPol ||
+        std::abs(etaPionNeg) >= lcPolCuts.etaMaxPionLcPol ||
+        std::abs(yK0s) >= lcPolCuts.yMaxK0sLcPol) {
+      return false;
+    }
+
+    // V0 invariant masses
+    const auto massK0s = candidate.mK0Short();
+    const auto massLambda = candidate.mLambda();
+    const auto massAntiLambda = candidate.mAntiLambda();
+
+    if (!std::isfinite(massK0s) ||
+        !std::isfinite(massLambda) ||
+        !std::isfinite(massAntiLambda) ||
+        massK0s < 0.f ||
+        massLambda < 0.f ||
+        massAntiLambda < 0.f) {
+      return false;
+    }
+
+    // K0S mass selection
+    if (std::abs(massK0s - MassK0Short) > lcPolCuts.massWindowK0sLcPol) {
+      return false;
+    }
+
+    // Lambda and anti-Lambda rejection
+    if (std::abs(massLambda - MassLambda0) < lcPolCuts.massVetoLambdaLcPol || std::abs(massAntiLambda - MassLambda0) < lcPolCuts.massVetoLambdaLcPol) {
+      return false;
+    }
+
+    return true;
+  }
+
   void init(InitContext&)
   {
     /// check process functions
-    std::array<int, 17> processes = {doprocessDstar, doprocessDstarWithMl, doprocessLcToPKPi, doprocessLcToPKPiWithMl, doprocessDstarMc, doprocessDstarMcWithMl, doprocessLcToPKPiMc, doprocessLcToPKPiMcWithMl, doprocessLcToPKPiBackgroundMcWithMl, doprocessDstarInPbPb, doprocessDstarWithMlInPbPb, doprocessDstarMcInPbPb, doprocessDstarMcWithMlInPbPb, doprocessLcToPK0S, doprocessLcToPK0SWithMl, doprocessLcToPK0SMc, doprocessLcToPK0SMcWithMl};
+    std::array<int, 19> processes = {doprocessDstar, doprocessDstarWithMl, doprocessLcToPKPi, doprocessLcToPKPiWithMl, doprocessDstarMc, doprocessDstarMcWithMl, doprocessLcToPKPiMc, doprocessLcToPKPiMcWithMl, doprocessLcToPKPiBackgroundMcWithMl, doprocessDstarInPbPb, doprocessDstarWithMlInPbPb, doprocessDstarMcInPbPb, doprocessDstarMcWithMlInPbPb, doprocessLcToPK0S, doprocessLcToPK0SWithMl, doprocessLcToPK0SMc, doprocessLcToPK0SMcWithMl, doprocessLcToPK0SInPbPb, doprocessLcToPK0SWithMlInPbPb};
     const int nProcesses = std::accumulate(processes.begin(), processes.end(), 0);
     if (nProcesses > 1) {
       LOGP(fatal, "Only one process function should be enabled at a time, please check your configuration");
@@ -319,9 +436,38 @@ struct HfTaskCharmPolarisation {
       LOGP(fatal, "No process function enabled");
     }
 
+    const bool isLcPbPbData = doprocessLcToPK0SInPbPb || doprocessLcToPK0SWithMlInPbPb;
+
+    if (isLcPbPbData) {
+
+      if (centralityMin.value < 0 || centralityMax.value > 100 || centralityMin.value >= centralityMax.value) {
+        LOGP(fatal, "Invalid Lc longitudinal centrality selection.");
+      }
+      if (lcPolCuts.applyLcLongResolutionCorr && lcPolCuts.ccdbPathLcLongResolution.value.empty()) {
+        LOGP(fatal, "Lc resolution correction requested without a CCDB path.");
+      }
+      if (lcPolCuts.applyLcLongAcceptanceCorr && (lcPolCuts.ccdbPathLcLongAcceptancePlus.value.empty() || lcPolCuts.ccdbPathLcLongAcceptanceMinus.value.empty())) {
+        LOGP(fatal, "Lc acceptance correction requested without both CCDB paths.");
+      }
+      if (lcPolCuts.applyLcLongResolutionCorr && lcPolCuts.applyLcLongAcceptanceCorr && (lcPolCuts.ccdbPathLcLongResolution.value == lcPolCuts.ccdbPathLcLongAcceptancePlus.value || lcPolCuts.ccdbPathLcLongResolution.value == lcPolCuts.ccdbPathLcLongAcceptanceMinus.value)) {
+        LOGP(fatal, "Resolution and acceptance must use different CCDB paths.");
+      }
+
+      if (qVecDetector.value != charm_polarisation::QvecEstimator::FT0C || centEstimator.value != CentralityEstimator::FT0C) {
+        LOGP(fatal, "The initial Lc PbPb implementation requires FT0C event plane and FT0C centrality.");
+      }
+      if (nBkgRotations > 0) {
+        LOGP(fatal, "Background rotation is not supported for Lc to pK0S PbPb polarisation.");
+      }
+
+      if (activateTHnSparseCosThStarHelicity || activateTHnSparseCosThStarProduction || activateTHnSparseCosThStarBeam || activateTHnSparseCosThStarRandom || activateTHnSparseCosThStarEP || activateTHnSparsePhiAndCosSqStarEP || activateTHnEulerPhiMonitor) {
+        LOGP(fatal, "Disable the original angular histogram modes when running Lc longitudinal polarisation in PbPb.");
+      }
+    }
+
     /// check output THnSparses
     std::array<int, 5> sparses = {activateTHnSparseCosThStarHelicity, activateTHnSparseCosThStarProduction, activateTHnSparseCosThStarBeam, activateTHnSparseCosThStarRandom, activateTHnSparseCosThStarEP};
-    if (std::accumulate(sparses.begin(), sparses.end(), 0) == 0) {
+    if (std::accumulate(sparses.begin(), sparses.end(), 0) == 0 && !isLcPbPbData) {
       LOGP(fatal, "No output THnSparses enabled");
     } else {
       if (activateTHnSparseCosThStarHelicity) {
@@ -357,15 +503,15 @@ struct HfTaskCharmPolarisation {
     const AxisSpec thnAxisInvMassKPiLc{configThnAxisInvMassKPiLc, "#it{M}(K#pi) from #Lambda_{c}^{+} (GeV/#it{c}^{2})"};
     const AxisSpec thnAxisPt{configThnAxisPt, "#it{p}_{T} (GeV/#it{c})"};
     const AxisSpec thnAxisY{configThnAxisY, "#it{y}"};
-    const AxisSpec thnAxisCosThetaStarHelicity{configThnAxisCosThetaStarHelicity, "cos(#vartheta_{helicity})"};
-    const AxisSpec thnAxisCosThetaStarProduction{configThnAxisCosThetaStarProduction, "cos(#vartheta_{production})"};
-    const AxisSpec thnAxisCosThetaStarRandom{configThnAxisCosThetaStarRandom, "cos(#vartheta_{random})"};
-    const AxisSpec thnAxisCosThetaStarBeam{configThnAxisCosThetaStarBeam, "cos(#vartheta_{beam})"};
+    const AxisSpec thnAxisCosThetaStarHelicity{angularAxes.configThnAxisCosThetaStarHelicity, "cos(#vartheta_{helicity})"};
+    const AxisSpec thnAxisCosThetaStarProduction{angularAxes.configThnAxisCosThetaStarProduction, "cos(#vartheta_{production})"};
+    const AxisSpec thnAxisCosThetaStarRandom{angularAxes.configThnAxisCosThetaStarRandom, "cos(#vartheta_{random})"};
+    const AxisSpec thnAxisCosThetaStarBeam{angularAxes.configThnAxisCosThetaStarBeam, "cos(#vartheta_{beam})"};
     std::string hAxisName = "Rotated cos(#vartheta_{EP}) with" + std::to_string(axisRotationAngle) + " rad";
-    const AxisSpec thnAxisCosThetaStarEP{configThnAxisCosThetaStarEP, activateAxisRotation ? hAxisName.c_str() : "cos(#vartheta_{EP})"}; // reaction plane
+    const AxisSpec thnAxisCosThetaStarEP{angularAxes.configThnAxisCosThetaStarEP, activateAxisRotation ? hAxisName.c_str() : "cos(#vartheta_{EP})"}; // reaction plane
     // const AxisSpec thnAxisCosThetaStarEP{configThnAxisCosThetaStarEP, "cos(#vartheta_{EP})"}; // reaction plane
-    const AxisSpec thnAxisCosPhiStarEP{configThnAxisCosPhiStarEP, "cos(2#varphi_{EP})"};              // reaction plane
-    const AxisSpec thnAxisCosSqThetaStarEP{configThnAxisCosSqThetaStarEP, "cos^{2}(#vartheta_{EP})"}; // reaction plane
+    const AxisSpec thnAxisCosPhiStarEP{angularAxes.configThnAxisCosPhiStarEP, "cos(2#varphi_{EP})"};              // reaction plane
+    const AxisSpec thnAxisCosSqThetaStarEP{angularAxes.configThnAxisCosSqThetaStarEP, "cos^{2}(#vartheta_{EP})"}; // reaction plane
     const AxisSpec thnAxisMlBkg{configThnAxisMlBkg, "ML bkg"};
     const AxisSpec thnAxisMlNonPrompt{configThnAxisMlNonPrompt, "ML non-prompt"};
     const AxisSpec thnAxisIsRotatedCandidate{2, -0.5f, 1.5f, "rotated bkg"};
@@ -388,11 +534,136 @@ struct HfTaskCharmPolarisation {
     minInvMass = invMassBins.front();
     maxInvMass = invMassBins.back();
 
+    // Histograms for longitudinal Lc polarisation in PbPb
+    // Observable-axis sparse histograms for
+    // longitudinal Lc polarisation in PbPb.
+    if (isLcPbPbData) {
+
+      if (minInvMass >= MassLambdaCPlus || maxInvMass <= MassLambdaCPlus) {
+        LOGP(fatal, "Configure an invariant-mass axis containing the nominal Lc mass.");
+      }
+
+      // Check coverage of the selected physics phase space.
+      auto coversRange = [](const AxisSpec& axis, double lower, double upper) {
+        return axis.binEdges.size() >= 2 && axis.binEdges.front() <= lower && axis.binEdges.back() >= upper;
+      };
+      if (!coversRange(thnAxisCentrality, centralityMin.value, centralityMax.value)) {
+        LOGP(fatal, "Lc physics centrality axis does not cover the selected interval.");
+      }
+      if (!std::isfinite(lcPolCuts.ptMinLcPol.value) || !std::isfinite(lcPolCuts.ptMaxLcPol.value) || lcPolCuts.ptMinLcPol.value < 0.f || lcPolCuts.ptMinLcPol.value >= lcPolCuts.ptMaxLcPol.value ||
+          !coversRange(thnAxisPt, lcPolCuts.ptMinLcPol.value, lcPolCuts.ptMaxLcPol.value)) {
+        LOGP(fatal, "Invalid Lc pt selection or insufficient histogram coverage.");
+      }
+      if (!std::isfinite(lcPolCuts.rapidityCut.value) || lcPolCuts.rapidityCut.value <= 0.f) {
+        LOGP(fatal, "Invalid Lc rapidity selection.");
+      }
+      const bool needsRapidityAxis = lcPolCuts.fillLcLongAcceptance || lcPolCuts.fillLcLongSignedCosTheta || lcPolCuts.fillLcLongAcceptanceVsPsi;
+      if (needsRapidityAxis && !coversRange(thnAxisY, -lcPolCuts.rapidityCut.value, lcPolCuts.rapidityCut.value)) {
+        LOGP(fatal, "Lc acceptance rapidity axis does not cover the selected rapidity range.");
+      }
+
+      const AxisSpec axisPzs2{angularAxes.configThnAxisLcLongPzs2, "cos(#theta^{*}) sin(2(#varphi-#Psi_{2}))"};
+      const AxisSpec axisCosTheta{angularAxes.configThnAxisLcLongCosTheta, "cos(#theta^{*})"};
+      const AxisSpec axisCos2Theta{angularAxes.configThnAxisLcLongCos2Theta, "cos^{2}(#theta^{*})"};
+      const AxisSpec axisPsiDiff{angularAxes.configThnAxisLcLongPsiDiff, "2(#varphi-#Psi_{2})"};
+      const AxisSpec axisNullCos{angularAxes.configThnAxisLcLongPzs2, "cos(#theta^{*}) cos(2(#varphi-#Psi_{2}))"};
+      if (!coversRange(axisPzs2, -1., 1.) || !coversRange(axisCosTheta, -1., 1.) || !coversRange(axisCos2Theta, 0., 1.) || !coversRange(axisPsiDiff, 0., o2::constants::math::TwoPI)) {
+        LOGP(fatal, "Lc angular axes must cover their full physical domains.");
+      }
+      if (doprocessLcToPK0SWithMlInPbPb && (!coversRange(thnAxisMlBkg, 0., 1.) || !coversRange(thnAxisMlNonPrompt, 0., 1.))) {
+        LOGP(fatal, "Lc ML histogram axes must cover the full score range.");
+      }
+      auto addLongHist = [&](const char* name,
+                             const char* title,
+                             std::vector<AxisSpec> axes) {
+        if (doprocessLcToPK0SWithMlInPbPb) {
+          axes.push_back(thnAxisMlBkg);
+          axes.push_back(thnAxisMlNonPrompt);
+        }
+
+        registry.add(name, title, HistType::kTHnSparseF, axes);
+      };
+
+      const bool applyCorrections = lcPolCuts.applyLcLongResolutionCorr || lcPolCuts.applyLcLongAcceptanceCorr;
+      const bool fillRaw = !applyCorrections || lcPolCuts.fillLcLongRawWithCorrections;
+      // Raw longitudinal polarisation.
+      if (fillRaw) {
+        addLongHist("hLcLongPzs2Raw", "Raw longitudinal polarisation moment", {thnAxisCentrality, thnAxisCharge, thnAxisPt, thnAxisInvMass, axisPzs2});
+
+        if (lcPolCuts.fillLcLongDifferential) {
+          addLongHist("hLcLongPzVsPsiRaw", "Raw longitudinal polarisation versus event plane", {thnAxisCentrality, thnAxisCharge, thnAxisPt, thnAxisInvMass, axisCosTheta, axisPsiDiff});
+        }
+      }
+      // Acceptance calibration.
+      if (lcPolCuts.fillLcLongAcceptance) {
+        addLongHist("hLcLongCos2Theta", "Angular acceptance", {thnAxisCentrality, thnAxisCharge, thnAxisY, thnAxisPt, thnAxisInvMass, axisCos2Theta});
+      }
+      // Signed angular distribution.
+      if (lcPolCuts.fillLcLongSignedCosTheta) {
+        addLongHist("hLcLongCosTheta", "Signed proton angular distribution", {thnAxisCentrality, thnAxisCharge, thnAxisY, thnAxisPt, thnAxisInvMass, axisCosTheta});
+      }
+      // Azimuth-dependent acceptance.
+      if (lcPolCuts.fillLcLongAcceptanceVsPsi) {
+        addLongHist("hLcLongCos2ThetaVsPsi", "Angular acceptance versus event plane", {thnAxisCentrality, thnAxisCharge, thnAxisY, thnAxisPt, thnAxisInvMass, axisCos2Theta, axisPsiDiff});
+      }
+      // Orthogonal null test.
+      if (lcPolCuts.fillLcLongNullCos) {
+        addLongHist("hLcLongNullCos", "Orthogonal cosine moment", {thnAxisCentrality, thnAxisCharge, thnAxisPt, thnAxisInvMass, axisNullCos});
+      }
+      // Corrected longitudinal polarisation.
+      if (applyCorrections) {
+        const AxisSpec axisCorrected{angularAxes.configThnAxisLcLongCorrected, "Corrected angular estimator before division by #alpha"};
+        addLongHist("hLcLongPzs2", "Corrected longitudinal Fourier estimator", {thnAxisCentrality, thnAxisCharge, thnAxisPt, thnAxisInvMass, axisCorrected});
+        if (lcPolCuts.fillLcLongDifferential) {
+          addLongHist("hLcLongPzVsPsi", "Corrected longitudinal estimator versus event plane", {thnAxisCentrality, thnAxisCharge, thnAxisPt, thnAxisInvMass, axisCorrected, axisPsiDiff});
+        }
+      }
+
+      // Event-level QA and resolution always use 1% centrality bins.
+      const AxisSpec axisQACent{angularAxes.configThnAxisLcLongQACent, "centrality (%)"};
+      const AxisSpec axisResoCent{angularAxes.configThnAxisLcLongResoCent, "centrality (%)"};
+      const AxisSpec axisDetector{3, -0.5, 2.5, "0=FT0C, 1=TPC+, 2=TPC-"};
+      const AxisSpec axisQ{angularAxes.configThnAxisLcLongQ, "Q_{2} component"};
+      const AxisSpec axisPsi{angularAxes.configThnAxisLcLongPsi, "#Psi_{2}"};
+      if (lcPolCuts.fillLcLongEventQA) {
+        registry.add("lcLongQA/hCentBeforeEvSel", "Centrality before event selection", HistType::kTH1D, {axisQACent});
+        registry.add("lcLongQA/hCentAfterEvSel", "Centrality before Q-vector selection", HistType::kTH1D, {axisQACent});
+        registry.add("lcLongQA/hCentAfterFT0C", "Centrality with valid FT0C", HistType::kTH1D, {axisQACent});
+        registry.add("lcLongQA/hCentAfterAllQ", "Centrality with valid FT0C and TPC subevents", HistType::kTH1D, {axisQACent});
+      }
+      if (lcPolCuts.fillLcLongQvecQA) {
+        registry.add("lcLongQA/hQx", "Qx distribution", HistType::kTH3F, {axisQACent, axisDetector, axisQ});
+        registry.add("lcLongQA/hQy", "Qy distribution", HistType::kTH3F, {axisQACent, axisDetector, axisQ});
+        registry.add("lcLongQA/hPsi2", "Event-plane distribution", HistType::kTH3F, {axisQACent, axisDetector, axisPsi});
+        registry.add("lcLongQA/pMeanQx", "Mean Qx", HistType::kTProfile2D, {axisQACent, axisDetector});
+        registry.add("lcLongQA/pMeanQy", "Mean Qy", HistType::kTProfile2D, {axisQACent, axisDetector});
+        registry.add("lcLongQA/pMeanQx2", "Mean Qx squared", HistType::kTProfile2D, {axisQACent, axisDetector});
+        registry.add("lcLongQA/pMeanQy2", "Mean Qy squared", HistType::kTProfile2D, {axisQACent, axisDetector});
+        registry.add("lcLongQA/pMeanQxQy", "Mean Qx Qy", HistType::kTProfile2D, {axisQACent, axisDetector});
+      }
+      if (lcPolCuts.fillLcLongShiftQA) {
+        if (lcPolCuts.lcLongMaxShiftOrder.value < 1) {
+          LOGP(fatal, "Lc shift QA requires at least one harmonic order.");
+        }
+        const AxisSpec axisShiftOrder{lcPolCuts.lcLongMaxShiftOrder.value, 0.5, lcPolCuts.lcLongMaxShiftOrder.value + 0.5, "k"};
+        registry.add("lcLongQA/pShiftSin", "Residual sin(2k Psi2)", HistType::kTProfile3D, {axisQACent, axisDetector, axisShiftOrder});
+        registry.add("lcLongQA/pShiftCos", "Residual cos(2k Psi2)", HistType::kTProfile3D, {axisQACent, axisDetector, axisShiftOrder});
+      }
+      if (lcPolCuts.fillLcLongResolutionProfiles) {
+        if (axisResoCent.binEdges.front() > centralityMin.value || axisResoCent.binEdges.back() < centralityMax.value) {
+          LOGP(fatal, "Lc resolution profile axis must cover the selected centrality range.");
+        }
+        registry.add("lcLongQA/pResoFT0CTPCpos", "Mean cos(2(PsiFT0C-PsiTPC+))", HistType::kTProfile, {axisResoCent});
+        registry.add("lcLongQA/pResoFT0CTPCneg", "Mean cos(2(PsiFT0C-PsiTPC-))", HistType::kTProfile, {axisResoCent});
+        registry.add("lcLongQA/pResoTPCposTPCneg", "Mean cos(2(PsiTPC+-PsiTPC-))", HistType::kTProfile, {axisResoCent});
+      }
+    }
+
     registry.add("hNumPvContributorsAll", "Number of PV contributors for all events ;num. PV contributors; counts", HistType::kTH1D, {thnAxisNumPvContributors});
     registry.add("hNumPvContributorsCand", "Number of PV contributors for events with candidates;num. PV contributors; counts", HistType::kTH1D, {thnAxisNumPvContributors});
     registry.add("hNumPvContributorsCandInMass", "Number of PV contributors for events with candidates in the signal region;num. PV contributors; counts", HistType::kTH1D, {thnAxisNumPvContributors});
-    if (doprocessDstarInPbPb || doprocessDstarMcInPbPb || doprocessDstarWithMlInPbPb || doprocessDstarMcWithMlInPbPb) {
-      registry.add("hCentrality", "Centrality distribution for D*+ candidates;centrality (%); counts", HistType::kTH1D, {thnAxisCentrality});
+    if (doprocessDstarInPbPb || doprocessDstarMcInPbPb || doprocessDstarWithMlInPbPb || doprocessDstarMcWithMlInPbPb || isLcPbPbData) {
+      registry.add("hCentrality", "Centrality distribution for D*+ Or Lc candidates;centrality (%); counts", HistType::kTH1D, {thnAxisCentrality});
     }
 
     if (activateTHnSparseCosThStarHelicity) {
@@ -899,7 +1170,7 @@ struct HfTaskCharmPolarisation {
       nMassHypos = 1;
     }
 
-    if (doprocessResolEventPlane) {
+    if (doprocessResolEventPlane || isLcPbPbData) {
       hfEvSel.init(registry);
       ccdb->setURL("http://alice-ccdb.cern.ch");
       ccdb->setCaching(true);
@@ -1984,7 +2255,7 @@ struct HfTaskCharmPolarisation {
   /// \param tracks are the reconstructed tracks
   /// \return true if candidate in signal region
   template <charm_polarisation::DecayChannel Channel, bool WithMl, bool DoMc, bool StudyLcPkPiBkgMc = false, bool WithEp = false, typename Cand, typename Part, typename Trk, typename T, typename QVecs = void>
-  bool runPolarisationAnalysis(Cand const& candidate, int bkgRotationId, T numPvContributors, Part const& particles, Trk const& /*tracks*/, float centrality = -999.f, QVecs const* qVecs = nullptr)
+  bool runPolarisationAnalysis(Cand const& candidate, int bkgRotationId, T numPvContributors, Part const& particles, Trk const& /*tracks*/, float centrality = -999.f, QVecs const* qVecs = nullptr, double lcLongResolution = 1., const TH3D* lcLongAcceptancePlus = nullptr, const TH3D* lcLongAcceptanceMinus = nullptr)
   {
     if constexpr (WithEp && !DoMc) {
       if (qVecs == nullptr) {
@@ -2284,14 +2555,20 @@ struct HfTaskCharmPolarisation {
       }
 
       /// apply rapidity selection on the reconstructed candidate
-      if (std::abs(rapidity) > rapidityCut) {
+      if (std::abs(rapidity) > lcPolCuts.rapidityCut) {
         continue;
       }
 
       float const phiRandom = gRandom->Uniform(0.f, constants::math::TwoPI);
       float const thetaRandom = gRandom->Uniform(0.f, constants::math::PI);
+      double massMotherForBoost = invMassCharmHad;
+      if constexpr (Channel == charm_polarisation::DecayChannel::LcToPK0S && WithEp && !DoMc) {
+        if (lcPolCuts.usePdgMassForLcLongBoost) {
+          massMotherForBoost = MassLambdaCPlus;
+        }
+      }
       ROOT::Math::PxPyPzMVector const fourVecDau = ROOT::Math::PxPyPzMVector(pxDau, pyDau, pzDau, massDau);
-      ROOT::Math::PxPyPzMVector const fourVecMother = ROOT::Math::PxPyPzMVector(pxCharmHad, pyCharmHad, pzCharmHad, invMassCharmHad);
+      ROOT::Math::PxPyPzMVector const fourVecMother = ROOT::Math::PxPyPzMVector(pxCharmHad, pyCharmHad, pzCharmHad, massMotherForBoost);
       ROOT::Math::Boost const boost{fourVecMother.BoostToCM()};
       ROOT::Math::PxPyPzMVector const fourVecDauCM = boost(fourVecDau);
       ROOT::Math::XYZVector const threeVecDauCM = fourVecDauCM.Vect();
@@ -2348,6 +2625,152 @@ struct HfTaskCharmPolarisation {
           nMuons = 0;
         }
       }
+
+      // Longitudinal polarisation of Lc -> pK0S in PbPb
+      if constexpr (Channel == charm_polarisation::DecayChannel::LcToPK0S && WithEp && !DoMc) {
+        const double pStarSq = threeVecDauCM.Mag2();
+        if (!std::isfinite(pStarSq) || pStarSq <= 0. || !std::isfinite(invMassCharmHadForSparse) || !std::isfinite(ptCharmHad) || !std::isfinite(rapidity) || !std::isfinite(centrality) || (charge != 1 && charge != -1) || invMassCharmHadForSparse >= maxInvMass) {
+          return false;
+        }
+
+        // Check ML scores when ML is enabled.
+        if constexpr (WithMl) {
+          for (const auto score : outputMl) {
+            if (!std::isfinite(score) || score < 0.f || score > 1.f) {
+              return false;
+            }
+          }
+        }
+
+        // Signed cosine of the proton polar angle
+        // in the Lc rest frame, relative to the beam.
+        const double cosThetaLong = beamVec.Dot(threeVecDauCM) / std::sqrt(pStarSq);
+        // Second-order event-plane angle
+        const double psi2 = epHelper.GetEventPlane(qVecs->at(0), qVecs->at(1), 2);
+        // Mother Lc azimuthal angle in the laboratory frame
+        const double phiLc = std::atan2(pyCharmHad, pxCharmHad);
+        const double delta2 = 2. * (phiLc - psi2);
+        const double sinDelta2 = std::sin(delta2);
+        const double cosDelta2 = std::cos(delta2);
+
+        if (!std::isfinite(cosThetaLong) || !std::isfinite(sinDelta2) || !std::isfinite(cosDelta2)) {
+          return false;
+        }
+
+        // Protect against numerical roundoff.
+        const double u = std::clamp(cosThetaLong, -1., 1.);
+        // Main observable.
+        const double longitudinalMoment = u * sinDelta2;
+        // Acceptance observable.
+        const double acceptanceMoment = u * u;
+        // Second-harmonic angular difference in [0, 2pi).
+        const double twoPi = o2::constants::math::TwoPI;
+        double psiDiff = std::atan2(sinDelta2, cosDelta2);
+        if (psiDiff < 0.) {
+          psiDiff += twoPi;
+        }
+        if (psiDiff >= twoPi) {
+          psiDiff = 0.;
+        }
+        // ROOT treats the upper axis boundary as overflow.
+        auto belowUpperEdge = [](double value) { return value >= 1. ? static_cast<double>(std::nextafter(1.f, 0.f)) : value; };
+
+        // Fill the observable coordinates with unit weight.
+        // Append the ML axes only for the ML process.
+        auto fillLongPol = [&](auto const& histName,
+                               auto... coordinates) {
+          if constexpr (WithMl) {
+            registry.fill(histName, coordinates..., belowUpperEdge(outputMl[0]), belowUpperEdge(outputMl[2]));
+          } else {
+            registry.fill(histName, coordinates...);
+          }
+        };
+
+        const bool applyCorrections = lcPolCuts.applyLcLongResolutionCorr || lcPolCuts.applyLcLongAcceptanceCorr;
+        const bool fillRaw = !applyCorrections || lcPolCuts.fillLcLongRawWithCorrections;
+        // Raw longitudinal polarisation.
+        if (fillRaw) {
+          fillLongPol(HIST("hLcLongPzs2Raw"), centrality, charge, ptCharmHad, invMassCharmHadForSparse, belowUpperEdge(longitudinalMoment));
+          if (lcPolCuts.fillLcLongDifferential) {
+            fillLongPol(HIST("hLcLongPzVsPsiRaw"), centrality, charge, ptCharmHad, invMassCharmHadForSparse, belowUpperEdge(u), psiDiff);
+          }
+        }
+        // Acceptance calibration.
+        if (lcPolCuts.fillLcLongAcceptance) {
+          fillLongPol(HIST("hLcLongCos2Theta"), centrality, charge, rapidity, ptCharmHad, invMassCharmHadForSparse, belowUpperEdge(acceptanceMoment));
+        }
+        // Signed angular distribution.
+        if (lcPolCuts.fillLcLongSignedCosTheta) {
+          fillLongPol(HIST("hLcLongCosTheta"), centrality, charge, rapidity, ptCharmHad, invMassCharmHadForSparse, belowUpperEdge(u));
+        }
+        // Differential acceptance.
+        if (lcPolCuts.fillLcLongAcceptanceVsPsi) {
+          fillLongPol(HIST("hLcLongCos2ThetaVsPsi"), centrality, charge, rapidity, ptCharmHad, invMassCharmHadForSparse, belowUpperEdge(acceptanceMoment), psiDiff);
+        }
+        // Orthogonal null test.
+        if (lcPolCuts.fillLcLongNullCos) {
+          fillLongPol(HIST("hLcLongNullCos"), centrality, charge, ptCharmHad, invMassCharmHadForSparse, belowUpperEdge(u * cosDelta2));
+        }
+
+        // Apply longitudinal polarisation corrections.
+        if (applyCorrections) {
+          double acceptance = 1.;
+          if (lcPolCuts.applyLcLongAcceptanceCorr) {
+            // Select the acceptance map according to charge.
+            const auto* acceptanceMap = (charge > 0) ? lcLongAcceptancePlus : lcLongAcceptanceMinus;
+            if (!acceptanceMap) {
+              LOGP(fatal, "Missing charge-dependent Lc acceptance map.");
+              return false;
+            }
+
+            // Acceptance map axes:
+            // X = pt
+            // Y = signed rapidity
+            // Z = centrality
+            const int binPt = acceptanceMap->GetXaxis()->FindFixBin(ptCharmHad);
+            const int binY = acceptanceMap->GetYaxis()->FindFixBin(rapidity);
+            const int binCent = acceptanceMap->GetZaxis()->FindFixBin(centrality);
+            // Protect against underflow and overflow.
+            if (binPt < 1 || binPt > acceptanceMap->GetNbinsX() || binY < 1 || binY > acceptanceMap->GetNbinsY() || binCent < 1 || binCent > acceptanceMap->GetNbinsZ()) {
+              LOGP(fatal, "Acceptance map does not cover pt={}, y={}, centrality={}", ptCharmHad, rapidity, centrality);
+              return false;
+            }
+
+            acceptance = acceptanceMap->GetBinContent(binPt, binY, binCent);
+
+            if (!std::isfinite(acceptance) || acceptance <= 0. || acceptance > 1.) {
+              LOGP(fatal, "Invalid acceptance {} at pt={}, y={}, centrality={}", acceptance, ptCharmHad, rapidity, centrality);
+              return false;
+            }
+          }
+
+          // Combined acceptance and resolution correction.
+          const double correction = acceptance * lcLongResolution;
+          // Direct longitudinal Fourier estimator.
+          const double pzs2Corrected = longitudinalMoment / correction;
+          // Differential estimator following the LF convention.
+          const double pzVsPsiCorrected = u / correction;
+          // We will add the histogram filling here.
+          // Verify that the corrected observables are finite.
+          if (!std::isfinite(pzs2Corrected) || (lcPolCuts.fillLcLongDifferential && !std::isfinite(pzVsPsiCorrected))) {
+            LOGP(fatal, "Non-finite corrected Lc polarisation estimator.");
+            return false;
+          }
+          // Check the actual corrected-observable histogram axis.
+          const auto* correctedAxis = registry.get<THnSparse>(HIST("hLcLongPzs2"))->GetAxis(4);
+          if (pzs2Corrected < correctedAxis->GetXmin() || pzs2Corrected >= correctedAxis->GetXmax() || (lcPolCuts.fillLcLongDifferential && (pzVsPsiCorrected < correctedAxis->GetXmin() || pzVsPsiCorrected >= correctedAxis->GetXmax()))) {
+            LOGP(fatal, "Corrected Lc observable outside histogram range: {}, {}", pzs2Corrected, pzVsPsiCorrected);
+            return false;
+          }
+          // Corrected longitudinal Fourier observable.
+          fillLongPol(HIST("hLcLongPzs2"), centrality, charge, ptCharmHad, invMassCharmHadForSparse, pzs2Corrected);
+          // Corrected longitudinal polarisation versus event plane.
+          if (lcPolCuts.fillLcLongDifferential) {
+            fillLongPol(HIST("hLcLongPzVsPsi"), centrality, charge, ptCharmHad, invMassCharmHadForSparse, pzVsPsiCorrected, psiDiff);
+          }
+        }
+      }
+      //////////////////////////////////////////////////////////////////////
 
       if (activateTHnSparseCosThStarEP) {
         if constexpr (WithEp && !DoMc) {
@@ -3115,6 +3538,193 @@ struct HfTaskCharmPolarisation {
     }
   }
   PROCESS_SWITCH(HfTaskCharmPolarisation, processLcToPK0SWithMl, "Process Lc PK0S candidates with ML", false);
+
+  /// Common PbPb processing for Lc -> pK0S candidates.
+  template <bool WithMl, typename TCandidates, typename TPreslice>
+  void runLcToPK0SInPbPb(CollsWithQVecs const& collisions, TCandidates const& lcCandidates, TracksWithExtra const& tracks, TPreslice& candidatesPerCollision)
+  {
+    for (const auto& collision : collisions) {
+      // Skip runs already identified as missing correction maps.
+      if (lcPolCuts.applyLcLongResolutionCorr ||
+          lcPolCuts.applyLcLongAcceptanceCorr) {
+
+        const auto bc = collision.bc_as<aod::BCsWithTimestamps>();
+        if (lcLongRunsWithoutCorrections.count(bc.runNumber()) != 0) {
+          continue;
+        }
+      }
+      const float centralityBefore = collision.centFT0C();
+      if (lcPolCuts.fillLcLongEventQA && std::isfinite(centralityBefore) && centralityBefore >= 0.f && centralityBefore < 100.f) {
+        registry.fill(HIST("lcLongQA/hCentBeforeEvSel"), centralityBefore);
+      }
+
+      float centrality{-1.f};
+      const auto rejectionMask = hfEvSel.getHfCollisionRejectionMask<true, CentralityEstimator::FT0C, aod::BCsWithTimestamps>(collision, centrality, ccdb, registry);
+      if (rejectionMask != 0 || !std::isfinite(centrality) || centrality < 0.f || centrality >= 100.f || centrality < centralityMin || centrality >= centralityMax) {
+        continue;
+      }
+      if (lcPolCuts.fillLcLongEventQA) {
+        registry.fill(HIST("lcLongQA/hCentAfterEvSel"), centrality);
+      }
+
+      using FlowQvec = o2::analysis::hf_flow_utils::QvecEstimator;
+      const auto qVecs = getQvec(collision, FlowQvec::FT0C);
+      const auto qTPCpos = getQvec(collision, FlowQvec::TPCPos);
+      const auto qTPCneg = getQvec(collision, FlowQvec::TPCNeg);
+
+      auto validQvec = [](const std::array<float, 3>& q) { return std::isfinite(q[0]) && std::isfinite(q[1]) && std::isfinite(q[2]) && q[2] > 1.e-8f && std::abs(q[0]) < 990.f && std::abs(q[1]) < 990.f && std::hypot(q[0], q[1]) > 0.f; };
+
+      if (!collision.isCalibrated() || !validQvec(qVecs)) {
+        continue;
+      }
+      if (lcPolCuts.fillLcLongEventQA) {
+        registry.fill(HIST("lcLongQA/hCentAfterFT0C"), centrality);
+      }
+      if (!validQvec(qTPCpos) || !validQvec(qTPCneg)) {
+        continue;
+      }
+
+      // Corrections for the current collision.
+      double lcLongResolution = 1.;
+      const TH3D* lcLongAcceptancePlus = nullptr;
+      const TH3D* lcLongAcceptanceMinus = nullptr;
+
+      // Retrieve corrections using the collision timestamp.
+      if (lcPolCuts.applyLcLongResolutionCorr || lcPolCuts.applyLcLongAcceptanceCorr) {
+
+        const auto bc = collision.bc_as<aod::BCsWithTimestamps>();
+        const auto timestamp = bc.timestamp();
+        const int runNumber = bc.runNumber();
+
+        // Event-plane resolution.
+        if (lcPolCuts.applyLcLongResolutionCorr) {
+
+          // Allow missing correction objects without aborting the job.
+          const bool fatalWhenNull = ccdb->getFatalWhenNull();
+          ccdb->setFatalWhenNull(false);
+          const auto* resolutionMap = ccdb->getForTimeStamp<TH1D>(lcPolCuts.ccdbPathLcLongResolution.value, timestamp);
+
+          // Restore the original CCDB behaviour.
+          ccdb->setFatalWhenNull(fatalWhenNull);
+
+          if (!resolutionMap) {
+            LOGP(warning, "Missing Lc resolution correction map for run {}. Path: {}. Timestamp: {}. Skipping this run.", runNumber, lcPolCuts.ccdbPathLcLongResolution.value, timestamp);
+
+            lcLongRunsWithoutCorrections.insert(runNumber);
+            continue;
+          }
+
+          // The uploaded map defines its own centrality binning.
+          const int bin = resolutionMap->GetXaxis()->FindFixBin(centrality);
+
+          if (bin < 1 || bin > resolutionMap->GetNbinsX()) {
+            LOGP(fatal, "Lc resolution map for run {} does not cover centrality {}", runNumber, centrality);
+            return;
+          }
+
+          lcLongResolution = resolutionMap->GetBinContent(bin);
+
+          if (!std::isfinite(lcLongResolution) || lcLongResolution <= 0. || lcLongResolution > 1.) {
+            LOGP(fatal, "Invalid FT0C resolution {} for run {} at centrality {}", lcLongResolution, runNumber, centrality);
+            return;
+          }
+        }
+
+        // Angular acceptance maps.
+        if (lcPolCuts.applyLcLongAcceptanceCorr) {
+          const bool fatalWhenNull = ccdb->getFatalWhenNull();
+          ccdb->setFatalWhenNull(false);
+          lcLongAcceptancePlus = ccdb->getForTimeStamp<TH3D>(lcPolCuts.ccdbPathLcLongAcceptancePlus.value, timestamp);
+          lcLongAcceptanceMinus = ccdb->getForTimeStamp<TH3D>(lcPolCuts.ccdbPathLcLongAcceptanceMinus.value, timestamp);
+          // Restore the original CCDB behaviour.
+          ccdb->setFatalWhenNull(fatalWhenNull);
+          if (!lcLongAcceptancePlus || !lcLongAcceptanceMinus) {
+            LOGP(warning, "Missing Lc angular acceptance correction map for run {}. Plus available: {}. Minus available: {}. Timestamp: {}. Skipping this run.", runNumber, lcLongAcceptancePlus != nullptr, lcLongAcceptanceMinus != nullptr, timestamp);
+            lcLongRunsWithoutCorrections.insert(runNumber);
+            continue;
+          }
+        }
+      }
+      if (lcPolCuts.fillLcLongEventQA) {
+        registry.fill(HIST("lcLongQA/hCentAfterAllQ"), centrality);
+      }
+
+      // Calculate event-level observables only when required.
+      if (lcPolCuts.fillLcLongQvecQA || lcPolCuts.fillLcLongShiftQA || lcPolCuts.fillLcLongResolutionProfiles) {
+        const std::array<std::array<float, 3>, 3> qVectors{qVecs, qTPCpos, qTPCneg};
+        std::array<double, 3> psi2{};
+        for (std::size_t det = 0; det < qVectors.size(); ++det) {
+          const auto& q = qVectors[det];
+          const double detector = static_cast<double>(det);
+          psi2[det] = epHelper.GetEventPlane(q[0], q[1], 2);
+          // Optional Q-vector calibration QA.
+          if (lcPolCuts.fillLcLongQvecQA) {
+            registry.fill(HIST("lcLongQA/hQx"), centrality, detector, q[0]);
+            registry.fill(HIST("lcLongQA/hQy"), centrality, detector, q[1]);
+            registry.fill(HIST("lcLongQA/hPsi2"), centrality, detector, psi2[det]);
+            registry.fill(HIST("lcLongQA/pMeanQx"), centrality, detector, q[0]);
+            registry.fill(HIST("lcLongQA/pMeanQy"), centrality, detector, q[1]);
+            registry.fill(HIST("lcLongQA/pMeanQx2"), centrality, detector, q[0] * q[0]);
+            registry.fill(HIST("lcLongQA/pMeanQy2"), centrality, detector, q[1] * q[1]);
+            registry.fill(HIST("lcLongQA/pMeanQxQy"), centrality, detector, q[0] * q[1]);
+          }
+
+          // Optional residual shift QA.
+          if (lcPolCuts.fillLcLongShiftQA) {
+            for (int k = 1; k <= lcPolCuts.lcLongMaxShiftOrder.value; ++k) {
+              const double angle = 2. * k * psi2[det];
+              registry.fill(HIST("lcLongQA/pShiftSin"), centrality, detector, k, std::sin(angle));
+              registry.fill(HIST("lcLongQA/pShiftCos"), centrality, detector, k, std::cos(angle));
+            }
+          }
+        }
+
+        // Resolution calculation.
+        if (lcPolCuts.fillLcLongResolutionProfiles) {
+          registry.fill(HIST("lcLongQA/pResoFT0CTPCpos"), centrality, std::cos(2. * (psi2[0] - psi2[1])));
+          registry.fill(HIST("lcLongQA/pResoFT0CTPCneg"), centrality, std::cos(2. * (psi2[0] - psi2[2])));
+          registry.fill(HIST("lcLongQA/pResoTPCposTPCneg"), centrality, std::cos(2. * (psi2[1] - psi2[2])));
+        }
+      }
+
+      registry.fill(HIST("hCentrality"), centrality);
+      const auto thisCollId = collision.globalIndex();
+      int const numPvContributors = collision.numContrib();
+
+      const auto occupancy = (occEstimator.value > 0) ? o2::hf_occupancy::getOccupancyColl(collision, occEstimator.value) : static_cast<float>(numPvContributors);
+      auto groupedLcCandidates = lcCandidates.sliceBy(candidatesPerCollision, thisCollId);
+
+      int nCands{0};
+      int nCandsInSignalRegion{0};
+
+      for (const auto& lcCandidate : groupedLcCandidates) {
+
+        if (!passesLcToPK0SPolSelection(lcCandidate)) {
+          continue;
+        }
+        nCands++;
+
+        if (runPolarisationAnalysis<charm_polarisation::DecayChannel::LcToPK0S, WithMl, false, false, true>(lcCandidate, 0, (occEstimator > 0) ? occupancy : numPvContributors, -1, tracks, centrality, &qVecs, lcLongResolution, lcLongAcceptancePlus, lcLongAcceptanceMinus)) {
+          nCandsInSignalRegion++;
+        }
+      }
+      fillMultHistos(numPvContributors, nCands, nCandsInSignalRegion);
+    }
+  }
+
+  void processLcToPK0SInPbPb(CollsWithQVecs const& collisions, FilteredCandLcToPK0SWSelFlag const& lcCandidates, TracksWithExtra const& tracks, aod::BCsWithTimestamps const&)
+  {
+    runLcToPK0SInPbPb<false>(collisions, lcCandidates, tracks, lcToPK0SPerCollision);
+  }
+
+  PROCESS_SWITCH(HfTaskCharmPolarisation, processLcToPK0SInPbPb, "Process Lc to pK0S candidates in PbPb collisions", false);
+
+  void processLcToPK0SWithMlInPbPb(CollsWithQVecs const& collisions, FilteredCandLcToPK0SWSelFlagAndMl const& lcCandidates, TracksWithExtra const& tracks, aod::BCsWithTimestamps const&)
+  {
+    runLcToPK0SInPbPb<true>(collisions, lcCandidates, tracks, lcToPK0SWithMlPerCollision);
+  }
+
+  PROCESS_SWITCH(HfTaskCharmPolarisation, processLcToPK0SWithMlInPbPb, "Process Lc to pK0S candidates with ML in PbPb collisions", false);
 
   // Lc->pKpi in MC with rectangular cuts
   void processLcToPKPiMc(aod::McCollisions::iterator const&,

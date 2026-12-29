@@ -242,19 +242,18 @@ class DndetaBuilder
   ///        triggering k*/Q3 into as a side effect when it returns true (minimum over the event);
   ///        read back immediately after each recoTrigger() call, so its value right before the
   ///        call is irrelevant and it is freely reused across collisions
-  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10, typename T11, typename T12>
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9, typename T10, typename T11>
   void processMc(T1 const& cols,
                  T2 const& mcCols,
                  T3& partitionGlobal,
                  T4& partitionItsOnly,
                  T5& cache,
                  T6 const& mcParticles,
-                 T7 const& mcMothers,
-                 T8 const& perMcColParticles,
-                 T9& pdg,
-                 T10 const& recoTrigger,
-                 T11 const& genTrigger,
-                 T12& triggerKinematicScratch)
+                 T7 const& perMcColParticles,
+                 T8& pdg,
+                 T9 const& recoTrigger,
+                 T10 const& genTrigger,
+                 T11& triggerKinematicScratch)
   {
     const auto nMcCols = static_cast<std::size_t>(mcCols.size());
 
@@ -298,7 +297,7 @@ class DndetaBuilder
       if (mDoMcEfficiency) {
         auto tracksGlobal = partitionGlobal->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
         auto tracksItsOnly = partitionItsOnly->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
-        fillRecoMc(col, tracksGlobal, tracksItsOnly, mcParticles, mcMothers, triggerKinematicScratch);
+        fillRecoMc(col, tracksGlobal, tracksItsOnly, mcParticles, triggerKinematicScratch);
       }
     }
 
@@ -503,8 +502,8 @@ class DndetaBuilder
     }
   }
 
-  template <typename T1, typename T2, typename T3, typename T4>
-  void fillRecoMcTrack(T1 const& col, T2 const& track, T3 const& /*mcParticles*/, T4 const& /*mcMothers*/, std::vector<int64_t>& usedLabels, float triggerKinematic)
+  template <typename T1, typename T2, typename T3>
+  void fillRecoMcTrack(T1 const& col, T2 const& track, T3 const& /*mcParticles*/, std::vector<int64_t>& usedLabels, float triggerKinematic)
   {
     const float posZ = col.posZ();
     const float cent = col.cent();
@@ -526,7 +525,7 @@ class DndetaBuilder
       type = recoTypeFromSpecies(mcParticle.pdgCode());
     }
     if (mcParticle.has_fMcMother()) {
-      const int motherPdg = mcParticle.template fMcMother_as<T4>().pdgCode();
+      const int motherPdg = mcParticle.template fMcMother_as<T3>().pdgCode();
       if (motherPdg == PDG_t::kK0Short || std::abs(motherPdg) == PDG_t::kLambda0) {
         type = dndetahistmanager::kRecoWeakDecay;
       }
@@ -538,8 +537,8 @@ class DndetaBuilder
     mHistManager.fillRecoTrack(posZ, cent, mcParticle.eta(), mcParticle.phi(), type, triggerKinematic);
   }
 
-  template <typename T1, typename T2, typename T3, typename T4, typename T5>
-  void fillRecoMc(T1 const& col, T2 const& tracksGlobal, T3 const& tracksItsOnly, T4 const& mcParticles, T5 const& mcMothers, float triggerKinematic)
+  template <typename T1, typename T2, typename T3, typename T4>
+  void fillRecoMc(T1 const& col, T2 const& tracksGlobal, T3 const& tracksItsOnly, T4 const& mcParticles, float triggerKinematic)
   {
     mHistManager.fillRecoCollision(col.posZ(), col.cent());
     // labels are tracked over both partitions, so a fake is also found if the other track comes from the other partition
@@ -547,13 +546,13 @@ class DndetaBuilder
     for (auto const& track : tracksGlobal) {
       if (isTrackAccepted(track, true)) {
         mTrackHistManagerGlobal.template fill<modes::Mode::kReco_Qa>(track);
-        fillRecoMcTrack(col, track, mcParticles, mcMothers, usedLabels, triggerKinematic);
+        fillRecoMcTrack(col, track, mcParticles, usedLabels, triggerKinematic);
       }
     }
     for (auto const& track : tracksItsOnly) {
       if (isTrackAccepted(track, false)) {
         mTrackHistManagerItsOnly.template fill<modes::Mode::kReco_Qa>(track);
-        fillRecoMcTrack(col, track, mcParticles, mcMothers, usedLabels, triggerKinematic);
+        fillRecoMcTrack(col, track, mcParticles, usedLabels, triggerKinematic);
       }
     }
   }

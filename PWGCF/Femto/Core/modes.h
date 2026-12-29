@@ -122,6 +122,7 @@ enum class Particle : o2::analysis::femto::datatypes::ParticleType {
   kCharmHadron = 6,
   kTwoPhotonResonance = 7,
   kTwoTrackTwoPhotonResonance = 8,
+  kSigma0 = 9,
 };
 
 enum class McOrigin : o2::analysis::femto::datatypes::McOriginType {
@@ -131,8 +132,8 @@ enum class McOrigin : o2::analysis::femto::datatypes::McOriginType {
   kFromSecondaryDecay = 3, // particle from secondary decay
   kFromMaterial = 4,       // particle originates from material
   kMissidentified = 5,     // particle was kMissidentified (also know as fake)
-  kPrompt = 6,             // HF only: charm hadron produced promptly (from c quark)
-  kNonPrompt = 7,          // HF only: charm hadron from beauty decay
+  kPrompt = 6,             // charm hadron produced promptly (from a c quark), or a short-lived resonance not from a weak decay
+  kNonPrompt = 7,          // charm hadron from a beauty decay, or a short-lived resonance from a charm or beauty decay
   kMcOriginLast = 8
   // kFromFakeRecoCollision,
   // kFromUnkown

@@ -168,7 +168,7 @@ bool PairCuts::conversionCut(T const& track1, T const& track2, Particle conv, do
     return false;
   }
 
-  double massD1, massD2, massM;
+  double massD1 = NAN, massD2 = NAN, massM = NAN;
 
   switch (conv) {
     case Photon:

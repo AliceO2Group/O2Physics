@@ -265,7 +265,7 @@ class MlResponseSCT : public MlResponse<TypeOutputScore>
     };
   }
 
-  uint8_t mCachedIndexBinning; // index correspondance between configurable and available input features
+  uint8_t mCachedIndexBinning{}; // index correspondance between configurable and available input features
 };
 
 } // namespace o2::analysis

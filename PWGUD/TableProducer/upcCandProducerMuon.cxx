@@ -43,6 +43,7 @@
 #include <TH1.h>
 #include <TMath.h>
 
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <map>
@@ -71,7 +72,7 @@ struct UpcCandProducerMuon {
 
   Configurable<int> fSignalGenID{"fSignalGenID", 1, "Signal generator ID"};
 
-  UPCCutparHolder fUpcCuts = UPCCutparHolder();
+  UPCCutparHolder fUpcCuts;
   MutableConfigurable<UPCCutparHolder> fUpcCutsConf{"fUpcCutsConf", {}, "UPC event cuts"};
   Configurable<uint64_t> fBcWindowFITAmps{"fBcWindowFITAmps", 20, "BC range for T0A/V0A amplitudes array [-range, +(range-1)]"};
   Configurable<int> fBcWindowMCH{"fBcWindowMCH", 20, "Time window for MCH-MID to MCH-only matching for Muon candidates"};
@@ -82,7 +83,7 @@ struct UpcCandProducerMuon {
   HistogramRegistry histRegistry{"HistRegistry", {}, OutputObjHandlingPolicy::AnalysisObject};
 
   int fRun{0};
-  Service<o2::ccdb::BasicCCDBManager> fCCDB;
+  Service<o2::ccdb::BasicCCDBManager> fCCDB{};
   o2::ccdb::CcdbApi fCCDBApi;
   o2::globaltracking::MatchGlobalFwd fMatching;
 
@@ -337,8 +338,8 @@ struct UpcCandProducerMuon {
   bool addToFwdTable(int64_t candId, int64_t trackId, uint64_t gbc, float trackTime, ForwardTracks const& fwdTracks, const o2::aod::McFwdTrackLabels* mcFwdTrackLabels)
   {
     const auto& track = fwdTracks.iteratorAt(trackId);
-    float px, py, pz;
-    int sign;
+    float px = NAN, py = NAN, pz = NAN;
+    int sign = 0;
     if (fUpcCuts.getUseFwdCuts()) {
       auto pft = propagateToZero(track);
       bool pass = cut(pft, track);

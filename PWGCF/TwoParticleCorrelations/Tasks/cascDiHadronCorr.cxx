@@ -122,6 +122,7 @@ struct CascDiHadronCorr {
     O2_DEFINE_CONFIGURABLE(cfgEvSelHaveXi, bool, false, "reject the collisions without any Xi reconstracted")
     O2_DEFINE_CONFIGURABLE(cfgEvSelHaveOmega, bool, false, "reject the collisions without any Omega reconstracted")
     O2_DEFINE_CONFIGURABLE(cfgEvSelHaveCascMixed, bool, false, "Use only cascades event in mixing")
+    O2_DEFINE_CONFIGURABLE(cfgUesCascWeight, bool, false, "Use a event weight normalized by trigger number")
     O2_DEFINE_CONFIGURABLE(cfgEvSelBkgRatio, std::string, "", "CCDB path to cascades background ratio object")
   } cfgEvSel;
   struct : ConfigurableGroup {
@@ -1111,6 +1112,9 @@ struct CascDiHadronCorr {
         if (!getEfficiencyCorrection(triggerWeight, track1.eta(), track1.pt(), posZ, false)) {
           continue;
         }
+        if (cfgEvSel.cfgUesCascWeight.value) {
+          triggerWeight = triggerWeight * efficiencyAssociatedCache.size();
+        }
 
         int index = 0;
         for (const auto& track2 : collision.assocParticles) {
@@ -1145,6 +1149,9 @@ struct CascDiHadronCorr {
       efficiencyAssociatedCache.clear();
       efficiencyAssociatedCache.reserve(tracks2.size());
       for (const auto& track2 : tracks2) {
+        if (!trackSelected(track2)) {
+          continue;
+        }
         float weff = 1.;
         getEfficiencyCorrection(weff, track2.eta(), track2.pt(), posZ);
         efficiencyAssociatedCache.push_back(weff);
@@ -1244,6 +1251,9 @@ struct CascDiHadronCorr {
       efficiencyAssociatedCache.clear();
       efficiencyAssociatedCache.reserve(tracks2.size());
       for (const auto& track2 : tracks2) {
+        if (!trackSelected(track2)) {
+          continue;
+        }
         float weff = 1.;
         getEfficiencyCorrection(weff, track2.eta(), track2.pt(), posZ);
         efficiencyAssociatedCache.push_back(weff);
@@ -1269,6 +1279,9 @@ struct CascDiHadronCorr {
       }
       if (!getEfficiencyCorrection(triggerWeight, track1.eta(), track1.pt(), posZ, false)) {
         continue;
+      }
+      if (cfgEvSel.cfgUesCascWeight.value) {
+        triggerWeight = triggerWeight * efficiencyAssociatedCache.size();
       }
       if (system == SameEvent) {
         registry.fill(HIST("Trig_hist"), fSampleIndex, posZ, track1.pt(), eventWeight * triggerWeight);
@@ -1772,6 +1785,7 @@ struct CascDiHadronCorr {
       return;
     }
     float bkgRatioAll = 0;
+    int cascNum = 0;
     loadCorrection(bc.timestamp());
     if (cfgEvSel.cfgEvSelHaveXi.value || cfgEvSel.cfgEvSelHaveOmega.value) {
       bool haveCasc = false;
@@ -1779,6 +1793,7 @@ struct CascDiHadronCorr {
       for (const auto& cascade : cascades) {
         if (cascSelected(cascade, collision.posX(), collision.posY(), collision.posZ())) {
           haveCasc = true;
+          cascNum += 1;
           float bkgRatio = 1;
           if (cfgEvSel.cfgEvSelHaveXi.value) {
             getBkgRatio(bkgRatio, cascade.mXi(), cascade.pt(), cent);
@@ -1791,6 +1806,9 @@ struct CascDiHadronCorr {
       if (!haveCasc) {
         return;
       }
+    }
+    if (!cfgEvSel.cfgUesCascWeight.value) {
+      cascNum = 1;
     }
 
     if (!cfgCentTableUnavailable) {
@@ -1819,7 +1837,7 @@ struct CascDiHadronCorr {
       if (!cfgOutputOmega && !cfgOutputXi) {
         fillCorrelations<CorrelationContainer::kCFStepReconstructed>(tracks, tracks, collision.posZ(), SameEvent, getMagneticField(bc.timestamp()), cent, weightCent);
       } else {
-        fillCorrelationsCasc<CorrelationContainer::kCFStepReconstructed>(cascades, tracks, collision.posX(), collision.posY(), collision.posZ(), SameEvent, getMagneticField(bc.timestamp()), cent, weightCent);
+        fillCorrelationsCasc<CorrelationContainer::kCFStepReconstructed>(cascades, tracks, collision.posX(), collision.posY(), collision.posZ(), SameEvent, getMagneticField(bc.timestamp()), cent, weightCent / cascNum);
       }
     } else {
       fillCorrelationsExcludeSoloTracks<CorrelationContainer::kCFStepReconstructed>(tracks, tracks, collision.posZ(), getMagneticField(bc.timestamp()), cent, weightCent);
@@ -2094,6 +2112,7 @@ struct CascDiHadronCorr {
 
     float weightCent = 1.0f;
     float bkgRatioAll = 0;
+    int cascNum = 0;
     loadCorrection(bc.timestamp());
     if (cfgEvSel.cfgEvSelHaveCascMixed.value && (cfgEvSel.cfgEvSelHaveXi.value || cfgEvSel.cfgEvSelHaveOmega.value)) {
       bool haveCasc = false;
@@ -2102,6 +2121,7 @@ struct CascDiHadronCorr {
         if (cascSelected(cascade, collision.posX(), collision.posY(), collision.posZ())) {
           haveCasc = true;
           float bkgRatio = 1;
+          cascNum += 1;
           if (cfgEvSel.cfgEvSelHaveXi.value) {
             getBkgRatio(bkgRatio, cascade.mXi(), cascade.pt(), cent);
           } else {
@@ -2113,6 +2133,9 @@ struct CascDiHadronCorr {
       if (!haveCasc) {
         return;
       }
+    }
+    if (!cfgEvSel.cfgUesCascWeight.value) {
+      cascNum = 1;
     }
 
     if (!cfgCentTableUnavailable) {
@@ -2129,7 +2152,7 @@ struct CascDiHadronCorr {
       currentCollision.addValidParticle(track.eta(), track.phi(), track.pt());
     }
 
-    fillCorrelationsCasc<CorrelationContainer::kCFStepReconstructed>(cascades, currentCollision, collision.posX(), collision.posY(), collision.posZ(), bin, weightCent);
+    fillCorrelationsCasc<CorrelationContainer::kCFStepReconstructed>(cascades, currentCollision, collision.posX(), collision.posY(), collision.posZ(), bin, weightCent / cascNum);
     if (validCollisions[bin].size() >= static_cast<size_t>(cfgMixEventNumMin)) {
       validCollisions[bin].erase(validCollisions[bin].begin());
     }

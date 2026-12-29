@@ -142,6 +142,7 @@ struct Derivedcascadeanalysis {
     Configurable<float> pvContribCorrelpar0High{"pvContribCorrelpar0High", 384.861, "[0]*exp([1]*centrality)+[2], mean minus 3*sigma"};
     Configurable<float> pvContribCorrelpar1High{"pvContribCorrelpar1High", -0.0181686, "[0]*exp([1]*centrality)+[2], mean plus 3*sigma"};
     Configurable<float> pvContribCorrelpar2High{"pvContribCorrelpar2High", -39, "[0]*exp([1]*centrality)+[2], mean plus 3*sigma"};
+    Configurable<bool> doTimeRangeNarrowCut{"doTimeRangeNarrowCut", false, "It rejects a given collision if there are other events nearby in dtime , narrower than strict"};
   } eventSelectionRun3Flags;
 
   struct : ConfigurableGroup {
@@ -335,9 +336,9 @@ struct Derivedcascadeanalysis {
     histos.add("hEventMultFt0C", "", kTH1F, {{500, 0, 5000}});
     histos.add("hEventCentrality", "hEventCentrality", kTH1F, {{101, 0, 101}});
 
-    histos.add("hEventSelection", "hEventSelection", kTH1F, {{22, 0, 22}});
+    histos.add("hEventSelection", "hEventSelection", kTH1F, {{23, 0, 23}});
     // TODO adjust labels
-    std::array<TString, 22> eventSelLabelRun3 = {"all", "sel8", "TVX", "PV_{z}", "cent", "kNoSameBunchPileup", "kIsGoodZvtxFT0vsPV", "kIsVertexITSTPC", "kIsVertexTOFmatched", "kIsVertexTRDmatched", "kNoITSROFrameBorder", "kNoTimeFrameBorder", "MultCorrCut", "kNoCollInTimeRangeStrict", "kNoCollInTimeRangeStandard", "min Occup", "mxOccup", "kNoCollInRofStrict", "kNoCollInRofStandard", "kIsGoodITSLayersAll", "occupFt0", "CBT sel"};
+    std::array<TString, 23> eventSelLabelRun3 = {"all", "sel8", "TVX", "PV_{z}", "cent", "kNoSameBunchPileup", "kIsGoodZvtxFT0vsPV", "kIsVertexITSTPC", "kIsVertexTOFmatched", "kIsVertexTRDmatched", "kNoITSROFrameBorder", "kNoTimeFrameBorder", "MultCorrCut", "kNoCollInTimeRangeStrict", "kNoCollInTimeRangeStandard", "min Occup", "mxOccup", "kNoCollInRofStrict", "kNoCollInRofStandard", "kIsGoodITSLayersAll", "occupFt0", "CBT sel", "kNoCollInTimeRangeNarrow"};
     std::array<TString, 22> eventSelLabelRun2 = {"all", "sel8", "TVX", "PV_{z}", "cent", "sel7", "kINT7", "kNoIncompleteDAQ", "kNoInconsistentVtx", "kNoPileupFromSPD", "kNoV0PFPileup", "kNoPileupInMultBins", "kNoPileupMV", "kNoPileupTPC", "kNoV0MOnVsOfPileup", "kNoSPDOnVsOfPileup", "kNoSPDClsVsTklBG", "INEL0", "-", "-", "-", "-"};
     for (int i = 1; i <= histos.get<TH1>(HIST("hEventSelection"))->GetNbinsX(); i++) {
       if (doprocessCascades || doprocessCascadesMCrec || doprocessCascadesMCforEff) {
@@ -536,6 +537,9 @@ struct Derivedcascadeanalysis {
       histos.add("hGenMCNParticlesEta10", "", kTH1F, {{500, 0, 5000}});
       histos.add("hCentralityVsIRGen", "", kTH2F, {{101, 0.0f, 101.0f}, axisIR});
       histos.add("hMultMCVsCentralityVsIRGen", "", kTH3F, {axisNch, {101, 0.0f, 101.0f}, axisIR});
+
+      histos.add("hCentralityVsOccupancyGen", "", kTH2F, {{101, 0.0f, 101.0f}, axisOccupancy});
+      histos.add("hMultMCVsCentralityVsOccupancyGen", "", kTH3F, {axisNch, {101, 0.0f, 101.0f}, axisOccupancy});
 
       histos.add("hCentralityVsNcoll_beforeEvSel", "", kTH2F, {{101, 0.0f, 101.0f}, {50, 0.f, 50.f}});
       histos.add("hCentralityVsNcoll_afterEvSel", "", kTH2F, {{101, 0.0f, 101.0f}, {50, 0.f, 50.f}});
@@ -854,6 +858,12 @@ struct Derivedcascadeanalysis {
       }
       if (fillHists) {
         histos.fill(HIST("hEventSelection"), 21.5 /* Pass CBT condition */);
+      }
+      if (eventSelectionRun3Flags.doTimeRangeNarrowCut && !coll.selection_bit(o2::aod::evsel::kNoCollInTimeRangeNarrow)) {
+        return false;
+      }
+      if (fillHists) {
+        histos.fill(HIST("hEventSelection"), 22.5); /* Rejection of events too close in time, narrower than strict*/
       }
     } else {
       centrality = eventSelectionRun2Flags.useSPDTrackletsCent ? coll.centRun2SPDTracklets() : coll.centRun2V0M();
@@ -1323,6 +1333,7 @@ struct Derivedcascadeanalysis {
       bool isTrueMCCascadeDecay = false;
       bool isCorrectLambdaDecay = false;
       float ptmc = -1;
+      float yMC = -10;
 
       // MC part
       if constexpr (requires { casc.has_cascMCCore(); }) {
@@ -1331,6 +1342,7 @@ struct Derivedcascadeanalysis {
         }
         auto cascMC = casc.template cascMCCore_as<soa::Join<aod::CascMCCores, aod::CascMCCollRefs>>();
         ptmc = RecoDecay::sqrtSumOfSquares(cascMC.pxMC(), cascMC.pyMC());
+        yMC = isXi ? RecoDecay::y((std::array{cascMC.pxMC(), cascMC.pyMC(), cascMC.pzMC()}), o2::constants::physics::MassXiMinus) : RecoDecay::y((std::array{cascMC.pxMC(), cascMC.pyMC(), cascMC.pzMC()}), o2::constants::physics::MassOmegaMinus);
 
         if (cascMC.isPhysicalPrimary() && ((isXi && std::abs(cascMC.pdgCode()) == PDG_t::kXiMinus) || (!isXi && std::abs(cascMC.pdgCode()) == PDG_t::kOmegaMinus))) {
           isTrueMCCascade = true;
@@ -1652,7 +1664,7 @@ struct Derivedcascadeanalysis {
       }
       if (isPositive) {
         histos.fill(HIST("InvMassAfterSel/hPositiveCascade"), recoPt, invmass, centrality);
-        if (isTrueMCCascadeDecay) {
+        if (isTrueMCCascadeDecay && std::abs(yMC) < candidateSelectionValues.rapCut) {
           histos.fill(HIST("hPositiveCascadePtForEfficiency"), ptmc, invmass, centrality);
           histos.fill(HIST("hPositiveCascadePtForEfficiencyVsNch"), ptmc, invmass, nChEta1);
         }
@@ -1661,7 +1673,7 @@ struct Derivedcascadeanalysis {
         }
       } else {
         histos.fill(HIST("InvMassAfterSel/hNegativeCascade"), recoPt, invmass, centrality);
-        if (isTrueMCCascadeDecay) {
+        if (isTrueMCCascadeDecay && std::abs(yMC) < candidateSelectionValues.rapCut) {
           histos.fill(HIST("hNegativeCascadePtForEfficiency"), ptmc, invmass, centrality);
           histos.fill(HIST("hNegativeCascadePtForEfficiencyVsNch"), ptmc, invmass, nChEta1);
         }
@@ -1757,6 +1769,9 @@ struct Derivedcascadeanalysis {
         }
         nChEta1 = collision.multNTracksPVeta1();
       }
+
+      histos.fill(HIST("hCentralityVsOccupancyGen"), centrality, occupancy);
+      histos.fill(HIST("hMultMCVsCentralityVsOccupancyGen"), mcCollision.multMCNParticlesEta05(), centrality, occupancy);
 
       if (cascMC.pdgCode() == PDG_t::kXiMinus && isXi) {
         histos.fill(HIST("h2dGenXiMinus"), centrality, ptmc);

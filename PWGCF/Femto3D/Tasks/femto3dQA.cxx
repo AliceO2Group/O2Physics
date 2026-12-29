@@ -59,8 +59,8 @@ struct QAHistograms {
   Configurable<int> _requestVertexTOForTRDmatched{"requestVertexTOFmatched", 0, "0 -> no selectio; 1 -> vertex is matched to TOF or TRD; 2 -> matched to both;"};
   Configurable<bool> _requestNoCollInTimeRangeStandard{"requestNoCollInTimeRangeStandard", false, ""};
   Configurable<bool> _requestIsGoodITSLayersAll{"requestIsGoodITSLayersAll", false, "cut time intervals with dead ITS staves"};
-  Configurable<std::pair<float, float>> _IRcut{"IRcut", std::pair<float, float>{0.f, 100.f}, "[min., max.] IR range to keep events within"};
-  Configurable<std::pair<int, int>> _OccupancyCut{"OccupancyCut", std::pair<int, int>{0, 10000}, "[min., max.] occupancy range to keep events within"};
+  Configurable<std::pair<float, float>> IRcut{"IRcut", std::pair<float, float>{0.f, 100.f}, "[min., max.] IR range to keep events within"};
+  Configurable<std::pair<int, int>> OccupancyCut{"OccupancyCut", std::pair<int, int>{0, 10000}, "[min., max.] occupancy range to keep events within"};
 
   Configurable<int> _sign{"sign", 1, "sign of a track"};
   Configurable<float> _vertexZ{"VertexZ", 10.0, "abs vertexZ value limit"};
@@ -78,7 +78,7 @@ struct QAHistograms {
   Configurable<int> _particlePDG{"particlePDG", 2212, "PDG code of a particle to perform PID for"};
   Configurable<std::vector<float>> _tpcNSigma{"tpcNSigma", std::vector<float>{-4.0f, 4.0f}, "Nsigma range in TPC before the TOF is used"};
   Configurable<std::vector<float>> _itsNSigma{"itsNSigma", std::vector<float>{-10.0f, 10.0f}, "Nsigma range in ITS to use along with TPC"};
-  Configurable<float> _PIDtrshld{"PIDtrshld", 10.0, "value of momentum from which the PID is done with TOF (before that only TPC is used)"};
+  Configurable<float> PIDtrshld{"PIDtrshld", 10.0, "value of momentum from which the PID is done with TOF (before that only TPC is used)"};
   Configurable<std::vector<float>> _tofNSigma{"tofNSigma", std::vector<float>{-4.0f, 4.0f}, "Nsigma range in TOF"};
   Configurable<std::vector<float>> _tpcNSigmaResidual{"tpcNSigmaResidual", std::vector<float>{-5.0f, 5.0f}, "residual TPC Nsigma cut to use with the TOF"};
 
@@ -192,9 +192,9 @@ struct QAHistograms {
         continue;
       if (collision.multPerc() < _centCut.value.first || collision.multPerc() >= _centCut.value.second)
         continue;
-      if (collision.hadronicRate() < _IRcut.value.first || collision.hadronicRate() >= _IRcut.value.second)
+      if (collision.hadronicRate() < IRcut.value.first || collision.hadronicRate() >= IRcut.value.second)
         continue;
-      if (collision.occupancy() < _OccupancyCut.value.first || collision.occupancy() >= _OccupancyCut.value.second)
+      if (collision.occupancy() < OccupancyCut.value.first || collision.occupancy() >= OccupancyCut.value.second)
         continue;
 
       registry.fill(HIST("posZ"), collision.posZ());
@@ -222,9 +222,9 @@ struct QAHistograms {
         continue;
       if (track.template singleCollSel_as<ColsType>().multPerc() < _centCut.value.first || track.template singleCollSel_as<ColsType>().multPerc() >= _centCut.value.second)
         continue;
-      if (track.template singleCollSel_as<ColsType>().hadronicRate() < _IRcut.value.first || track.template singleCollSel_as<ColsType>().hadronicRate() >= _IRcut.value.second)
+      if (track.template singleCollSel_as<ColsType>().hadronicRate() < IRcut.value.first || track.template singleCollSel_as<ColsType>().hadronicRate() >= IRcut.value.second)
         continue;
-      if (track.template singleCollSel_as<ColsType>().occupancy() < _OccupancyCut.value.first || track.template singleCollSel_as<ColsType>().occupancy() >= _OccupancyCut.value.second)
+      if (track.template singleCollSel_as<ColsType>().occupancy() < OccupancyCut.value.first || track.template singleCollSel_as<ColsType>().occupancy() >= OccupancyCut.value.second)
         continue;
       if ((track.tpcFractionSharedCls()) > _tpcFractionSharedCls || (track.itsNCls()) < _itsNCls)
         continue;
@@ -236,7 +236,7 @@ struct QAHistograms {
         registry.fill(HIST("TOFSignal_nocuts"), track.p(), track.beta());
       }
 
-      if (track.p() < _PIDtrshld ? o2::aod::singletrackselector::TPCselection<true>(track, TPCcuts, _itsNSigma.value) : o2::aod::singletrackselector::TOFselection(track, TOFcuts, _tpcNSigmaResidual.value)) {
+      if (track.p() < PIDtrshld ? o2::aod::singletrackselector::TPCselection<true>(track, TPCcuts, _itsNSigma.value) : o2::aod::singletrackselector::TOFselection(track, TOFcuts, _tpcNSigmaResidual.value)) {
         if ((_rejectWithinNsigmaTPC != 0.0 && std::fabs(o2::aod::singletrackselector::getTPCNsigma(track, _particlePDGtoReject)) < _rejectWithinNsigmaTPC) || (_rejectWithinNsigmaTOF != 0.0 && std::fabs(o2::aod::singletrackselector::getTOFNsigma(track, _particlePDGtoReject)) < _rejectWithinNsigmaTOF))
           continue;
 

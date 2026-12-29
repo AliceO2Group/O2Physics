@@ -140,7 +140,19 @@ struct FlowSmallSystems {
     O2_DEFINE_CONFIGURABLE(cfgUseHighMultTrigger, bool, false, "Enable HM trigger");
     O2_DEFINE_CONFIGURABLE(cfgHighMultiplicityTriggerMenu, int, 0, "0: HighTrackMult; 1: HighMultFv0; 2: HighFt0Mult; 3: HighFt0cFv0Mult; 4: HighFt0Flat; 5: HighFt0cFv0Flat");
   } cfgTriggeredData;
+  struct : ConfigurableGroup {
+    std::string prefix = "cfgToyMC";
+    O2_DEFINE_CONFIGURABLE(useToyMC, bool, false, "(0/1), use Toy MC");
+    O2_DEFINE_CONFIGURABLE(usePowerFunction, bool, false, "(0/1), use eliptic power function for ToyMC, othervise use Gaussian");
+    O2_DEFINE_CONFIGURABLE(meanV2, double, 0.0575302, "Mean v2 for Toy MC analysis");
+    O2_DEFINE_CONFIGURABLE(sigmaV2, double, 0.0285294, "Sigma of v2 distribution for Toy MC analysis");
+    O2_DEFINE_CONFIGURABLE(alphaPv2, double, 2, "alpha parameter for P(v2) distribution");
+    O2_DEFINE_CONFIGURABLE(kappaPv2, double, 2, "kappa2 parameter for P(v2) distribution");
+    O2_DEFINE_CONFIGURABLE(epsilonPv2, double, 2, "epsilon0 parameter for P(v2) distribution");
+  } cfgToyMC;
   O2_DEFINE_CONFIGURABLE(cfgNUAWeightsRunByRun, bool, true, "Fill NUA weights run by run")
+  O2_DEFINE_CONFIGURABLE(cfgGainEqualisation, std::string, "Users/j/junlee/Qvector/Pass2/GainEq/FT0", "Path for FT0 gain equalisation")
+  O2_DEFINE_CONFIGURABLE(cfgMultiplicityCutQA, double, 200, "Multiplicity cut for QA study")
   O2_DEFINE_CONFIGURABLE(cfgGetNumberOfCorr, bool, false, "Get histograms with number of correlations")
   Configurable<std::vector<int>> cfgFirstFillRunsList{"cfgFirstFillRunsList", std::vector<int>{}, "First run of the fill for time-dependent analysis, keep empty to disable"};
   O2_DEFINE_CONFIGURABLE(cfgCutPtMax, float, 10.0f, "Maximal pT for all tracks")
@@ -148,11 +160,14 @@ struct FlowSmallSystems {
   O2_DEFINE_CONFIGURABLE(cfgCutEta, float, 0.8f, "Eta range for tracks")
   O2_DEFINE_CONFIGURABLE(cfgCutDCAxy, std::string, "(0.0026+0.005/(x^1.01))", "function for pT dependent DCAxy cut, keep empty for const. cut based on DCAxy (Nsigma)")
   O2_DEFINE_CONFIGURABLE(cfgCutDCAz, std::string, "(0.0026+0.005/(x^1.01))", "function for pT dependent DCAz cut, keep empty for const. cut based on DCAz (Nsigma)")
+  O2_DEFINE_CONFIGURABLE(cfgCutClustInBarrelITS, int, 3, "Cut on number of hits in ITS inner barrel");
   Configurable<std::vector<int>> cfgRemovedRunList{"cfgRemovedRunList", std::vector<int>{-1}, "excluded run numbers"};
   Configurable<LabeledArray<float>> cfgTrackCuts{"cfgTrackCuts", {LongArrayFloat.front().data(), 7, 2, {"chi2 per TPCcls", "TPC cluster", "TPC crossed rows", "ITS cluster", "DCAxy (Nsigma)", "DCAz (Nsigma)", "DCAz (cm) override"}, {"Nch", "Observable"}}, "separate Nch and observable track selections"};
   ConfigurableAxis binningNch{"binningNch", {VARIABLE_WIDTH, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 210, 220, 230, 240, 250, 260, 270, 280, 290, 300, 310, 320, 330, 340, 350, 360, 370, 380, 390, 400, 410, 420, 430, 440, 460, 470, 480, 490, 500}, "binning for N_{ch} histograms"};
   ConfigurableAxis binningTime{"binningTime", {12, 0, 12}, "binning for time-dependent histograms QA"};
   ConfigurableAxis binningPt{"binningPt", {VARIABLE_WIDTH, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2, 2.2, 2.4, 2.6, 2.8, 3, 3.5, 4, 5, 6, 8, 10}, "binning for pT histograms"};
+  ConfigurableAxis binningQ{"binningQ", {1000, 0., 100.}, "binning for Q-value histograms"};
+  ConfigurableAxis binningInvQ{"binningInvQ", {1000, 0., 100.}, "binning for InvQ-value histograms"};
   HistogramRegistry registryQA{"registryQA"};
   HistogramRegistry registryCorr{"registryCorr"};
   HistogramRegistry registryTrigger{"registryTrigger"};
@@ -243,6 +258,10 @@ struct FlowSmallSystems {
     HighFt0cFv0Flat,
     TriggerMenuCounter
   };
+  enum FlowContainerType {
+    Data = 0,
+    ToyMC
+  };
   struct EventCut {
     bool enabled;
     int histBin;
@@ -258,6 +277,11 @@ struct FlowSmallSystems {
     TH1D* hEfficiency = nullptr;
     GFWWeights* hAcceptance = nullptr;
   } weight;
+  struct ExperimentCoverage {
+    float etaAbs;
+    float ptMin;
+    float ptMax;
+  };
   static constexpr std::array<std::string_view, 2> FillTimeName = {"beforeEventSelQA/", "afterEventSelQA/"};
   static constexpr std::array<std::string_view, 3> FillTrackName = {"cutNch/", "cutObs/", "Reco/"};
   std::array<std::string, TriggerMenuCounter> triggerName = {"fHighTrackMult", "HighMultFv0", "fHighFt0Mult", "fHighFt0cFv0Mult", "fHighFt0Flat", "fHighFt0cFv0Flat"};
@@ -282,6 +306,8 @@ struct FlowSmallSystems {
   std::map<int, std::shared_ptr<TH2>> th2sPerRun;
 
   int firstRunOfFill = -1;
+  const int nFT0Achannels = 96;
+  const int nFT0Cchannels = 112;
 
   GFW* fGFW = new GFW();
   std::vector<GFW::CorrConfig> corrConfigs;
@@ -289,6 +315,7 @@ struct FlowSmallSystems {
   GFWCorrConfigs cacheCorrConfig;
   TAxis* axisPtGFW = nullptr;
   OutputObj<FlowContainer> fFC{"FlowContainer"};
+  OutputObj<FlowContainer> fFC_toy{"FlowContainerToy"};
 
   Zorro zorro;
   OutputObj<ZorroSummary> zorroSummary{"zorroSummary"};
@@ -298,6 +325,13 @@ struct FlowSmallSystems {
   GFWWeights* mAcceptance = nullptr;
   TRandom3* fRndm = new TRandom3(0);
 
+  TF1* fPDFv2 = nullptr;
+  TF1* fFourier = new TF1("fourier", "1+2*[0]*cos(x)", 0, constants::math::TwoPI); // function for Fourier sampling
+
+  ExperimentCoverage covALICE = {.etaAbs = 0.8, .ptMin = 0.2, .ptMax = 3.0};
+  ExperimentCoverage covATLAS = {.etaAbs = 2.5, .ptMin = 0.5, .ptMax = 5.0};
+  ExperimentCoverage covCMS = {.etaAbs = 2.4, .ptMin = 0.3, .ptMax = 3.0};
+  std::array<float, 208> chGainFT0{};
   int getCorrectITSLayersFlag(const int& flag)
   {
     switch (flag) {
@@ -395,6 +429,7 @@ struct FlowSmallSystems {
       registryQA.add("cutNch/hChi2prITScls", "#chi^{2}/cluster for the ITS track;#chi^{2}/cluster;Counts", {HistType::kTH1D, {{100, 0., 50.}}});
       registryQA.add("cutNch/hnTPCClu", "Number of found TPC clusters", {HistType::kTH1D, {{100, 40, 180}}});
       registryQA.add("cutNch/hnITSClu", "Number of found ITS clusters", {HistType::kTH1D, {{100, 0, 20}}});
+      registryQA.add("cutNch/hITSCluInBar", "Number of found ITS clusters in Inner Barrel", {HistType::kTH1D, {{5, -0.5, 4.5}}});
       registryQA.add("cutNch/hnTPCCrossedRow", "Number of crossed TPC Rows", {HistType::kTH1D, {{100, 40, 180}}});
       registryQA.add("cutNch/hDCAz", "DCAz after cuts; DCAz (cm); p_{T}", {HistType::kTH2D, {{200, -1., 1.}, {200, 0, 5}}});
       registryQA.add("cutNch/hDCAxy", "DCAxy after cuts; DCAxy (cm); p_{T}", {HistType::kTH2D, {{200, -1., 1.}, {200, 0, 5}}});
@@ -416,6 +451,7 @@ struct FlowSmallSystems {
       registryQA.add("Reco/hChi2prITScls", "#chi^{2}/cluster for the ITS track;#chi^{2}/cluster;Counts", {HistType::kTH1D, {{100, 0., 50.}}});
       registryQA.add("Reco/hnTPCClu", "Number of found TPC clusters", {HistType::kTH1D, {{100, 40, 180}}});
       registryQA.add("Reco/hnITSClu", "Number of found ITS clusters", {HistType::kTH1D, {{100, 0, 20}}});
+      registryQA.add("Reco/hITSCluInBar", "Number of found ITS clusters in Inner Barrel", {HistType::kTH1D, {{5, -0.5, 4.5}}});
       registryQA.add("Reco/hnTPCCrossedRow", "Number of crossed TPC Rows", {HistType::kTH1D, {{100, 40, 180}}});
       registryQA.add("Reco/hDCAz", "DCAz after cuts; DCAz (cm); p_{T}", {HistType::kTH2D, {{200, -1., 1.}, {200, 0, 5}}});
       registryQA.add("Reco/hDCAxy", "DCAxy after cuts; DCAxy (cm); p_{T}", {HistType::kTH2D, {{200, -1., 1.}, {200, 0, 5}}});
@@ -432,143 +468,157 @@ struct FlowSmallSystems {
       registryQA.add("hEventTrueVsGen", "Number of generated and reconstructed events used", {HistType::kTH1D, {{2, 0., 2.}}});
       registryQA.get<TH1>(HIST("hEventTrueVsGen"))->GetXaxis()->SetBinLabel(1, "Gen Events");
       registryQA.get<TH1>(HIST("hEventTrueVsGen"))->GetXaxis()->SetBinLabel(2, "Reco Events");
+    } else if (doprocessOnTheFly) {
+      registryQA.add("posZ", "z-position of event;z (cm);Count", {HistType::kTH1D, {axisVertex}});
+      registryQA.add("hNch", "N_{ch} distribution;N_{ch};Count", {HistType::kTH1D, {axisNch}});
+      registryQA.add("hPt", "p_{T} distribution in a given pT range;p_{T};Counts", {HistType::kTH1D, {axisPt}});
+      registryQA.add("hEta", "Particle #eta distribution;#eta;Count", {HistType::kTH1D, {axisEta}});
+      registryQA.add("hPhi", "Particle #varphi distribution;#varphi;Count", {HistType::kTH1D, {axisPhi}});
+      registryQA.add("hMultCorr", "Multiplicity for various experiments coverage;N_{ch} ALICE;N_{ch} ATLAS;N_{ch} CMS;", {HistType::kTH3D, {axisNch, axisNch, axisNch}});
     }
-    registryQA.add("hEventCount", "Number of Event;; Count", {HistType::kTH1D, {{13, 0.5, 13.5}}});
-    registryQA.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(FilteredEvent, (cfgTriggeredData.cfgUseHighMultTrigger) ? "Filtered event + HM Trigger" : "Filtered event");
-    registryQA.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(Sel8, "after sel8");
-    registryQA.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(RCTflags, "RCTflags");
-    std::array<std::string, 4> itsLayersFlag = {"ITSLayers-Disabled", "ITSLayersAll", "ITSLayers0123", "ITSLayer3"};
-    registryQA.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(IsGoodITSLayers, Form("kIsGood%s", itsLayersFlag[cfgEventSelection.cfgEvSelkIsGoodITSLayersFlag].c_str()));
-    registryQA.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(NoSameBunchPileup, "kNoSameBunchPileup");
-    registryQA.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(NoITSROFrameBorder, "kNoITSROFrameBorder");
-    registryQA.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(NoTimeFrameBorder, "kNoTimeFrameBorder");
-    registryQA.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(IsGoodZvtxFT0vsPV, "kIsGoodZvtxFT0vsPV");
-    registryQA.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(NoCollInTimeRangeStandard, "kNoCollInTimeRangeStandard");
-    registryQA.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(NoCollInRofStandard, "kNoCollInRofStandard");
-    registryQA.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(NoHighMultCollInPrevRof, "kNoHighMultCollInPrevRof");
-    registryQA.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(MultCorrelation, "MultCorrelation");
-    registryQA.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(BadRunsRemoved, "BadRunsRemoved");
-    registryQA.add("beforeEventSelQA/globalTracks_centT0C", "before event selection;FT0C centrality (%);mulplicity global tracks", {HistType::kTH2D, {axisCent, axisNch}});
-    registryQA.add("beforeEventSelQA/PVTracks_centT0C", "before event selection;FT0C centrality (%);mulplicity PV tracks", {HistType::kTH2D, {axisCent, axisNch}});
-    registryQA.add("beforeEventSelQA/globalTracks_PVTracks", "before event selection;mulplicity PV tracks;mulplicity global tracks", {HistType::kTH2D, {axisNch, axisNch}});
-    registryQA.add("beforeEventSelQA/globalTracks_multT0A", "before event selection;mulplicity T0A;mulplicity global tracks", {HistType::kTH2D, {axisT0A, axisNch}});
-    registryQA.add("beforeEventSelQA/globalTracks_multV0A", "before event selection;mulplicity V0A;mulplicity global tracks", {HistType::kTH2D, {axisT0A, axisNch}});
-    registryQA.add("beforeEventSelQA/multV0A_multT0A", "before event selection;mulplicity T0A;mulplicity V0A", {HistType::kTH2D, {axisT0A, axisT0A}});
-    registryQA.add("beforeEventSelQA/multT0C_centT0C", "before event selection;FT0C centrality (%);mulplicity T0C", {HistType::kTH2D, {axisCent, axisT0C}});
-    if (!cfgGFWSettings.cfgAcceptance.value.empty()) {
-      registryQA.add("cutObs/hPhiCorrected", ";#varphi;Count", {HistType::kTH1D, {axisPhi}});
-    }
-    if (!cfgGFWSettings.cfgEfficiencyNch.value.empty()) {
-      registryQA.add("hMultCorrected_MultUncorrected", "Multiplicity correlation matrix; N_ch^corected; N_ch^uncorected", {HistType::kTH2D, {axisNch, axisNch}});
-    }
-    if (cfgEventSelection.cfgEvSelUsage) {
-      registryQA.addClone("beforeEventSelQA/", "afterEventSelQA/");
-    }
-    eventSelectionCuts = {
-      EventCut({.enabled = (cfgEventSelection.cfgEvSelkIsGoodITSLayersFlag != Disabled), .histBin = IsGoodITSLayers, .flag = getCorrectITSLayersFlag(cfgEventSelection.cfgEvSelkIsGoodITSLayersFlag)}),
-      EventCut({.enabled = cfgEventSelection.cfgEvSelkNoSameBunchPileup, .histBin = NoSameBunchPileup, .flag = o2::aod::evsel::kNoSameBunchPileup}),
-      EventCut({.enabled = cfgEventSelection.cfgEvSelkNoITSROFrameBorder, .histBin = NoITSROFrameBorder, .flag = o2::aod::evsel::kNoITSROFrameBorder}),
-      EventCut({.enabled = cfgEventSelection.cfgEvSelkNoTimeFrameBorder, .histBin = NoTimeFrameBorder, .flag = o2::aod::evsel::kNoTimeFrameBorder}),
-      EventCut({.enabled = cfgEventSelection.cfgEvSelkIsGoodZvtxFT0vsPV, .histBin = IsGoodZvtxFT0vsPV, .flag = o2::aod::evsel::kIsGoodZvtxFT0vsPV}),
-      EventCut({.enabled = cfgEventSelection.cfgEvSelkNoCollInTimeRangeStandard, .histBin = NoCollInTimeRangeStandard, .flag = o2::aod::evsel::kNoCollInTimeRangeStandard}),
-      EventCut({.enabled = cfgEventSelection.cfgEvSelkNoCollInRofStandard, .histBin = NoCollInRofStandard, .flag = o2::aod::evsel::kNoCollInRofStandard}),
-      EventCut({.enabled = cfgEventSelection.cfgEvSelkNoHighMultCollInPrevRof, .histBin = NoHighMultCollInPrevRof, .flag = o2::aod::evsel::kNoHighMultCollInPrevRof})};
-    if (cfgEventSelection.cfgEvSelUsage) {
-      LOGF(info, "Event selection cuts are enabled");
-      LOGF(info, "Sel8 is %senabled", (cfgEventSelection.cfgEvSel8) ? "" : "not ");
-      if (!cfgEventSelection.cfgEvSelRCTflags.value.empty()) {
-        rctChecker.init(cfgEventSelection.cfgEvSelRCTflags.value);
-        LOGF(info, "RCT is %senabled", (!cfgEventSelection.cfgEvSelRCTflags.value.empty()) ? "" : "not ");
-        LOGF(info, "RCT selection flag: %s", cfgEventSelection.cfgEvSelRCTflags.value.c_str());
+    if (doprocessData || doprocessMC) {
+      registryQA.add("hEventCount", "Number of Event;; Count", {HistType::kTH1D, {{13, 0.5, 13.5}}});
+      registryQA.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(FilteredEvent, (cfgTriggeredData.cfgUseHighMultTrigger) ? "Filtered event + HM Trigger" : "Filtered event");
+      registryQA.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(Sel8, "after sel8");
+      registryQA.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(RCTflags, "RCTflags");
+      std::array<std::string, 4> itsLayersFlag = {"ITSLayers-Disabled", "ITSLayersAll", "ITSLayers0123", "ITSLayer3"};
+      registryQA.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(IsGoodITSLayers, Form("kIsGood%s", itsLayersFlag[cfgEventSelection.cfgEvSelkIsGoodITSLayersFlag].c_str()));
+      registryQA.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(NoSameBunchPileup, "kNoSameBunchPileup");
+      registryQA.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(NoITSROFrameBorder, "kNoITSROFrameBorder");
+      registryQA.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(NoTimeFrameBorder, "kNoTimeFrameBorder");
+      registryQA.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(IsGoodZvtxFT0vsPV, "kIsGoodZvtxFT0vsPV");
+      registryQA.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(NoCollInTimeRangeStandard, "kNoCollInTimeRangeStandard");
+      registryQA.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(NoCollInRofStandard, "kNoCollInRofStandard");
+      registryQA.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(NoHighMultCollInPrevRof, "kNoHighMultCollInPrevRof");
+      registryQA.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(MultCorrelation, "MultCorrelation");
+      registryQA.get<TH1>(HIST("hEventCount"))->GetXaxis()->SetBinLabel(BadRunsRemoved, "BadRunsRemoved");
+      registryQA.add("beforeEventSelQA/globalTracks_centT0C", "before event selection;FT0C centrality (%);mulplicity global tracks", {HistType::kTH2D, {axisCent, axisNch}});
+      registryQA.add("beforeEventSelQA/PVTracks_centT0C", "before event selection;FT0C centrality (%);mulplicity PV tracks", {HistType::kTH2D, {axisCent, axisNch}});
+      registryQA.add("beforeEventSelQA/globalTracks_PVTracks", "before event selection;mulplicity PV tracks;mulplicity global tracks", {HistType::kTH2D, {axisNch, axisNch}});
+      registryQA.add("beforeEventSelQA/globalTracks_multT0A", "before event selection;mulplicity T0A;mulplicity global tracks", {HistType::kTH2D, {axisT0A, axisNch}});
+      registryQA.add("beforeEventSelQA/globalTracks_multV0A", "before event selection;mulplicity V0A;mulplicity global tracks", {HistType::kTH2D, {axisT0A, axisNch}});
+      registryQA.add("beforeEventSelQA/multV0A_multT0A", "before event selection;mulplicity T0A;mulplicity V0A", {HistType::kTH2D, {axisT0A, axisT0A}});
+      registryQA.add("beforeEventSelQA/multT0C_centT0C", "before event selection;FT0C centrality (%);mulplicity T0C", {HistType::kTH2D, {axisCent, axisT0C}});
+      if (!cfgGFWSettings.cfgAcceptance.value.empty()) {
+        registryQA.add("cutObs/hPhiCorrected", ";#varphi;Count", {HistType::kTH1D, {axisPhi}});
       }
-      for (const auto& cut : eventSelectionCuts) {
-        LOGF(info, "Flag %d is %senabled", cut.histBin, (cut.enabled) ? "" : "not ");
+      if (!cfgGFWSettings.cfgEfficiencyNch.value.empty()) {
+        registryQA.add("hMultCorrected_MultUncorrected", "Multiplicity correlation matrix; N_ch^corected; N_ch^uncorected", {HistType::kTH2D, {axisNch, axisNch}});
       }
-      if (cfgMultiplicityCorrelationCut.cfgEvSelMultCorrelation) {
-        LOGF(info, "Multiplicity correlation cuts are enabled");
-        if (cfgMultiplicityCorrelationCut.cfgGlobalMultPVMultCutEnabled) {
-          LOGF(info, "Global multiplicity vs PV multiplicity cut is enabled: %f", axisNch.binEdges.back());
-          fGlobalMultPVMultHighCut = new TF1("fGlobalMultPVMultHighCut", cfgMultiplicityCorrelationCut.cfgGlobalMultPVMultHighCutFunction->c_str(), 0, axisNch.binEdges.back());
-          fGlobalMultPVMultHighCut->SetParameters(cfgMultiplicityCorrelationCut.cfgGlobalMultPVMultCutPars.value.data());
-          fGlobalMultPVMultLowCut = new TF1("fGlobalMultPVMultLowCut", cfgMultiplicityCorrelationCut.cfgGlobalMultPVMultLowCutFunction->c_str(), 0, axisNch.binEdges.back());
-          fGlobalMultPVMultLowCut->SetParameters(cfgMultiplicityCorrelationCut.cfgGlobalMultPVMultCutPars.value.data());
-          LOGF(info, "Global multiplicity vs PV multiplicity Upper Cut: %s", cfgMultiplicityCorrelationCut.cfgGlobalMultPVMultHighCutFunction->c_str());
-          LOGF(info, "Global multiplicity vs PV multiplicity Lower Cut: %s", cfgMultiplicityCorrelationCut.cfgGlobalMultPVMultLowCutFunction->c_str());
-          LOGF(info, "Global multiplicity vs PV multiplicity cut parameters:");
-          for (std::size_t i = 0; i < cfgMultiplicityCorrelationCut.cfgGlobalMultPVMultCutPars.value.size(); ++i) {
-            LOGF(info, "fGlobalMultPVMultLowCut par %zu = %g", i, fGlobalMultPVMultLowCut->GetParameter(i));
-            LOGF(info, "fGlobalMultPVMultHighCut par %zu = %g", i, fGlobalMultPVMultHighCut->GetParameter(i));
-          }
+      if (cfgEventSelection.cfgEvSelUsage) {
+        registryQA.addClone("beforeEventSelQA/", "afterEventSelQA/");
+      }
+      eventSelectionCuts = {
+        EventCut({.enabled = (cfgEventSelection.cfgEvSelkIsGoodITSLayersFlag != Disabled), .histBin = IsGoodITSLayers, .flag = getCorrectITSLayersFlag(cfgEventSelection.cfgEvSelkIsGoodITSLayersFlag)}),
+        EventCut({.enabled = cfgEventSelection.cfgEvSelkNoSameBunchPileup, .histBin = NoSameBunchPileup, .flag = o2::aod::evsel::kNoSameBunchPileup}),
+        EventCut({.enabled = cfgEventSelection.cfgEvSelkNoITSROFrameBorder, .histBin = NoITSROFrameBorder, .flag = o2::aod::evsel::kNoITSROFrameBorder}),
+        EventCut({.enabled = cfgEventSelection.cfgEvSelkNoTimeFrameBorder, .histBin = NoTimeFrameBorder, .flag = o2::aod::evsel::kNoTimeFrameBorder}),
+        EventCut({.enabled = cfgEventSelection.cfgEvSelkIsGoodZvtxFT0vsPV, .histBin = IsGoodZvtxFT0vsPV, .flag = o2::aod::evsel::kIsGoodZvtxFT0vsPV}),
+        EventCut({.enabled = cfgEventSelection.cfgEvSelkNoCollInTimeRangeStandard, .histBin = NoCollInTimeRangeStandard, .flag = o2::aod::evsel::kNoCollInTimeRangeStandard}),
+        EventCut({.enabled = cfgEventSelection.cfgEvSelkNoCollInRofStandard, .histBin = NoCollInRofStandard, .flag = o2::aod::evsel::kNoCollInRofStandard}),
+        EventCut({.enabled = cfgEventSelection.cfgEvSelkNoHighMultCollInPrevRof, .histBin = NoHighMultCollInPrevRof, .flag = o2::aod::evsel::kNoHighMultCollInPrevRof})};
+      if (cfgEventSelection.cfgEvSelUsage) {
+        LOGF(info, "Event selection cuts are enabled");
+        LOGF(info, "Sel8 is %senabled", (cfgEventSelection.cfgEvSel8) ? "" : "not ");
+        if (!cfgEventSelection.cfgEvSelRCTflags.value.empty()) {
+          rctChecker.init(cfgEventSelection.cfgEvSelRCTflags.value);
+          LOGF(info, "RCT is %senabled", (!cfgEventSelection.cfgEvSelRCTflags.value.empty()) ? "" : "not ");
+          LOGF(info, "RCT selection flag: %s", cfgEventSelection.cfgEvSelRCTflags.value.c_str());
         }
-        if (cfgMultiplicityCorrelationCut.cfgGlobalMultV0AMultCutEnabled) {
-          LOGF(info, Form("Global multiplicity vs V0A multiplicity cut is enabled: %f ", axisV0A.binEdges.back()));
+        for (const auto& cut : eventSelectionCuts) {
+          LOGF(info, "Flag %d is %senabled", cut.histBin, (cut.enabled) ? "" : "not ");
+        }
+        if (cfgMultiplicityCorrelationCut.cfgEvSelMultCorrelation) {
+          LOGF(info, "Multiplicity correlation cuts are enabled");
+          if (cfgMultiplicityCorrelationCut.cfgGlobalMultPVMultCutEnabled) {
+            LOGF(info, "Global multiplicity vs PV multiplicity cut is enabled: %f", axisNch.binEdges.back());
+            fGlobalMultPVMultHighCut = new TF1("fGlobalMultPVMultHighCut", cfgMultiplicityCorrelationCut.cfgGlobalMultPVMultHighCutFunction->c_str(), 0, axisNch.binEdges.back());
+            fGlobalMultPVMultHighCut->SetParameters(cfgMultiplicityCorrelationCut.cfgGlobalMultPVMultCutPars.value.data());
+            fGlobalMultPVMultLowCut = new TF1("fGlobalMultPVMultLowCut", cfgMultiplicityCorrelationCut.cfgGlobalMultPVMultLowCutFunction->c_str(), 0, axisNch.binEdges.back());
+            fGlobalMultPVMultLowCut->SetParameters(cfgMultiplicityCorrelationCut.cfgGlobalMultPVMultCutPars.value.data());
+            LOGF(info, "Global multiplicity vs PV multiplicity Upper Cut: %s", cfgMultiplicityCorrelationCut.cfgGlobalMultPVMultHighCutFunction->c_str());
+            LOGF(info, "Global multiplicity vs PV multiplicity Lower Cut: %s", cfgMultiplicityCorrelationCut.cfgGlobalMultPVMultLowCutFunction->c_str());
+            LOGF(info, "Global multiplicity vs PV multiplicity cut parameters:");
+            for (std::size_t i = 0; i < cfgMultiplicityCorrelationCut.cfgGlobalMultPVMultCutPars.value.size(); ++i) {
+              LOGF(info, "fGlobalMultPVMultLowCut par %zu = %g", i, fGlobalMultPVMultLowCut->GetParameter(i));
+              LOGF(info, "fGlobalMultPVMultHighCut par %zu = %g", i, fGlobalMultPVMultHighCut->GetParameter(i));
+            }
+          }
+          if (cfgMultiplicityCorrelationCut.cfgGlobalMultV0AMultCutEnabled) {
+            LOGF(info, Form("Global multiplicity vs V0A multiplicity cut is enabled: %f ", axisV0A.binEdges.back()));
 
-          fGlobalMultV0AMultHighCut = new TF1("fGlobalMultV0AMultHighCut", cfgMultiplicityCorrelationCut.cfgGlobalMultV0AMultHighCutFunction->c_str(), 0, axisV0A.binEdges.back());
-          fGlobalMultV0AMultHighCut->SetParameters(cfgMultiplicityCorrelationCut.cfgGlobalMultV0AMultCutPars.value.data());
-          fGlobalMultV0AMultLowCut = new TF1("fGlobalMultV0AMultLowCut", cfgMultiplicityCorrelationCut.cfgGlobalMultV0AMultLowCutFunction->c_str(), 0, axisV0A.binEdges.back());
-          fGlobalMultV0AMultLowCut->SetParameters(cfgMultiplicityCorrelationCut.cfgGlobalMultV0AMultCutPars.value.data());
-          LOGF(info, "Global multiplicity vs V0A multiplicity Upper Cut: %s", cfgMultiplicityCorrelationCut.cfgGlobalMultV0AMultHighCutFunction->c_str());
-          LOGF(info, "Global multiplicity vs V0A multiplicity Lower Cut: %s", cfgMultiplicityCorrelationCut.cfgGlobalMultV0AMultLowCutFunction->c_str());
-          LOGF(info, "Global multiplicity vs V0A multiplicity cut parameters:");
-          for (std::size_t i = 0; i < cfgMultiplicityCorrelationCut.cfgGlobalMultV0AMultCutPars.value.size(); ++i) {
-            LOGF(info, "fGlobalMultV0AMultLowCut par %zu = %g", i, fGlobalMultV0AMultLowCut->GetParameter(i));
-            LOGF(info, "fGlobalMultV0AMultHighCut par %zu = %g", i, fGlobalMultV0AMultHighCut->GetParameter(i));
+            fGlobalMultV0AMultHighCut = new TF1("fGlobalMultV0AMultHighCut", cfgMultiplicityCorrelationCut.cfgGlobalMultV0AMultHighCutFunction->c_str(), 0, axisV0A.binEdges.back());
+            fGlobalMultV0AMultHighCut->SetParameters(cfgMultiplicityCorrelationCut.cfgGlobalMultV0AMultCutPars.value.data());
+            fGlobalMultV0AMultLowCut = new TF1("fGlobalMultV0AMultLowCut", cfgMultiplicityCorrelationCut.cfgGlobalMultV0AMultLowCutFunction->c_str(), 0, axisV0A.binEdges.back());
+            fGlobalMultV0AMultLowCut->SetParameters(cfgMultiplicityCorrelationCut.cfgGlobalMultV0AMultCutPars.value.data());
+            LOGF(info, "Global multiplicity vs V0A multiplicity Upper Cut: %s", cfgMultiplicityCorrelationCut.cfgGlobalMultV0AMultHighCutFunction->c_str());
+            LOGF(info, "Global multiplicity vs V0A multiplicity Lower Cut: %s", cfgMultiplicityCorrelationCut.cfgGlobalMultV0AMultLowCutFunction->c_str());
+            LOGF(info, "Global multiplicity vs V0A multiplicity cut parameters:");
+            for (std::size_t i = 0; i < cfgMultiplicityCorrelationCut.cfgGlobalMultV0AMultCutPars.value.size(); ++i) {
+              LOGF(info, "fGlobalMultV0AMultLowCut par %zu = %g", i, fGlobalMultV0AMultLowCut->GetParameter(i));
+              LOGF(info, "fGlobalMultV0AMultHighCut par %zu = %g", i, fGlobalMultV0AMultHighCut->GetParameter(i));
+            }
+          }
+          if (cfgMultiplicityCorrelationCut.cfgGlobalMultCentCutEnabled) {
+            LOGF(info, "Global multiplicity vs centrality cut is enabled");
+            fGlobalMultCentHighCut = new TF1("fGlobalMultCentHighCut", cfgMultiplicityCorrelationCut.cfgGlobalMultCentHighCutFunction->c_str(), 0, 100);
+            fGlobalMultCentHighCut->SetParameters(cfgMultiplicityCorrelationCut.cfgGlobalMultCentCutPars.value.data());
+            fGlobalMultCentLowCut = new TF1("fGlobalMultCentLowCut", cfgMultiplicityCorrelationCut.cfgGlobalMultCentLowCutFunction->c_str(), 0, 100);
+            fGlobalMultCentLowCut->SetParameters(cfgMultiplicityCorrelationCut.cfgGlobalMultCentCutPars.value.data());
+            LOGF(info, "Global multiplicity vs centrality Upper Cut: %s", cfgMultiplicityCorrelationCut.cfgGlobalMultCentHighCutFunction->c_str());
+            LOGF(info, "Global multiplicity vs centrality Lower Cut: %s", cfgMultiplicityCorrelationCut.cfgGlobalMultCentLowCutFunction->c_str());
+            LOGF(info, "Global multiplicity vs centrality cut parameters:");
+            for (std::size_t i = 0; i < cfgMultiplicityCorrelationCut.cfgGlobalMultCentCutPars.value.size(); ++i) {
+              LOGF(info, "fGlobalMultCentLowCut par %zu = %g", i, fGlobalMultCentLowCut->GetParameter(i));
+              LOGF(info, "fGlobalMultCentHighCut par %zu = %g", i, fGlobalMultCentHighCut->GetParameter(i));
+            }
+          }
+          if (cfgMultiplicityCorrelationCut.cfgPVMultCentCutEnabled) {
+            LOGF(info, "PV multiplicity vs centrality cut is enabled");
+            fPVMultCentHighCut = new TF1("fPVMultCentHighCut", cfgMultiplicityCorrelationCut.cfgPVMultCentHighCutFunction->c_str(), 0, 100);
+            fPVMultCentHighCut->SetParameters(cfgMultiplicityCorrelationCut.cfgPVMultCentCutPars.value.data());
+            fPVMultCentLowCut = new TF1("fPVMultCentLowCut", cfgMultiplicityCorrelationCut.cfgPVMultCentLowCutFunction->c_str(), 0, 100);
+            fPVMultCentLowCut->SetParameters(cfgMultiplicityCorrelationCut.cfgPVMultCentCutPars.value.data());
+            LOGF(info, "PV multiplicity vs centrality Upper Cut: %s", cfgMultiplicityCorrelationCut.cfgPVMultCentHighCutFunction->c_str());
+            LOGF(info, "PV multiplicity vs centrality Lower Cut: %s", cfgMultiplicityCorrelationCut.cfgPVMultCentLowCutFunction->c_str());
+            LOGF(info, "PV multiplicity vs centrality cut parameters:");
+            for (std::size_t i = 0; i < cfgMultiplicityCorrelationCut.cfgPVMultCentCutPars.value.size(); ++i) {
+              LOGF(info, "fPVMultCentLowCut par %zu = %g", i, fPVMultCentLowCut->GetParameter(i));
+              LOGF(info, "fPVMultCentHighCut par %zu = %g", i, fPVMultCentHighCut->GetParameter(i));
+            }
           }
         }
-        if (cfgMultiplicityCorrelationCut.cfgGlobalMultCentCutEnabled) {
-          LOGF(info, "Global multiplicity vs centrality cut is enabled");
-          fGlobalMultCentHighCut = new TF1("fGlobalMultCentHighCut", cfgMultiplicityCorrelationCut.cfgGlobalMultCentHighCutFunction->c_str(), 0, 100);
-          fGlobalMultCentHighCut->SetParameters(cfgMultiplicityCorrelationCut.cfgGlobalMultCentCutPars.value.data());
-          fGlobalMultCentLowCut = new TF1("fGlobalMultCentLowCut", cfgMultiplicityCorrelationCut.cfgGlobalMultCentLowCutFunction->c_str(), 0, 100);
-          fGlobalMultCentLowCut->SetParameters(cfgMultiplicityCorrelationCut.cfgGlobalMultCentCutPars.value.data());
-          LOGF(info, "Global multiplicity vs centrality Upper Cut: %s", cfgMultiplicityCorrelationCut.cfgGlobalMultCentHighCutFunction->c_str());
-          LOGF(info, "Global multiplicity vs centrality Lower Cut: %s", cfgMultiplicityCorrelationCut.cfgGlobalMultCentLowCutFunction->c_str());
-          LOGF(info, "Global multiplicity vs centrality cut parameters:");
-          for (std::size_t i = 0; i < cfgMultiplicityCorrelationCut.cfgGlobalMultCentCutPars.value.size(); ++i) {
-            LOGF(info, "fGlobalMultCentLowCut par %zu = %g", i, fGlobalMultCentLowCut->GetParameter(i));
-            LOGF(info, "fGlobalMultCentHighCut par %zu = %g", i, fGlobalMultCentHighCut->GetParameter(i));
-          }
-        }
-        if (cfgMultiplicityCorrelationCut.cfgPVMultCentCutEnabled) {
-          LOGF(info, "PV multiplicity vs centrality cut is enabled");
-          fPVMultCentHighCut = new TF1("fPVMultCentHighCut", cfgMultiplicityCorrelationCut.cfgPVMultCentHighCutFunction->c_str(), 0, 100);
-          fPVMultCentHighCut->SetParameters(cfgMultiplicityCorrelationCut.cfgPVMultCentCutPars.value.data());
-          fPVMultCentLowCut = new TF1("fPVMultCentLowCut", cfgMultiplicityCorrelationCut.cfgPVMultCentLowCutFunction->c_str(), 0, 100);
-          fPVMultCentLowCut->SetParameters(cfgMultiplicityCorrelationCut.cfgPVMultCentCutPars.value.data());
-          LOGF(info, "PV multiplicity vs centrality Upper Cut: %s", cfgMultiplicityCorrelationCut.cfgPVMultCentHighCutFunction->c_str());
-          LOGF(info, "PV multiplicity vs centrality Lower Cut: %s", cfgMultiplicityCorrelationCut.cfgPVMultCentLowCutFunction->c_str());
-          LOGF(info, "PV multiplicity vs centrality cut parameters:");
-          for (std::size_t i = 0; i < cfgMultiplicityCorrelationCut.cfgPVMultCentCutPars.value.size(); ++i) {
-            LOGF(info, "fPVMultCentLowCut par %zu = %g", i, fPVMultCentLowCut->GetParameter(i));
-            LOGF(info, "fPVMultCentHighCut par %zu = %g", i, fPVMultCentHighCut->GetParameter(i));
-          }
-        }
+      } else {
+        LOGF(warning, "Event selection cuts are disabled");
       }
-    } else {
-      LOGF(warning, "Event selection cuts are disabled");
+      readMatrix(cfgTrackCuts->getData(), trackSel);
+      if (trackSel[DCAz][TrkSelNch] == 0) {
+        fDCAzCut[TrkSelNch] = new TF1("pT-DCAzNch", Form("[0]*%s", cfgCutDCAz->c_str()), 0.001, 100);
+        fDCAzCut[TrkSelNch]->SetParameter(0, trackSel[DCAzNsigma][TrkSelNch]);
+        LOGF(info, Form("pT-dependent DCAz cut has been selcted: [0]*%s", cfgCutDCAz->c_str()));
+        LOGF(info, Form("pT-dependent DCAz cut has been selcted: %f*%s", fDCAzCut[TrkSelNch]->GetParameter(0), cfgCutDCAz->c_str()));
+      }
+      if (trackSel[DCAz][TrkSelObs] == 0) {
+        fDCAzCut[TrkSelObs] = new TF1("pT-DCAzObs", Form("[0]*%s", cfgCutDCAz->c_str()), 0.001, 100);
+        fDCAzCut[TrkSelObs]->SetParameter(0, trackSel[DCAzNsigma][TrkSelObs]);
+      }
+      fDCAxyCut[TrkSelNch] = new TF1("pT-DCAxyNch", Form("[0]*%s", cfgCutDCAxy->c_str()), 0.001, 100);
+      fDCAxyCut[TrkSelNch]->SetParameter(0, trackSel[DCAxyNsigma][TrkSelNch]);
+      fDCAxyCut[TrkSelObs] = new TF1("pT-DCAxyObs", Form("[0]*%s", cfgCutDCAxy->c_str()), 0.001, 100);
+      fDCAxyCut[TrkSelObs]->SetParameter(0, trackSel[DCAxyNsigma][TrkSelObs]);
+      LOGF(info, Form("pT-dependent DCAxy cut for Nch : %f*%s", fDCAxyCut[TrkSelObs]->GetParameter(0), cfgCutDCAxy->c_str()));
     }
-    readMatrix(cfgTrackCuts->getData(), trackSel);
-    if (trackSel[DCAz][TrkSelNch] == 0) {
-      fDCAzCut[TrkSelNch] = new TF1("pT-DCAzNch", Form("[0]*%s", cfgCutDCAz->c_str()), 0.001, 100);
-      fDCAzCut[TrkSelNch]->SetParameter(0, trackSel[DCAzNsigma][TrkSelNch]);
-      LOGF(info, Form("pT-dependent DCAz cut has been selcted: [0]*%s", cfgCutDCAz->c_str()));
-      LOGF(info, Form("pT-dependent DCAz cut has been selcted: %f*%s", fDCAzCut[TrkSelNch]->GetParameter(0), cfgCutDCAz->c_str()));
+    if (cfgToyMC.useToyMC) {
+      registryQA.add("hMeanV2", "Mean V2 distribution;#LT v_{2} #GT", {HistType::kTH1D, {{40, -0.2, 0.2}}});
+      registryQA.add("hSymmetryPlane", "Symmetry Plane Distribution;#Psi_{2}", {HistType::kTH1D, {axisPhi}});
+      registryQA.add("hPhiToy", "Phi disrtibution generated from PDF;#Phi;counts", {HistType::kTH1D, {axisPhi}});
     }
-    if (trackSel[DCAz][TrkSelObs] == 0) {
-      fDCAzCut[TrkSelObs] = new TF1("pT-DCAzObs", Form("[0]*%s", cfgCutDCAz->c_str()), 0.001, 100);
-      fDCAzCut[TrkSelObs]->SetParameter(0, trackSel[DCAzNsigma][TrkSelObs]);
-    }
-    fDCAxyCut[TrkSelNch] = new TF1("pT-DCAxyNch", Form("[0]*%s", cfgCutDCAxy->c_str()), 0.001, 100);
-    fDCAxyCut[TrkSelNch]->SetParameter(0, trackSel[DCAxyNsigma][TrkSelNch]);
-    fDCAxyCut[TrkSelObs] = new TF1("pT-DCAxyObs", Form("[0]*%s", cfgCutDCAxy->c_str()), 0.001, 100);
-    fDCAxyCut[TrkSelObs]->SetParameter(0, trackSel[DCAxyNsigma][TrkSelObs]);
-    LOGF(info, Form("pT-dependent DCAxy cut for Nch : %f*%s", fDCAxyCut[TrkSelObs]->GetParameter(0), cfgCutDCAxy->c_str()));
     std::array<std::string, 8> etaGapsFlag = {"2-sub |#Delta#eta|>0", "2-sub |#Delta#eta|>0.2", "2-sub |#Delta#eta|>0.4", "2-sub |#Delta#eta|>0.6", "2-sub |#Delta#eta|>0.8", "2-sub |#Delta#eta|>1.0", "2-sub |#Delta#eta|>1.2", "2-sub |#Delta#eta|>1.4"};
     if (cfgGetNumberOfCorr) {
-      registryCorr.add("hTwoParticleCorrelations", "2 particle correlations; Nch;", {HistType::kTH2F, {axisNch, {8, -0.5, 7.5}}});
-      registryCorr.add("hFourParticleCorrelations", "4 particle correlations; Nch;", {HistType::kTH2F, {axisNch, {8, -0.5, 7.5}}});
-      registryCorr.add("hSixParticleCorrelations", "6 particle correlations; Nch;", {HistType::kTH2F, {axisNch, {8, -0.5, 7.5}}});
-      registryCorr.add("hEightParticleCorrelations", "8 particle correlations; Nch;", {HistType::kTH2F, {axisNch, {8, -0.5, 7.5}}});
+      registryCorr.add("hTwoParticleCorrelations", "2 particle correlations; Nch;", {HistType::kTH2F, {(cfgGFWSettings.cfgUseNch) ? axisNch : axisCent, {8, -0.5, 7.5}}});
+      registryCorr.add("hFourParticleCorrelations", "4 particle correlations; Nch;", {HistType::kTH2F, {(cfgGFWSettings.cfgUseNch) ? axisNch : axisCent, {8, -0.5, 7.5}}});
+      registryCorr.add("hSixParticleCorrelations", "6 particle correlations; Nch;", {HistType::kTH2F, {(cfgGFWSettings.cfgUseNch) ? axisNch : axisCent, {8, -0.5, 7.5}}});
+      registryCorr.add("hEightParticleCorrelations", "8 particle correlations; Nch;", {HistType::kTH2F, {(cfgGFWSettings.cfgUseNch) ? axisNch : axisCent, {8, -0.5, 7.5}}});
       for (uint iSet = 0; iSet < static_cast<uint>(EtaGapCounter); iSet++) {
         registryCorr.get<TH2>(HIST("hTwoParticleCorrelations"))->GetYaxis()->SetBinLabel(iSet + 1, etaGapsFlag[iSet].c_str());
         registryCorr.get<TH2>(HIST("hFourParticleCorrelations"))->GetYaxis()->SetBinLabel(iSet + 1, etaGapsFlag[iSet].c_str());
@@ -581,12 +631,20 @@ struct FlowSmallSystems {
     auto now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
     ccdb->setCreatedNotAfter(now);
     if (!cfgFirstFillRunsList.value.empty()) {
+      registryQA.add("hFT0channelGain", "Singal in FT0 channels - no equalisation; ChannelID; Aplitude", {HistType::kTH2D, {{210, -0.5, 209.5}, {450, 0., 5000.}}});
+      registryQA.add("hFT0channelGainEq", "Singal in FT0 channels - equalised; ChannelID; Aplitude", {HistType::kTH2D, {{210, -0.5, 209.5}, {450, 0., 5000.}}});
+      registryQA.add("hEqualisedMeanSignal", "Equalised mean signal in FT0 channels; ChannelID; Aplitude", {HistType::kTProfile, {{210, -0.5, 209.5}}});
+      registryQA.add("afterEventSelQA/multV0A_multT0A_equalised", "after event selection - gain equalised; mulplicity T0A; mulplicity V0A", {HistType::kTH2D, {axisT0A, axisT0A}});
+      registryQA.add("hQcorr", "FT0A-C correlation;Q;counts", {HistType::kTH1D, {binningQ}});
+      registryQA.add("hInvQcorr", "FT0A-C correlation;Q;counts", {HistType::kTH1D, {binningInvQ}});
+      registryQA.add("hQcorrEqual", "FT0A-C correlation;Q;t[h];counts", {HistType::kTH2D, {binningQ, binningTime}});
+      registryQA.add("hInvQcorrEqual", "FT0A-C correlation;Q;t[h];counts", {HistType::kTH2D, {binningInvQ, binningTime}});
       registryQA.add("multT0A_multT0C", "FT0A-C multiplicity correlation;N_{ch}(FT0A);N_{ch}(FT0C);t[h]", {HistType::kTH3D, {axisT0A, axisT0C, binningTime}});
       firstRunOfFill = *std::min_element(cfgFirstFillRunsList.value.begin(), cfgFirstFillRunsList.value.end());
     }
     std::array<std::string, 9> predefRegions = {"Standard", "Gap00", "Gap02", "Gap04", "Gap06", "Gap08", "Gap10", "Gap12", "Gap14"};
     auto* oba = new TObjArray();
-    if (cfgGFWSettings.cfgUseGFW) {
+    if (cfgGFWSettings.cfgUseGFW || cfgToyMC.useToyMC) {
       readMatrix(cfgGFWSettings.cfgDefineGFWRegions->getData(), gfwRegions); // read matrix to get initial settings for GFW regions
       LOGF(info, "GFW regions Defined:");
       for (int iRegion = -1; iRegion < EtaGapCounter; iRegion++) {
@@ -635,9 +693,29 @@ struct FlowSmallSystems {
         }
       }
       fGFW->CreateRegions();
-      fFC.setObject(new FlowContainer("FlowContainer"));
-      fFC->SetXAxis(axisPtGFW);
-      fFC->Initialize(oba, axisGFW, cfgGFWSettings.cfgBootstrapSamples);
+      if (cfgGFWSettings.cfgUseGFW) {
+        fFC.setObject(new FlowContainer("FlowContainer"));
+        fFC->SetXAxis(axisPtGFW);
+        fFC->Initialize(oba, axisGFW, cfgGFWSettings.cfgBootstrapSamples);
+      }
+      if (cfgToyMC.useToyMC) {
+        fFC_toy.setObject(new FlowContainer("FlowContainerToy"));
+        fFC_toy->SetXAxis(axisPtGFW);
+        fFC_toy->Initialize(oba, axisGFW, cfgGFWSettings.cfgBootstrapSamples);
+      }
+    }
+    if (cfgToyMC.useToyMC) {
+      if (cfgToyMC.usePowerFunction) {
+        fPDFv2 = new TF1("fPDFv2", "2*x*[2]/[0]/[0]*TMath::Power(1-[1]*[1],[2]+0.5)*TMath::Power(1-x*x/[0]/[0], [2]-1)*TMath::Power(1-[1]*x/[0],-1.-2*[2])*ROOT::Math::hyperg(0.5,1+2*[2],1,2*[1]*x/[0]/([1]*x/[0]-1))", 0, 0.2); // elliptic power function as PDF, [0]-kappa2, [1]-epsilon0, [2]-alpha
+        fPDFv2->SetParameter(0, cfgToyMC.kappaPv2);
+        fPDFv2->SetParameter(1, cfgToyMC.epsilonPv2);
+        fPDFv2->SetParameter(2, cfgToyMC.alphaPv2);
+      } else {
+        fPDFv2 = new TF1("fPDFv2", "gaus(0)", 0, 0.2);
+        fPDFv2->SetParameter(0, 1. / sqrt(constants::math::TwoPI) / cfgToyMC.sigmaV2); // set normalisation
+        fPDFv2->SetParameter(1, cfgToyMC.meanV2);                                      // set mean v2
+        fPDFv2->SetParameter(2, cfgToyMC.sigmaV2);                                     // set sigma v2
+      }
     }
     delete oba;
     if (cfgTriggeredData.cfgUseHighMultTrigger) {
@@ -740,7 +818,7 @@ struct FlowSmallSystems {
     if (trackSel[DCAz][sg] != 0 && std::fabs(track.dcaZ()) > trackSel[DCAz][sg]) {
       return false;
     }
-    return ((track.tpcChi2NCl() < trackSel[Chi2prTPCcls][sg]) && (track.tpcNClsFound() >= trackSel[TPCclu][sg]) && (track.itsNCls() >= trackSel[ITSclu][sg]) && (track.tpcNClsCrossedRows() >= trackSel[TPCCrossedRows][sg]) && (std::fabs(track.dcaXY()) < fDCAxyCut[sg]->Eval(track.pt())));
+    return ((track.itsNClsInnerBarrel() >= cfgCutClustInBarrelITS) && (track.tpcChi2NCl() < trackSel[Chi2prTPCcls][sg]) && (track.tpcNClsFound() >= trackSel[TPCclu][sg]) && (track.itsNCls() >= trackSel[ITSclu][sg]) && (track.tpcNClsCrossedRows() >= trackSel[TPCCrossedRows][sg]) && (std::fabs(track.dcaXY()) < fDCAxyCut[sg]->Eval(track.pt())));
   }
   template <QAFillTime ft, typename TCollision, typename TTracks>
   inline void fillEventQA(const TCollision& collision, const TTracks& tracks)
@@ -775,6 +853,7 @@ struct FlowSmallSystems {
     registryQA.fill(HIST(FillTrackName[sg]) + HIST("hChi2prITScls"), track.itsChi2NCl());
     registryQA.fill(HIST(FillTrackName[sg]) + HIST("hnTPCClu"), track.tpcNClsFound());
     registryQA.fill(HIST(FillTrackName[sg]) + HIST("hnITSClu"), track.itsNCls());
+    registryQA.fill(HIST(FillTrackName[sg]) + HIST("hITSCluInBar"), track.itsNClsInnerBarrel());
     registryQA.fill(HIST(FillTrackName[sg]) + HIST("hnTPCCrossedRow"), track.tpcNClsCrossedRows());
     registryQA.fill(HIST(FillTrackName[sg]) + HIST("hDCAz"), track.dcaZ(), track.pt());
     registryQA.fill(HIST(FillTrackName[sg]) + HIST("hDCAxy"), track.dcaXY(), track.pt());
@@ -820,6 +899,7 @@ struct FlowSmallSystems {
       }
     }
   }
+  template <FlowContainerType fct>
   inline void fillFlowContainer(const GFW::CorrConfig& nCorrConfig, const double& xAxis, const int& iBin, const double& rndm, const std::string& corrName)
   {
     auto dnx = fGFW->Calculate(nCorrConfig, iBin, kTRUE).real();
@@ -828,53 +908,57 @@ struct FlowSmallSystems {
     }
     auto val = fGFW->Calculate(nCorrConfig, iBin, kFALSE).real() / dnx;
     if (std::abs(val) < 1) {
-      fFC->FillProfile(corrName.c_str(), xAxis, val, cfgGFWSettings.cfgUseMultWeights ? dnx : 1.0, rndm);
+      if (fct == Data) {
+        fFC->FillProfile(corrName.c_str(), xAxis, val, cfgGFWSettings.cfgUseMultWeights ? dnx : 1.0, rndm);
+      } else if (fct == ToyMC) {
+        fFC_toy->FillProfile(corrName.c_str(), xAxis, val, cfgGFWSettings.cfgUseMultWeights ? dnx : 1.0, rndm);
+      }
     }
   }
   template <typename T>
-  inline void fillCorelationCounter(const int& nchRaw, const std::array<T, EtaGapCounter>& trackCorr)
+  inline void fillCorelationCounter(const int& xBin, const std::array<T, EtaGapCounter>& trackCorr)
   {
     float binContent = 0;
     float nCorrelations = 0;
     for (uint iRegion = 0; iRegion < static_cast<int>(EtaGapCounter); iRegion++) {
       if (trackCorr[iRegion].forward > static_cast<float>(Min2PC) && trackCorr[iRegion].backward > static_cast<float>(Min2PC)) {
-        binContent = registryCorr.get<TH2>(HIST("hTwoParticleCorrelations"))->GetBinContent(nchRaw, iRegion + 1);
+        binContent = registryCorr.get<TH2>(HIST("hTwoParticleCorrelations"))->GetBinContent(xBin, iRegion + 1);
         nCorrelations = trackCorr[iRegion].forward * trackCorr[iRegion].backward;
-        registryCorr.get<TH2>(HIST("hTwoParticleCorrelations"))->SetBinContent(nchRaw, iRegion + 1, binContent + nCorrelations);
+        registryCorr.get<TH2>(HIST("hTwoParticleCorrelations"))->SetBinContent(xBin, iRegion + 1, binContent + nCorrelations);
       }
       if (trackCorr[iRegion].forward > static_cast<float>(Min4PC) && trackCorr[iRegion].backward > static_cast<float>(Min4PC)) {
-        binContent = registryCorr.get<TH2>(HIST("hFourParticleCorrelations"))->GetBinContent(nchRaw, iRegion + 1);
+        binContent = registryCorr.get<TH2>(HIST("hFourParticleCorrelations"))->GetBinContent(xBin, iRegion + 1);
         nCorrelations = trackCorr[iRegion].forward * (trackCorr[iRegion].forward - 1) * trackCorr[iRegion].backward * (trackCorr[iRegion].backward - 1) / 4.;
-        registryCorr.get<TH2>(HIST("hFourParticleCorrelations"))->SetBinContent(nchRaw, iRegion + 1, binContent + nCorrelations);
+        registryCorr.get<TH2>(HIST("hFourParticleCorrelations"))->SetBinContent(xBin, iRegion + 1, binContent + nCorrelations);
       }
       if (trackCorr[iRegion].forward > static_cast<float>(Min6PC) && trackCorr[iRegion].backward > static_cast<float>(Min6PC)) {
-        binContent = registryCorr.get<TH2>(HIST("hSixParticleCorrelations"))->GetBinContent(nchRaw, iRegion + 1);
+        binContent = registryCorr.get<TH2>(HIST("hSixParticleCorrelations"))->GetBinContent(xBin, iRegion + 1);
         nCorrelations = trackCorr[iRegion].forward * (trackCorr[iRegion].forward - 1) * (trackCorr[iRegion].forward - 2) * trackCorr[iRegion].backward * (trackCorr[iRegion].backward - 1) * (trackCorr[iRegion].backward - 2) / 36.;
-        registryCorr.get<TH2>(HIST("hSixParticleCorrelations"))->SetBinContent(nchRaw, iRegion + 1, binContent + nCorrelations);
+        registryCorr.get<TH2>(HIST("hSixParticleCorrelations"))->SetBinContent(xBin, iRegion + 1, binContent + nCorrelations);
       }
       if (trackCorr[iRegion].forward > static_cast<float>(Min8PC) && trackCorr[iRegion].backward > static_cast<float>(Min8PC)) {
-        binContent = registryCorr.get<TH2>(HIST("hEightParticleCorrelations"))->GetBinContent(nchRaw, iRegion + 1);
+        binContent = registryCorr.get<TH2>(HIST("hEightParticleCorrelations"))->GetBinContent(xBin, iRegion + 1);
         nCorrelations = trackCorr[iRegion].forward * (trackCorr[iRegion].forward - 1) * (trackCorr[iRegion].forward - 2) * (trackCorr[iRegion].forward - 3) * trackCorr[iRegion].backward * (trackCorr[iRegion].backward - 1) * (trackCorr[iRegion].backward - 2) * (trackCorr[iRegion].backward - 3) / 576;
-        registryCorr.get<TH2>(HIST("hEightParticleCorrelations"))->SetBinContent(nchRaw, iRegion + 1, binContent + nCorrelations);
+        registryCorr.get<TH2>(HIST("hEightParticleCorrelations"))->SetBinContent(xBin, iRegion + 1, binContent + nCorrelations);
       }
     }
   }
-  template <typename T>
+  template <FlowContainerType fct, typename T>
   void fillOutputObjects(const float& cent, const int& nchRaw, const float& nchCorrected, const double& rndm, const std::array<T, EtaGapCounter>& trackCorr)
   {
-    if (cfgGetNumberOfCorr) {
-      fillCorelationCounter(nchRaw, trackCorr);
+    if (cfgGetNumberOfCorr && fct == Data) {
+      fillCorelationCounter((cfgGFWSettings.cfgUseNch) ? nchRaw : cent, trackCorr);
     }
-    if (cfgGFWSettings.cfgUseGFW) {
+    if ((cfgGFWSettings.cfgUseGFW && fct == Data) || (cfgToyMC.useToyMC && fct == ToyMC)) {
       double xAxis = (cfgGFWSettings.cfgUseNch) ? nchCorrected : cent;
       for (const auto& corr : corrConfigs) {
         if (!corr.pTDif) {
-          fillFlowContainer(corr, xAxis, 0, rndm, corr.Head);
+          fillFlowContainer<fct>(corr, xAxis, 0, rndm, corr.Head);
         } else {
           std::string nameFC;
           for (int iBin = 1; iBin <= axisPtGFW->GetNbins(); iBin++) {
             nameFC = corr.Head + "_pt_" + iBin;
-            fillFlowContainer(corr, xAxis, iBin, rndm, nameFC);
+            fillFlowContainer<fct>(corr, xAxis, iBin, rndm, nameFC);
           }
         }
       }
@@ -887,33 +971,32 @@ struct FlowSmallSystems {
     uint64_t diff = timestamp - tsSOF;
     return static_cast<double>(diff) / 3600000.0;
   }
-  template <typename TTrack>
-  inline void fillGFW(const TTrack& track, const float& vtxZ)
+  inline void fillGFW(const double& phi, const double& eta, const double& pt, const float& vtxZ)
   {
-    bool isRef = (track.pt() < cfgGFWSettings.cfgCutPtRefMax && track.pt() > cfgGFWSettings.cfgCutPtRefMin);
-    bool isPOI = (track.pt() < cfgGFWSettings.cfgCutPtPOIMax && track.pt() > cfgGFWSettings.cfgCutPtPOIMin);
+    bool isRef = (pt < cfgGFWSettings.cfgCutPtRefMax && pt > cfgGFWSettings.cfgCutPtRefMin);
+    bool isPOI = (pt < cfgGFWSettings.cfgCutPtPOIMax && pt > cfgGFWSettings.cfgCutPtPOIMin);
 
     if (!isRef && !isPOI) {
       return;
     }
-    double wNUE = (weight.hEfficiency != nullptr) ? 1. / weight.hEfficiency->GetBinContent(weight.hEfficiency->FindBin(track.pt())) : 1.0;
-    double wNUA = (weight.hAcceptance != nullptr) ? weight.hAcceptance->getNUA(track.phi(), track.eta(), vtxZ) : 1.0;
-    if (weight.hAcceptance != nullptr) {
-      registryQA.fill(HIST("cutObs/hPhiCorrected"), track.phi(), wNUA);
+    double wNUE = (weight.hEfficiency != nullptr && doprocessData) ? 1. / weight.hEfficiency->GetBinContent(weight.hEfficiency->FindBin(pt)) : 1.0;
+    double wNUA = (weight.hAcceptance != nullptr && doprocessData) ? weight.hAcceptance->getNUA(phi, eta, vtxZ) : 1.0;
+    if (weight.hAcceptance != nullptr && doprocessData) {
+      registryQA.fill(HIST("cutObs/hPhiCorrected"), phi, wNUA);
     }
     if (isRef) {
-      fGFW->Fill(track.eta(), axisPtGFW->FindBin(track.pt()) - 1, track.phi(), wNUA * wNUE, 1);
+      fGFW->Fill(eta, axisPtGFW->FindBin(pt) - 1, phi, wNUA * wNUE, 1);
     }
     if (isPOI) {
-      fGFW->Fill(track.eta(), axisPtGFW->FindBin(track.pt()) - 1, track.phi(), wNUA * wNUE, 2);
+      fGFW->Fill(eta, axisPtGFW->FindBin(pt) - 1, phi, wNUA * wNUE, 2);
     }
     if (isRef && isPOI) {
-      fGFW->Fill(track.eta(), axisPtGFW->FindBin(track.pt()) - 1, track.phi(), wNUA * wNUE, 4);
+      fGFW->Fill(eta, axisPtGFW->FindBin(pt) - 1, phi, wNUA * wNUE, 4);
     }
   }
   using FilteredTracks = soa::Filtered<soa::Join<aod::Tracks, aod::TrackSelection, aod::TracksExtra, aod::TracksDCA>>;
   using FilteredCollisions = soa::Filtered<soa::Join<aod::Collisions, aod::EvSels, aod::CentFT0Cs, aod::CentFT0CVariant1s, aod::CentFT0Ms, aod::CentFV0As, aod::CentNTPVs, aod::CentNGlobals, aod::CentMFTs, aod::Mults>>;
-  void processData(FilteredCollisions::iterator const& collision, aod::BCsWithTimestamps const&, FilteredTracks const& tracks)
+  void processData(FilteredCollisions::iterator const& collision, aod::FT0s const&, aod::BCsWithTimestamps const&, FilteredTracks const& tracks)
   {
     auto bc = collision.bc_as<aod::BCsWithTimestamps>();
     int run = bc.runNumber();
@@ -942,11 +1025,20 @@ struct FlowSmallSystems {
     if (cfgEventSelection.cfgEvSelUsage) {
       fillEventQA<AfterSel>(collision, tracks);
     }
-    if (!cfgFirstFillRunsList.value.empty()) {
+    if (!cfgFirstFillRunsList.value.empty() && collision.multNTracksPV() < cfgMultiplicityCutQA) {
       if (std::find(cfgFirstFillRunsList.value.begin(), cfgFirstFillRunsList.value.end(), run) != cfgFirstFillRunsList.value.end() && firstRunOfFill != run) {
         firstRunOfFill = run;
       }
+      const auto& ft0 = collision.foundFT0();
       registryQA.fill(HIST("multT0A_multT0C"), collision.multFT0A(), collision.multFT0C(), getTimeSinceStartOfFill(bc.timestamp(), firstRunOfFill));
+      registryQA.fill(HIST("hQcorr"), collision.multFT0A() * nFT0Cchannels / collision.multFT0C() / nFT0Achannels);
+      registryQA.fill(HIST("hInvQcorr"), collision.multFT0C() * nFT0Achannels / collision.multFT0A() / nFT0Cchannels);
+      for (uint64_t i = 0; i < ft0.channelA().size(); i++) {
+        registryQA.fill(HIST("hFT0channelGain"), ft0.channelA()[i], ft0.amplitudeA()[i]);
+      }
+      for (uint64_t i = 0; i < ft0.channelC().size(); i++) {
+        registryQA.fill(HIST("hFT0channelGain"), nFT0Achannels + ft0.channelC()[i], ft0.amplitudeC()[i]);
+      }
     }
     registryQA.fill(HIST("hVtxZ"), vtxz);
     registryQA.fill(HIST("hCentrality"), cent);
@@ -958,7 +1050,36 @@ struct FlowSmallSystems {
       if (cfgGFWSettings.cfgUseGFW) {
         loadCorrection(run);
       }
+      if (!cfgFirstFillRunsList.value.empty()) {
+        LOGF(info, "Loading FT0 gain equalisation for run %i from CCDB", run);
+        std::fill(chGainFT0.begin(), chGainFT0.end(), -1.0);
+        const auto objft0Gain = ccdb->getForTimeStamp<std::vector<float>>(cfgGainEqualisation.value.c_str(), bc.timestamp());
+        if (objft0Gain != nullptr) {
+          std::ranges::copy(objft0Gain->begin(), objft0Gain->end(), chGainFT0.begin());
+        } else {
+          LOGF(warning, "Could not load FT0 gain equalisation for run %i from CCDB", run);
+          std::fill(chGainFT0.begin(), chGainFT0.end(), 1.0);
+        }
+      }
       runNumbers.push_back(run);
+    }
+    if (!cfgFirstFillRunsList.value.empty() && collision.multNTracksPV() < cfgMultiplicityCutQA) {
+      const auto& ft0 = collision.foundFT0();
+      float corrAmpA = 0;
+      float corrAmpC = 0;
+      for (uint64_t i = 0; i < ft0.channelA().size(); i++) {
+        registryQA.fill(HIST("hFT0channelGainEq"), ft0.channelA()[i], ft0.amplitudeA()[i] / chGainFT0[ft0.channelA()[i]]);
+        registryQA.fill(HIST("hEqualisedMeanSignal"), ft0.channelA()[i], ft0.amplitudeA()[i] / chGainFT0[ft0.channelA()[i]]);
+        corrAmpA += ft0.amplitudeA()[i] / chGainFT0[ft0.channelA()[i]];
+      }
+      registryQA.fill(HIST("afterEventSelQA/multV0A_multT0A_equalised"), corrAmpA, collision.multFV0A());
+      for (uint64_t i = 0; i < ft0.channelC().size(); i++) {
+        registryQA.fill(HIST("hFT0channelGainEq"), nFT0Achannels + ft0.channelC()[i], ft0.amplitudeC()[i] / chGainFT0[nFT0Achannels + ft0.channelC()[i]]);
+        registryQA.fill(HIST("hEqualisedMeanSignal"), nFT0Achannels + ft0.channelC()[i], ft0.amplitudeC()[i] / chGainFT0[nFT0Achannels + ft0.channelC()[i]]);
+        corrAmpC += ft0.amplitudeC()[i] / chGainFT0[nFT0Achannels + ft0.channelC()[i]];
+      }
+      registryQA.fill(HIST("hQcorrEqual"), corrAmpA * nFT0Cchannels / corrAmpC / nFT0Achannels, getTimeSinceStartOfFill(bc.timestamp(), firstRunOfFill));
+      registryQA.fill(HIST("hInvQcorrEqual"), corrAmpC * nFT0Achannels / corrAmpA / nFT0Cchannels, getTimeSinceStartOfFill(bc.timestamp(), firstRunOfFill));
     }
     if (cfgGFWSettings.cfgUseGFW) {
       fGFW->Clear();
@@ -985,7 +1106,7 @@ struct FlowSmallSystems {
         th3sPerRun[run]->Fill(track.phi(), track.eta(), vtxz);
       }
       if (cfgGFWSettings.cfgUseGFW) {
-        fillGFW(track, vtxz);
+        fillGFW(track.phi(), track.eta(), track.pt(), vtxz);
       }
     }
     if (!cfgGFWSettings.cfgEfficiencyNch.value.empty() && weight.hEfficiencyNch != nullptr) {
@@ -993,9 +1114,29 @@ struct FlowSmallSystems {
       registryQA.fill(HIST("hNchCorrected"), nchCorrected);
     }
     registryQA.fill(HIST("hNch"), nch);
-    fillOutputObjects(cent, nchCorrCounter, nchCorrected, lRandom, trackCorr);
+    fillOutputObjects<Data>(cent, nchCorrCounter, nchCorrected, lRandom, trackCorr);
+    if (cfgToyMC.useToyMC) {
+      fGFW->Clear();
+      double phiSampled = 0;
+      double v2Sampled = fPDFv2->GetRandom();
+      double psi2 = fRndm->Uniform(0, constants::math::TwoPI);
+      registryQA.fill(HIST("hMeanV2"), v2Sampled);
+      registryQA.fill(HIST("hSymmetryPlane"), psi2);
+      for (const auto& track : tracks) {
+        if (!trackSelected<TrkSelObs>(track)) {
+          continue;
+        }
+        phiSampled = fFourier->GetRandom() + psi2;
+        if (phiSampled > constants::math::TwoPI) {
+          phiSampled -= constants::math::TwoPI;
+        }
+        fillGFW(phiSampled, track.eta(), track.pt(), vtxz);
+        registryQA.fill(HIST("hPhiToy"), phiSampled);
+      }
+      fillOutputObjects<ToyMC>(cent, nchCorrCounter, nchCorrected, lRandom, trackCorr);
+    }
   }
-  PROCESS_SWITCH(FlowSmallSystems, processData, "Process analysis for non-derived data", false);
+  PROCESS_SWITCH(FlowSmallSystems, processData, "Process analysis for non-derived data", true);
   using FilteredTracksMC = soa::Filtered<soa::Join<aod::Tracks, aod::TrackSelection, aod::TracksExtra, aod::TracksDCA, aod::McTrackLabels>>;
   using CollisionsReco = soa::SmallGroups<soa::Join<aod::McCollisionLabels, aod::Collisions, aod::EvSels, aod::CentFT0Cs, aod::CentFT0CVariant1s, aod::CentFT0Ms, aod::CentFV0As, aod::CentNTPVs, aod::CentNGlobals, aod::CentMFTs, aod::Mults>>;
   using FilteredCollisionsMC = soa::Filtered<aod::McCollisions>;
@@ -1130,7 +1271,95 @@ struct FlowSmallSystems {
     }
     th2sPerRun[run]->Fill(nchGen, nchReco);
   }
-  PROCESS_SWITCH(FlowSmallSystems, processMC, "Process analysis for MC gen and reco levels", true);
+  PROCESS_SWITCH(FlowSmallSystems, processMC, "Process analysis for MC gen and reco levels", false);
+  void processOnTheFly(aod::McCollisions::iterator const& mcCollision, aod::McParticles const& mcParticles)
+  {
+    unsigned int nch = 0;
+    double lRandom = fRndm->Rndm();
+    double posZ = mcCollision.posZ();
+    unsigned int nchALICE = 0;
+    unsigned int nchATLAS = 0;
+    unsigned int nchCMS = 0;
+    std::array<TrackRegion, 8> trackCorr{TrackRegion{.forward = 0, .backward = 0, .gap = 0.}, TrackRegion{.forward = 0, .backward = 0, .gap = 0.1}, TrackRegion{.forward = 0, .backward = 0, .gap = 0.2}, TrackRegion{.forward = 0, .backward = 0, .gap = 0.3}, TrackRegion{.forward = 0, .backward = 0, .gap = 0.4}, TrackRegion{.forward = 0, .backward = 0, .gap = 0.5}, TrackRegion{.forward = 0, .backward = 0, .gap = 0.6}, TrackRegion{.forward = 0, .backward = 0, .gap = 0.7}};
+    if (mcParticles.size() < 0 || std::fabs(posZ) > cfgEventSelection.cfgCutVertex) {
+      return;
+    }
+    if (cfgGFWSettings.cfgUseGFW) {
+      fGFW->Clear();
+      for (const auto& mcParticle : mcParticles) {
+        if (!mcParticle.isPhysicalPrimary()) {
+          continue;
+        }
+        auto pdgParticle = pdgDB->GetParticle(mcParticle.pdgCode());
+        if (pdgParticle == 0 || pdgParticle->Charge() == 0) {
+          continue;
+        }
+        if (std::fabs(mcParticle.eta()) < covALICE.etaAbs && mcParticle.pt() > covALICE.ptMin && mcParticle.pt() < covALICE.ptMax) {
+          nchALICE++;
+        }
+        if (std::fabs(mcParticle.eta()) < covATLAS.etaAbs && mcParticle.pt() > covATLAS.ptMin && mcParticle.pt() < covATLAS.ptMax) {
+          nchATLAS++;
+        }
+        if (std::fabs(mcParticle.eta()) < covCMS.etaAbs && mcParticle.pt() > covCMS.ptMin && mcParticle.pt() < covCMS.ptMax) {
+          nchCMS++;
+        }
+        if (std::fabs(mcParticle.eta()) > cfgCutEta || mcParticle.pt() < cfgCutPtMin || mcParticle.pt() > cfgCutPtMax) {
+          continue;
+        }
+        if (cfgGetNumberOfCorr) {
+          fillCorrProfile(mcParticle, trackCorr);
+        }
+        if (cfgGFWSettings.cfgUseGFW) {
+          fillGFW(mcParticle.phi(), mcParticle.eta(), mcParticle.pt(), posZ);
+        }
+        registryQA.fill(HIST("hEta"), mcParticle.eta());
+        registryQA.fill(HIST("hPhi"), mcParticle.phi());
+        registryQA.fill(HIST("hPt"), mcParticle.pt());
+        nch++;
+      }
+      fillOutputObjects<Data>(nch, nch, nch, lRandom, trackCorr);
+      registryQA.fill(HIST("hMultCorr"), nchALICE, nchATLAS, nchCMS);
+    }
+    if (cfgToyMC.useToyMC) {
+      fGFW->Clear();
+      double phiSampled = 0;
+      double v2Sampled = fPDFv2->GetRandom();
+      double psi2 = mcCollision.eventPlaneAngle();
+      if (psi2 < 0) {
+        psi2 += constants::math::TwoPI;
+      }
+      registryQA.fill(HIST("hMeanV2"), v2Sampled);
+      registryQA.fill(HIST("hSymmetryPlane"), psi2);
+      for (const auto& mcParticle : mcParticles) {
+        if (!mcParticle.isPhysicalPrimary()) {
+          continue;
+        }
+        auto pdgParticle = pdgDB->GetParticle(mcParticle.pdgCode());
+        if (pdgParticle == 0 || pdgParticle->Charge() == 0) {
+          continue;
+        }
+        if (std::fabs(mcParticle.eta()) > cfgCutEta || mcParticle.pt() < cfgCutPtMin || mcParticle.pt() > cfgCutPtMax) {
+          continue;
+        }
+        phiSampled = fFourier->GetRandom() + psi2;
+        if (phiSampled > constants::math::TwoPI) {
+          phiSampled -= constants::math::TwoPI;
+        }
+        fillGFW(phiSampled, mcParticle.eta(), mcParticle.pt(), posZ);
+        registryQA.fill(HIST("hPhiToy"), phiSampled);
+        if (!cfgGFWSettings.cfgUseGFW) {
+          registryQA.fill(HIST("hEta"), mcParticle.eta());
+          registryQA.fill(HIST("hPhi"), mcParticle.phi());
+          registryQA.fill(HIST("hPt"), mcParticle.pt());
+          nch++;
+        }
+      }
+      fillOutputObjects<ToyMC>(nch, nch, nch, lRandom, trackCorr);
+    }
+    registryQA.fill(HIST("posZ"), posZ);
+    registryQA.fill(HIST("hNch"), nch);
+  }
+  PROCESS_SWITCH(FlowSmallSystems, processOnTheFly, "Process analysis for on-the-fly MC", false);
 };
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
 {

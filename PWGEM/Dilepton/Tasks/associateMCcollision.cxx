@@ -48,7 +48,7 @@ struct associateMCcollision {
     addhistograms();
   }
 
-  ~associateMCcollision() {}
+  ~associateMCcollision() = default;
 
   void addhistograms()
   {

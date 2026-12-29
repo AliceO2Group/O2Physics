@@ -124,7 +124,7 @@ struct DeuteronInJetsTrgPt {
   Configurable<double> cfgPtMax{"cfgPtMax", 6.0, "Max pT value of pT-axis"};
 
   // CCDB manager service for accessing condition data
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // Instantiate the main Zorro processing object and define an output to store summary information
   Zorro zorro;

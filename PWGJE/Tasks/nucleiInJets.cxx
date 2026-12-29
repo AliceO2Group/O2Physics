@@ -283,8 +283,8 @@ struct nucleiInJets {
 
   Zorro zorro;
   OutputObj<ZorroSummary> zorroSummary{"zorroSummary"};
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
   uint64_t mcClosureSplitSeedEffective = 1;
 
   bool useTrainingHistForMcCollision(int64_t mcCollisionId)

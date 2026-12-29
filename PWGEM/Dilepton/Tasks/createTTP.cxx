@@ -186,7 +186,7 @@ struct createTTP {
 
   int mRunNumber{0};
   float d_bz{0};
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::base::Propagator::MatCorrType matCorr = o2::base::Propagator::MatCorrType::USEMatCorrLUT;
   o2::dataformats::VertexBase mVtx;
   o2::base::MatLayerCylSet* lut = nullptr;
@@ -206,7 +206,7 @@ struct createTTP {
     addhistograms();
   }
 
-  ~createTTP() {}
+  ~createTTP() = default;
 
   template <typename TBC>
   void initCCDB(TBC const& bc)

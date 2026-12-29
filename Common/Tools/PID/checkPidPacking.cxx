@@ -37,7 +37,7 @@ bool process(std::string outputName, int nevents = 100000)
   class NsigmaContainer
   {
    public:
-    NsigmaContainer() {}
+    NsigmaContainer() = default;
     void operator()(const int8_t& packed) { mPacked = packed; }
     int8_t mPacked = 0;
     float unpack() { return T::unPackInTable(mPacked); }

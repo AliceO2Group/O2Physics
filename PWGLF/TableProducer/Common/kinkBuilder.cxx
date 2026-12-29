@@ -115,11 +115,11 @@ struct kinkCandidate {
   float recoPhiDaug() const { return std::atan2(momDaug[1], momDaug[0]); }
   float recoEtaDaug() const { return std::asinh(momDaug[2] / recoPtDaug()); }
 
-  int mothTrackID;
-  int daugTrackID;
-  int collisionID;
+  int mothTrackID{};
+  int daugTrackID{};
+  int collisionID{};
 
-  int mothSign;
+  int mothSign{};
   std::array<float, 3> momMoth = {-999, -999, -999};
   std::array<float, 3> momDaug = {-999, -999, -999};
   std::array<float, 3> primVtx = {-999, -999, -999};
@@ -142,7 +142,7 @@ struct kinkBuilder {
   Produces<aod::KinkCands> outputDataTable;
   Produces<aod::KinkCandsUnbound> outputDataTableUB;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   Configurable<int> hypoMoth{"hypoMoth", kSigmaMinus, "Mother particle hypothesis"};
   Configurable<bool> fillDebugTable{"fillDebugTable", false, "If true, fill the debug table with all candidates unbound"};
@@ -209,13 +209,13 @@ struct kinkBuilder {
 
   HistogramRegistry qaRegistry{"QA", {}, OutputObjHandlingPolicy::AnalysisObject};
 
-  int mRunNumber;
-  float mBz;
-  std::array<float, 6> mBBparamsDaug;
+  int mRunNumber{};
+  float mBz{};
+  std::array<float, 6> mBBparamsDaug{};
 
   // mother and daughter tracks' properties (absolute charge and mass)
   int charge = 1;
-  std::vector<int> mothMatchPdgCodes{};
+  std::vector<int> mothMatchPdgCodes;
   float mothMass = o2::constants::physics::MassSigmaMinus;
   float chargedDauMass = o2::constants::physics::MassPiMinus;
   float neutDauMass = o2::constants::physics::MassNeutron;
@@ -501,7 +501,7 @@ struct kinkBuilder {
     o2::track::TrackParCov trackParCovMothPV{trackParCovMoth};
     o2::base::Propagator::Instance()->PropagateToXBxByBz(trackParCovMoth, LayerRadii[trackMoth.itsNCls() - 1]);
 
-    std::array<float, 2> dcaInfoMoth;
+    std::array<float, 2> dcaInfoMoth{};
     o2::base::Propagator::Instance()->propagateToDCABxByBz({primaryVertex.getX(), primaryVertex.getY(), primaryVertex.getZ()}, trackParCovMothPV, 2.f, static_cast<o2::base::Propagator::MatCorrType>(cfgMaterialCorrection.value), &dcaInfoMoth);
 
     hDCAMothToPV->Fill(std::abs(dcaInfoMoth[0]), chargeCombSvCand);
@@ -526,7 +526,7 @@ struct kinkBuilder {
     hSelKinkedTrackQA->Fill(3.f, chargeCombSvCand); // MaxPhiDiff cut bin
 
     // propagate to PV
-    std::array<float, 2> dcaInfoDaug;
+    std::array<float, 2> dcaInfoDaug{};
     o2::base::Propagator::Instance()->propagateToDCABxByBz({primaryVertex.getX(), primaryVertex.getY(), primaryVertex.getZ()}, trackParCovDaug, 2.f, static_cast<o2::base::Propagator::MatCorrType>(cfgMaterialCorrection.value), &dcaInfoDaug);
     hDCADaugToPV->Fill(std::abs(dcaInfoDaug[0]), chargeCombSvCand);
     if (std::abs(dcaInfoDaug[0]) < minDCADaugToPV) {

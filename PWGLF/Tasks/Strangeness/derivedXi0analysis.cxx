@@ -99,7 +99,7 @@ enum CentEstimator {
 };
 
 struct DerivedXi0Analysis {
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   ctpRateFetcher rateFetcher;
 
   HistogramRegistry histos{"Histos", {}, OutputObjHandlingPolicy::AnalysisObject};
@@ -1177,28 +1177,25 @@ struct DerivedXi0Analysis {
 
   //_______________________________________________
   // Main generated-level analysis function.
-  // The generated Xi0 are read from the CascMCCores table.
-  template <typename TMCCollisions, typename TCollisions, typename TCascMCs>
-  void analyseGeneratedXi0s(TMCCollisions const& mcCollisions, TCollisions const& collisions, TCascMCs const& cascMCCores)
+  // The generated Xi0 are read from the Xi0Gens table produced by the sigma0builder
+  // (processGeneratedRun3 + fillXi0Tables). N.B.: CascMCCores cannot be used, since the
+  // strangeness builder only stores charged cascades (Xi-/Omega-) there.
+  template <typename TMCCollisions, typename TCollisions, typename TXi0Gens>
+  void analyseGeneratedXi0s(TMCCollisions const& mcCollisions, TCollisions const& collisions, TXi0Gens const& xi0Gens)
   {
     fillGeneratedEventProperties(mcCollisions, collisions);
     std::vector<int> listBestCollisionIdx = getListOfRecoCollIndices(mcCollisions, collisions);
 
-    for (auto const& cascMC : cascMCCores) {
-      if (std::abs(cascMC.pdgCode()) != o2::constants::physics::Pdg::kXi0) {
+    for (auto const& xi0Gen : xi0Gens) {
+      if (!xi0Gen.has_straMCCollision()) {
         continue;
       }
-      if (!cascMC.has_straMCCollision()) {
-        continue;
-      }
-      if (mcSelections.requirePhysicalPrimary && !cascMC.isPhysicalPrimary()) {
+      if (mcSelections.requirePhysicalPrimary && !xi0Gen.isPhysicalPrimary()) {
         continue;
       }
 
-      // N.B.: cascdata::RapidityMC only knows about the Xi- and Omega- masses,
-      //       so the Xi0 rapidity is computed here explicitly
-      const float ptMC = cascMC.ptMC();
-      const float rapidityMC = RecoDecay::y(std::array{cascMC.pxMC(), cascMC.pyMC(), cascMC.pzMC()}, o2::constants::physics::MassXi0);
+      const float ptMC = xi0Gen.mcpt();
+      const float rapidityMC = xi0Gen.mcy();
 
       histos.fill(HIST("Gen/hGenXi0Rapidity"), rapidityMC);
 
@@ -1207,7 +1204,7 @@ struct DerivedXi0Analysis {
         continue;
       }
 
-      auto mcCollision = cascMC.template straMCCollision_as<TMCCollisions>();
+      auto mcCollision = xi0Gen.template straMCCollision_as<TMCCollisions>();
       if (!isGeneratedEventAccepted(mcCollision)) {
         continue;
       }
@@ -1218,14 +1215,14 @@ struct DerivedXi0Analysis {
         auto collision = collisions.rawIteratorAt(bestCollisionIdx);
         centrality = getCentralityRun3(collision);
 
-        if (cascMC.pdgCode() > 0) {
+        if (xi0Gen.isXi0()) {
           histos.fill(HIST("Gen/h2dGenXi0_RecoedEvt"), centrality, ptMC);
         } else {
           histos.fill(HIST("Gen/h2dGenAntiXi0_RecoedEvt"), centrality, ptMC);
         }
       }
 
-      if (cascMC.pdgCode() > 0) {
+      if (xi0Gen.isXi0()) {
         histos.fill(HIST("Gen/h2dGenXi0"), centrality, ptMC);
         histos.fill(HIST("Gen/h2dGenXi0VsMultMC"), mcCollision.multMCNParticlesEta05(), ptMC);
       } else {
@@ -1255,9 +1252,9 @@ struct DerivedXi0Analysis {
 
   void processGenerated(soa::Join<aod::StraMCCollisions, aod::StraMCCollMults> const& mcCollisions,
                         soa::Join<aod::StraCollisions, aod::StraCents, aod::StraEvSels, aod::StraEvSelExtras, aod::StraStamps, aod::StraCollLabels> const& collisions,
-                        soa::Join<aod::CascMCCores, aod::CascMCCollRefs> const& cascMCCores)
+                        soa::Join<aod::Xi0Gens, aod::Xi0GenCollRefs> const& xi0Gens)
   {
-    analyseGeneratedXi0s(mcCollisions, collisions, cascMCCores);
+    analyseGeneratedXi0s(mcCollisions, collisions, xi0Gens);
   }
 
   PROCESS_SWITCH(DerivedXi0Analysis, processRealData, "process as if real data", true);

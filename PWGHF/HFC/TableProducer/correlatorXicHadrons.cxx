@@ -54,7 +54,6 @@
 #include <Rtypes.h>
 
 #include <array>
-#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <experimental/type_traits>
@@ -85,12 +84,6 @@ enum V0LambdaType : int8_t {
   AntiLambda = -1
 };
 
-/// Enum for decay daughters count
-enum XicDecayDaughtersCount : size_t {
-  Xic0DaughtersCount = 4u,
-  XicPlusDaughtersCount = 5u
-};
-
 namespace corr_particle_type
 {
 enum Type : int8_t {
@@ -108,12 +101,11 @@ double getDeltaPhi(double phiXic, double phiHadron)
   return RecoDecay::constrainAngle(phiHadron - phiXic, -PIHalf);
 }
 
-/// \return true if the reconstructed candidate is MC-matched to a true Xic decay of the analysed channel.
-/// The creators store flagMcMatchRec = sign * BIT(DecayType); Xic+ -> Xi pi pi includes the Xi(1530) channel, as in taskXicToXiPiPi
-template <bool IsXicPlus, typename CandType>
-bool isMatchedXicSignal(CandType const& candidate)
+/// MC flag (flagMcMatchRec or flagMcMatchGen) of the analysed channel: Xic+ -> Xi pi pi (also via Xi(1530)), Xic0 -> Xi pi
+template <bool IsXicPlus>
+bool isAnalysedXicChannel(int flagMcMatch)
 {
-  auto const flag = std::abs(candidate.flagMcMatchRec());
+  auto const flag = std::abs(flagMcMatch);
   if constexpr (IsXicPlus) {
     return flag == static_cast<int>(BIT(o2::aod::hf_cand_xic_to_xi_pi_pi::DecayType::XicToXiPiPi)) ||
            flag == static_cast<int>(BIT(o2::aod::hf_cand_xic_to_xi_pi_pi::DecayType::XicToXiResPiToXiPiPi));
@@ -122,22 +114,26 @@ bool isMatchedXicSignal(CandType const& candidate)
   }
 }
 
-/// \return true if the track with global index trackId is one of the decay tracks of the Xic candidate
 template <bool IsXicPlus, typename CandType>
 bool isXicDaughterTrack(CandType const& candidate, int64_t trackId)
 {
-  if (trackId == candidate.bachelorId() || trackId == candidate.posTrackId() || trackId == candidate.negTrackId()) { // Xi daughters
+  if (trackId == candidate.bachelorId() || trackId == candidate.posTrackId() || trackId == candidate.negTrackId()) {
     return true;
   }
   if constexpr (IsXicPlus) {
-    return trackId == candidate.pi0Id() || trackId == candidate.pi1Id(); // pions from the Xic+
+    return trackId == candidate.pi0Id() || trackId == candidate.pi1Id();
   } else {
-    return trackId == candidate.bachelorFromCharmBaryonId(); // pion from the Xic0
+    return trackId == candidate.bachelorFromCharmBaryonId();
   }
 }
 
-/// Sign of a generated associated particle for its signed pT: the electric charge for charged particles and
-/// particle/antiparticle (sign of the PDG code, e.g. Lambda/anti-Lambda) for neutral ones, as for reconstructed V0s
+template <typename McParticlesType, typename ParticleT>
+bool isFromXicDecay(McParticlesType const& mcParticles, ParticleT const& particle)
+{
+  return RecoDecay::getMother(mcParticles, particle, kXiCPlus, true, nullptr, -1, false) >= 0 ||
+         RecoDecay::getMother(mcParticles, particle, kXiC0, true, nullptr, -1, false) >= 0;
+}
+
 int8_t getSignGenParticle(int pdgCode, double charge)
 {
   if (charge != 0.) {
@@ -220,7 +216,7 @@ struct HfCorrelatorXicHadronsSelection {
         }
 
         if constexpr (IsMc) {
-          if (!isMatchedXicSignal<IsXicPlus>(candidate)) {
+          if (!isAnalysedXicChannel<IsXicPlus>(candidate.flagMcMatchRec())) {
             isCandFound = false;
             continue;
           }
@@ -243,16 +239,16 @@ struct HfCorrelatorXicHadronsSelection {
     candSel(isSelColl);
   }
 
-  template <typename CandType>
+  template <bool IsXicPlus, typename CandType>
   void selectionCollisionMcGen(CandType const& mcParticles)
   {
     bool isCandFound = false;
     for (const auto& particle : mcParticles) {
-      if (std::abs(particle.pdgCode()) != kXiCPlus && std::abs(particle.pdgCode()) != kXiC0) {
+      if (!isAnalysedXicChannel<IsXicPlus>(particle.flagMcMatchGen())) {
         continue;
       }
 
-      double const massCand = (std::abs(particle.pdgCode()) == kXiC0) ? o2::constants::physics::MassXiC0 : o2::constants::physics::MassXiCPlus;
+      double const massCand = IsXicPlus ? o2::constants::physics::MassXiCPlus : o2::constants::physics::MassXiC0;
       double const yCand = RecoDecay::y(particle.pVector(), massCand);
       if (std::abs(yCand) > yCandMax || particle.pt() < ptCandMin) {
         isCandFound = false;
@@ -341,14 +337,14 @@ struct HfCorrelatorXicHadronsSelection {
   void processXicPlusSelectionMcGen(aod::McCollision const&,
                                     CandidatesXicPlusMcGen const& mcParticles)
   {
-    selectionCollisionMcGen(mcParticles);
+    selectionCollisionMcGen<true>(mcParticles);
   }
   PROCESS_SWITCH(HfCorrelatorXicHadronsSelection, processXicPlusSelectionMcGen, "Process XicPlus Selection McGen", false);
 
   void processXic0SelectionMcGen(aod::McCollision const&,
                                  CandidatesXic0McGen const& mcParticles)
   {
-    selectionCollisionMcGen(mcParticles);
+    selectionCollisionMcGen<false>(mcParticles);
   }
   PROCESS_SWITCH(HfCorrelatorXicHadronsSelection, processXic0SelectionMcGen, "Process Xic0 Selection McGen", false);
 };
@@ -443,6 +439,7 @@ struct HfCorrelatorXicHadrons {
 
   // Event Mixing for the Data Mode
   using SelCollisions = soa::Filtered<soa::Join<aod::Collisions, aod::Mults, aod::EvSels, aod::LcSelection>>;
+  using SelCollisionsMcRec = soa::Filtered<soa::Join<aod::Collisions, aod::Mults, aod::EvSels, aod::LcSelection, aod::McCollisionLabels>>;
   using SelCollisionsMc = soa::Filtered<soa::Join<aod::McCollisions, aod::LcSelection, aod::MultsExtraMC>>;
 
   // XicPlus data
@@ -510,6 +507,10 @@ struct HfCorrelatorXicHadrons {
 
   void init(InitContext&)
   {
+    if (cfgXicCand.calTrkEff && cfgXicCand.pidTrkApplied && !isPidSpeciesConsistent()) {
+      LOGP(fatal, "Track efficiency: the first species in trkPIDspecies does not match particlePdg = {}", cfgXicCand.particlePdg.value);
+    }
+
     // XicPlus mass axes
     AxisSpec axisCandMassXicPlus = {binsCandMassXicPlus, "inv. mass (Xi pi pi) (GeV/#it{c}^{2})"};
     // Xic0 mass axes
@@ -618,6 +619,7 @@ struct HfCorrelatorXicHadrons {
     registry.add("hV0LambdaPiKRejMcRec", "McRec V0 Lambda candidates with #pi K rejection;inv. mass (p #pi) (GeV/#it{c}^{2});GeV/#it{c};GeV/#it{c}", {HistType::kTH3F, {{axisMassV0}, {axisPtV0}, {axisPtHadron}}});
     registry.add("hV0LambdaReflPiKRejMcRec", "McRec V0 Lambda reflected candidates with #pi K rejection;inv. mass (p #pi) (GeV/#it{c}^{2});GeV/#it{c};GeV/#it{c}", {HistType::kTH3F, {{axisMassV0}, {axisPtV0}, {axisPtHadron}}});
     registry.add("hV0PtPrimLambdaMcGen", "Mcgen V0 Lambda candidates;GeV/#it{c}", {HistType::kTH1F, {{axisPtV0}}});
+    registry.add("hV0PtPrimLambdaMcGenAll", "Mcgen primary Lambda, all decays, no daughter acceptance;GeV/#it{c}", {HistType::kTH1F, {{axisPtV0}}});
 
     corrBinning = {{binsZVtx, binsMultiplicity}};
   }
@@ -652,8 +654,62 @@ struct HfCorrelatorXicHadrons {
     }
   }
 
-  /// Fill the PDG code of the MC particle matched to an associated track (0 if not matched, i.e. fake track).
-  /// To be called once per entryTrkPID entry, so that HadronPdg can be joined with LcHadronTrkPID
+  bool isPidSpeciesConsistent()
+  {
+    if (cfgXicCand.trkPIDspecies->empty()) {
+      return false;
+    }
+    switch (cfgXicCand.trkPIDspecies->at(0)) {
+      case o2::track::PID::Pion:
+        return cfgXicCand.particlePdg == PDG_t::kPiPlus;
+      case o2::track::PID::Kaon:
+        return cfgXicCand.particlePdg == PDG_t::kKPlus;
+      case o2::track::PID::Proton:
+        return cfgXicCand.particlePdg == PDG_t::kProton;
+      default:
+        return false;
+    }
+  }
+
+  template <typename PartType>
+  bool isSelectedCandGen(PartType const& particle, double yCand)
+  {
+    return std::abs(yCand) <= cfgXicCand.yCandGenMax && particle.pt() >= cfgXicCand.ptCandMin && particle.pt() <= cfgXicCand.ptCandMax;
+  }
+
+  template <typename PartType>
+  bool isSelectedTrackGen(PartType const& particle)
+  {
+    if (std::abs(particle.eta()) > cfgXicCand.etaTrackMax || particle.pt() < cfgXicCand.ptTrackMin || particle.pt() > cfgXicCand.ptTrackMax) {
+      return false;
+    }
+    auto const absPdg = std::abs(particle.pdgCode());
+    if (absPdg != kElectron && absPdg != kMuonMinus && absPdg != kPiPlus && absPdg != kKPlus && absPdg != kProton) {
+      return false;
+    }
+    if (cfgXicCand.pidTrkApplied && absPdg != cfgXicCand.particlePdg) {
+      return false;
+    }
+    return particle.isPhysicalPrimary();
+  }
+
+  template <typename PartType>
+  bool isSelectedAssocGen(PartType const& particle)
+  {
+    if (cfgXicCand.corrParticle == corr_particle_type::V0) {
+      return std::abs(particle.pdgCode()) == kLambda0 && particle.isPhysicalPrimary() && particle.producedByGenerator() &&
+             std::abs(particle.y()) <= cfgXicCand.yCandMax && particle.pt() >= cfgV0.cfgV0PtMin;
+    }
+    return isSelectedTrackGen(particle);
+  }
+
+  template <typename PartType, typename ParticleT, typename TriggerT>
+  bool isDecayProductOfTrigger(PartType const& mcParticles, ParticleT const& assoc, TriggerT const& trigger)
+  {
+    return RecoDecay::getMother(mcParticles, assoc, trigger.pdgCode(), false, nullptr, -1, false) == trigger.globalIndex();
+  }
+
+  /// one entry per entryTrkPID entry, so that HadronPdg can be joined with LcHadronTrkPID
   template <typename TrackType>
   void fillHadronPdg(TrackType const& track)
   {
@@ -734,24 +790,22 @@ struct HfCorrelatorXicHadrons {
     // ---------------------------------------------------------
     // 2. Pion PID Selection
     // ---------------------------------------------------------
+    if (std::abs(pid) == kPiPlus && (track.pt() > cfgV0.cfgV0DaughPiPtMax || track.pt() < cfgV0.cfgV0DaughPiPtMin)) {
+      return false;
+    }
+
     if (std::abs(pid) == kPiPlus && cfgV0.checkTOFForPion) {
       bool hasTOFPion = (pid < 0) ? v0.negativeHasTOF() : v0.positiveHasTOF();
       bool passTOF = false;
 
-      if (track.pt() > cfgV0.cfgV0DaughPiPtMax || track.pt() < cfgV0.cfgV0DaughPiPtMin) {
-        return false;
-      }
-
       if (hasTOFPion && (track.pt() > cfgXicCand.tofPIDThreshold)) {
         if constexpr (std::experimental::is_detected<HasStrangeTOFinV0, V0Type>::value) {
-          // A pion can belong to either a Lambda/Anti-Lambda decay or a K0s decay.
-          // We evaluate both applicable hypotheses based on charge sign and pick the best match.
           double tofLa = (pid > 0) ? v0.tofNSigmaALaPi() : v0.tofNSigmaLaPi();
 
-          passTOF = std::abs(tofLa) > cfgV0.cfgV0DaughPIDCutsTOFPi;
+          passTOF = std::abs(tofLa) < cfgV0.cfgV0DaughPIDCutsTOFPi;
         } else {
           // Fallback to standard track TOF
-          passTOF = std::abs(track.tofNSigmaPi()) > cfgV0.cfgV0DaughPIDCutsTOFPi;
+          passTOF = std::abs(track.tofNSigmaPi()) < cfgV0.cfgV0DaughPIDCutsTOFPi;
         }
       }
 
@@ -771,7 +825,61 @@ struct HfCorrelatorXicHadrons {
                  TrackType const&,
                  PartType const& mcParticles)
   {
-    int countV0 = 1;
+    if constexpr (IsMc) {
+      if (cfgV0.calEffV0 && col.has_mcCollision()) {
+        auto genPart = mcParticles.sliceBy(perTrueCollision, col.mcCollisionId());
+
+        for (const auto& particle : genPart) {
+
+          if (std::abs(particle.pdgCode()) != kLambda0) {
+            continue;
+          }
+
+          if (std::abs(particle.y()) > cfgXicCand.yCandMax) {
+            continue;
+          }
+          if (!particle.isPhysicalPrimary() || !particle.producedByGenerator()) {
+            continue;
+          }
+          registry.fill(HIST("hV0PtPrimLambdaMcGenAll"), particle.pt());
+
+          auto daughterParts = particle.template daughters_as<aod::McParticles>();
+          const int8_t nDaughtersV0 = 2;
+
+          if (daughterParts.size() != nDaughtersV0) {
+            continue;
+          }
+
+          int8_t countPassedDaughter = 0;
+          for (const auto& currentDaughter : daughterParts) {
+
+            if (std::abs(currentDaughter.eta()) > cfgXicCand.etaTrackMax) {
+              continue;
+            }
+
+            if (std::abs(currentDaughter.pdgCode()) == kProton) {
+
+              if (currentDaughter.pt() > cfgV0.cfgV0DaughPrPtMax || currentDaughter.pt() < cfgV0.cfgV0DaughPrPtMin) {
+                continue;
+              }
+
+            } else if (std::abs(currentDaughter.pdgCode()) == kPiPlus) {
+              if (currentDaughter.pt() > cfgV0.cfgV0DaughPiPtMax || currentDaughter.pt() < cfgV0.cfgV0DaughPiPtMin) {
+                continue;
+              }
+
+            } else {
+              continue;
+            }
+            countPassedDaughter++;
+          }
+          if (countPassedDaughter == nDaughtersV0) {
+            registry.fill(HIST("hV0PtPrimLambdaMcGen"), particle.pt());
+          }
+        }
+      }
+    }
+
     // Data-driven efficiency calculation for protons using Lambda
     for (const auto& v0 : v0s) {
       bool passV0Sel = selectionV0(col, v0);
@@ -845,12 +953,13 @@ struct HfCorrelatorXicHadrons {
         auto const& v0Mc = v0.mcParticle();
         auto const& partV0Pos = trackV0Pos.mcParticle();
         auto const& partV0Neg = trackV0Neg.mcParticle();
+        bool const isFromSameMcCollision = col.has_mcCollision() && v0Mc.mcCollisionId() == col.mcCollisionId();
 
         if (passV0Sel && v0Mc.pdgCode() == kLambda0 && v0.alpha() > 0) {
           if (isSelectedV0Daughter(trackV0Pos, v0, kProton) && isSelectedV0Daughter(trackV0Neg, v0, kPiMinus)) {
             registry.fill(HIST("hV0LambdaMcRec"), v0.mLambda(), v0.pt(), partV0Pos.pt());
             registry.fill(HIST("hV0LambdaReflMcRec"), v0.mAntiLambda(), v0.pt(), partV0Neg.pt());
-            if (cfgV0.calEffV0 && v0Mc.isPhysicalPrimary() && v0Mc.producedByGenerator()) {
+            if (cfgV0.calEffV0 && isFromSameMcCollision && v0Mc.isPhysicalPrimary() && v0Mc.producedByGenerator()) {
               registry.fill(HIST("hV0PrimLambdaMcRec"), v0.mLambda(), v0.pt(), partV0Pos.pt());
               registry.fill(HIST("hV0PrimLambdaReflMcRec"), v0.mAntiLambda(), v0.pt(), partV0Neg.pt());
             }
@@ -866,7 +975,7 @@ struct HfCorrelatorXicHadrons {
             registry.fill(HIST("hV0LambdaMcRec"), v0.mAntiLambda(), v0.pt(), partV0Neg.pt());
             registry.fill(HIST("hV0LambdaReflMcRec"), v0.mLambda(), v0.pt(), partV0Pos.pt());
 
-            if (cfgV0.calEffV0 && v0Mc.isPhysicalPrimary() && v0Mc.producedByGenerator()) {
+            if (cfgV0.calEffV0 && isFromSameMcCollision && v0Mc.isPhysicalPrimary() && v0Mc.producedByGenerator()) {
               registry.fill(HIST("hV0PrimLambdaMcRec"), v0.mAntiLambda(), v0.pt(), partV0Neg.pt());
               registry.fill(HIST("hV0PrimLambdaReflMcRec"), v0.mLambda(), v0.pt(), partV0Pos.pt());
             }
@@ -876,58 +985,6 @@ struct HfCorrelatorXicHadrons {
             }
           }
         }
-        if (cfgV0.calEffV0 && countV0 == 1) {
-          auto genPart = mcParticles.sliceBy(perTrueCollision, v0Mc.mcCollisionId());
-
-          for (const auto& particle : genPart) {
-
-            if (std::abs(particle.pdgCode()) != kLambda0) {
-              continue;
-            }
-
-            if (std::abs(particle.y()) > cfgXicCand.yCandMax) {
-              continue;
-            }
-            if (!particle.isPhysicalPrimary() || !particle.producedByGenerator()) {
-              continue;
-            }
-
-            auto daughterParts = particle.template daughters_as<aod::McParticles>();
-            const int8_t nDaughtersV0 = 2;
-
-            if (daughterParts.size() != nDaughtersV0) {
-              continue;
-            }
-
-            int8_t countPassedDaughter = 0;
-            for (const auto& currentDaughter : daughterParts) {
-
-              if (std::abs(currentDaughter.eta()) > cfgXicCand.etaTrackMax) {
-                continue;
-              }
-
-              if (std::abs(currentDaughter.pdgCode()) == kProton) {
-
-                if (currentDaughter.pt() > cfgV0.cfgV0DaughPrPtMax || currentDaughter.pt() < cfgV0.cfgV0DaughPrPtMin) {
-                  continue;
-                }
-
-              } else if (std::abs(currentDaughter.pdgCode()) == kPiPlus) {
-                if (currentDaughter.pt() > cfgV0.cfgV0DaughPiPtMax || currentDaughter.pt() < cfgV0.cfgV0DaughPiPtMin) {
-                  continue;
-                }
-
-              } else {
-                continue;
-              }
-              countPassedDaughter++;
-            }
-            if (countPassedDaughter == nDaughtersV0) {
-              registry.fill(HIST("hV0PtPrimLambdaMcGen"), particle.pt());
-            }
-          }
-        }
-        countV0++;
       }
     }
   }
@@ -1041,7 +1098,7 @@ struct HfCorrelatorXicHadrons {
         isPrompt = candidate.originMcRec() == RecoDecay::OriginType::Prompt;
         isNonPrompt = candidate.originMcRec() == RecoDecay::OriginType::NonPrompt;
 
-        isSignal = isMatchedXicSignal<IsXicPlus>(candidate);
+        isSignal = isAnalysedXicChannel<IsXicPlus>(candidate.flagMcMatchRec());
 
         if (isSignal) {
           registry.fill(HIST("hPtCandSig"), absPtCand);
@@ -1090,8 +1147,6 @@ struct HfCorrelatorXicHadrons {
           continue;
         }
 
-        // A V0 built from a decay track of this Xic (e.g. the Lambda of its Xi) is not a correlation partner: the pair is removed,
-        // or kept with the auto-correlation flag if storeAutoCorrelationFlag. The V0 stays in the mixed-event (Hadron) table.
         bool const isXicDaughterV0 = isXicDaughterTrack<IsXicPlus>(candidate, v0.posTrackId()) || isXicDaughterTrack<IsXicPlus>(candidate, v0.negTrackId());
         bool const fillPair = selXicCand && (!isXicDaughterV0 || cfgXicCand.storeAutoCorrelationFlag);
 
@@ -1152,22 +1207,11 @@ struct HfCorrelatorXicHadrons {
     }
     auto gentracks = mcParticles.sliceBy(perTrueCollision, mctrk.mcCollisionId());
     for (const auto& track : gentracks) {
-      if (std::abs(track.eta()) > cfgXicCand.etaTrackMax || track.pt() < cfgXicCand.ptTrackMin || track.pt() > cfgXicCand.ptTrackMax) {
-        continue;
-      }
-      if ((std::abs(track.pdgCode()) != kElectron) && (std::abs(track.pdgCode()) != kMuonMinus) && (std::abs(track.pdgCode()) != kPiPlus) && (std::abs(track.pdgCode()) != kKPlus) && (std::abs(track.pdgCode()) != kProton)) {
-        continue;
-      }
-      if (cfgXicCand.pidTrkApplied && (std::abs(track.pdgCode()) != cfgXicCand.particlePdg)) {
+      if (!isSelectedTrackGen(track)) {
         continue;
       }
 
-      if (!track.isPhysicalPrimary()) {
-        continue;
-      }
-
-      auto motherTrkGen = mcParticles.iteratorAt(track.mothersIds()[0]);
-      if (std::abs(motherTrkGen.pdgCode()) == kXiC0 || std::abs(motherTrkGen.pdgCode()) == kXiCPlus) {
+      if (isFromXicDecay(mcParticles, track)) {
         continue;
       }
 
@@ -1188,7 +1232,7 @@ struct HfCorrelatorXicHadrons {
     double ptCombined = -999.0;
     double yAssoc = -999.0;
     int signAssoc = 0;
-    auto pVec1 = RecoDecayPtEtaPhi::pVector(std::abs(candPt), candEta, candPhi); // candPt is signed (pT x sign)
+    auto pVec1 = RecoDecayPtEtaPhi::pVector(std::abs(candPt), candEta, candPhi);
     double massPart2 = -999.0;
     std::array pVec2{assoc.px(), assoc.py(), assoc.pz()};
     std::array moms{pVec1, pVec2};
@@ -1226,7 +1270,7 @@ struct HfCorrelatorXicHadrons {
                         cent); // will be added later if required
     entryCandHadronPairY(yAssoc - yCand);
     entryCandHadronMlInfo(outMl[0], outMl[1]);
-    entryCandHadronRecoInfo(candMass, IsMcRec && isSignal); // signal status: MC-matched Xic (always false in data)
+    entryCandHadronRecoInfo(candMass, IsMcRec && isSignal);
 
     if constexpr (LambdaType == V0LambdaType::NotLambda) { // Regular track
       entryTrackRecoInfo(assoc.dcaXY(), assoc.dcaZ(), assoc.tpcNClsCrossedRows());
@@ -1353,11 +1397,13 @@ struct HfCorrelatorXicHadrons {
         isPrompt = candidate.originMcRec() == RecoDecay::OriginType::Prompt;
         isNonPrompt = candidate.originMcRec() == RecoDecay::OriginType::NonPrompt;
 
-        isSignal = isMatchedXicSignal<IsXicPlus>(candidate);
-        // auto trackProng0 = candidate.template prong0_as<TrackType>();
-        // auto trackProng1 = candidate.template prong1_as<TrackType>();
+        isSignal = isAnalysedXicChannel<IsXicPlus>(candidate.flagMcMatchRec());
         if (cfgXicCand.calTrkEff && countCand == 1 && (isSignal || !cfgXicCand.calEffEventWithCand)) {
-          // calculateTrkEff can be added here if needed
+          if constexpr (IsXicPlus) {
+            calculateTrkEff(candidate.template pi0_as<TrackType>(), candidate.template pi1_as<TrackType>(), *mcParticles);
+          } else {
+            calculateTrkEff(candidate.template bachelorFromCharmBaryon_as<TrackType>(), candidate.template bachelor_as<TrackType>(), *mcParticles);
+          }
         }
       }
 
@@ -1396,6 +1442,7 @@ struct HfCorrelatorXicHadrons {
 
       // Correlation with hadrons
       for (const auto& track : tracks) {
+        correlationStatus = false;
 
         isCandidateDaughter = isXicDaughterTrack<IsXicPlus>(candidate, track.globalIndex());
 
@@ -1424,21 +1471,13 @@ struct HfCorrelatorXicHadrons {
         if constexpr (IsMcRec) {
           if (cfgXicCand.calTrkEff && countCand == 1 && (isSignal || !cfgXicCand.calEffEventWithCand) && track.has_mcParticle()) {
             auto mcParticle = track.template mcParticle_as<aod::McParticles>();
-            if (!mcParticle.isPhysicalPrimary() && cfgXicCand.isRecTrkPhyPrimary) {
-              continue;
+            bool const isTrackForEff = (mcParticle.isPhysicalPrimary() || !cfgXicCand.isRecTrkPhyPrimary) && !isFromXicDecay(*mcParticles, mcParticle);
+            if (isTrackForEff) {
+              registry.fill(HIST("hPtTracksVsSignRec"), track.pt(), track.sign());
+              if (std::abs(mcParticle.pdgCode()) == cfgXicCand.particlePdg) {
+                registry.fill(HIST("hPtTracksVsSignRecTrue"), track.pt(), track.sign());
+              }
             }
-
-            auto motherTrk = mcParticles->iteratorAt(mcParticle.mothersIds()[0]);
-            if (std::abs(motherTrk.pdgCode()) == kXiCPlus || std::abs(motherTrk.pdgCode()) == kXiC0) {
-              continue;
-            }
-
-            registry.fill(HIST("hPtTracksVsSignRec"), track.pt(), track.sign());
-            if (std::abs(mcParticle.pdgCode()) == cfgXicCand.particlePdg) {
-              registry.fill(HIST("hPtTracksVsSignRecTrue"), track.pt(), track.sign());
-            }
-          } else {
-            registry.fill(HIST("hFakeTracksMcRec"), track.pt());
           }
         }
 
@@ -1485,6 +1524,7 @@ struct HfCorrelatorXicHadrons {
     double etaCand = -999.;
     double massCand = -999.0;
     bool selCand = false;
+    correlationStatus = false; // no autocorrelation in mixed events
 
     auto tracksTuple = std::make_tuple(candidates, tracks);
     Pair<CollisionType, CandType, AssociateType, BinningType> const pairData{corrBinning, cfgXicCand.numberEventsMixed, -1, collisions, tracksTuple, &cache};
@@ -1525,10 +1565,10 @@ struct HfCorrelatorXicHadrons {
         if constexpr (IsMcRec) {
           isPrompt = candidate.originMcRec() == RecoDecay::OriginType::Prompt;
           isNonPrompt = candidate.originMcRec() == RecoDecay::OriginType::NonPrompt;
-          isSignal = isMatchedXicSignal<IsXicPlus>(candidate);
+          isSignal = isAnalysedXicChannel<IsXicPlus>(candidate.flagMcMatchRec());
         }
 
-        if (std::abs(yCand) > cfgXicCand.yCandMax) {
+        if (std::abs(yCand) > cfgXicCand.yCandMax || std::abs(ptCand) < cfgXicCand.ptCandMin || std::abs(ptCand) > cfgXicCand.ptCandMax) {
           continue;
         }
 
@@ -1542,19 +1582,26 @@ struct HfCorrelatorXicHadrons {
             }
           }
         } else {
+          if (!selectionV0(c2, assocParticle)) {
+            continue;
+          }
 
           auto const& trackV0Pos = assocParticle.template posTrack_as<TrackType>();
           auto const& trackV0Neg = assocParticle.template negTrack_as<TrackType>();
 
+          if (cfgV0.cfgIsCorrCollMatchV0 && ((assocParticle.collisionId() != trackV0Pos.collisionId()) || (assocParticle.collisionId() != trackV0Neg.collisionId()))) {
+            continue;
+          }
+
           if (std::abs(o2::constants::physics::MassLambda - assocParticle.mLambda()) < cfgV0.cfgHypMassWindow && assocParticle.alpha() > 0) {
-            if (isSelectedV0Daughter(trackV0Pos, assocParticle, kProton) && isSelectedV0Daughter(trackV0Neg, assocParticle, kPiPlus)) {
+            if (isSelectedV0Daughter(trackV0Pos, assocParticle, kProton) && isSelectedV0Daughter(trackV0Neg, assocParticle, kPiMinus)) {
 
               fillCorrelationTable<IsMcRec, V0LambdaType::Lambda>(cfgXicCand.fillTrkPID, assocParticle, ptCand, etaCand, phiCand, outputMlXic, poolBin, correlationStatus, yCand, massCand, *mcParticles);
             }
           }
 
           if (std::abs(o2::constants::physics::MassLambda - assocParticle.mAntiLambda()) < cfgV0.cfgHypMassWindow && assocParticle.alpha() < 0) {
-            if (isSelectedV0Daughter(trackV0Neg, assocParticle, -kProton) && isSelectedV0Daughter(trackV0Pos, assocParticle, -kPiPlus)) {
+            if (isSelectedV0Daughter(trackV0Neg, assocParticle, kProtonBar) && isSelectedV0Daughter(trackV0Pos, assocParticle, kPiPlus)) {
               fillCorrelationTable<IsMcRec, V0LambdaType::AntiLambda>(cfgXicCand.fillTrkPID, assocParticle, ptCand, etaCand, phiCand, outputMlXic, poolBin, correlationStatus, yCand, massCand, *mcParticles);
             }
           }
@@ -1592,7 +1639,7 @@ struct HfCorrelatorXicHadrons {
 
     // Mc Gen level
     for (const auto& particle : mcParticles) {
-      if ((IsXicPlus && std::abs(particle.pdgCode()) != kXiCPlus) || (!IsXicPlus && std::abs(particle.pdgCode()) != kXiC0)) {
+      if (!isAnalysedXicChannel<IsXicPlus>(particle.flagMcMatchGen())) {
         continue;
       }
 
@@ -1602,10 +1649,10 @@ struct HfCorrelatorXicHadrons {
         candSign = ParticleType::AntiParticle;
       }
 
-      double const massCand = (std::abs(particle.pdgCode()) == kXiC0) ? o2::constants::physics::MassXiC0 : o2::constants::physics::MassXiCPlus;
+      double const massCand = IsXicPlus ? o2::constants::physics::MassXiCPlus : o2::constants::physics::MassXiC0;
       double const yCand = RecoDecay::y(particle.pVector(), massCand);
 
-      if (std::abs(yCand) > cfgXicCand.yCandGenMax || particle.pt() < cfgXicCand.ptCandMin) {
+      if (!isSelectedCandGen(particle, yCand)) {
         continue;
       }
 
@@ -1629,49 +1676,11 @@ struct HfCorrelatorXicHadrons {
       // Xic Hadron correlation dedicated section
       registry.fill(HIST("hcountCandtriggersMcGen"), 0, particle.pt());
 
-      std::vector<int> listDaughters{};
-      listDaughters.clear();
-      const std::size_t nDaughtersExpected = IsXicPlus ? XicDecayDaughtersCount::XicPlusDaughtersCount : XicDecayDaughtersCount::Xic0DaughtersCount;
-
-      if (IsXicPlus) {
-        // Final state: p, pi-, pi-, pi+, pi+
-        std::array<int, XicDecayDaughtersCount::XicPlusDaughtersCount> const arrDaughXicPlusPDG = {kProton, kPiMinus, kPiMinus, kPiPlus, kPiPlus};
-
-        // Pass -1 to automatically traverse the entire cascade down to the final state
-        RecoDecay::getDaughters(particle, &listDaughters, arrDaughXicPlusPDG);
-      } else {
-        // Final state: p, pi-, pi-, pi+
-        std::array<int, XicDecayDaughtersCount::Xic0DaughtersCount> const arrDaughXic0PDG = {kProton, kPiMinus, kPiMinus, kPiPlus};
-
-        // Pass -1 to automatically traverse the entire cascade down to the final state
-        RecoDecay::getDaughters(particle, &listDaughters, arrDaughXic0PDG);
-      }
-
-      int counterDaughters = 0;
-      std::vector<int> prongsId(nDaughtersExpected);
-      if (listDaughters.size() == nDaughtersExpected) {
-        for (const auto& dauIdx : listDaughters) {
-          auto daughI = mcParticles.rawIteratorAt(dauIdx - mcParticles.offset());
-          counterDaughters += 1;
-          prongsId[counterDaughters - 1] = daughI.globalIndex();
-        }
-      }
       counterCharmCand++;
 
       for (const auto& particleAssoc : mcParticles) {
-        if (std::abs(particleAssoc.eta()) > cfgXicCand.etaTrackMax || particleAssoc.pt() < cfgXicCand.ptTrackMin || particleAssoc.pt() > cfgXicCand.ptTrackMax) {
-          continue;
-        }
-
-        if (cfgXicCand.corrParticle == corr_particle_type::IdentifiedParticle && ((std::abs(particleAssoc.pdgCode()) != kElectron) && (std::abs(particleAssoc.pdgCode()) != kMuonMinus) && (std::abs(particleAssoc.pdgCode()) != kPiPlus) && (std::abs(particleAssoc.pdgCode()) != kKPlus) && (std::abs(particleAssoc.pdgCode()) != kProton))) {
-          continue;
-        }
-
-        if (cfgXicCand.corrParticle == corr_particle_type::V0 && (std::abs(particleAssoc.pdgCode()) != cfgXicCand.particlePdg)) {
-          continue;
-        }
-
-        if (cfgXicCand.corrParticle == corr_particle_type::IdentifiedParticle && !particleAssoc.isPhysicalPrimary()) {
+        correlationStatus = false;
+        if (!isSelectedAssocGen(particleAssoc)) {
           continue;
         }
 
@@ -1681,9 +1690,7 @@ struct HfCorrelatorXicHadrons {
           }
         }
 
-        // decay products of this Xic: its final-state daughters and its own Lambda (Xic -> Xi -> Lambda), as for reconstructed V0s
-        bool const isXicOwnLambda = std::abs(particleAssoc.pdgCode()) == kLambda0 && RecoDecay::getMother(mcParticles, particleAssoc, particle.pdgCode()) == particle.globalIndex();
-        if (isXicOwnLambda || std::find(prongsId.begin(), prongsId.end(), particleAssoc.globalIndex()) != prongsId.end()) {
+        if (isDecayProductOfTrigger(mcParticles, particleAssoc, particle)) {
           if (!cfgXicCand.storeAutoCorrelationFlag) {
             continue;
           }
@@ -1805,7 +1812,7 @@ struct HfCorrelatorXicHadrons {
   PROCESS_SWITCH(HfCorrelatorXicHadrons, processMcRecXic0V0, "Mc process for v0 lambda with Xic0", false);
 
   /// MC Reco processing: Xic0 with V0 Lambda
-  void processV0McRec(SelCollisions::iterator const& collision,
+  void processV0McRec(SelCollisionsMcRec::iterator const& collision,
                       TracksWithMc const& tracks,
                       soa::Join<aod::V0Datas, aod::V0TOFNSigmas, aod::McV0Labels> const& v0s,
                       aod::McParticles const& mcParticles)
@@ -1923,72 +1930,68 @@ struct HfCorrelatorXicHadrons {
   }
   PROCESS_SWITCH(HfCorrelatorXicHadrons, processMcGenXic0, "Process Mc Gen Xic0", false);
 
-  void processMcGenMixedEvent(SelCollisionsMc const& collisions,
-                              CandidatesXicPlusMcGen const& mcParticles)
+  template <bool IsXicPlus, typename PartType>
+  void doMixEventMcGen(SelCollisionsMc const& collisions, PartType const& mcParticles)
   {
+    correlationStatus = false; // no autocorrelation in mixed events
+    double const massCand = IsXicPlus ? o2::constants::physics::MassXiCPlus : o2::constants::physics::MassXiC0;
     BinningTypeMcGen const corrBinningMcGen{{binsZVtx, binsMultiplicityMc}};
     auto tracksTuple = std::make_tuple(mcParticles, mcParticles);
-    Pair<SelCollisionsMc, CandidatesXicPlusMcGen, CandidatesXicPlusMcGen, BinningTypeMcGen> const pairMcGen{corrBinningMcGen, cfgXicCand.numberEventsMixed, -1, collisions, tracksTuple, &cache};
+    Pair<SelCollisionsMc, PartType, PartType, BinningTypeMcGen> const pairMcGen{corrBinningMcGen, cfgXicCand.numberEventsMixed, -1, collisions, tracksTuple, &cache};
 
     for (const auto& [c1, tracks1, c2, tracks2] : pairMcGen) {
       poolBin = corrBinningMcGen.getBin(std::make_tuple(c1.posZ(), c1.multMCFT0A()));
 
       for (const auto& [candidate, particleAssoc] : o2::soa::combinations(o2::soa::CombinationsFullIndexPolicy(tracks1, tracks2))) {
-        if (std::abs(candidate.pdgCode()) != kXiCPlus) {
+        if (!isAnalysedXicChannel<IsXicPlus>(candidate.flagMcMatchGen())) {
           continue;
         }
-
-        double const massCand = (std::abs(candidate.pdgCode()) == kXiC0) ? o2::constants::physics::MassXiC0 : o2::constants::physics::MassXiCPlus;
         double const yXic = RecoDecay::y(candidate.pVector(), massCand);
-        if (std::abs(yXic) > cfgXicCand.yCandGenMax || candidate.pt() < cfgXicCand.ptCandMin || candidate.pt() > cfgXicCand.ptCandMax) {
+        if (!isSelectedCandGen(candidate, yXic)) {
+          continue;
+        }
+        if (!isSelectedAssocGen(particleAssoc)) {
           continue;
         }
 
-        if (std::abs(particleAssoc.eta()) > cfgXicCand.etaTrackMax || particleAssoc.pt() < cfgXicCand.ptTrackMin || particleAssoc.pt() > cfgXicCand.ptTrackMax) {
+        auto const* pdgParticleAssoc = pdg->GetParticle(particleAssoc.pdgCode());
+        if (pdgParticleAssoc == nullptr) {
           continue;
         }
-
-        if ((std::abs(particleAssoc.pdgCode()) != kElectron) && (std::abs(particleAssoc.pdgCode()) != kMuonMinus) && (std::abs(particleAssoc.pdgCode()) != kPiPlus) && (std::abs(particleAssoc.pdgCode()) != kKPlus) && (std::abs(particleAssoc.pdgCode()) != kProton)) {
-          continue;
-        }
-
-        if (!particleAssoc.isPhysicalPrimary()) {
-          continue;
-        }
-
-        if (cfgXicCand.pidTrkApplied && (std::abs(particleAssoc.pdgCode()) != cfgXicCand.particlePdg)) {
-          continue;
-        }
-
-        // int8_t const chargeXic = pdg->GetParticle(candidate.pdgCode())->Charge();
-        // float xicType = getXicTypeMC(candidate);
-        int8_t candSign = 0;
-        if (candidate.pdgCode() > 0) {
-          candSign = ParticleType::Particle;
-        } else {
-          candSign = ParticleType::AntiParticle;
-        }
-
-        auto const chargeAssoc = pdg->GetParticle(particleAssoc.pdgCode())->Charge();
-        float cent = 100.0;
+        int8_t const candSign = (candidate.pdgCode() > 0) ? ParticleType::Particle : ParticleType::AntiParticle;
+        int8_t const chargeAssoc = getSignGenParticle(particleAssoc.pdgCode(), pdgParticleAssoc->Charge());
+        float const cent = 100.0;
 
         int trackOrigin = RecoDecay::getCharmHadronOrigin(mcParticles, particleAssoc, true);
-        bool isPromptXic = candidate.originMcGen() == RecoDecay::OriginType::Prompt;
+        bool const isPromptXic = candidate.originMcGen() == RecoDecay::OriginType::Prompt;
 
         entryCandHadronPair(getDeltaPhi(particleAssoc.phi(), candidate.phi()),
                             particleAssoc.eta() - candidate.eta(),
                             candidate.pt() * candSign,
-                            particleAssoc.pt() * chargeAssoc / std::abs(chargeAssoc),
+                            particleAssoc.pt() * chargeAssoc,
                             poolBin,
                             correlationStatus,
                             cent);
-        entryCandHadronPairY(RecoDecay::y(particleAssoc.pVector(), getMassFromPdg(particleAssoc.pdgCode())) - yXic); // particleAssoc.rapidity(getMassFromPdg(particleAssoc.pdgCode()))
+        entryCandHadronPairY(RecoDecay::y(particleAssoc.pVector(), getMassFromPdg(particleAssoc.pdgCode())) - yXic);
         entryCandHadronRecoInfo(massCand, true);
         entryCandHadronGenInfo(isPromptXic, particleAssoc.isPhysicalPrimary(), trackOrigin);
       }
     }
   }
-  PROCESS_SWITCH(HfCorrelatorXicHadrons, processMcGenMixedEvent, "Process Mixed Event McGen", false);
+
+  void processMcGenMixedEvent(SelCollisionsMc const& collisions,
+                              CandidatesXicPlusMcGen const& mcParticles)
+  {
+    doMixEventMcGen<true>(collisions, mcParticles);
+  }
+  PROCESS_SWITCH(HfCorrelatorXicHadrons, processMcGenMixedEvent, "Process Mixed Event McGen XicPlus", false);
+
+  void processMcGenMixedEventXic0(SelCollisionsMc const& collisions,
+                                  CandidatesXic0McGen const& mcParticles)
+  {
+    doMixEventMcGen<false>(collisions, mcParticles);
+  }
+  PROCESS_SWITCH(HfCorrelatorXicHadrons, processMcGenMixedEventXic0, "Process Mixed Event McGen Xic0", false);
 };
 
 WorkflowSpec defineDataProcessing(ConfigContext const& context)

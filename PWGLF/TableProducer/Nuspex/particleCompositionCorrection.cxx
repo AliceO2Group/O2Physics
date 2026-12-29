@@ -15,7 +15,7 @@
 
 #include "PWGLF/DataModel/particleCompositionCorrectionTable.h"
 
-#include "Tools/ML/model.h"
+// #include "Tools/ML/model.h"
 
 #include <CCDB/CcdbApi.h>
 #include <Framework/AnalysisDataModel.h>
@@ -28,9 +28,14 @@
 #include <Framework/O2DatabasePDGPlugin.h>
 #include <Framework/runDataProcessing.h>
 
+#include <TH2.h>
+#include <TList.h>
 #include <TMCProcess.h>
 #include <TPDGCode.h>
 
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <map>
@@ -42,7 +47,40 @@
 
 using namespace o2;
 using namespace o2::framework;
-using namespace o2::ml;
+// using namespace o2::ml;
+
+namespace
+{
+/// translate abs PDG code to the PID variable of the particle fraction networks
+/// 0: pion, 1: kaon, 2: proton, 3: sigma (also used for Lambda, Xi, Omega); -1: not handled
+constexpr float getPID(int absPDGCode)
+{
+  constexpr int kXi0PDG = 3322;
+  switch (absPDGCode) {
+    case PDG_t::kPiPlus:
+    case PDG_t::kPi0:
+      return 0.f;
+    case PDG_t::kKPlus:
+    case PDG_t::kK0Short:
+    case PDG_t::kK0Long:
+      return 1.f;
+    case PDG_t::kProton:
+    case PDG_t::kNeutron:
+      return 2.f;
+    case PDG_t::kSigmaPlus:
+    case PDG_t::kSigmaMinus:
+    case PDG_t::kLambda0:
+    case PDG_t::kSigma0:
+    case PDG_t::kXiMinus:
+    case kXi0PDG:
+    case PDG_t::kOmegaMinus:
+      return 3.f;
+    // TODO: potentially extend by eta/omega/rho/phi/Delta...
+    default:
+      return -1.f;
+  }
+}
+} // namespace
 
 struct ParticleCompositionCorrection {
   // produces table of (dNdEta, pt, PID)-dependent weights for adjusting the particle composition in MC to better match the measured particle chemistry
@@ -61,7 +99,7 @@ struct ParticleCompositionCorrection {
    - extend PCC weight table by columns with systematic variations (up/down)
    */
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
   o2::ccdb::CcdbApi ccdbApi;
 
   Configurable<bool> skipAll{"skipAll", false, "run table producer in dummy mode, i.e. skip all computations and fill with 1"};
@@ -76,12 +114,24 @@ struct ParticleCompositionCorrection {
 
   Configurable<bool> enableQAHistos{"enableQAHistos", true, "enable qa histograms showing the effect of the PCC"};
 
-  Configurable<std::string> ccdbBasePath{"ccdbBasePath", "/Users/m/mcalmonb/", "ccdb directory contianing the particle fraction networks"};
-  Configurable<std::string> modelPathData{"modelPathData", "PCC/data/pp", "Path to the .onnx file containing the particle fractions in data"};
-  Configurable<std::string> modelPathMC{"modelPathMC", "PCC/pythia/pp", "Path to the .onnx file containing the particle fractions in MC"};
+  Configurable<std::string> ccdbBasePath{"ccdbBasePath", "/Users/m/mcalmonb/", "ccdb directory containing the DNN weight histograms"};
+  Configurable<std::string> weightGridPath{"weightGridPath", "jointFTNets_log1pNch/pp/grid", "path to the TList containing the DNN weight histograms for the different mother particles"};
 
-  OnnxModel particleFractionsData;
-  OnnxModel particleFractionsMC;
+  // weight grid: [PID 1..3][nominal, up, down] and the X/pi ratios for the QA [PID][data, mc] (may be missing)
+  TList* weightGrid = nullptr;
+  std::array<std::array<const TH2*, 3>, 4> hWeight{};
+
+  // value of the bin that contains (nch, pt), clamped to the grid (edge value outside); 1 if missing or invalid (never 0)
+  static float lookup(const TH2* h, float nch, float pt)
+  {
+    if (!h) {
+      return 1.f;
+    }
+    const int ix = std::clamp(h->GetXaxis()->FindFixBin(nch), 1, h->GetNbinsX());
+    const int iy = std::clamp(h->GetYaxis()->FindFixBin(pt), 1, h->GetNbinsY());
+    const float w = h->GetBinContent(ix, iy);
+    return (std::isfinite(w) && w > 0.f) ? w : 1.f;
+  }
 
   Produces<o2::aod::ParticleCompositionCorrection> pccTable;
   void init(InitContext const& cfgc);
@@ -102,17 +152,28 @@ void ParticleCompositionCorrection::init(InitContext const&)
   if (skipAll) {
     return;
   }
-  if (!ccdbBasePath.value.empty()) {
-    // ccdbApi.init("http://ccdb-test.cern.ch:8080");
-    ccdbApi.init("http://alice-ccdb.cern.ch");
-    static const int64_t dummyTimeStamp = 2;
-    if (!ccdbApi.retrieveBlob(ccdbBasePath.value + modelPathData.value, modelPathData.value, {}, dummyTimeStamp, false, "ParticleFractions_data.onnx") || !ccdbApi.retrieveBlob(ccdbBasePath.value + modelPathMC.value, modelPathMC.value, {}, dummyTimeStamp, false, "ParticleFractions_pythia.onnx")) {
-      LOGP(fatal, "Could not download particle fraction networks!");
+
+  const std::string& path = weightGridPath.value;
+  // ccdbApi.init("http://ccdb-test.cern.ch:8080");
+  ccdbApi.init("http://alice-ccdb.cern.ch");
+  static const int64_t dummyTimeStamp = 2;
+  weightGrid = ccdbApi.retrieveFromTFileAny<TList>(ccdbBasePath.value + path, {}, dummyTimeStamp);
+  if (!weightGrid) {
+    LOGP(fatal, "Could not retrieve the PCC weight grid from {}", path);
+  }
+  const std::array<std::string, 4> names = {"", "kaon", "proton", "sigma"};
+  const std::array<std::string, 3> suffix = {"", "_up", "_down"};
+  for (int pid = 1; pid < 4; ++pid) {
+    for (int v = 0; v < 3; ++v) {
+      const std::string name = "weight_" + names[pid] + suffix[v];
+      hWeight[pid][v] = dynamic_cast<const TH2*>(weightGrid->FindObject(name.c_str()));
+      if (!hWeight[pid][v]) {
+        LOGP(fatal, "Weight grid: histogram {} missing", name);
+      }
     }
   }
-
-  particleFractionsData.initModel(modelPathData.value + "/ParticleFractions_data.onnx", true);
-  particleFractionsMC.initModel(modelPathMC.value + "/ParticleFractions_pythia.onnx", true);
+  LOGP(info, "PCC weight grid loaded: Nch {}-{}, pT {}-{} GeV/c", hWeight[1][0]->GetXaxis()->GetXmin(),
+       hWeight[1][0]->GetXaxis()->GetXmax(), hWeight[1][0]->GetYaxis()->GetXmin(), hWeight[1][0]->GetYaxis()->GetXmax());
 
   if (enableQAHistos) {
     std::vector<double> ptBinEdges = {0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75,
@@ -120,6 +181,8 @@ void ParticleCompositionCorrection::init(InitContext const&)
                                       2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.2, 3.4, 3.6, 3.8, 4.0, 4.5, 5.0, 5.5,
                                       6.0, 6.5, 7.0, 8.0, 9.0, 10.0};
     const AxisSpec ptAxis{ptBinEdges, "#it{p}_{T} (GeV/#it{c})", "pt"};
+    const AxisSpec ptAxisPrim{ptBinEdges, "primary #it{p}_{T} (GeV/#it{c})", "pt"};
+    const AxisSpec ptAxisSec{ptBinEdges, "secondary #it{p}_{T} (GeV/#it{c})", "pt"};
 
     const int nBinsMult = maxMult + 1;
     const AxisSpec multAxis = {nBinsMult, -0.5, nBinsMult - 0.5, "#it{N}_{ch}", "mult"};
@@ -129,11 +192,11 @@ void ParticleCompositionCorrection::init(InitContext const&)
     histos.add("multDist_fid", "", kTH1D, {multAxis});
     histos.add("multDist_fidVsINELg0", "", kTH2D, {multAxis, multAxis});
 
-    histos.add("frac/data/kaon", "", kTProfile, {ptAxis});
-    histos.add("frac/data/proton", "", kTProfile, {ptAxis});
-    histos.add("frac/data/sigma", "", kTProfile, {ptAxis});
-
-    histos.addClone("frac/data/", "frac/mc/");
+    histos.add("secVsPrimMother/all", "", kTH2D, {ptAxisPrim, ptAxisSec});
+    histos.add("secVsPrimMother/pion", "", kTH2D, {ptAxisPrim, ptAxisSec});
+    histos.add("secVsPrimMother/kaon", "", kTH2D, {ptAxisPrim, ptAxisSec});
+    histos.add("secVsPrimMother/proton", "", kTH2D, {ptAxisPrim, ptAxisSec});
+    histos.add("secVsPrimMother/sigma", "", kTH2D, {ptAxisPrim, ptAxisSec});
 
     histos.add("weight/kaon", "", kTProfile, {ptAxis});
     histos.add("weight/proton", "", kTProfile, {ptAxis});
@@ -142,6 +205,19 @@ void ParticleCompositionCorrection::init(InitContext const&)
     histos.add("weight/prim", "", kTProfile, {ptAxis});
     histos.add("weight/secDec", "", kTProfile, {ptAxis});
     histos.add("weight/secMat", "", kTProfile, {ptAxis});
+
+    for (const auto& dir : {std::string("weightSysUp/"), std::string("weightSysDown/")}) {
+      for (const auto& sp : {"kaon", "proton", "sigma", "prim", "secDec", "secMat"}) {
+        histos.add((dir + sp).c_str(), "", kTProfile, {ptAxis});
+      }
+    }
+
+    // weights vs (pt, Nch): x = pt, y = Nch (|eta| < 0.5, as used for the weights); Nch above maxMult -> overflow
+    for (const auto& dir : {std::string("weightVsNch/"), std::string("weightSysUpVsNch/"), std::string("weightSysDownVsNch/")}) {
+      for (const auto& sp : {"kaon", "proton", "sigma", "prim", "secDec", "secMat"}) {
+        histos.add((dir + sp).c_str(), "", kTProfile2D, {ptAxis, multAxis});
+      }
+    }
   }
 }
 
@@ -151,53 +227,15 @@ std::tuple<float, float, float> ParticleCompositionCorrection::getWeights(aod::M
 
   auto calculateDNNWeight = [this](int absPDGCode, float pt, float dNdEta)
     -> std::tuple<float, float, float, bool> {
-    // int absPDGCode = std::abs(pdgCode);
-
-    // translate abs PDG code to PID variable of neural networks (0: pion, 1: kaon, 2: proton, 3: sigma)
-
-    static constexpr int kXi0PDG = 3322;
-
-    static const std::map<int, float> mapPID = {
-      {PDG_t::kPiPlus, 0.f},
-      {PDG_t::kPi0, 0.f},
-      {PDG_t::kKPlus, 1.f},
-      {PDG_t::kK0Short, 1.f},
-      {PDG_t::kK0Long, 1.f},
-      {PDG_t::kProton, 2.f},
-      {PDG_t::kNeutron, 2.f},
-      {PDG_t::kSigmaPlus, 3.f},
-      {PDG_t::kSigmaMinus, 3.f},
-      {PDG_t::kLambda0, 3.f},
-      {PDG_t::kSigma0, 3.f},
-      {PDG_t::kXiMinus, 3.f},
-      {kXi0PDG, 3.f}, // Xi0
-      {PDG_t::kOmegaMinus, 3.f},
-      // TODO: potentially extend by eta/omega/rho/phi/Delta...
-      // pdg codes defined in AliceO2/Common/Constants/include/CommonConstants/PhysicsConstants.h
-      // e.g. o2::constants::physics::Pdg::kEta
-    };
-
-    if (auto iterMapPID = mapPID.find(absPDGCode);
-        iterMapPID != mapPID.end() && absPDGCode != PDG_t::kPiPlus && absPDGCode != PDG_t::kPi0) {
-
-      float particleID = iterMapPID->second;
-
-      std::vector<std::vector<float>> input = {
-        {dNdEta}, {pt}, {particleID}};
-
-      float fracData = particleFractionsData.evalModel(input)[0];
-      float fracMC = particleFractionsMC.evalModel(input)[0];
-
-      float weight = (fracMC != 0.f) ? fracData / fracMC : 1.f;
-
-      return {weight, fracData, fracMC, true};
+    const float particleID = getPID(absPDGCode);
+    if (particleID <= 0.f) {
+      return {1.f, 1.f, 1.f, false};
     }
 
-    // PDG code not found
-    return {1.f, 1.f, 1.f, false};
+    const int pid = static_cast<int>(particleID);
+    return {lookup(hWeight[pid][0], dNdEta, pt), lookup(hWeight[pid][1], dNdEta, pt),
+            lookup(hWeight[pid][2], dNdEta, pt), true};
   };
-
-  // static constexpr int kXi0PDG = 3322;
 
   if (skipAll || std::abs(particle.eta()) > etaCut || particle.pt() < ptMinCut || particle.pt() > ptMaxCut) {
     return noWeights;
@@ -216,76 +254,14 @@ std::tuple<float, float, float> ParticleCompositionCorrection::getWeights(aod::M
 
     auto absPDGCode = std::abs(particle.pdgCode());
 
-    /* if (absPDGCode == PDG_t::kPiPlus || absPDGCode == PDG_t::kPi0) {
-      return noWeights;
-    }*/
-
     if (skipNonPhysicalPrim && !particle.isPhysicalPrimary()) {
       return noWeights;
     }
 
-    /* // translate abs PDG code to PID variable of neural networks (0: pion, 1: kaon, 2: proton, 3: sigma)
-
-    static const std::map<int, float> mapPID = {
-      {PDG_t::kPiPlus, 0.f},
-      {PDG_t::kPi0, 0.f},
-      {PDG_t::kKPlus, 1.f},
-      {PDG_t::kK0Short, 1.f},
-      {PDG_t::kK0Long, 1.f},
-      {PDG_t::kProton, 2.f},
-      {PDG_t::kNeutron, 2.f},
-      {PDG_t::kSigmaPlus, 3.f},
-      {PDG_t::kSigmaMinus, 3.f},
-      {PDG_t::kLambda0, 3.f},
-      {PDG_t::kSigma0, 3.f},
-      {PDG_t::kXiMinus, 3.f},
-      {kXi0PDG, 3.f}, // Xi0
-      {PDG_t::kOmegaMinus, 3.f},
-      // TODO: potentially extend by eta/omega/rho/phi/Delta...
-      // pdg codes defined in AliceO2/Common/Constants/include/CommonConstants/PhysicsConstants.h
-      // e.g. o2::constants::physics::Pdg::kEta
-    };
-
-    if (auto iterMapPID = mapPID.find(absPDGCode); iterMapPID != mapPID.end()) {
-
-      // calculate particle fractions and corresponding weight for given reference particle
-      std::vector<std::vector<float>> input = {{dNdEta}, {particle.pt()}, {iterMapPID->second}};
-
-      float fracData = particleFractionsData.evalModel(input)[0];
-      float fracMC = particleFractionsMC.evalModel(input)[0];
-
-      float weight = (fracMC != 0.f) ? fracData / fracMC : 1.f;
-      std::tuple<float, float, float> weights = {weight, weight, weight};
-      if (!skipSec && particle.has_daughters()) {
-        storedWeights[particle.index()] = weights;
-      }
-      if (enableQAHistos && particle.isPhysicalPrimary() && std::abs(particle.eta()) < etaCut) {
-        if (iterMapPID->first == PDG_t::kKPlus) {
-          histos.fill(HIST("frac/data/kaon"), particle.pt(), fracData);
-          histos.fill(HIST("frac/mc/kaon"), particle.pt(), fracMC);
-          histos.fill(HIST("weight/kaon"), particle.pt(), weight);
-        }
-        if (iterMapPID->first == PDG_t::kProton) {
-          histos.fill(HIST("frac/data/proton"), particle.pt(), fracData);
-          histos.fill(HIST("frac/mc/proton"), particle.pt(), fracMC);
-          histos.fill(HIST("weight/proton"), particle.pt(), weight);
-        }
-        if (iterMapPID->first == PDG_t::kSigmaPlus || iterMapPID->first == PDG_t::kSigmaMinus) {
-          histos.fill(HIST("frac/data/sigma"), particle.pt(), fracData);
-          histos.fill(HIST("frac/mc/sigma"), particle.pt(), fracMC);
-          histos.fill(HIST("weight/sigma"), particle.pt(), weight);
-        }
-
-        histos.fill(HIST("weight/prim"), particle.pt(), weight);
-      }
-
-      return weights;
-    } */
-
-    auto [weight, fracData, fracMC, validPDG] =
+    auto [weight, weightSysUp, weightSysDown, validPDG] =
       calculateDNNWeight(absPDGCode, particle.pt(), dNdEta);
 
-    std::tuple<float, float, float> weights = {weight, weight, weight};
+    std::tuple<float, float, float> weights = {weight, weightSysUp, weightSysDown};
 
     if (!skipSec && particle.has_daughters()) {
       storedWeights[particle.index()] = weights;
@@ -294,22 +270,36 @@ std::tuple<float, float, float> ParticleCompositionCorrection::getWeights(aod::M
     if (enableQAHistos && particle.isPhysicalPrimary() && std::abs(particle.eta()) < etaCut) {
 
       if (absPDGCode == PDG_t::kKPlus) {
-        histos.fill(HIST("frac/data/kaon"), particle.pt(), fracData);
-        histos.fill(HIST("frac/mc/kaon"), particle.pt(), fracMC);
         histos.fill(HIST("weight/kaon"), particle.pt(), weight);
+        histos.fill(HIST("weightSysUp/kaon"), particle.pt(), weightSysUp);
+        histos.fill(HIST("weightSysDown/kaon"), particle.pt(), weightSysDown);
+        histos.fill(HIST("weightVsNch/kaon"), particle.pt(), dNdEta, weight);
+        histos.fill(HIST("weightSysUpVsNch/kaon"), particle.pt(), dNdEta, weightSysUp);
+        histos.fill(HIST("weightSysDownVsNch/kaon"), particle.pt(), dNdEta, weightSysDown);
 
       } else if (absPDGCode == PDG_t::kProton) {
-        histos.fill(HIST("frac/data/proton"), particle.pt(), fracData);
-        histos.fill(HIST("frac/mc/proton"), particle.pt(), fracMC);
         histos.fill(HIST("weight/proton"), particle.pt(), weight);
+        histos.fill(HIST("weightSysUp/proton"), particle.pt(), weightSysUp);
+        histos.fill(HIST("weightSysDown/proton"), particle.pt(), weightSysDown);
+        histos.fill(HIST("weightVsNch/proton"), particle.pt(), dNdEta, weight);
+        histos.fill(HIST("weightSysUpVsNch/proton"), particle.pt(), dNdEta, weightSysUp);
+        histos.fill(HIST("weightSysDownVsNch/proton"), particle.pt(), dNdEta, weightSysDown);
 
-      } else if (absPDGCode == PDG_t::kSigmaPlus || particle.pdgCode() == PDG_t::kSigmaMinus) {
-        histos.fill(HIST("frac/data/sigma"), particle.pt(), fracData);
-        histos.fill(HIST("frac/mc/sigma"), particle.pt(), fracMC);
+      } else if (absPDGCode == PDG_t::kSigmaPlus || absPDGCode == PDG_t::kSigmaMinus) {
         histos.fill(HIST("weight/sigma"), particle.pt(), weight);
+        histos.fill(HIST("weightSysUp/sigma"), particle.pt(), weightSysUp);
+        histos.fill(HIST("weightSysDown/sigma"), particle.pt(), weightSysDown);
+        histos.fill(HIST("weightVsNch/sigma"), particle.pt(), dNdEta, weight);
+        histos.fill(HIST("weightSysUpVsNch/sigma"), particle.pt(), dNdEta, weightSysUp);
+        histos.fill(HIST("weightSysDownVsNch/sigma"), particle.pt(), dNdEta, weightSysDown);
       }
 
       histos.fill(HIST("weight/prim"), particle.pt(), weight);
+      histos.fill(HIST("weightSysUp/prim"), particle.pt(), weightSysUp);
+      histos.fill(HIST("weightSysDown/prim"), particle.pt(), weightSysDown);
+      histos.fill(HIST("weightVsNch/prim"), particle.pt(), dNdEta, weight);
+      histos.fill(HIST("weightSysUpVsNch/prim"), particle.pt(), dNdEta, weightSysUp);
+      histos.fill(HIST("weightSysDownVsNch/prim"), particle.pt(), dNdEta, weightSysDown);
     }
 
     if (!validPDG) {
@@ -332,7 +322,6 @@ std::tuple<float, float, float> ParticleCompositionCorrection::getWeights(aod::M
         return noWeights;
       }
     }
-    // LOGP(info, "This secondary survived all cuts, PDG: ",particle.pdgCode());
 
     while (particles.iteratorAt(refParticleID).has_mothers()) {
 
@@ -355,14 +344,7 @@ std::tuple<float, float, float> ParticleCompositionCorrection::getWeights(aod::M
       LOGF(error, "GLOBAL MOTHER IS INCIDING PROTON");
     }
 
-    /* if (!storedWeights.contains(refParticleID)) {
-      // LOGP(info, "MCB:   no ref stored for mom {}, PDG: {}!!", particles.iteratorAt(refParticleID).index(),particles.iteratorAt(refParticleID).pdgCode());
-      return noWeights;
-    } */
-
     if (!storedWeights.contains(refParticleID)) {
-
-      // LOGP(info, "No weight stored for this secondary's mom");
 
       // Retrieve the reference mother.
       auto refParticle = particles.iteratorAt(refParticleID);
@@ -370,28 +352,17 @@ std::tuple<float, float, float> ParticleCompositionCorrection::getWeights(aod::M
       if (recoverSecWoWeights && (!skipNonPhysicalPrim || refParticle.isPhysicalPrimary())) {
 
         // Calculate its DNN correction.
-        auto result = calculateDNNWeight(
+        auto [weight, weightSysUp, weightSysDown, validPDG] = calculateDNNWeight(
           std::abs(refParticle.pdgCode()),
           refParticle.pt(),
           dNdEta);
-
-        float weight = std::get<0>(result);
-        bool validPDG = std::get<3>(result);
 
         if (!validPDG) {
           // LOGP(info, "Mom PDG not valid, no weight calculated");
           return noWeights;
         }
-        /* else {
-            if (weight == 1.f) {
-                LOGP(info, "Mom PDG valid, but weight is 1!");
-            } else {
-                LOGP(info, "We have saved the secondary! Weight = {}", weight);
-            }
-        } */
-
-        // Store the newly calculated weight.
-        storedWeights[refParticleID] = {weight, weight, weight};
+        // Store the newly calculated weight
+        storedWeights[refParticleID] = {weight, weightSysUp, weightSysDown};
 
       } else {
         // No weight should be assigned to this reference mother.
@@ -401,14 +372,38 @@ std::tuple<float, float, float> ParticleCompositionCorrection::getWeights(aod::M
 
     if (enableQAHistos) {
 
-      float weight = get<0>(storedWeights.at(refParticleID));
+      const auto [weight, weightSysUp, weightSysDown] = storedWeights.at(refParticleID);
 
       if (pdgParticle && pdgParticle->Charge() != 0.) {
         if (particle.getProcess() == TMCProcess::kPDecay || particle.getProcess() == TMCProcess::kPPrimary) {
           histos.fill(HIST("weight/secDec"), particle.pt(), weight);
+          histos.fill(HIST("weightSysUp/secDec"), particle.pt(), weightSysUp);
+          histos.fill(HIST("weightSysDown/secDec"), particle.pt(), weightSysDown);
+          histos.fill(HIST("weightVsNch/secDec"), particle.pt(), dNdEta, weight);
+          histos.fill(HIST("weightSysUpVsNch/secDec"), particle.pt(), dNdEta, weightSysUp);
+          histos.fill(HIST("weightSysDownVsNch/secDec"), particle.pt(), dNdEta, weightSysDown);
+
+          auto refParticle = particles.iteratorAt(refParticleID);
+          auto momCategory = getPID(std::abs(refParticle.pdgCode()));
+
+          histos.fill(HIST("secVsPrimMother/all"), refParticle.pt(), particle.pt());
+          if (momCategory == 0.f) {
+            histos.fill(HIST("secVsPrimMother/pion"), refParticle.pt(), particle.pt());
+          } else if (momCategory == 1.f) {
+            histos.fill(HIST("secVsPrimMother/kaon"), refParticle.pt(), particle.pt());
+          } else if (momCategory == 2.f) {
+            histos.fill(HIST("secVsPrimMother/proton"), refParticle.pt(), particle.pt());
+          } else if (momCategory == 3.f) {
+            histos.fill(HIST("secVsPrimMother/sigma"), refParticle.pt(), particle.pt());
+          }
           // } else if (particle.getProcess() == TMCProcess::kPHInhelastic || particle.getProcess() == TMCProcess::kPHadronic || particle.getProcess() == TMCProcess::kPHElastic) {
         } else {
           histos.fill(HIST("weight/secMat"), particle.pt(), weight);
+          histos.fill(HIST("weightSysUp/secMat"), particle.pt(), weightSysUp);
+          histos.fill(HIST("weightSysDown/secMat"), particle.pt(), weightSysDown);
+          histos.fill(HIST("weightVsNch/secMat"), particle.pt(), dNdEta, weight);
+          histos.fill(HIST("weightSysUpVsNch/secMat"), particle.pt(), dNdEta, weightSysUp);
+          histos.fill(HIST("weightSysDownVsNch/secMat"), particle.pt(), dNdEta, weightSysDown);
         }
       }
     }

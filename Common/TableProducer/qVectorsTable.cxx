@@ -70,7 +70,7 @@ using MyTracks = soa::Join<aod::Tracks, aod::TracksExtra, aod::TrackSelection, a
 struct QVectorsTable {
   enum Detectors {
     kFT0C = 0,
-    kFT0A = 1,
+    kFT0A,
     kFT0M,
     kFV0A,
     kTPCPos,
@@ -164,12 +164,12 @@ struct QVectorsTable {
   Produces<aod::EseQvecTPCallVecs> eseQVectorTPCAllVec;
   Produces<aod::EseQvecPercs> eseQVectorPerc;
 
-  std::vector<float> ft0RelGainConst{};
-  std::vector<float> fv0RelGainConst{};
+  std::vector<float> ft0RelGainConst;
+  std::vector<float> fv0RelGainConst;
 
   // Enable access to the CCDB for the offset and correction constants and save them
   // in dedicated variables.
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // geometry instances for V0 and T0
   o2::fv0::Geometry* fv0geom{nullptr};
@@ -186,10 +186,10 @@ struct QVectorsTable {
   const int nShiftIndex = 10;
   const float trackEtaMin = 0.1;
 
-  std::vector<TH3F*> corrsQvecSp{};
-  std::vector<TH3F*> corrsQvecEse{};
-  std::vector<TProfile3D*> shiftProfileSp{};
-  std::vector<TProfile3D*> shiftProfileEse{};
+  std::vector<TH3F*> corrsQvecSp;
+  std::vector<TH3F*> corrsQvecEse;
+  std::vector<TProfile3D*> shiftProfileSp;
+  std::vector<TProfile3D*> shiftProfileEse;
 
   // Deprecated, will be removed in future after transition time //
   Configurable<bool> cfgUseBPos{"cfgUseBPos", false, "Initial value for using BPos. By default obtained from DataModel."};

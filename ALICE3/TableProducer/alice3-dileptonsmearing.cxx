@@ -125,7 +125,7 @@ struct alice3dileptonsmearer {
   MomentumSmearer smearer_Pion;
   MomentumSmearer smearer_Kaon;
   MomentumSmearer smearer_Proton;
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
 
   void init(InitContext&)
   {

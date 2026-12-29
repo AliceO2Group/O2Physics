@@ -159,6 +159,17 @@ struct Lambda1520analysisinpp {
     Configurable<std::vector<float>> protonTOFPIDcuts{"protonTOFPIDcuts", {2}, "nSigma list for Kaon TOF PID cuts"};
     Configurable<std::vector<float>> protonTPCTOFCombinedpTintv{"protonTPCTOFCombinedpTintv", {999.0f}, "pT intervals for Proton TPC-TOF PID cuts"};
     Configurable<std::vector<float>> protonTPCTOFCombinedPIDcuts{"protonTPCTOFCombinedPIDcuts", {2}, "nSigma list for Proton TPC-TOF PID cuts"};
+
+    // nSigma shift (re-centring of the nSigma peak), applied as nSigma_corr = nSigma - shift before every PID cut.
+    // Typically switched on only in the MC wagon, with shift = mean of the MC nSigma peak (data stays unshifted).
+    // Each shift vector holds either 1 value (pT-independent) or one value per pT interval of nsigmaShiftpTbins.
+    Configurable<bool> cApplyNsigmaShift{"cApplyNsigmaShift", false, "Apply nSigma shift (nSigma - shift) before PID cuts"};
+    Configurable<std::vector<float>> nsigmaShiftpTbins{"nsigmaShiftpTbins", {0.0f, 999.0f}, "pT bin edges (N+1) for pT-dependent nSigma shifts"};
+    Configurable<std::vector<float>> protonTPCnSigmaShift{"protonTPCnSigmaShift", {0.0f}, "Shift of TPC nSigma for protons"};
+    Configurable<std::vector<float>> protonTOFnSigmaShift{"protonTOFnSigmaShift", {0.0f}, "Shift of TOF nSigma for protons"};
+    Configurable<std::vector<float>> kaonTPCnSigmaShift{"kaonTPCnSigmaShift", {0.0f}, "Shift of TPC nSigma for kaons"};
+    Configurable<std::vector<float>> kaonTOFnSigmaShift{"kaonTOFnSigmaShift", {0.0f}, "Shift of TOF nSigma for kaons"};
+    Configurable<std::vector<float>> pionTPCnSigmaShift{"pionTPCnSigmaShift", {0.0f}, "Shift of TPC nSigma for pions (pion rejection)"};
   } configPID;
 
   struct : ConfigurableGroup {
@@ -259,6 +270,26 @@ struct Lambda1520analysisinpp {
   void init(framework::InitContext&)
   {
     rctChecker.init(configEvents.cfgEvtRCTFlagCheckerLabel, configEvents.cfgEvtRCTFlagCheckerZDCCheck, configEvents.cfgEvtRCTFlagCheckerLimitAcceptAsBad);
+
+    // nSigma shift configuration check
+    if (configPID.cApplyNsigmaShift) {
+      const size_t nShiftBins = configPID.nsigmaShiftpTbins.value.size() > 1 ? configPID.nsigmaShiftpTbins.value.size() - 1 : 0;
+      auto checkShift = [&](const std::vector<float>& v, const char* name) {
+        if (v.size() != 1 && v.size() != nShiftBins) {
+          LOGF(fatal, "%s has %zu entries: needs 1 (constant) or %zu (one per nsigmaShiftpTbins interval)", name, v.size(), nShiftBins);
+        }
+        std::string str;
+        for (const auto& x : v) {
+          str += std::to_string(x) + " ";
+        }
+        LOGF(info, "nSigma shift %s: %s", name, str.c_str());
+      };
+      checkShift(configPID.protonTPCnSigmaShift.value, "protonTPCnSigmaShift");
+      checkShift(configPID.protonTOFnSigmaShift.value, "protonTOFnSigmaShift");
+      checkShift(configPID.kaonTPCnSigmaShift.value, "kaonTPCnSigmaShift");
+      checkShift(configPID.kaonTOFnSigmaShift.value, "kaonTOFnSigmaShift");
+      checkShift(configPID.pionTPCnSigmaShift.value, "pionTPCnSigmaShift");
+    }
 
     // axes
     AxisSpec axisPt{binsPt, "#it{p}_{T} (GeV/#it{c})"};
@@ -612,6 +643,53 @@ struct Lambda1520analysisinpp {
   // LOGF(info, "AFTER: pt: %f, hasTOF: %d, TPCSigma: %f, TOFSigma: %f, boolTPC: %d, boolTOF: %d, bool: %d", pt, candidate.hasTOF(),
   //    candidate.tpcNSigmaPr(), candidate.tofNSigmaPr(), tpcPIDPassed, tofPIDPassed, tpcPIDPassed || tofPIDPassed);
 
+  // ---- nSigma shift helpers: nSigma_corr = nSigma - shift(pT) ----
+  float getNsigmaShift(float pt, const std::vector<float>& shifts)
+  {
+    if (!configPID.cApplyNsigmaShift || shifts.empty()) {
+      return 0.0f;
+    }
+    if (shifts.size() == 1) {
+      return shifts[0];
+    }
+    const auto& edges = configPID.nsigmaShiftpTbins.value;
+    if (pt < edges.front()) {
+      return shifts.front();
+    }
+    for (size_t i = 0; i + 1 < edges.size() && i < shifts.size(); ++i) {
+      if (pt >= edges[i] && pt < edges[i + 1]) {
+        return shifts[i];
+      }
+    }
+    return shifts.back();
+  }
+
+  template <typename T>
+  float tpcNSigmaPrCorr(const T& t)
+  {
+    return t.tpcNSigmaPr() - getNsigmaShift(t.pt(), configPID.protonTPCnSigmaShift.value);
+  }
+  template <typename T>
+  float tofNSigmaPrCorr(const T& t)
+  {
+    return t.tofNSigmaPr() - getNsigmaShift(t.pt(), configPID.protonTOFnSigmaShift.value);
+  }
+  template <typename T>
+  float tpcNSigmaKaCorr(const T& t)
+  {
+    return t.tpcNSigmaKa() - getNsigmaShift(t.pt(), configPID.kaonTPCnSigmaShift.value);
+  }
+  template <typename T>
+  float tofNSigmaKaCorr(const T& t)
+  {
+    return t.tofNSigmaKa() - getNsigmaShift(t.pt(), configPID.kaonTOFnSigmaShift.value);
+  }
+  template <typename T>
+  float tpcNSigmaPiCorr(const T& t)
+  {
+    return t.tpcNSigmaPi() - getNsigmaShift(t.pt(), configPID.pionTPCnSigmaShift.value);
+  }
+
   template <typename T>
   bool ptDependentPidProton(const T& candidate)
   {
@@ -625,8 +703,8 @@ struct Lambda1520analysisinpp {
 
     float pt = candidate.pt();
     float ptSwitchToTOF = vProtonTPCPIDpTintv.back();
-    float tpcNsigmaPr = candidate.tpcNSigmaPr();
-    float tofNsigmaPr = candidate.tofNSigmaPr();
+    float tpcNsigmaPr = tpcNSigmaPrCorr(candidate);
+    float tofNsigmaPr = tofNSigmaPrCorr(candidate);
 
     bool tpcPIDPassed = false;
 
@@ -699,8 +777,8 @@ struct Lambda1520analysisinpp {
 
     float pt = candidate.pt();
     float ptSwitchToTOF = vKaonTPCPIDpTintv.back();
-    float tpcNsigmaKa = candidate.tpcNSigmaKa();
-    float tofNsigmaKa = candidate.tofNSigmaKa();
+    float tpcNsigmaKa = tpcNSigmaKaCorr(candidate);
+    float tofNsigmaKa = tofNSigmaKaCorr(candidate);
 
     bool tpcPIDPassed = false;
 
@@ -765,7 +843,7 @@ struct Lambda1520analysisinpp {
   template <typename T>
   bool rejectPion(const T& candidate)
   {
-    return !(candidate.pt() > MinPtforPionRejection && candidate.pt() < MaxPtforPionRejection && !candidate.hasTOF() && candidate.tpcNSigmaPi() < MaxnSigmaforPionRejection);
+    return !(candidate.pt() > MinPtforPionRejection && candidate.pt() < MaxPtforPionRejection && !candidate.hasTOF() && tpcNSigmaPiCorr(candidate) < MaxnSigmaforPionRejection);
   }
 
   auto static constexpr MaxNoLambda1520Daughters = 2;
@@ -813,16 +891,16 @@ struct Lambda1520analysisinpp {
       auto trk1ptPr = trk1.pt();
       auto trk1etaPr = trk1.eta();
       auto trk1phiPr = trk1.phi();
-      auto trk1NSigmaPrTPC = trk1.tpcNSigmaPr();
-      auto trk1NSigmaPrTOF = (isTrk1hasTOF) ? trk1.tofNSigmaPr() : -999.0f;
+      auto trk1NSigmaPrTPC = tpcNSigmaPrCorr(trk1); // shifted if cApplyNsigmaShift
+      auto trk1NSigmaPrTOF = (isTrk1hasTOF) ? tofNSigmaPrCorr(trk1) : -999.0f;
 
       // Trk2: Kaon
       auto isTrk2hasTOF = trk2.hasTOF();
       auto trk2ptKa = trk2.pt();
       auto trk2etaKa = trk2.eta();
       auto trk2phiKa = trk2.phi();
-      auto trk2NSigmaKaTPC = trk2.tpcNSigmaKa();
-      auto trk2NSigmaKaTOF = (isTrk2hasTOF) ? trk2.tofNSigmaKa() : -999.0f;
+      auto trk2NSigmaKaTPC = tpcNSigmaKaCorr(trk2); // shifted if cApplyNsigmaShift
+      auto trk2NSigmaKaTOF = (isTrk2hasTOF) ? tofNSigmaKaCorr(trk2) : -999.0f;
 
       auto deltaEta = 0.0f;
       auto deltaPhi = 0.0f;

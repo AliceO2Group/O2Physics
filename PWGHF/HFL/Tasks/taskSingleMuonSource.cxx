@@ -80,7 +80,7 @@ struct HfTaskSingleMuonSource {
   Configurable<int> charge{"charge", 0, "Muon track charge, validated values are 0, 1 and -1, 0 represents both 1 and -1"};
   Configurable<bool> pairSource{"pairSource", true, "check also the source of like-sign muon pairs"};
 
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
 
   double pDcaMax = 594.0;  // p*DCA maximum value for small Rab
   double pDcaMax2 = 324.0; // p*DCA maximum value for large Rabs

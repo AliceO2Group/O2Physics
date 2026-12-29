@@ -26,16 +26,16 @@ template <typename T, typename U, typename V>
 class EventMixingHandler
 {
  public:
-  EventMixingHandler()
+  EventMixingHandler() : fNdepth(0)
   {
-    fNdepth = 0;
+
     fMapMixBins.clear();
     fMap_Tracks_per_collision.clear();
   }
 
-  explicit EventMixingHandler(int ndepth)
+  explicit EventMixingHandler(int ndepth) : fNdepth(ndepth)
   {
-    fNdepth = ndepth;
+
     fMapMixBins.clear();
     fMap_Tracks_per_collision.clear();
     if (fNdepth <= 0) {

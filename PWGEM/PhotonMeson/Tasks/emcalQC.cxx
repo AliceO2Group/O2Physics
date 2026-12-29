@@ -58,6 +58,7 @@ using EMCalPhoton = EMCalPhotons::iterator;
 struct EmcalQC {
 
   Configurable<bool> cfgDo2DQA{"cfgDo2DQA", true, "perform 2 dimensional cluster QA"};
+  Configurable<bool> cfgDoTMTH3{"cfgDoTMTH3", true, "fill the 3D #Delta#eta-#Delta#varphi track matching histograms vs. cluster E and track pT (memory intensive)"};
 
   EMPhotonEventCut fEMEventCut;
   struct : ConfigurableGroup {
@@ -102,6 +103,7 @@ struct EmcalQC {
     std::string prefix = "axis_group";
     ConfigurableAxis thnConfigAxisE{"thnConfigAxisE", {100, 0., 20.}, "energy axis for photon candidates"};
     ConfigurableAxis thnConfigAxisPt{"thnConfigAxisPt", {100, 0., 20.}, "pT axis for matched tracks"};
+    ConfigurableAxis cfgAxisClusterE{"cfgAxisClusterE", {500, 0., 50.}, "cluster energy axis for the cluster QA histograms"};
   } axisGroup;
 
   void defineEMEventCut()
@@ -154,7 +156,8 @@ struct EmcalQC {
     defineEMCCut();
     defineEMEventCut();
 
-    const AxisSpec thnAxisE{axisGroup.thnConfigAxisE, "#it{E}} (GeV)"};
+    const AxisSpec thnAxisE{axisGroup.thnConfigAxisE, "#it{E} (GeV)"};
+    const AxisSpec thAxisClusterE{axisGroup.cfgAxisClusterE, "#it{E}_{cluster} (GeV)"};
     const AxisSpec thnAxisPt{axisGroup.thnConfigAxisPt, "#it{p}_{T} (GeV/#it{c})"};
     const AxisSpec thAxisdEta{200, -0.06, 0.06, "#Delta#eta"};
     const AxisSpec thAxisdPhi{200, -0.06, 0.06, "#Delta#varphi (rad)"};
@@ -168,18 +171,18 @@ struct EmcalQC {
     hEMCCollisionCounter->GetXaxis()->SetBinLabel(5, "+Good z vtx");  // TVX with z < 10cm and Sel8 and good z xertex
     hEMCCollisionCounter->GetXaxis()->SetBinLabel(6, "+unique");      // TVX with z < 10cm and Sel8 and good z xertex and unique (only collision in the BC)
     hEMCCollisionCounter->GetXaxis()->SetBinLabel(7, "+EMC readout"); // TVX with z < 10cm and Sel8 and good z xertex and unique (only collision in the BC) and kTVXinEMC
-    o2::aod::pwgem::photonmeson::utils::clusterhistogram::addClusterHistograms(&fRegistry, cfgDo2DQA);
+    o2::aod::pwgem::photonmeson::utils::clusterhistogram::addClusterHistograms(&fRegistry, cfgDo2DQA, thAxisClusterE, thnAxisPt);
 
-    if (doprocessQCTM) {
-      fRegistry.add("Cluster/hDeltaEtaPhiAllPrimTracks", "#Delta#eta #Delta#varphi distribution of all matched prim. tracks", HistType::kTH3D, {thAxisdEta, thAxisdPhi, thnAxisE}, false);
-      fRegistry.add("Cluster/hDeltaEtaPhiClosestPrimTracks", "#Delta#eta #Delta#varphi distribution of the Closest matched prim. track", HistType::kTH3D, {thAxisdEta, thAxisdPhi, thnAxisE}, false);
-      fRegistry.add("Cluster/hDeltaEtaPhiAllSecTracks", "#Delta#eta #Delta#varphi distribution of all matched sec. tracks", HistType::kTH3D, {thAxisdEta, thAxisdPhi, thnAxisE}, false);
-      fRegistry.add("Cluster/hDeltaEtaPhiClosestSecTracks", "#Delta#eta #Delta#varphi distribution of the Closest matched sec. track", HistType::kTH3D, {thAxisdEta, thAxisdPhi, thnAxisE}, false);
+    if (doprocessQCTM && cfgDoTMTH3) {
+      fRegistry.add("Cluster/hDeltaEtaPhiAllPrimTracks", "#Delta#eta #Delta#varphi distribution of all matched prim. tracks", HistType::kTH3F, {thAxisdEta, thAxisdPhi, thnAxisE}, false);
+      fRegistry.add("Cluster/hDeltaEtaPhiClosestPrimTracks", "#Delta#eta #Delta#varphi distribution of the Closest matched prim. track", HistType::kTH3F, {thAxisdEta, thAxisdPhi, thnAxisE}, false);
+      fRegistry.add("Cluster/hDeltaEtaPhiAllSecTracks", "#Delta#eta #Delta#varphi distribution of all matched sec. tracks", HistType::kTH3F, {thAxisdEta, thAxisdPhi, thnAxisE}, false);
+      fRegistry.add("Cluster/hDeltaEtaPhiClosestSecTracks", "#Delta#eta #Delta#varphi distribution of the Closest matched sec. track", HistType::kTH3F, {thAxisdEta, thAxisdPhi, thnAxisE}, false);
 
-      fRegistry.add("Cluster/hDeltaEtaPhiAllPrimTracksTrackPt", "#Delta#eta #Delta#varphi distribution of all matched prim. tracks", HistType::kTH3D, {thAxisdEta, thAxisdPhi, thnAxisPt}, false);
-      fRegistry.add("Cluster/hDeltaEtaPhiClosestPrimTracksTrackPt", "#Delta#eta #Delta#varphi distribution of the Closest matched prim. track", HistType::kTH3D, {thAxisdEta, thAxisdPhi, thnAxisPt}, false);
-      fRegistry.add("Cluster/hDeltaEtaPhiAllSecTracksTrackPt", "#Delta#eta #Delta#varphi distribution of all matched sec. tracks", HistType::kTH3D, {thAxisdEta, thAxisdPhi, thnAxisPt}, false);
-      fRegistry.add("Cluster/hDeltaEtaPhiClosestSecTracksTrackPt", "#Delta#eta #Delta#varphi distribution of the Closest matched sec. track", HistType::kTH3D, {thAxisdEta, thAxisdPhi, thnAxisPt}, false);
+      fRegistry.add("Cluster/hDeltaEtaPhiAllPrimTracksTrackPt", "#Delta#eta #Delta#varphi distribution of all matched prim. tracks", HistType::kTH3F, {thAxisdEta, thAxisdPhi, thnAxisPt}, false);
+      fRegistry.add("Cluster/hDeltaEtaPhiClosestPrimTracksTrackPt", "#Delta#eta #Delta#varphi distribution of the Closest matched prim. track", HistType::kTH3F, {thAxisdEta, thAxisdPhi, thnAxisPt}, false);
+      fRegistry.add("Cluster/hDeltaEtaPhiAllSecTracksTrackPt", "#Delta#eta #Delta#varphi distribution of all matched sec. tracks", HistType::kTH3F, {thAxisdEta, thAxisdPhi, thnAxisPt}, false);
+      fRegistry.add("Cluster/hDeltaEtaPhiClosestSecTracksTrackPt", "#Delta#eta #Delta#varphi distribution of the Closest matched sec. track", HistType::kTH3F, {thAxisdEta, thAxisdPhi, thnAxisPt}, false);
     }
   }
 
@@ -223,13 +226,14 @@ struct EmcalQC {
   template <o2::soa::is_table TClusters>
   void doClusterQA(MyCollision const& collision, TClusters const& clusters)
   {
-    fRegistry.fill(HIST("Cluster/before/hNgamma"), clusters.size(), collision.weight());
+    int ngBefore = 0; // only count clusters of the selected clusterizer definition
     int ngAfter = 0;
     for (const auto& cluster : clusters) {
       // Fill the cluster properties before applying any cuts
       if (!fEMCCut.IsSelectedEMCal(EMCPhotonCut::EMCPhotonCuts::kDefinition, cluster)) {
         continue;
       }
+      ++ngBefore;
       o2::aod::pwgem::photonmeson::utils::clusterhistogram::fillClusterHistograms<0>(&fRegistry, cluster, cfgDo2DQA, collision.weight());
 
       // Apply cuts one by one and fill in hClusterQualityCuts histogram
@@ -260,22 +264,24 @@ struct EmcalQC {
         ++ngAfter;
       }
     }
+    fRegistry.fill(HIST("Cluster/before/hNgamma"), ngBefore, collision.weight());
     fRegistry.fill(HIST("Cluster/after/hNgamma"), ngAfter, collision.weight());
   }
 
   template <o2::soa::is_table TClusters, o2::soa::is_table TMatchedTracks, o2::soa::is_table TMatchedSecondaries>
   void doClusterQAWithTM(MyCollision const& collision, TClusters const& clusters, TMatchedTracks const& primTracks, TMatchedSecondaries const& secTracks)
   {
-    fRegistry.fill(HIST("Cluster/before/hNgamma"), clusters.size(), collision.weight());
+    int ngBefore = 0; // only count clusters of the selected clusterizer definition
     int ngAfter = 0;
     for (const auto& cluster : clusters) {
       // Fill the cluster properties before applying any cuts
       if (!fEMCCut.IsSelectedEMCal(EMCPhotonCut::EMCPhotonCuts::kDefinition, cluster)) {
         continue;
       }
+      ++ngBefore;
       auto primTracksPerCluster = primTracks.sliceBy(perEMCClusterMT, cluster.globalIndex());
       auto secTracksPerCluster = secTracks.sliceBy(perEMCClusterMS, cluster.globalIndex());
-      o2::aod::pwgem::photonmeson::utils::clusterhistogram::fillClusterHistograms<0>(&fRegistry, cluster, cfgDo2DQA, collision.weight(), primTracksPerCluster, secTracksPerCluster);
+      o2::aod::pwgem::photonmeson::utils::clusterhistogram::fillClusterHistograms<0>(&fRegistry, cluster, cfgDo2DQA, collision.weight(), primTracksPerCluster, secTracksPerCluster, &fEMCCut);
 
       // Apply cuts one by one and fill in hClusterQualityCuts histogram
       fRegistry.fill(HIST("Cluster/hClusterQualityCuts"), 0., cluster.e(), collision.weight());
@@ -296,23 +302,25 @@ struct EmcalQC {
           survivesIsSelectedEMCalCuts = false;
         }
       }
-      if (primTracksPerCluster.size() > 0) {
-        const auto closestPrimTrack = primTracksPerCluster.begin();
-        fRegistry.fill(HIST("Cluster/hDeltaEtaPhiClosestPrimTracks"), closestPrimTrack.deltaEta(), closestPrimTrack.deltaPhi(), cluster.e());
-        fRegistry.fill(HIST("Cluster/hDeltaEtaPhiClosestPrimTracksTrackPt"), closestPrimTrack.deltaEta(), closestPrimTrack.deltaPhi(), closestPrimTrack.trackPt());
-      }
-      for (const auto& matchedPrimTrack : primTracksPerCluster) {
-        fRegistry.fill(HIST("Cluster/hDeltaEtaPhiAllPrimTracks"), matchedPrimTrack.deltaEta(), matchedPrimTrack.deltaPhi(), cluster.e());
-        fRegistry.fill(HIST("Cluster/hDeltaEtaPhiAllPrimTracksTrackPt"), matchedPrimTrack.deltaEta(), matchedPrimTrack.deltaPhi(), matchedPrimTrack.trackPt());
-      }
-      if (secTracksPerCluster.size() > 0) {
-        const auto closestSecTrack = secTracksPerCluster.begin();
-        fRegistry.fill(HIST("Cluster/hDeltaEtaPhiClosestSecTracks"), closestSecTrack.deltaEta(), closestSecTrack.deltaPhi(), cluster.e());
-        fRegistry.fill(HIST("Cluster/hDeltaEtaPhiClosestSecTracksTrackPt"), closestSecTrack.deltaEta(), closestSecTrack.deltaPhi(), closestSecTrack.trackPt());
-      }
-      for (const auto& matchedSecTrack : secTracksPerCluster) {
-        fRegistry.fill(HIST("Cluster/hDeltaEtaPhiAllSecTracks"), matchedSecTrack.deltaEta(), matchedSecTrack.deltaPhi(), cluster.e());
-        fRegistry.fill(HIST("Cluster/hDeltaEtaPhiAllSecTracksTrackPt"), matchedSecTrack.deltaEta(), matchedSecTrack.deltaPhi(), matchedSecTrack.trackPt());
+      if (cfgDoTMTH3) {
+        if (primTracksPerCluster.size() > 0) {
+          const auto closestPrimTrack = primTracksPerCluster.begin();
+          fRegistry.fill(HIST("Cluster/hDeltaEtaPhiClosestPrimTracks"), closestPrimTrack.deltaEta(), closestPrimTrack.deltaPhi(), cluster.e(), collision.weight());
+          fRegistry.fill(HIST("Cluster/hDeltaEtaPhiClosestPrimTracksTrackPt"), closestPrimTrack.deltaEta(), closestPrimTrack.deltaPhi(), closestPrimTrack.trackPt(), collision.weight());
+        }
+        for (const auto& matchedPrimTrack : primTracksPerCluster) {
+          fRegistry.fill(HIST("Cluster/hDeltaEtaPhiAllPrimTracks"), matchedPrimTrack.deltaEta(), matchedPrimTrack.deltaPhi(), cluster.e(), collision.weight());
+          fRegistry.fill(HIST("Cluster/hDeltaEtaPhiAllPrimTracksTrackPt"), matchedPrimTrack.deltaEta(), matchedPrimTrack.deltaPhi(), matchedPrimTrack.trackPt(), collision.weight());
+        }
+        if (secTracksPerCluster.size() > 0) {
+          const auto closestSecTrack = secTracksPerCluster.begin();
+          fRegistry.fill(HIST("Cluster/hDeltaEtaPhiClosestSecTracks"), closestSecTrack.deltaEta(), closestSecTrack.deltaPhi(), cluster.e(), collision.weight());
+          fRegistry.fill(HIST("Cluster/hDeltaEtaPhiClosestSecTracksTrackPt"), closestSecTrack.deltaEta(), closestSecTrack.deltaPhi(), closestSecTrack.trackPt(), collision.weight());
+        }
+        for (const auto& matchedSecTrack : secTracksPerCluster) {
+          fRegistry.fill(HIST("Cluster/hDeltaEtaPhiAllSecTracks"), matchedSecTrack.deltaEta(), matchedSecTrack.deltaPhi(), cluster.e(), collision.weight());
+          fRegistry.fill(HIST("Cluster/hDeltaEtaPhiAllSecTracksTrackPt"), matchedSecTrack.deltaEta(), matchedSecTrack.deltaPhi(), matchedSecTrack.trackPt(), collision.weight());
+        }
       }
 
       if (!fEMCCut.IsSelectedEMCal(EMCPhotonCut::EMCPhotonCuts::kTM, cluster, primTracksPerCluster)) { // Check whether cluster passes this cluster requirement, if not, fill why in the next row
@@ -331,11 +339,12 @@ struct EmcalQC {
       }
 
       if (survivesIsSelectedCuts) {
-        o2::aod::pwgem::photonmeson::utils::clusterhistogram::fillClusterHistograms<1>(&fRegistry, cluster, cfgDo2DQA, collision.weight(), primTracksPerCluster, secTracksPerCluster);
+        o2::aod::pwgem::photonmeson::utils::clusterhistogram::fillClusterHistograms<1>(&fRegistry, cluster, cfgDo2DQA, collision.weight(), primTracksPerCluster, secTracksPerCluster, &fEMCCut);
         fRegistry.fill(HIST("Cluster/hClusterQualityCuts"), static_cast<double>(EMCPhotonCut::EMCPhotonCuts::kNCuts) + 1., cluster.e(), collision.weight());
         ++ngAfter;
       }
     }
+    fRegistry.fill(HIST("Cluster/before/hNgamma"), ngBefore, collision.weight());
     fRegistry.fill(HIST("Cluster/after/hNgamma"), ngAfter, collision.weight());
   }
 

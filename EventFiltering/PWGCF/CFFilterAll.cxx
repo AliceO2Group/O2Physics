@@ -89,32 +89,32 @@ const uint32_t nTrackNames = 4;
 const std::vector<std::string> trackSelectionNames{"AbsEtaMax", "TpcClusterMin", "TpcRowMin", "TpcCrossedOverFoundMin", "TpcSharedMax", "TpcFracSharedMax", "ItsClusterMin", "ItsIbClusterMin", "AbsDcaXyMax", "AbsDcaZMax", "Chi2TpcMax", "Chi2ItsMax"};
 const uint32_t nTrackSelectionNames = 12;
 
-const float trackSelectionTable[nTrackNames][nTrackSelectionNames] = {
+const std::array<std::array<float, nTrackSelectionNames>, nTrackNames> trackSelectionTable{{
   {0.85, 90, 80, 0.83, 160, 1, 1, 0, 0.15, 0.15, 99, 99}, // Pion
   {0.85, 90, 80, 0.83, 160, 1, 1, 0, 0.15, 0.15, 99, 99}, // Kaon
   {0.85, 90, 80, 0.83, 160, 1, 1, 0, 0.15, 0.15, 99, 99}, // Proton
   {0.85, 90, 80, 0.83, 160, 1, 1, 0, 0.15, 0.15, 99, 99}, // Deuteron
-};
+}};
 
 const std::vector<std::string> pidSelectionNames{"ItsMin", "ItsMax", "TpcMin", "TpcMax", "TpcTofMax"};
 const uint32_t nPidSelectionNames = 5;
 
-const float pidSelectionTable[nTrackNames][nPidSelectionNames] = {
+const std::array<std::array<float, nPidSelectionNames>, nTrackNames> pidSelectionTable{{
   {-99, 99, -4, 4, 4},         // Pion
   {-99, 99, -4, 4, 4},         // Kaon
   {-99, 99, -4, 4, 4},         // Proton
   {-3.5, 3.5, -3.5, 3.5, 3.5}, // Deuteron
-};
+}};
 
 const std::vector<std::string> momentumSelectionNames{"PtMin", "PtMax", "PThres", "UseInnerParam"};
 const uint32_t nMomentumSelectionNames = 4;
 
-const float momentumSelectionTable[nTrackNames][nMomentumSelectionNames] = {
+const std::array<std::array<float, nMomentumSelectionNames>, nTrackNames> momentumSelectionTable{{
   {0, 6, 0.4, -1},    // Pion
   {0, 6, 0.5, -1},    // Kaon
   {0.3, 6, 0.75, -1}, // Proton
   {0.4, 2, 1.2, -1},  // Deuteron
-};
+}};
 
 // variables for triggers
 const std::vector<std::string> filterNames{"PPP", "PPL", "PLL", "LLL", "PPPhi", "PPRho", "PD", "LD", "PhiD", "RhoD"};
@@ -123,15 +123,13 @@ const uint32_t nFilterNames = 10;
 const std::vector<std::string> switches{"Switch"};
 const uint32_t nSwitches = 1;
 
-const float filterTable[nSwitches][nFilterNames]{
-  {1, 1, 1, 1, 1, 1, 1, 1, 1, 1}};
+const std::array<std::array<float, nFilterNames>, nSwitches> filterTable{{{1, 1, 1, 1, 1, 1, 1, 1, 1, 1}}};
 
 const std::vector<std::string> limitNames{"Tight Limit", "Loose Limit"};
 const uint32_t nLimitNames = 2;
 
-const float limitTable[nLimitNames][nFilterNames]{
-  {0.6f, 0.6f, 0.6f, 0.6f, 0.6f, 0.6f, 0.5f, 0.5f, 0.5f, 0.5f},
-  {1.4f, 1.4f, 1.4f, 1.4f, 1.4f, 1.4f, 1.0f, 1.0f, 1.0f, 1.0f}};
+const std::array<std::array<float, nFilterNames>, nLimitNames> limitTable{{{0.6f, 0.6f, 0.6f, 0.6f, 0.6f, 0.6f, 0.5f, 0.5f, 0.5f, 0.5f},
+                                                                           {1.4f, 1.4f, 1.4f, 1.4f, 1.4f, 1.4f, 1.0f, 1.0f, 1.0f, 1.0f}}};
 
 using FullCollisions = soa::Join<aod::Collisions, aod::EvSels, aod::Mults>;
 using FullCollision = FullCollisions::iterator;
@@ -165,7 +163,7 @@ struct CFFilterAll {
   struct : ConfigurableGroup {
     std::string prefix = "TrackSel";
     Configurable<LabeledArray<float>> trackProperties{"trackProperties",
-                                                      {cf_trigger::trackSelectionTable[0],
+                                                      {cf_trigger::trackSelectionTable[0].data(),
                                                        cf_trigger::nTrackNames,
                                                        cf_trigger::nTrackSelectionNames,
                                                        cf_trigger::trackNames,
@@ -173,7 +171,7 @@ struct CFFilterAll {
                                                       "Track Selections"};
 
     Configurable<LabeledArray<float>> momentum{"momentum",
-                                               {cf_trigger::momentumSelectionTable[0],
+                                               {cf_trigger::momentumSelectionTable[0].data(),
                                                 cf_trigger::nTrackNames,
                                                 cf_trigger::nMomentumSelectionNames,
                                                 cf_trigger::trackNames,
@@ -181,7 +179,7 @@ struct CFFilterAll {
                                                "Momentum Selections"};
 
     Configurable<LabeledArray<float>> pid{"pid",
-                                          {cf_trigger::pidSelectionTable[0],
+                                          {cf_trigger::pidSelectionTable[0].data(),
                                            cf_trigger::nTrackNames,
                                            cf_trigger::nPidSelectionNames,
                                            cf_trigger::trackNames,
@@ -259,14 +257,14 @@ struct CFFilterAll {
   struct : ConfigurableGroup {
     std::string prefix = "Triggers";
     Configurable<LabeledArray<float>> filterSwitches{"filterSwitches",
-                                                     {cf_trigger::filterTable[0],
+                                                     {cf_trigger::filterTable[0].data(),
                                                       cf_trigger::nSwitches,
                                                       cf_trigger::nFilterNames,
                                                       cf_trigger::switches,
                                                       cf_trigger::filterNames},
                                                      "Switch for triggers"};
     Configurable<LabeledArray<float>> limits{"limits",
-                                             {cf_trigger::limitTable[0],
+                                             {cf_trigger::limitTable[0].data(),
                                               cf_trigger::nLimitNames,
                                               cf_trigger::nFilterNames,
                                               cf_trigger::limitNames,
@@ -322,7 +320,7 @@ struct CFFilterAll {
 
   // helper object flor building lambdas
   o2::pwglf::strangenessBuilderHelper mStraHelper;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   int mRunNumber = 0;
   float mBz = 0.;
 
@@ -334,10 +332,10 @@ struct CFFilterAll {
   std::vector<int> idxLambdaDaughProton, idxLambdaDaughPion, idxAntiLambdaDaughProton, idxAntiLambdaDaughPion, idxPhiDaughPos, idxPhiDaughNeg, idxRhoDaughPos, idxRhoDaughNeg;
 
   // arrays to store found pairs/tripplets and trigger decisions
-  std::array<bool, cf_trigger::kNTriggers> keepEventTightLimit;
-  std::array<bool, cf_trigger::kNTriggers> keepEventLooseLimit;
-  std::array<int, cf_trigger::kNTriggers> signalTightLimit;
-  std::array<int, cf_trigger::kNTriggers> signalLooseLimit;
+  std::array<bool, cf_trigger::kNTriggers> keepEventTightLimit{};
+  std::array<bool, cf_trigger::kNTriggers> keepEventLooseLimit{};
+  std::array<int, cf_trigger::kNTriggers> signalTightLimit{};
+  std::array<int, cf_trigger::kNTriggers> signalLooseLimit{};
 
   void init(o2::framework::InitContext&)
   {
@@ -1046,7 +1044,7 @@ struct CFFilterAll {
   {
     if (run != mRunNumber) {
       mRunNumber = run;
-      o2::parameters::GRPMagField* grpmag = ccdb->getForRun<o2::parameters::GRPMagField>("GLO/Config/GRPMagField", run);
+      auto* grpmag = ccdb->getForRun<o2::parameters::GRPMagField>("GLO/Config/GRPMagField", run);
       o2::base::Propagator::initFieldFromGRP(grpmag);
       mBz = static_cast<float>(grpmag->getNominalL3Field());
 
@@ -2582,13 +2580,13 @@ struct CFFilterAll {
         keepEventTightLimit[i] = true;
       }
       for (int j = i; j < cf_trigger::kNTriggers; j++) {
-        if (signalLooseLimit[i] > 0 && signalLooseLimit[j]) {
+        if (signalLooseLimit[i] > 0 && signalLooseLimit[j] > 0) {
           registryTriggerQA.fill(HIST("fTriggerCorrelations"), 2 * i, 2 * j);
         }
-        if (signalLooseLimit[i] > 0 && signalTightLimit[j]) { // only one combination needed, fill only entries above diagonal
+        if (signalLooseLimit[i] > 0 && signalTightLimit[j] > 0) { // only one combination needed, fill only entries above diagonal
           registryTriggerQA.fill(HIST("fTriggerCorrelations"), 2 * i, 2 * j + 1);
         }
-        if (signalTightLimit[i] > 0 && signalTightLimit[j]) {
+        if (signalTightLimit[i] > 0 && signalTightLimit[j] > 0) {
           registryTriggerQA.fill(HIST("fTriggerCorrelations"), 2 * i + 1, 2 * j + 1);
         }
       }

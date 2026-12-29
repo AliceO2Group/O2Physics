@@ -47,7 +47,7 @@ class FastTracker
   // Constructor/destructor
   FastTracker() = default;
   // Destructor
-  virtual ~FastTracker() {}
+  virtual ~FastTracker() = default;
 
   // Layer and layer configuration
   DetLayer* addLayer(const TString& name, float r, float z, float x0, float xrho, float resRPhi = 0.0f, float resZ = 0.0f, float eff = 0.0f, int type = 0);

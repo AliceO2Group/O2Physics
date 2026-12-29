@@ -128,6 +128,7 @@ struct doubleOmegaBuilder {
     selections.maxNSharedTPCClus = maxNSharedTPCClus;
     selections.nSigmaTPCCut = nSigmaTPCCut;
     selections.dcaBachToPV = dcaBachToPV;
+    selections.dcaKaonToPV = 0.f;
     selections.dcaV0DauToPV = dcaV0DauToPV;
     selections.dcaV0Bach = dcaV0Bach;
     selections.dcaLambdaDaughters = dcaLambdaDaughters;

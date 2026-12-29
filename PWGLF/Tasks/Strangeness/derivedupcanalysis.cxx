@@ -1470,18 +1470,18 @@ struct Derivedupcanalysis {
 
     constexpr MaskBitmapPair kConfigs[] = {
       // L6 <-- L0
-      {0x7F, 12, 12}, // 01111 111 (L0 to L6)
-      {0x7E, 11, 11}, // 01111 110 (L1 to L6)
-      {0x7C, 10, 10}, // 01111 100 (L2 to L6)
-      {0x78, 9, -3},  // 01111 000 (L3 to L6)
-      {0x70, 8, -2},  // 01110 000 (L4 to L6)
-      {0x60, 7, -1},  // 01100 000 (L5 to L6)
-      {0x3F, 6, 6},   // 00111 111 (L0 to L5)
-      {0x3E, 5, 5},   // 00111 110 (L1 to L5)
-      {0x3C, 4, 4},   // 00111 100 (L2 to L5)
-      {0x1F, 3, 3},   // 00011 111 (L0 to L4)
-      {0x1E, 2, 2},   // 00011 110 (L1 to L4)
-      {0x0F, 1, 1},   // 00001 111 (L0 to L3)
+      {.mask = 0x7F, .bitmap = 12, .afterburnerBitmap = 12}, // 01111 111 (L0 to L6)
+      {.mask = 0x7E, .bitmap = 11, .afterburnerBitmap = 11}, // 01111 110 (L1 to L6)
+      {.mask = 0x7C, .bitmap = 10, .afterburnerBitmap = 10}, // 01111 100 (L2 to L6)
+      {.mask = 0x78, .bitmap = 9, .afterburnerBitmap = -3},  // 01111 000 (L3 to L6)
+      {.mask = 0x70, .bitmap = 8, .afterburnerBitmap = -2},  // 01110 000 (L4 to L6)
+      {.mask = 0x60, .bitmap = 7, .afterburnerBitmap = -1},  // 01100 000 (L5 to L6)
+      {.mask = 0x3F, .bitmap = 6, .afterburnerBitmap = 6},   // 00111 111 (L0 to L5)
+      {.mask = 0x3E, .bitmap = 5, .afterburnerBitmap = 5},   // 00111 110 (L1 to L5)
+      {.mask = 0x3C, .bitmap = 4, .afterburnerBitmap = 4},   // 00111 100 (L2 to L5)
+      {.mask = 0x1F, .bitmap = 3, .afterburnerBitmap = 3},   // 00011 111 (L0 to L4)
+      {.mask = 0x1E, .bitmap = 2, .afterburnerBitmap = 2},   // 00011 110 (L1 to L4)
+      {.mask = 0x0F, .bitmap = 1, .afterburnerBitmap = 1},   // 00001 111 (L0 to L3)
     };
 
     for (const auto& config : kConfigs) {
@@ -1504,10 +1504,10 @@ struct Derivedupcanalysis {
     };
 
     constexpr MaskBitmapPair kConfigs[] = {
-      {o2::aod::track::ITS | o2::aod::track::TPC | o2::aod::track::TRD | o2::aod::track::TOF, 4}, // ITS-TPC-TRD-TOF
-      {o2::aod::track::ITS | o2::aod::track::TPC | o2::aod::track::TOF, 3},                       // ITS-TPC-TOF
-      {o2::aod::track::ITS | o2::aod::track::TPC | o2::aod::track::TRD, 2},                       // ITS-TPC-TRD
-      {o2::aod::track::ITS | o2::aod::track::TPC, 1}                                              // ITS-TPC
+      {.mask = o2::aod::track::ITS | o2::aod::track::TPC | o2::aod::track::TRD | o2::aod::track::TOF, .bitmap = 4}, // ITS-TPC-TRD-TOF
+      {.mask = o2::aod::track::ITS | o2::aod::track::TPC | o2::aod::track::TOF, .bitmap = 3},                       // ITS-TPC-TOF
+      {.mask = o2::aod::track::ITS | o2::aod::track::TPC | o2::aod::track::TRD, .bitmap = 2},                       // ITS-TPC-TRD
+      {.mask = o2::aod::track::ITS | o2::aod::track::TPC, .bitmap = 1}                                              // ITS-TPC
     };
 
     for (const auto& config : kConfigs) {

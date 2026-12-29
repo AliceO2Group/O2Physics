@@ -57,7 +57,7 @@ class MomentumSmearer
   }
 
   /// Constructor with resolution ND sparse histogram
-  MomentumSmearer(TString resFileName, TString resNDHistName)
+  MomentumSmearer(TString resFileName, TString resNDHistName) : fDoNDSmearing(true)
   {
     setResFileName(std::move(resFileName));
     setResNDHistName(std::move(resNDHistName));
@@ -69,7 +69,7 @@ class MomentumSmearer
     setEffHistName("");
     setDCAFileName("");
     setDCAHistName("");
-    fDoNDSmearing = true;
+
     init();
   }
 
@@ -623,11 +623,11 @@ class MomentumSmearer
   int fEffType = 0;
   int fResType = 0;
   int fDCAType = 0;
-  THnSparseF* fResoND;
-  TH2* fResoPt;
-  TH2* fResoEta;
-  TH2* fResoPhi_Pos;
-  TH2* fResoPhi_Neg;
+  THnSparseF* fResoND{};
+  TH2* fResoPt{};
+  TH2* fResoEta{};
+  TH2* fResoPhi_Pos{};
+  TH2* fResoPhi_Neg{};
   std::vector<std::vector<std::vector<std::vector<std::vector<TH3D*>>>>> fVecResoND;
   int fNCenBins = 1;
   int fNPtBins = 1;
@@ -638,12 +638,12 @@ class MomentumSmearer
   std::vector<TH1D*> fVecResoEta;
   std::vector<TH1D*> fVecResoPhi_Pos;
   std::vector<TH1D*> fVecResoPhi_Neg;
-  TObject* fEff;
-  TH2F* fDCA;
+  TObject* fEff{};
+  TH2F* fDCA{};
   std::vector<TH1D*> fVecDCA;
-  int64_t fTimestamp;
+  int64_t fTimestamp{};
   bool fFromCcdb = false;
-  o2::framework::Service<o2::ccdb::BasicCCDBManager> fCcdb;
+  o2::framework::Service<o2::ccdb::BasicCCDBManager> fCcdb{};
   float fMinPtGen = -1.f;
 };
 

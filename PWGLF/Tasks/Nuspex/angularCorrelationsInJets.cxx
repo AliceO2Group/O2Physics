@@ -136,8 +136,8 @@ struct AngularCorrelationsInJets {
   // QC Configurables
   Configurable<float> zVtx{"zVtx", 10.0, "max zVertex"};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
-  int mRunNumber;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
+  int mRunNumber{};
 
   using FullTracksRun2 = soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksCov, aod::TOFSignal, aod::TOFEvTime, aod::TrackSelection,
                                    aod::TrackSelectionExtension, aod::TracksDCA, aod::pidTPCFullPr, aod::pidTPCFullDe, aod::pidTPCFullHe, aod::pidTOFFullPr, aod::pidTOFFullDe, aod::pidTOFFullHe, aod::pidTOFbeta, aod::pidTPCEl, aod::pidTPCMu, aod::pidTPCFullPi, aod::pidTPCKa, aod::pidTPCTr, aod::pidTPCAl, aod::pidTOFPi, aod::pidTOFKa>;

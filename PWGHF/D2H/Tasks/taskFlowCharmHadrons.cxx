@@ -145,6 +145,7 @@ struct HfTaskFlowCharmHadrons {
   Configurable<float> centralityMax{"centralityMax", 100., "Maximum centrality accepted in SP/EP computation (not applied in resolution process)"};
   Configurable<bool> storeEP{"storeEP", false, "Flag to store EP-related axis"};
   Configurable<bool> storeMl{"storeMl", false, "Flag to store ML scores"};
+  Configurable<bool> storeNumPvContr{"storeNumPvContr", true, "Flag to store the number of PV contributors axis"};
   Configurable<bool> storeSPQVec{"storeSPQVec", true, "Flag to store the Q-vectors for SP"};
   Configurable<bool> storeRedQVec{"storeRedQVec", false, "Flag to store reduced Q-vectors for ESE"};
   Configurable<bool> useRedQVecDaugsSubtr{"useRedQVecDaugsSubtr", true, "Flag to subtract daughter tracks from reduced Q-vectors for ESE"};
@@ -166,7 +167,7 @@ struct HfTaskFlowCharmHadrons {
   Configurable<std::string> ccdbResoHistPath{"ccdbResoHistPath", "", "path to the resolution histogram in the ccdb"};
   Configurable<bool> useOnlineResoCorrection{"useOnlineResoCorrection", false, "True to fill candidate histograms with SP / R"};
   Configurable<std::string> resoTripletPath{"resoTripletPath", "FT0c_FV0a_TPCtot", "Detector resolution triplet for online correction"};
-  Configurable<std::vector<int>> classMl{"classMl", {0, 2}, "Indexes of BDT scores to be stored. Two indexes max."};
+  Configurable<std::vector<int>> classMl{"classMl", {0, 2}, "Indexes of BDT scores to be stored. Three indexes max."};
 
   EventPlaneHelper epHelper;
   HfEventSelection hfEvSel; // event selection and monitoring
@@ -219,6 +220,8 @@ struct HfTaskFlowCharmHadrons {
     ConfigurableAxis thnConfigAxisScalarProd{"thnConfigAxisScalarProd", {100, 0., 1.}, ""};
     ConfigurableAxis thnConfigAxisMlOne{"thnConfigAxisMlOne", {1000, 0., 1.}, ""};
     ConfigurableAxis thnConfigAxisMlTwo{"thnConfigAxisMlTwo", {1000, 0., 1.}, ""};
+    ConfigurableAxis thnConfigAxisMlThree{"thnConfigAxisMlThree", {1000, 0., 1.}, ""};
+    ConfigurableAxis thnConfigAxisNumPvContr{"thnConfigAxisNumPvContr", {1000, -0.5, 4999.5}, "Number of PV contributors"};
     ConfigurableAxis thnConfigAxisOccupancyITS{"thnConfigAxisOccupancyITS", {14, 0, 14000}, ""};
     ConfigurableAxis thnConfigAxisOccupancyFT0C{"thnConfigAxisOccupancyFT0C", {14, 0, 140000}, ""};
     ConfigurableAxis thnConfigAxisNoSameBunchPileup{"thnConfigAxisNoSameBunchPileup", {2, 0, 2}, ""};
@@ -232,12 +235,16 @@ struct HfTaskFlowCharmHadrons {
     ConfigurableAxis thnConfigAxisCandidateEta{"thnConfigAxisCandidateEta", {100, -5, 5}, ""};
     ConfigurableAxis thnConfigAxisSign{"thnConfigAxisSign", {6, -3.0, 3.0}, ""};
     ConfigurableAxis thnConfigAxisRedQVec{"thnConfigAxisRedQVec", {1000, 0, 100}, ""};
+    ConfigurableAxis thnConfigThnAxisInvMassD0{"thnConfigThnAxisInvMassD0", {250, 1.65f, 2.15f}, "#it{M}(D^{0}) (GeV/#it{c}^{2})"}; // only for D*+
   } thnAxesCfgs;
 
   HistogramRegistry registry{"registry", {}};
 
   void init(InitContext&)
   {
+    if (classMl->size() > 3) {
+      LOGP(fatal, "At most three ML scores can be stored. Please check classMl!");
+    }
     if (storeResoOccu && occEstimator == 0) {
       LOGP(fatal, "Occupancy estimation must be enabled to store resolution THnSparse! Please check your configuration!");
     }
@@ -257,6 +264,8 @@ struct HfTaskFlowCharmHadrons {
     const AxisSpec thnAxisScalarProd{thnAxesCfgs.thnConfigAxisScalarProd, "SP"};
     const AxisSpec thnAxisMlOne{thnAxesCfgs.thnConfigAxisMlOne, "Bkg score"};
     const AxisSpec thnAxisMlTwo{thnAxesCfgs.thnConfigAxisMlTwo, "FD score"};
+    const AxisSpec thnAxisMlThree{thnAxesCfgs.thnConfigAxisMlThree, "Prompt score"};
+    const AxisSpec thnAxisNumPvContr{thnAxesCfgs.thnConfigAxisNumPvContr, "Number of PV contributors"};
     const AxisSpec thnAxisOccupancyITS{thnAxesCfgs.thnConfigAxisOccupancyITS, "OccupancyITS"};
     const AxisSpec thnAxisOccupancyFT0C{thnAxesCfgs.thnConfigAxisOccupancyFT0C, "OccupancyFT0C"};
     const AxisSpec thnAxisCandEta{thnAxesCfgs.thnConfigAxisCandidateEta, "#eta"};
@@ -267,6 +276,7 @@ struct HfTaskFlowCharmHadrons {
     const AxisSpec thnAxisNoCollInTimeRangeStandard{thnAxesCfgs.thnConfigAxisNoCollInTimeRangeStandard, "NoCollInTimeRangeStandard"};
     const AxisSpec thnAxisNoCollInRofStandard{thnAxesCfgs.thnConfigAxisNoCollInRofStandard, "NoCollInRofStandard"};
     const AxisSpec thnAxisRedQVec{thnAxesCfgs.thnConfigAxisRedQVec, "Reduced Q-vector"};
+    const AxisSpec thnAxisInvMassD0{thnAxesCfgs.thnConfigThnAxisInvMassD0, "#it{M}(D^{0}) (GeV/#it{c}^{2})"};
     // TODO: currently only the Q vector of FT0c FV0a and TPCtot are considered
     const AxisSpec thnAxisResoFT0cFV0a{thnAxesCfgs.thnConfigAxisResoFT0cFV0a, "Q_{FT0c} #bullet Q_{FV0a}"};
     const AxisSpec thnAxisResoFT0cTPCtot{thnAxesCfgs.thnConfigAxisResoFT0cTPCtot, "Q_{FT0c} #bullet Q_{TPCtot}"};
@@ -280,7 +290,12 @@ struct HfTaskFlowCharmHadrons {
       axes.insert(axes.end(), {thnAxisCosNPhi, thnAxisSinNPhi, thnAxisCosDeltaPhi});
     }
     if (storeMl) {
-      axes.insert(axes.end(), {thnAxisMlOne, thnAxisMlTwo});
+      if (classMl->size() > 0) {
+        axes.insert(axes.end(), {thnAxisMlOne});
+      }
+      if (classMl->size() > 1) {
+        axes.insert(axes.end(), {thnAxisMlTwo});
+      }
     }
     if (storeCandEta) {
       axes.insert(axes.end(), {thnAxisCandEta});
@@ -299,6 +314,15 @@ struct HfTaskFlowCharmHadrons {
     }
     if (storeRedQVec) {
       axes.insert(axes.end(), {thnAxisRedQVec});
+    }
+    if (storeNumPvContr) {
+      axes.insert(axes.end(), {thnAxisNumPvContr});
+    }
+    if (storeMl && classMl->size() > 2) {
+      axes.insert(axes.end(), {thnAxisMlThree});
+    }
+    if (doprocessDstarMl) {
+      axes.insert(axes.end(), {thnAxisInvMassD0});
     }
     registry.add("hSparseFlowCharm", "THn for SP", HistType::kTHnSparseF, axes);
     registry.add("hCentEventWithCand", "Centrality distributions with charm candidates;Cent;entries", HistType::kTH1F, {{100, 0.f, 100.f}});
@@ -489,9 +513,11 @@ struct HfTaskFlowCharmHadrons {
   /// \param cosDeltaPhi is the cosine of the n*(phi - evtPl) angle
   /// \param sp is the scalar product
   /// \param outputMl are the ML scores
+  /// \param numPvContributors is the number of PV contributors
   /// \param occupancy is the occupancy of the collision using the track estimator
   /// \param hfevselflag flag of the collision associated to utilsEvSelHf.h
   /// \param redQVec is the reduced Q vector for EsE
+  /// \param massD0 is the invariant mass of the D0, only unsed for D*+
   void fillThn(const float mass,
                const float pt,
                const float eta,
@@ -502,9 +528,11 @@ struct HfTaskFlowCharmHadrons {
                const float cosDeltaPhi,
                const float sp,
                const std::vector<float>& outputMl,
+               const int numPvContributors,
                const float occupancy,
                const o2::hf_evsel::HfCollisionRejectionMask hfevselflag,
-               const float redQVec)
+               const float redQVec,
+               const float massDauD0)
   {
     auto hSparse = registry.get<THnSparse>(HIST("hSparseFlowCharm"));
     const int ndim = hSparse->GetNdimensions();
@@ -526,10 +554,10 @@ struct HfTaskFlowCharmHadrons {
     }
 
     if (storeMl) {
-      values.push_back(outputMl[0]);
-      values.push_back(outputMl[1]);
+      for (size_t iclass = 0; iclass < classMl->size() && iclass < 2; ++iclass) {
+        values.push_back(outputMl[iclass]);
+      }
     }
-
     if (storeCandEta) {
       values.push_back(eta);
     }
@@ -547,6 +575,15 @@ struct HfTaskFlowCharmHadrons {
     }
     if (storeRedQVec) {
       values.push_back(redQVec);
+    }
+    if (storeNumPvContr) {
+      values.push_back(numPvContributors);
+    }
+    if (storeMl && classMl->size() > 2) {
+      values.push_back(outputMl[2]);
+    }
+    if (doprocessDstarMl) {
+      values.push_back(massDauD0);
     }
 
     if (static_cast<int>(values.size()) != ndim) {
@@ -641,22 +678,28 @@ struct HfTaskFlowCharmHadrons {
     for (const auto& candidate : candidates) {
       float massCand = 0.;
       float signCand = 0.;
-      std::vector<float> outputMl = {-999., -999.};
+      float massDauD0 = 0.;
+      std::vector<float> outputMl = {-999., -999., -999.};
+      auto setMlScores = [&](const auto& mlProb) {
+        for (size_t iclass = 0; iclass < classMl->size() && iclass < outputMl.size(); ++iclass) {
+          const auto classIndex = classMl->at(iclass);
+          if (classIndex < 0 || static_cast<size_t>(classIndex) >= mlProb.size()) {
+            LOGP(fatal, "Configured classMl index is outside the available ML scores.");
+          }
+          outputMl[iclass] = mlProb[classIndex];
+        }
+      };
       if constexpr (std::is_same_v<T1, CandDsDataWMl>) {
         switch (Channel) {
           case DecayChannel::DsToKKPi:
             massCand = HfHelper::invMassDsToKKPi(candidate);
             signCand = 1;
-            for (unsigned int iclass = 0; iclass < classMl->size(); iclass++) {
-              outputMl[iclass] = candidate.mlProbDsToKKPi()[classMl->at(iclass)];
-            }
+            setMlScores(candidate.mlProbDsToKKPi());
             break;
           case DecayChannel::DsToPiKK:
             massCand = HfHelper::invMassDsToPiKK(candidate);
             signCand = -1;
-            for (unsigned int iclass = 0; iclass < classMl->size(); iclass++) {
-              outputMl[iclass] = candidate.mlProbDsToPiKK()[classMl->at(iclass)];
-            }
+            setMlScores(candidate.mlProbDsToPiKK());
             break;
           default:
             break;
@@ -668,9 +711,7 @@ struct HfTaskFlowCharmHadrons {
         }
         auto trackprong0 = candidate.template prong0_as<Trk>();
         signCand = trackprong0.sign();
-        for (unsigned int iclass = 0; iclass < classMl->size(); iclass++) {
-          outputMl[iclass] = candidate.mlProbDplusToPiKPi()[classMl->at(iclass)];
-        }
+        setMlScores(candidate.mlProbDplusToPiKPi());
       } else if constexpr (std::is_same_v<T1, CandD0DataWMl>) {
         switch (Channel) {
           case DecayChannel::D0ToPiK:
@@ -679,9 +720,7 @@ struct HfTaskFlowCharmHadrons {
             if (std::abs(massCand - MassD0) < nSigmaMass * sigmaMD0) {
               hasCandInMassWin = true;
             }
-            for (unsigned int iclass = 0; iclass < classMl->size(); iclass++) {
-              outputMl[iclass] = candidate.mlProbD0()[classMl->at(iclass)];
-            }
+            setMlScores(candidate.mlProbD0());
             break;
           case DecayChannel::D0ToKPi:
             massCand = HfHelper::invMassD0barToKPi(candidate);
@@ -689,9 +728,7 @@ struct HfTaskFlowCharmHadrons {
               hasCandInMassWin = true;
             }
             signCand = candidate.isSelD0() ? 3 : 2; // 3: reflected D0, 2: pure D0bar excluding reflected D0
-            for (unsigned int iclass = 0; iclass < classMl->size(); iclass++) {
-              outputMl[iclass] = candidate.mlProbD0bar()[classMl->at(iclass)];
-            }
+            setMlScores(candidate.mlProbD0bar());
             break;
           default:
             break;
@@ -700,24 +737,19 @@ struct HfTaskFlowCharmHadrons {
         // Use the soft-pion charge to select the D0 or D0bar mass hypothesis.
         signCand = candidate.signSoftPi();
         massCand = signCand > 0 ? candidate.invMassDstar() - candidate.invMassD0() : candidate.invMassAntiDstar() - candidate.invMassD0Bar();
-        for (unsigned int iclass = 0; iclass < classMl->size(); iclass++) {
-          outputMl[iclass] = candidate.mlProbDstarToD0Pi()[classMl->at(iclass)];
-        }
+        massDauD0 = signCand > 0 ? candidate.invMassD0() : candidate.invMassD0Bar();
+        setMlScores(candidate.mlProbDstarToD0Pi());
       } else if constexpr (std::is_same_v<T1, CandLcDataWMl>) {
         switch (Channel) {
           case DecayChannel::LcToPKPi:
             massCand = HfHelper::invMassLcToPKPi(candidate);
             signCand = 1;
-            for (unsigned int iclass = 0; iclass < classMl->size(); iclass++) {
-              outputMl[iclass] = candidate.mlProbLcToPKPi()[classMl->at(iclass)];
-            }
+            setMlScores(candidate.mlProbLcToPKPi());
             break;
           case DecayChannel::LcToPiKP:
             massCand = HfHelper::invMassLcToPiKP(candidate);
             signCand = -1;
-            for (unsigned int iclass = 0; iclass < classMl->size(); iclass++) {
-              outputMl[iclass] = candidate.mlProbLcToPiKP()[classMl->at(iclass)];
-            }
+            setMlScores(candidate.mlProbLcToPiKP());
             break;
           default:
             break;
@@ -727,16 +759,12 @@ struct HfTaskFlowCharmHadrons {
           case DecayChannel::XicToPKPi:
             massCand = HfHelper::invMassXicToPKPi(candidate);
             signCand = 1;
-            for (unsigned int iclass = 0; iclass < classMl->size(); iclass++) {
-              outputMl[iclass] = candidate.mlProbXicToPKPi()[classMl->at(iclass)];
-            }
+            setMlScores(candidate.mlProbXicToPKPi());
             break;
           case DecayChannel::XicToPiKP:
             massCand = HfHelper::invMassXicToPiKP(candidate);
             signCand = -1;
-            for (unsigned int iclass = 0; iclass < classMl->size(); iclass++) {
-              outputMl[iclass] = candidate.mlProbXicToPiKP()[classMl->at(iclass)];
-            }
+            setMlScores(candidate.mlProbXicToPiKP());
             break;
           default:
             break;
@@ -745,9 +773,7 @@ struct HfTaskFlowCharmHadrons {
         massCand = candidate.invMassCharmBaryon();
         signCand = static_cast<float>(candidate.signDecay());
         if constexpr (std::is_same_v<T1, CandXic0DataWMl>) {
-          for (unsigned int iclass = 0; iclass < classMl->size(); iclass++) {
-            outputMl[iclass] = candidate.mlProbToXiPi()[classMl->at(iclass)];
-          }
+          setMlScores(candidate.mlProbToXiPi());
         }
       }
 
@@ -844,7 +870,7 @@ struct HfTaskFlowCharmHadrons {
       }
       if (fillSparse) {
         fillThn(massCand, ptCand, etaCand, signCand, cent, cosNPhi, sinNPhi,
-                cosDeltaPhi, scalprodCand, outputMl, occupancy, hfevflag, redQVec);
+                cosDeltaPhi, scalprodCand, outputMl, collision.numContrib(), occupancy, hfevflag, redQVec, massDauD0);
       }
     }
     if (hasCandInMassWin) {

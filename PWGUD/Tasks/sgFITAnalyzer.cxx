@@ -58,7 +58,7 @@ DECLARE_SOA_TABLE(BcPvGs, "AOD", "BCPVGS",
 struct SGFITAnalyzer {
   Produces<o2::aod::BcPvGs> bcNtr;
   SGSelector sgSelector;
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   // configurables
   Configurable<bool> verbose{"Verbose", {}, "Additional print outs"};
