@@ -263,11 +263,12 @@ class DoubleOmegaBuilderHelper
     fitter3Body.setBz(bz);
   }
 
-  void setMatCorrType(o2::base::Propagator::MatCorrType matCorrType)
+  void setMatCorrType(o2::base::Propagator::MatCorrType matCorrType,
+                      o2::base::Propagator::MatCorrType fitterMatCorrType = o2::base::Propagator::MatCorrType::USEMatCorrNONE)
   {
     matCorr = matCorrType;
-    fitter.setMatCorrType(matCorrType);
-    fitter3Body.setMatCorrType(matCorrType);
+    fitter.setMatCorrType(fitterMatCorrType);
+    fitter3Body.setMatCorrType(fitterMatCorrType);
   }
 
   static int chargeIndex(int8_t charge)
@@ -375,6 +376,21 @@ class DoubleOmegaBuilderHelper
   bool isSelectedKaon(Track const& track, int8_t charge) const
   {
     return track.sign() == charge && isSelectedKaon(track);
+  }
+
+  template <class C, class Track>
+  bool isSelectedKaon(C const& collision, Track const& track, int8_t charge) const
+  {
+    if (!isSelectedKaon(track, charge)) {
+      return false;
+    }
+    if (selections.dcaKaonToPV > 0.f) {
+      float dcaXY = -999.f;
+      if (!dcaXYToPV(collision, track, dcaXY) || std::abs(dcaXY) < selections.dcaKaonToPV) {
+        return false;
+      }
+    }
+    return true;
   }
 
   template <class Track>
@@ -755,7 +771,7 @@ class DoubleOmegaBuilderHelper
         }
       }
       for (const auto& track : tracks) {
-        if (isSelectedKaon(track, charge)) {
+        if (isSelectedKaon(collision, track, charge)) {
           candidates.kaons[chargeIndex(charge)].push_back(buildKaon(track));
         }
       }
@@ -811,6 +827,7 @@ class DoubleOmegaBuilderHelper
     dcaFitter.setMinParamChange(1.e-3);
     dcaFitter.setMinRelChi2Change(0.9);
     dcaFitter.setUseAbsDCA(true);
+    dcaFitter.setMatCorrType(o2::base::Propagator::MatCorrType::USEMatCorrNONE);
   }
 };
 

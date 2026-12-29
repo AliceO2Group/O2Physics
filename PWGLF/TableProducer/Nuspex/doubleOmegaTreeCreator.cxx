@@ -23,7 +23,6 @@
 #include "Common/DataModel/Multiplicity.h"
 #include "Common/DataModel/PIDResponseTOF.h"
 #include "Common/DataModel/PIDResponseTPC.h"
-#include "Common/DataModel/TrackSelectionTables.h"
 
 #include <CCDB/BasicCCDBManager.h>
 #include <CommonConstants/MathConstants.h>
@@ -81,8 +80,8 @@ using CollisionsMC = soa::Join<aod::Collisions, aod::EvSels, aod::MultZeqs, aod:
 using FullCascades = aod::CascDataExt;
 // Innermost-update tracks: DCAs to the PV are recomputed in this task by propagation,
 // so neither the propagated tracks nor TracksDCA are needed.
-using TracksFull = soa::Join<aod::TracksIU, aod::TracksCovIU, aod::TracksDCA, aod::TracksExtra, aod::pidTPCPi, aod::pidTPCPr, aod::pidTPCKa, aod::pidTOFKa>;
-using TracksFullMC = soa::Join<aod::TracksIU, aod::Tracks, aod::TracksCovIU, aod::TracksDCA, aod::TracksExtra, aod::pidTPCPi, aod::pidTPCPr, aod::pidTPCKa, aod::pidTOFKa, aod::McTrackLabels>;
+using TracksFull = soa::Join<aod::TracksIU, aod::TracksExtra, aod::TracksCovIU, aod::pidTPCPi, aod::pidTPCPr, aod::pidTPCKa, aod::pidTOFKa>;
+using TracksFullMC = soa::Join<aod::TracksIU, aod::TracksExtra, aod::TracksCovIU, aod::pidTPCPi, aod::pidTPCPr, aod::pidTPCKa, aod::pidTOFKa, aod::McTrackLabels>;
 
 struct DoubleOmegaMCInfo {
   int64_t motherId = -1;
@@ -1187,7 +1186,7 @@ struct doubleOmegaTreeCreator {
         }
 
         auto kaon = lambdaKaonSource.template bachelor_as<T>();
-        if (!helper.isSelectedKaon(kaon, omega.sign)) {
+        if (!helper.isSelectedKaon(collision, kaon, omega.sign)) {
           continue;
         }
         BuiltLambdaCandidate lambda;
@@ -1238,6 +1237,9 @@ struct doubleOmegaTreeCreator {
     const auto collision = collisions.rawIteratorAt(collisionId);
     const auto bc = collision.template bc_as<aod::BCsWithTimestamps>();
     initCCDB(bc);
+    if (!helper.isSelectedKaon(collision, kaon, charge)) {
+      return false;
+    }
 
     BuiltOmegaCandidate omega;
     if (!helper.buildOmega(collision, omegaPosTrack, omegaNegTrack, bachelor, omega)) {
@@ -1447,7 +1449,7 @@ struct doubleOmegaTreeCreator {
     }
     for (const int8_t charge : {int8_t{-1}, int8_t{1}}) {
       for (const auto& track : tracks) {
-        if (helper.isSelectedKaon(track, charge)) {
+        if (helper.isSelectedKaon(collision, track, charge)) {
           candidates.kaons[DoubleOmegaBuilderHelper::chargeIndex(charge)].push_back(DoubleOmegaBuilderHelper::buildKaon(track));
         }
       }
