@@ -1451,7 +1451,7 @@ struct FlowGenericFramework {
   }
 
   template <typename TCollision>
-  bool eventSelected(const TCollision& collision, const int multTrk, const float& centrality, const int run)
+  bool eventSelected(const TCollision& collision, const int multTrk, const int run)
   {
     // Cut on trigger alias
     if (cfgEventCutFlags.cfgTVXinTRD) {
@@ -3107,7 +3107,7 @@ struct FlowGenericFramework {
     }
     registryQA.fill(HIST("eventQA/before/centrality"), centrality);
     registryQA.fill(HIST("eventQA/before/multiplicity"), tracks.size());
-    if (!eventSelected(collision, tracks.size(), centrality, run)) {
+    if (!eventSelected(collision, tracks.size(), run)) {
       return;
     }
     if (cfgFill.cfgFillQA) {
@@ -3186,7 +3186,7 @@ struct FlowGenericFramework {
       if (cfgFill.cfgFillQA) {
         fillEventQA<Before>(collision, tracks);
       }
-      if (!eventSelected(collision, tracks.size(), recoCentrality, run)) {
+      if (!eventSelected(collision, tracks.size(), run)) {
         return;
       }
       if (cfgFill.cfgFillQA) {
@@ -3248,7 +3248,7 @@ struct FlowGenericFramework {
     if (cfgFill.cfgFillQA) {
       fillEventQA<Before>(collision, tracks);
     }
-    if (!eventSelected(collision, tracks.size(), centrality, run)) {
+    if (!eventSelected(collision, tracks.size(), run)) {
       return;
     }
     if (cfgFill.cfgFillQA) {
@@ -3388,7 +3388,7 @@ struct FlowGenericFramework {
       }
     }
     const int run = 0;
-    return eventSelected(collision, multTrk, centrality, run);
+    return eventSelected(collision, multTrk, run);
   }
 
   template <typename TTrack>
