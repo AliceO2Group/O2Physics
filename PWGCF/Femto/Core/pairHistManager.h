@@ -851,7 +851,7 @@ class PairHistManager
         ROOT::Math::PtEtaPhiMVector daughterOfInterest = posIsHeavier
                                                            ? ROOT::Math::PtEtaPhiMVector(posDaughter.pt(), posDaughter.eta(), posDaughter.phi(), mPdgMassPosDau2)
                                                            : ROOT::Math::PtEtaPhiMVector(negDaughter.pt(), negDaughter.eta(), negDaughter.phi(), mPdgMassNegDau2);
-        // mParticle2 is the mother's own already-reconstructed 4-vector (set just above) -- reuse
+        // mParticle2 is the mother's own already-reconstructed 4-vector (set right above) -- reuse
         // it directly for both the boost and the lab-frame projection, rather than re-deriving the
         // mother momentum from the daughter sum (see femtomath::boostDaughterToRestFrame())
         auto daughterRestFrame = femtomath::boostDaughterToRestFrame(daughterOfInterest, mParticle2);
