@@ -35,7 +35,7 @@ using namespace o2::framework::expressions;
 
 struct multiplicityPbPb {
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   // Configurable<float> estimatorEta{"estimatorEta", 1.0, "eta range for INEL>0 sample definition"};
 

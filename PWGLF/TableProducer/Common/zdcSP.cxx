@@ -60,7 +60,7 @@ TH2* gCurrentHadronicRate;
 
 struct zdcSP {
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   Produces<aod::ZdcSPTable> zdcSPTable;
   int mRunNumber{-1};
   uint64_t mSOR{0};

@@ -217,7 +217,7 @@ auto printUsage(const char* name) -> void
 
 int main(int argc, char** argv)
 {
-  std::string results{""}, hist{""}, proj{""};
+  std::string results, hist, proj;
   auto flag{0};
 
   while ((flag = getopt(argc, argv, "f:d:p:")) != -1) {

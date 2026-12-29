@@ -99,9 +99,9 @@ struct qVectorsCorrection {
   // Helper variables.
   EventPlaneHelper helperEP;
 
-  int DetId;
-  int RefAId;
-  int RefBId;
+  int DetId{};
+  int RefAId{};
+  int RefBId{};
 
   template <typename TColl>
   float getQVecRe(TColl const& collision, int detId)

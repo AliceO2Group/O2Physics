@@ -290,7 +290,7 @@ struct JetTaggerHFTask {
     }
     if (doprocessAlgorithmGNN || doprocessAlgorithmGNNwExtra || doprocessAlgorithmParT) {
       if (jet.pt() >= jetpTMin) {
-        float dbRange;
+        float dbRange = NAN;
         if (scoreML[jet.globalIndex()] < dbMin) {
           dbRange = 0.5; // underflow
         } else if (scoreML[jet.globalIndex()] < dbMax) {

@@ -37,6 +37,7 @@
 #include <TAxis.h>
 #include <TH1.h>
 #include <TPDGCode.h>
+#include <TVector2.h>
 
 #include <algorithm>
 #include <cmath>
@@ -58,13 +59,14 @@ struct PhiPhiMCTrigger {
   using ParticleId = std::int64_t;
 
   struct KaonCandidate {
-    KaonVector p4{};
+    KaonVector p4;
     ParticleId mcParticleId{-1};
     ParticleId phiMotherId{-1};                         // Direct true phi -> K+K-.
     std::vector<std::pair<ParticleId, int>> phiParents; // direct mothers of this phi, (global ID, signed PDG)
   };
 
   struct : ConfigurableGroup {
+    Configurable<bool> mcQAptShare{"mcQAptShare", true, "For pT-sharing and deltaR QA"};
     Configurable<bool> isSel8{"isSel8", true, "Require sel8"};
     Configurable<float> vertexZCut{"vertexZCut", 10.f, "Maximum absolute vertex z"};
     Configurable<bool> isGlobalTrack{"isGlobalTrack", true, "Require global tracks"};
@@ -107,6 +109,8 @@ struct PhiPhiMCTrigger {
   ConfigurableAxis sparsePtAxis{"sparsePtAxis", {VARIABLE_WIDTH, 0., 1., 2., 3., 4., 4.5, 5., 5.5, 6., 6.5, 7., 7.5, 8., 8.5, 9., 10., 11., 12., 13., 14., 15., 20., 30., 40., 50., 100., 200.}, "p_{T,4K} (GeV/c)"};
   ConfigurableAxis sparseDeltaMAxis{"sparseDeltaMAxis", {80, 0.0, 0.08}, "#DeltaM = #sqrt{(M_{#phi_{1}} - m_{#phi}^{PDG})^{2} + (M_{#phi_{2}} - m_{#phi}^{PDG})^{2}} (GeV/c^{2})"};
   ConfigurableAxis sparsePhiMassAxis{"sparsePhiMassAxis", {40, 1.00, 1.04}, "M_{K^{+}K^{-}} (GeV/c^{2})"};
+  ConfigurableAxis configThnAxisA{"configThnAxisA", {10, 0.0, 1.0}, "ApT"};
+  ConfigurableAxis configThnAxisDeltaRPhi{"configThnAxisDeltaRPhi", {120, 0.0, 6.0}, "ΔR(φ,φ)"};
 
   HistogramRegistry registry{"registry", {}, OutputObjHandlingPolicy::AnalysisObject};
   aod::ITSResponse itsResponse;
@@ -144,6 +148,25 @@ struct PhiPhiMCTrigger {
       registry.add("Sparse/hSparseAll",
                    "All reconstructed candidates passing data-like selections",
                    kTHnSparseF, {axisMass, axisPt, axisDeltaM, axisPhi1Mass, axisPhi2Mass});
+
+      // For QA: reconstructed level 6D THnSparse histograms (mass, pt, phi1Mass, phi2Mass, Apt, deltaR)
+      if (config.mcQAptShare) {
+        registry.add("Sparse/QA/hSparsePhiPhiQA", "Reconstructed 6D histogram;M_{4K};p_{T,4K};M_{#phi_{1}};M_{#phi_{2}};A_{pT};#DeltaR",
+                     kTHnSparseF, {axisMass, axisPt, axisPhi1Mass, axisPhi2Mass, configThnAxisA, configThnAxisDeltaRPhi});
+
+        registry.add("Sparse/QA/hSparsePhiKKQA", "Reconstructed 6D histogram;M_{4K};p_{T,4K};M_{#phi_{1}};M_{#phi_{2}};A_{pT};#DeltaR",
+                     kTHnSparseF, {axisMass, axisPt, axisPhi1Mass, axisPhi2Mass, configThnAxisA, configThnAxisDeltaRPhi});
+
+        registry.add("Sparse/QA/hSparseKKKKQA", "Reconstructed 6D histogram;M_{4K};p_{T,4K};M_{#phi_{1}};M_{#phi_{2}};A_{pT};#DeltaR",
+                     kTHnSparseF, {axisMass, axisPt, axisPhi1Mass, axisPhi2Mass, configThnAxisA, configThnAxisDeltaRPhi});
+
+        registry.add("Sparse/QA/hSparseAllBkgQA", "Reconstructed 6D histogram;M_{4K};p_{T,4K};M_{#phi_{1}};M_{#phi_{2}};A_{pT};#DeltaR",
+                     kTHnSparseF, {axisMass, axisPt, axisPhi1Mass, axisPhi2Mass, configThnAxisA, configThnAxisDeltaRPhi});
+
+        registry.add("Sparse/QA/hSparseAllQA", "Reconstructed 6D histogram;M_{4K};p_{T,4K};M_{#phi_{1}};M_{#phi_{2}};A_{pT};#DeltaR",
+                     kTHnSparseF, {axisMass, axisPt, axisPhi1Mass, axisPhi2Mass, configThnAxisA, configThnAxisDeltaRPhi});
+      }
+
       const AxisSpec axisMotherPDG{20001, -10000.5, 10000.5, "Signed common direct mother PDG"};
       registry.add("QA/Pair/hCommonPhiPhiMotherPDG", "Common direct mother PDG, all selected true phi pairs", kTH1D, {axisMotherPDG});
       registry.add("QA/Pair/hCommonPhiPhiMotherPDGNominal", "Common direct mother, pT > 9 and deltaM < 0.005;Signed PDG;Entries", kTH1D, {axisMotherPDG});
@@ -222,6 +245,25 @@ struct PhiPhiMCTrigger {
 
       registry.add("SparseGen/hSparseAll", "All selected generated four-kaon candidates",
                    kTHnSparseF, {axisMass, axisPt, axisDeltaM, axisPhi1Mass, axisPhi2Mass});
+
+      // 6D THnSparse for QA: (mass, pt, phi1Mass, phi2Mass, Apt, deltaR)
+      if (config.mcQAptShare) {
+        registry.add("SparseGen/QA/hSparsePhiPhiQA", "Generated 6D histogram;M_{4K};p_{T,4K};M_{#phi_{1}};M_{#phi_{2}};A_{pT};#DeltaR",
+                     kTHnSparseF, {axisMass, axisPt, axisPhi1Mass, axisPhi2Mass, configThnAxisA, configThnAxisDeltaRPhi});
+
+        registry.add("SparseGen/QA/hSparsePhiKKQA", "Generated 6D histogram;M_{4K};p_{T,4K};M_{#phi_{1}};M_{#phi_{2}};A_{pT};#DeltaR",
+                     kTHnSparseF, {axisMass, axisPt, axisPhi1Mass, axisPhi2Mass, configThnAxisA, configThnAxisDeltaRPhi});
+
+        registry.add("SparseGen/QA/hSparseKKKKQA", "Generated 6D histogram;M_{4K};p_{T,4K};M_{#phi_{1}};M_{#phi_{2}};A_{pT};#DeltaR",
+                     kTHnSparseF, {axisMass, axisPt, axisPhi1Mass, axisPhi2Mass, configThnAxisA, configThnAxisDeltaRPhi});
+
+        registry.add("SparseGen/QA/hSparseAllBkgQA", "Generated 6D histogram;M_{4K};p_{T,4K};M_{#phi_{1}};M_{#phi_{2}};A_{pT};#DeltaR",
+                     kTHnSparseF, {axisMass, axisPt, axisPhi1Mass, axisPhi2Mass, configThnAxisA, configThnAxisDeltaRPhi});
+
+        registry.add("SparseGen/QA/hSparseAllQA", "Generated 6D histogram;M_{4K};p_{T,4K};M_{#phi_{1}};M_{#phi_{2}};A_{pT};#DeltaR",
+                     kTHnSparseF, {axisMass, axisPt, axisPhi1Mass, axisPhi2Mass, configThnAxisA, configThnAxisDeltaRPhi});
+      }
+
       const AxisSpec axisMotherPDG{20001, -10000.5, 10000.5, "Signed common direct mother PDG"};
       registry.add("QA/Gen/hCommonPhiPhiMotherPDG", "Generated common direct mother PDG", kTH1D, {axisMotherPDG});
       registry.add("QA/Gen/hCommonPhiPhiMotherPDGNominal", "Generated common direct mother PDG, nominal pT and deltaM", kTH1D, {axisMotherPDG});
@@ -555,8 +597,8 @@ struct PhiPhiMCTrigger {
     // Cache accepted KK pairs once, as in opti5. Keep both allowed pairings
     // of the same four reconstructed tracks because the data veto is disabled.
     struct PhiCandidate {
-      std::size_t plusIndex;
-      std::size_t minusIndex;
+      std::size_t plusIndex{0};
+      std::size_t minusIndex{0};
       KaonVector p4;
     };
     std::vector<PhiCandidate> phiCandidates;
@@ -575,7 +617,7 @@ struct PhiPhiMCTrigger {
           registry.fill(HIST("QA/Pair/hKKMassComb"), pKK.M());
         }
         if (passesResponsePhi(pKK)) {
-          phiCandidates.push_back({ip, im, pKK});
+          phiCandidates.push_back({.plusIndex = ip, .minusIndex = im, .p4 = pKK});
         }
       }
     }
@@ -622,7 +664,29 @@ struct PhiPhiMCTrigger {
         const double phi2Mass = p2.M();
         const double deltaM = std::hypot(phi1Mass - mPhiPDG, phi2Mass - mPhiPDG);
 
+        const auto phiPtAsymmetry = [](const auto& phi1, const auto& phi2) -> double {
+          const double sumPt = phi1.Pt() + phi2.Pt();
+          if (sumPt <= 0.) {
+            return -1.;
+          }
+
+          return std::abs(phi1.Pt() - phi2.Pt()) / sumPt;
+        };
+
+        const auto deltaR = [](double phi1, double eta1, double phi2, double eta2) {
+          const double dphi = std::abs(TVector2::Phi_mpi_pi(phi1 - phi2));
+          const double deta = eta1 - eta2;
+          return std::sqrt(dphi * dphi + deta * deta);
+        };
+
+        const double phiPtAsym = phiPtAsymmetry(p1, p2);
+        const double dRphi = deltaR(p1.Phi(), p1.Eta(), p2.Phi(), p2.Eta());
+
         registry.fill(HIST("Sparse/hSparseAll"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
+        if (config.mcQAptShare) {
+          registry.fill(HIST("Sparse/QA/hSparseAllQA"), mass4K, pt4K, phi1Mass, phi2Mass, phiPtAsym, dRphi);
+        }
+
         const bool nominal = pt4K > 9. && deltaM < 0.005;
         hasNominalCandidate = hasNominalCandidate || nominal;
         const bool allTrueDistinct = fourDistinctTrueKaons(kp1, km1, kp2, km2);
@@ -630,6 +694,9 @@ struct PhiPhiMCTrigger {
         if (allTrueDistinct && pair1IsGenuinePhi && pair2IsGenuinePhi) {
           registry.fill(HIST("QA/Pair/hCandidateCategories"), 1);
           registry.fill(HIST("Sparse/hSparsePhiPhi"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
+          if (config.mcQAptShare) {
+            registry.fill(HIST("Sparse/QA/hSparsePhiPhiQA"), mass4K, pt4K, phi1Mass, phi2Mass, phiPtAsym, dRphi);
+          }
           const auto mothers = commonPhiMotherPDGs(kp1, kp2);
           registry.fill(HIST("QA/Pair/hPhiPhiMotherStatus"), mothers.empty() ? 1 : (mothers.size() == 1 ? 2 : 3));
           for (const int pdg : mothers) {
@@ -644,15 +711,24 @@ struct PhiPhiMCTrigger {
           }
         } else {
           registry.fill(HIST("Sparse/hSparseAllBkg"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
+          if (config.mcQAptShare) {
+            registry.fill(HIST("Sparse/QA/hSparseAllBkgQA"), mass4K, pt4K, phi1Mass, phi2Mass, phiPtAsym, dRphi);
+          }
           if (!allTrueDistinct) {
             registry.fill(HIST("QA/Pair/hCandidateCategories"), 4);
             registry.fill(HIST("Sparse/hSparseRemaining"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
           } else if (pair1IsGenuinePhi || pair2IsGenuinePhi) {
             registry.fill(HIST("QA/Pair/hCandidateCategories"), 2);
             registry.fill(HIST("Sparse/hSparsePhiKK"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
+            if (config.mcQAptShare) {
+              registry.fill(HIST("Sparse/QA/hSparsePhiKKQA"), mass4K, pt4K, phi1Mass, phi2Mass, phiPtAsym, dRphi);
+            }
           } else {
             registry.fill(HIST("QA/Pair/hCandidateCategories"), 3);
             registry.fill(HIST("Sparse/hSparseKKKK"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
+            if (config.mcQAptShare) {
+              registry.fill(HIST("Sparse/QA/hSparseKKKKQA"), mass4K, pt4K, phi1Mass, phi2Mass, phiPtAsym, dRphi);
+            }
           }
         }
       }
@@ -783,7 +859,29 @@ struct PhiPhiMCTrigger {
             const double phi2Mass = p2.M();
             const double deltaM = std::hypot(phi1Mass - mPhiPDG, phi2Mass - mPhiPDG);
 
+            const auto phiPtAsymmetry = [](const auto& phi1, const auto& phi2) -> double {
+              const double sumPt = phi1.Pt() + phi2.Pt();
+              if (sumPt <= 0.) {
+                return -1.;
+              }
+
+              return std::abs(phi1.Pt() - phi2.Pt()) / sumPt;
+            };
+
+            const auto deltaR = [](double phi1, double eta1, double phi2, double eta2) {
+              const double dphi = std::abs(TVector2::Phi_mpi_pi(phi1 - phi2));
+              const double deta = eta1 - eta2;
+              return std::sqrt(dphi * dphi + deta * deta);
+            };
+
+            const double phiPtAsym = phiPtAsymmetry(p1, p2);
+            const double dRphi = deltaR(p1.Phi(), p1.Eta(), p2.Phi(), p2.Eta());
+
             registry.fill(HIST("SparseGen/hSparseAll"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
+            if (config.mcQAptShare) {
+              registry.fill(HIST("SparseGen/QA/hSparseAllQA"), mass4K, pt4K, phi1Mass, phi2Mass, phiPtAsym, dRphi);
+            }
+
             if (pair1IsGenuinePhi && pair2IsGenuinePhi) {
               registry.fill(HIST("QA/Gen/hCandidateCategories"), 1);
               for (const int pdg : commonPhiMotherPDGs(kp1, kp2)) {
@@ -797,15 +895,27 @@ struct PhiPhiMCTrigger {
                 }
               }
               registry.fill(HIST("SparseGen/hSparsePhiPhi"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
+              if (config.mcQAptShare) {
+                registry.fill(HIST("SparseGen/QA/hSparsePhiPhiQA"), mass4K, pt4K, phi1Mass, phi2Mass, phiPtAsym, dRphi);
+              }
             } else {
               registry.fill(HIST("SparseGen/hSparseAllBkg"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
+              if (config.mcQAptShare) {
+                registry.fill(HIST("SparseGen/QA/hSparseAllBkgQA"), mass4K, pt4K, phi1Mass, phi2Mass, phiPtAsym, dRphi);
+              }
 
               if (pair1IsGenuinePhi || pair2IsGenuinePhi) {
                 registry.fill(HIST("QA/Gen/hCandidateCategories"), 2);
                 registry.fill(HIST("SparseGen/hSparsePhiKK"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
+                if (config.mcQAptShare) {
+                  registry.fill(HIST("SparseGen/QA/hSparsePhiKKQA"), mass4K, pt4K, phi1Mass, phi2Mass, phiPtAsym, dRphi);
+                }
               } else {
                 registry.fill(HIST("QA/Gen/hCandidateCategories"), 3);
                 registry.fill(HIST("SparseGen/hSparseKKKK"), mass4K, pt4K, deltaM, phi1Mass, phi2Mass);
+                if (config.mcQAptShare) {
+                  registry.fill(HIST("SparseGen/QA/hSparseKKKKQA"), mass4K, pt4K, phi1Mass, phi2Mass, phiPtAsym, dRphi);
+                }
               }
             }
           }

@@ -319,10 +319,10 @@ struct DileptonMC {
 
   o2::aod::rctsel::RCTFlagsChecker rctChecker;
   o2::ccdb::CcdbApi ccdbApi;
-  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb;
+  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::base::Propagator::MatCorrType matCorr = o2::base::Propagator::MatCorrType::USEMatCorrNONE;
-  int mRunNumber;
-  float d_bz;
+  int mRunNumber{};
+  float d_bz{};
 
   struct : o2::framework::ConfigurableGroup {
     std::string prefix = "mctrackcut_group";
@@ -359,7 +359,7 @@ struct DileptonMC {
   }; // unordered_map is better, but cannot be constexpr.
   static constexpr std::string_view unfolding_dilepton_source_types[3] = {"sm/", "ccbar/", "bbbar/"};
 
-  ~DileptonMC() {}
+  ~DileptonMC() = default;
 
   void addhistograms()
   {

@@ -102,7 +102,7 @@ struct bayesPid {
   // TPC PID Response
   o2::pid::tpc::Response responseTPC;
   o2::pid::tpc::Response* responseTPCptr = nullptr;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   Configurable<std::string> paramfileTOF{"param-file-TOF", "", "Path to the TOF parametrization object, if empty the parametrization is not taken from file"};
   Configurable<std::string> paramfileTPC{"param-file-TPC", "", "Path to the TPC parametrization object, if empty the parametrization is not taken from file"};
   Configurable<std::string> TOFsigmaname{"param-tof-sigma", "TOFReso", "Name of the parametrization. Used in both file and CCDB mode"};
@@ -131,7 +131,7 @@ struct bayesPid {
   Configurable<int> pidHe{"pid-he", -1, {"Produce PID information for the Helium3 mass hypothesis, overrides the automatic setup: the corresponding table can be set off (0) or on (1)"}};
   Configurable<int> pidAl{"pid-al", -1, {"Produce PID information for the Alpha mass hypothesis, overrides the automatic setup: the corresponding table can be set off (0) or on (1)"}};
 
-  std::array<std::array<float, PID::NIDs>, kNProb> Probability; /// Probabilities for all the cases defined in ProbType
+  std::array<std::array<float, PID::NIDs>, kNProb> Probability{}; /// Probabilities for all the cases defined in ProbType
   std::vector<PID::ID> enabledSpecies;                          /// Enabled species
 
   /// Checker of the species that are enabled and initializer of the probabilities

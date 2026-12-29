@@ -153,7 +153,7 @@ struct lambdakzeroMLSelectionTreeCreator {
     bool isGamma;
     bool isKZeroShort;
     int PDGCodeMother;
-  } Candidate;
+  } Candidate{};
 
   // Process candidate and store properties in object
   template <typename TV0Object, typename TCollision>

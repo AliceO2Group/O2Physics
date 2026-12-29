@@ -121,9 +121,9 @@ struct Chk892Flow {
 
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdbApi;
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   struct : ConfigurableGroup {
     Configurable<std::string> cfgURL{"cfgURL", "http://alice-ccdb.cern.ch", "Address of the CCDB to browse"};
@@ -265,15 +265,15 @@ struct Chk892Flow {
     Configurable<int> cfgNrotBkg{"cfgNrotBkg", 9, "Number of rotated copies (background) per each original candidate"};
   } BkgEstimationConfig;
 
-  int lDetId;
-  int lRefAId;
-  int lRefBId;
+  int lDetId{};
+  int lRefAId{};
+  int lRefBId{};
 
-  int lQvecDetInd;
-  int lQvecRefAInd;
-  int lQvecRefBInd;
+  int lQvecDetInd{};
+  int lQvecRefAInd{};
+  int lQvecRefBInd{};
 
-  float lCentrality;
+  float lCentrality{};
 
   // PDG code
   int kPDGK0s = kK0Short;

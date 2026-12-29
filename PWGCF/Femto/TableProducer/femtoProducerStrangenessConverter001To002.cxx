@@ -21,6 +21,7 @@
 /// - the decay vertices are not stored in the old tables and are set to the primary vertex, so the close pair rejection
 ///   propagates the daughters from the primary vertex, as it did with the old tables
 /// - FDaughterExtras and the daughter PID tables can not be rebuilt, so daughter QA is not available for converted data
+/// - for mc, FDaughterLabels is a copy of FTrackLabels (daughter row i is track row i)
 
 #include "PWGCF/Femto/Core/decayKinematics.h"
 #include "PWGCF/Femto/DataModel/FemtoTables.h"
@@ -38,6 +39,7 @@ using namespace o2::analysis::femto;
 
 struct FemtoProducerStrangenessConverter001To002 {
   o2::framework::Produces<o2::aod::FDaughters_001> producedDaughters;
+  o2::framework::Produces<o2::aod::FDaughterLabels_001> producedDaughterLabels;
   o2::framework::Produces<o2::aod::FLambdas_002> producedLambdas;
   o2::framework::Produces<o2::aod::FLambdaDecays_001> producedLambdaDecays;
   o2::framework::Produces<o2::aod::FK0shorts_002> producedK0shorts;
@@ -61,6 +63,13 @@ struct FemtoProducerStrangenessConverter001To002 {
     }
   }
   PROCESS_SWITCH(FemtoProducerStrangenessConverter001To002, processDaughters, "Produce FDaughters (needed by all other process functions)", true);
+
+  // mc: daughter row i is track row i, so the labels of the tracks are the labels of the daughters
+  void processDaughterLabels(o2::aod::FTrackLabels::iterator const& trackLabel)
+  {
+    producedDaughterLabels(trackLabel.fMcParticleId());
+  }
+  PROCESS_SWITCH(FemtoProducerStrangenessConverter001To002, processDaughterLabels, "Produce FDaughterLabels from FTrackLabels (mc)", false);
 
   void processLambdas(o2::aod::FLambdas_001 const& lambdas, o2::aod::FTracks const& tracks)
   {

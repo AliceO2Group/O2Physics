@@ -87,7 +87,7 @@ struct AntimatterAbsorptionHMPID {
   Configurable<bool> use_hmpid_mom{"use_hmpid_mom", true, "use hmpid momentum"};
   // CCDB configurable
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   struct : ConfigurableGroup {
     Configurable<std::string> ccdburl{"ccdb-url", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
     Configurable<std::string> lutPath{"lutPath", "GLO/Param/MatLUT", "Path of the Lut parametrization"};

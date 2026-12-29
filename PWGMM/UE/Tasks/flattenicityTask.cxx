@@ -10,7 +10,7 @@
 // or submit itself to any jurisdiction.
 
 /// \file flattenicityTask.cxx
-/// \brief Run-1 calibration task for FT0 flattenicity (fine-binned histograms for percentile extraction)
+/// \brief Flattenicity and pT spectra with FT0 in pp collisions, including MC corrections
 /// \author Eisha Rani
 /// \since September 2026
 
@@ -21,6 +21,7 @@
 #include "Common/DataModel/Multiplicity.h"
 #include "Common/DataModel/TrackSelectionTables.h"
 
+#include <Framework/ASoA.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/AnalysisTask.h>
@@ -32,6 +33,7 @@
 #include <Framework/O2DatabasePDGPlugin.h>
 #include <Framework/runDataProcessing.h>
 
+#include <TH1.h>
 #include <TH2.h>
 #include <TString.h>
 #include <TStyle.h>
@@ -55,6 +57,9 @@ using CollisionsWithMult = soa::Join<aod::Collisions, aod::EvSels, aod::Mults, a
 using CollisionsNoMult = soa::Join<aod::Collisions, aod::EvSels>;
 // Reco collisions grouped per MC collision (as in the DeepSeek/Monday version)
 using ColMCRecTable = soa::SmallGroups<soa::Join<aod::McCollisionLabels, aod::Collisions, aod::EvSels>>;
+// MC corrections: reco collisions (with the multiplicity tables, for INEL>0) and tracks with their MC labels
+using ColMCRecWithMult = soa::SmallGroups<soa::Join<aod::McCollisionLabels, aod::Collisions, aod::EvSels, aod::Mults, aod::PVMults>>;
+using TracksMC = soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::TrackSelection, aod::TrackSelectionExtension, aod::McTrackLabels>;
 
 struct FlattenicityTask {
 
@@ -73,7 +78,7 @@ struct FlattenicityTask {
   static constexpr float FT0AEtaMax = 4.9;
   static constexpr float FT0CEtaMin = -3.3;
   static constexpr float FT0CEtaMax = -2.1;
-  static constexpr int NPhysicalPrimaryBit = 0x4;
+  static constexpr uint32_t NPhysicalPrimaryBit = 0x4;
   static constexpr float ChargeEpsilon = 1e-6f;
 
   // ------------------------------------------------------------------------
@@ -120,7 +125,7 @@ struct FlattenicityTask {
   // 0-23, C modules 24-51). Module index = same order as kModuleA*/kModuleC*
   // above, so truth-level and reco-level sectors are the same physical
   // modules. FT0-C table is indexed by (official channel - 96), i.e. the
-  // channelC() value stored in AO2D (see QA/hFT0ChannelC to confirm).
+  // channelC() value stored in AO2D.
   static constexpr int kChannelToModuleA[NchA] = {12, 12, 12, 12, 8, 8, 8, 8, 7, 7, 7, 7, 6, 6, 6, 6, 11, 11, 11, 11, 15, 15, 15, 15, 16, 16, 16, 16, 17, 17, 17, 17, 13, 13, 13, 13, 9, 9, 9, 9, 4, 4, 4, 4, 3, 3, 3, 3, 2, 2, 2, 2, 1, 1, 1, 1, 0, 0, 0, 0, 5, 5, 5, 5, 10, 10, 10, 10, 14, 14, 14, 14, 19, 19, 19, 19, 20, 20, 20, 20, 21, 21, 21, 21, 22, 22, 22, 22, 23, 23, 23, 23, 18, 18, 18, 18};
   static constexpr int kChannelToModuleC[NchC] = {18, 18, 18, 18, 20, 20, 20, 20, 14, 14, 14, 14, 10, 10, 10, 10, 6, 6, 6, 6, 4, 4, 4, 4, 19, 19, 19, 19, 21, 21, 21, 21, 15, 15, 15, 15, 11, 11, 11, 11, 7, 7, 7, 7, 5, 5, 5, 5, 24, 24, 24, 24, 26, 26, 26, 26, 22, 22, 22, 22, 16, 16, 16, 16, 12, 12, 12, 12, 8, 8, 8, 8, 2, 2, 2, 2, 0, 0, 0, 0, 25, 25, 25, 25, 27, 27, 27, 27, 23, 23, 23, 23, 17, 17, 17, 17, 13, 13, 13, 13, 9, 9, 9, 9, 3, 3, 3, 3, 1, 1, 1, 1};
 
@@ -133,32 +138,32 @@ struct FlattenicityTask {
   HistogramRegistry histos{
     "histos",
     {
-      {"QA/hEvents", "Event selection;selection;Entries", {HistType::kTH1F, {{5, 0, 5}}}},
-      {"QA/hNchINEL", "INEL>0 multiplicity (|eta|<0.8);N_{ch};Entries", {HistType::kTH1F, {{100, -0.5, 99.5}}}},
+      {"QA/hEvents", "Event selection;selection;Entries", {HistType::kTH1D, {{5, 0, 5}}}},
+      {"QA/hNchINEL", "INEL>0 multiplicity (|eta|<0.8);N_{ch};Entries", {HistType::kTH1D, {{100, -0.5, 99.5}}}},
 
       // ---- MC truth: 52-sector flattenicity only ----
       {"MCTruth/hFlattenicityAvgSector_fine",
        "MC Truth - Average, 24+28 sectors;1-#rho;Entries",
-       {HistType::kTH1F, {{NFlatBins, 0.0, 1.0}}}},
+       {HistType::kTH1D, {{NFlatBins, 0.0, 1.0}}}},
       {"MCTruth/hFlattenicityCombSector_fine",
        "MC Truth - Combined, 52 sectors;1-#rho;Entries",
-       {HistType::kTH1F, {{NFlatBins, 0.0, 1.0}}}},
+       {HistType::kTH1D, {{NFlatBins, 0.0, 1.0}}}},
 
       // ---- MC reco ----
       {"MCReco/hFlattenicityFT0Average_fine",
        "MC Reco - FT0 Average of FT0A and FT0C;1-#rho;Entries",
-       {HistType::kTH1F, {{NFlatBins, 0.0, 1.0}}}},
+       {HistType::kTH1D, {{NFlatBins, 0.0, 1.0}}}},
       {"MCReco/hFlattenicityFT0Combined_fine",
        "MC Reco - FT0 Combined FT0A+FT0C;1-#rho;Entries",
-       {HistType::kTH1F, {{NFlatBins, 0.0, 1.0}}}},
+       {HistType::kTH1D, {{NFlatBins, 0.0, 1.0}}}},
 
       // ---- Data ----
       {"Data/hFlattenicityFT0Average_fine",
        "Data - FT0 Average of FT0A and FT0C;1-#rho;Entries",
-       {HistType::kTH1F, {{NFlatBins, 0.0, 1.0}}}},
+       {HistType::kTH1D, {{NFlatBins, 0.0, 1.0}}}},
       {"Data/hFlattenicityFT0Combined_fine",
        "Data - FT0 Combined FT0A+FT0C;1-#rho;Entries",
-       {HistType::kTH1F, {{NFlatBins, 0.0, 1.0}}}},
+       {HistType::kTH1D, {{NFlatBins, 0.0, 1.0}}}},
 
       // ---- Correlation matrices: x = measured (reco) 1-rho, y = true (MC particles) 1-rho ----
       {"MCReco/hTruthVsRecoCombined",
@@ -177,8 +182,8 @@ struct FlattenicityTask {
     double start;
     double step;
   };
-  static constexpr PtSegment PtSegments[] = {{20, 0.0, 0.05}, {20, 1.0, 0.1}, {14, 3.0, 0.5}, {20, 10.0, 2.0}};
-  static constexpr double PtMax = 50.0;
+  static constexpr PtSegment PtSegments[] = {{.nBins = 20, .start = 0.0, .step = 0.05}, {.nBins = 20, .start = 1.0, .step = 0.1}, {.nBins = 14, .start = 3.0, .step = 0.5}, {.nBins = 25, .start = 10.0, .step = 2.0}};
+  static constexpr double PtMax = 60.0;
   // pT vs flattenicity (flattenicity on x, finely binned; pT on y). The flattenicity
   // class (e.g. 0-1%) is NOT fixed here: it is extracted offline from the event
   // distribution of flattenicity (percentiles), see plotPtSpectraFlatClass.C.
@@ -186,6 +191,25 @@ struct FlattenicityTask {
   std::shared_ptr<TH2> hPtVsFlatTruthComb;
   std::shared_ptr<TH2> hPtVsFlatRecoAvg;
   std::shared_ptr<TH2> hPtVsFlatRecoComb;
+  std::shared_ptr<TH2> hPtVsFlatDataAvg;
+  std::shared_ptr<TH2> hPtVsFlatDataComb;
+  // pT of all primary charged particles / selected tracks of ALL selected events
+  // (minimum bias), independent of the flattenicity of the event. The number of
+  // events for the normalisation is in QA/hEvents (bin of 1 = MC truth, bin of 3 = reco / data).
+  std::shared_ptr<TH1> hPtMBTruth;
+  std::shared_ptr<TH1> hPtMBReco;
+  std::shared_ptr<TH1> hPtMBData;
+
+  // MC corrections (minimum bias): efficiency x acceptance and secondary contamination vs pT.
+  //   eff x acc (pT_gen) = hPtRecoPrimaryGenPt / hPtGenPrimary
+  //   f_sec (pT_reco)   = hPtRecoNonPrimary / hPtRecoAll
+  // Corrected spectrum = raw spectrum x (1 - f_sec) / (eff x acc), see corrections.C.
+  std::shared_ptr<TH1> hPtGenPrimary;
+  std::shared_ptr<TH1> hPtRecoPrimaryGenPt;
+  std::shared_ptr<TH1> hPtRecoAll;
+  std::shared_ptr<TH1> hPtRecoNonPrimary;
+  std::shared_ptr<TH1> hNEvSelected;
+  Preslice<TracksMC> tracksPerCollisionMC = aod::track::collisionId;
 
   // ========================================================================
   // Configurables
@@ -250,7 +274,7 @@ struct FlattenicityTask {
 
     myTrkSel.print();
 
-    // pT axis: 0-1 GeV/c in 0.05, 1-3 in 0.1, 3-10 in 0.5, 10-50 in 2
+    // pT axis: 0-1 GeV/c in 0.05, 1-3 in 0.1, 3-10 in 0.5, 10-60 in 2
     std::vector<double> ptEdges;
     for (const auto& segment : PtSegments) {
       for (int i = 0; i < segment.nBins; ++i) {
@@ -271,6 +295,20 @@ struct FlattenicityTask {
                                        HistType::kTH2F, {flatAxisSpecRecoAvg, ptAxisSpec});
     hPtVsFlatRecoComb = histos.add<TH2>("MCReco/hPtVsFlatRecoComb", "MC reco: pT vs flattenicity (FT0 combined);flattenicity;#it{p}_{T}",
                                         HistType::kTH2F, {flatAxisSpecRecoComb, ptAxisSpec});
+    const AxisSpec flatAxisSpecDataAvg{NFlatBins, 0.0, 1.0, "flattenicity (data, FT0 average)"};
+    const AxisSpec flatAxisSpecDataComb{NFlatBins, 0.0, 1.0, "flattenicity (data, FT0 combined)"};
+    hPtVsFlatDataAvg = histos.add<TH2>("Data/hPtVsFlatDataAvg", "Data: pT vs flattenicity (FT0 average);flattenicity;#it{p}_{T}",
+                                       HistType::kTH2F, {flatAxisSpecDataAvg, ptAxisSpec});
+    hPtVsFlatDataComb = histos.add<TH2>("Data/hPtVsFlatDataComb", "Data: pT vs flattenicity (FT0 combined);flattenicity;#it{p}_{T}",
+                                        HistType::kTH2F, {flatAxisSpecDataComb, ptAxisSpec});
+    hPtMBTruth = histos.add<TH1>("MCTruth/hPtMB", "MC truth: pT, all events;#it{p}_{T} (GeV/#it{c});Entries", HistType::kTH1D, {ptAxisSpec});
+    hPtMBReco = histos.add<TH1>("MCReco/hPtMB", "MC reco: pT, all selected events;#it{p}_{T} (GeV/#it{c});Entries", HistType::kTH1D, {ptAxisSpec});
+    hPtMBData = histos.add<TH1>("Data/hPtMB", "Data: pT, all selected events;#it{p}_{T} (GeV/#it{c});Entries", HistType::kTH1D, {ptAxisSpec});
+    hPtGenPrimary = histos.add<TH1>("Corrections/hPtGenPrimary", "Generated primary charged particles;#it{p}_{T}^{gen} (GeV/#it{c});Entries", HistType::kTH1D, {ptAxisSpec});
+    hPtRecoPrimaryGenPt = histos.add<TH1>("Corrections/hPtRecoPrimaryGenPt", "Reco tracks matched to primaries (generated pT);#it{p}_{T}^{gen} (GeV/#it{c});Entries", HistType::kTH1D, {ptAxisSpec});
+    hPtRecoAll = histos.add<TH1>("Corrections/hPtRecoAll", "All selected reco tracks;#it{p}_{T}^{reco} (GeV/#it{c});Entries", HistType::kTH1D, {ptAxisSpec});
+    hPtRecoNonPrimary = histos.add<TH1>("Corrections/hPtRecoNonPrimary", "Selected reco tracks not matched to a primary (secondaries, fakes);#it{p}_{T}^{reco} (GeV/#it{c});Entries", HistType::kTH1D, {ptAxisSpec});
+    hNEvSelected = histos.add<TH1>("Corrections/hNEvSelected", "MC events with a selected reco collision;;Events", HistType::kTH1D, {{1, 0.0, 1.0}});
   }
 
   // ========================================================================
@@ -477,11 +515,13 @@ struct FlattenicityTask {
     return n;
   }
 
-  // Fill reco-level pT (selected tracks of this collision) vs the event flattenicity.
-  // Same event conditions as the 1D fine flattenicity histograms, so the percentile
-  // classes taken from those histograms are consistent with these pT spectra.
+  // Fill pT of the selected tracks of this collision vs the event flattenicity, into the
+  // given histograms (reco: MC-reco histograms, data: data histograms). Same event
+  // conditions as the 1D fine flattenicity histograms, so the percentile classes taken
+  // from those histograms are consistent with these pT spectra.
   template <typename Tracks>
-  void fillRecoPtVsFlat(const Tracks& tracks, int64_t collIdx, float flatAvg, float flatComb)
+  void fillPtVsFlat(const Tracks& tracks, int64_t collIdx, float flatAvg, float flatComb,
+                    const std::shared_ptr<TH2>& hAvg, const std::shared_ptr<TH2>& hComb)
   {
     const bool okAvg = (flatAvg >= 0.0f && flatAvg <= 1.0f);
     const bool okComb = (flatComb >= 0.0f && flatComb <= 1.0f);
@@ -493,9 +533,23 @@ struct FlattenicityTask {
       if (!isTrackSelected(track))
         continue;
       if (okAvg)
-        hPtVsFlatRecoAvg->Fill(flatAvg, track.pt());
+        hAvg->Fill(flatAvg, track.pt());
       if (okComb)
-        hPtVsFlatRecoComb->Fill(flatComb, track.pt());
+        hComb->Fill(flatComb, track.pt());
+    }
+  }
+
+  // pT of all selected tracks of this collision, for every selected event (minimum bias),
+  // whatever its flattenicity.
+  template <typename Tracks>
+  void fillMBPt(const Tracks& tracks, int64_t collIdx, const std::shared_ptr<TH1>& hPt)
+  {
+    for (const auto& track : tracks) {
+      if (track.collisionId() != collIdx)
+        continue;
+      if (!isTrackSelected(track))
+        continue;
+      hPt->Fill(track.pt());
     }
   }
 
@@ -510,7 +564,7 @@ struct FlattenicityTask {
   void processMC(aod::McCollisions::iterator const& mcCollision,
                  ColMCRecTable const& recCols,
                  aod::McParticles const& mcParticles,
-                 aod::FT0s const& ft0s)
+                 aod::FT0s const&)
   {
     if (std::abs(mcCollision.posZ()) > cfgVzMax)
       return;
@@ -552,6 +606,9 @@ struct FlattenicityTask {
 
     histos.fill(HIST("QA/hEvents"), 1);
     histos.fill(HIST("QA/hNchINEL"), nChINEL);
+    for (const auto& pt : truthPt) {
+      hPtMBTruth->Fill(pt);
+    }
 
     const float rhoA_sec = computeRho(truthA);
     const float rhoC_sec = computeRho(truthC);
@@ -590,17 +647,9 @@ struct FlattenicityTask {
         !recCol.selection_bit(o2::aod::evsel::kIsGoodITSLayersAll))
       return;
 
-    aod::FT0s::iterator ft0;
-    bool foundFT0 = false;
-    for (const auto& f : ft0s) {
-      if (f.bcId() == recCol.bcId()) {
-        ft0 = f;
-        foundFT0 = true;
-        break;
-      }
-    }
-    if (!foundFT0)
+    if (!recCol.has_foundFT0())
       return;
+    const auto ft0 = recCol.foundFT0();
 
     float flatAvg = -1.0f, flatComb = -1.0f, sumAmp = 0.0f;
     if (!computeFT0Flattenicities(ft0, flatAvg, flatComb, sumAmp))
@@ -618,10 +667,89 @@ struct FlattenicityTask {
   PROCESS_SWITCH(FlattenicityTask, processMC, "Process MC truth", true);
 
   // ========================================================================
+  // processMCCorrections - minimum-bias MC: efficiency x acceptance and secondary
+  // contamination as functions of pT (as requested for the pT-spectrum corrections).
+  // Events: same event selection as processDataFull (including INEL>0); if an MC event is
+  // reconstructed more than once, only the selected reco collision with the most contributors is used.
+  // Tracks: same track selection (isTrackSelected) as the spectra.
+  // Generated primaries are counted only for MC events that have a selected reco
+  // collision, so the efficiency is a pure track-level quantity (event/signal loss is
+  // not included).
+  // ========================================================================
+  void processMCCorrections(aod::McCollisions::iterator const& mcCollision,
+                            ColMCRecWithMult const& recCols,
+                            TracksMC const& tracks,
+                            aod::McParticles const& mcParticles)
+  {
+    if (std::abs(mcCollision.posZ()) > cfgVzMax)
+      return;
+
+    // An MC event can be reconstructed more than once: only the selected reco collision with
+    // the largest number of contributors is used (as in the analysis note of Paola / mcCollsExtra).
+    int64_t bestId = -1;
+    int bestNContrib = -1;
+    for (const auto& recCol : recCols) {
+      if (cfgRequireInelGt0 && !recCol.isInelGt0())
+        continue;
+      if (cfgApplySel8 && !recCol.sel8())
+        continue;
+      if (cfgPileupRejection && !recCol.selection_bit(o2::aod::evsel::kNoSameBunchPileup))
+        continue;
+      if (cfgGoodZvertex && !recCol.selection_bit(o2::aod::evsel::kIsGoodZvtxFT0vsPV))
+        continue;
+      if (std::abs(recCol.posZ()) > cfgVzMax)
+        continue;
+      if (cfgApplyGoodITSLayersAll && !recCol.selection_bit(o2::aod::evsel::kIsGoodITSLayersAll))
+        continue;
+      if (recCol.numContrib() > bestNContrib) {
+        bestNContrib = recCol.numContrib();
+        bestId = recCol.globalIndex();
+      }
+    }
+    if (bestId < 0)
+      return;
+    hNEvSelected->Fill(0.5);
+
+    const auto recTracks = tracks.sliceBy(tracksPerCollisionMC, bestId);
+    for (const auto& track : recTracks) {
+      if (!isTrackSelected(track))
+        continue;
+      hPtRecoAll->Fill(track.pt());
+      if (!track.has_mcParticle()) { // no MC particle: fake track
+        hPtRecoNonPrimary->Fill(track.pt());
+        continue;
+      }
+      const auto particle = track.mcParticle_as<aod::McParticles>();
+      if ((particle.flags() & NPhysicalPrimaryBit) != 0) {
+        hPtRecoPrimaryGenPt->Fill(particle.pt()); // true pT of the matched primary
+      } else {
+        hPtRecoNonPrimary->Fill(track.pt());
+      }
+    }
+
+    // generated primaries of this MC collision: same selection as the truth pT spectra
+    for (const auto& particle : mcParticles) {
+      if (particle.mcCollisionId() != mcCollision.globalIndex())
+        continue;
+      if ((particle.flags() & NPhysicalPrimaryBit) == 0)
+        continue;
+      if (!isChargedParticle(particle.pdgCode()))
+        continue;
+      if (particle.pt() <= cfgPtMin)
+        continue;
+      if (std::abs(particle.eta()) >= cfgEtaMax)
+        continue;
+      hPtGenPrimary->Fill(particle.pt());
+    }
+  }
+
+  PROCESS_SWITCH(FlattenicityTask, processMCCorrections, "MC corrections: efficiency x acceptance and secondary contamination (minimum bias)", false);
+
+  // ========================================================================
   // processDataFull  (Hyperloop production schema)
   // ========================================================================
   void processDataFull(CollisionsWithMult::iterator const& collision,
-                       aod::FT0s const& ft0s,
+                       aod::FT0s const&,
                        FullTracks const& tracks)
   {
     if (cfgRequireInelGt0 && !collision.isInelGt0())
@@ -641,18 +769,11 @@ struct FlattenicityTask {
     const int nChINEL = countSelectedTracks(tracks, collision.globalIndex());
     histos.fill(HIST("QA/hEvents"), 3);
     histos.fill(HIST("QA/hNchINEL"), nChINEL);
+    fillMBPt(tracks, collision.globalIndex(), cfgIsMCReco.value ? hPtMBReco : hPtMBData);
 
-    aod::FT0s::iterator ft0;
-    bool foundFT0 = false;
-    for (const auto& f : ft0s) {
-      if (f.bcId() == collision.bcId()) {
-        ft0 = f;
-        foundFT0 = true;
-        break;
-      }
-    }
-    if (!foundFT0)
+    if (!collision.has_foundFT0())
       return;
+    const auto ft0 = collision.foundFT0();
 
     float flatAvg = -1.0f, flatComb = -1.0f, sumFT0M = 0.0f;
     if (!computeFT0Flattenicities(ft0, flatAvg, flatComb, sumFT0M))
@@ -663,12 +784,13 @@ struct FlattenicityTask {
         histos.fill(HIST("MCReco/hFlattenicityFT0Average_fine"), flatAvg);
       if (flatComb >= 0.0f && flatComb <= 1.0f)
         histos.fill(HIST("MCReco/hFlattenicityFT0Combined_fine"), flatComb);
-      fillRecoPtVsFlat(tracks, collision.globalIndex(), flatAvg, flatComb);
+      fillPtVsFlat(tracks, collision.globalIndex(), flatAvg, flatComb, hPtVsFlatRecoAvg, hPtVsFlatRecoComb);
     } else {
       if (flatAvg >= 0.0f && flatAvg <= 1.0f)
         histos.fill(HIST("Data/hFlattenicityFT0Average_fine"), flatAvg);
       if (flatComb >= 0.0f && flatComb <= 1.0f)
         histos.fill(HIST("Data/hFlattenicityFT0Combined_fine"), flatComb);
+      fillPtVsFlat(tracks, collision.globalIndex(), flatAvg, flatComb, hPtVsFlatDataAvg, hPtVsFlatDataComb);
     }
   }
 
@@ -678,7 +800,7 @@ struct FlattenicityTask {
   // processDataNoMult  (local truth-only MC — no O2mult / O2pvmult)
   // ========================================================================
   void processDataNoMult(CollisionsNoMult::iterator const& collision,
-                         aod::FT0s const& ft0s,
+                         aod::FT0s const&,
                          FullTracks const& tracks)
   {
     if (cfgApplySel8 && !collision.sel8())
@@ -698,18 +820,11 @@ struct FlattenicityTask {
     const int nChINEL = countSelectedTracks(tracks, collision.globalIndex());
     histos.fill(HIST("QA/hEvents"), 3);
     histos.fill(HIST("QA/hNchINEL"), nChINEL);
+    fillMBPt(tracks, collision.globalIndex(), cfgIsMCReco.value ? hPtMBReco : hPtMBData);
 
-    aod::FT0s::iterator ft0;
-    bool foundFT0 = false;
-    for (const auto& f : ft0s) {
-      if (f.bcId() == collision.bcId()) {
-        ft0 = f;
-        foundFT0 = true;
-        break;
-      }
-    }
-    if (!foundFT0)
+    if (!collision.has_foundFT0())
       return;
+    const auto ft0 = collision.foundFT0();
 
     float flatAvg = -1.0f, flatComb = -1.0f, sumFT0M = 0.0f;
     if (!computeFT0Flattenicities(ft0, flatAvg, flatComb, sumFT0M))
@@ -720,12 +835,13 @@ struct FlattenicityTask {
         histos.fill(HIST("MCReco/hFlattenicityFT0Average_fine"), flatAvg);
       if (flatComb >= 0.0f && flatComb <= 1.0f)
         histos.fill(HIST("MCReco/hFlattenicityFT0Combined_fine"), flatComb);
-      fillRecoPtVsFlat(tracks, collision.globalIndex(), flatAvg, flatComb);
+      fillPtVsFlat(tracks, collision.globalIndex(), flatAvg, flatComb, hPtVsFlatRecoAvg, hPtVsFlatRecoComb);
     } else {
       if (flatAvg >= 0.0f && flatAvg <= 1.0f)
         histos.fill(HIST("Data/hFlattenicityFT0Average_fine"), flatAvg);
       if (flatComb >= 0.0f && flatComb <= 1.0f)
         histos.fill(HIST("Data/hFlattenicityFT0Combined_fine"), flatComb);
+      fillPtVsFlat(tracks, collision.globalIndex(), flatAvg, flatComb, hPtVsFlatDataAvg, hPtVsFlatDataComb);
     }
   }
 

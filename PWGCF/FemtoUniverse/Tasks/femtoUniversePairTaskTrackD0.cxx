@@ -411,11 +411,11 @@ struct FemtoUniversePairTaskTrackD0 {
       case kNoCut:
         return true;
       case kTpcCls:
-        return track.tpcNClsFound() > ConfTrack.confTrkMinTpcCls;
+        return track.tpcNClsFound() >= ConfTrack.confTrkMinTpcCls;
       case kTpcCrossedRows:
-        return track.tpcNClsCrossedRows() > ConfTrack.confTrkMinTpcCRows;
+        return track.tpcNClsCrossedRows() >= ConfTrack.confTrkMinTpcCRows;
       case kItsCls:
-        return track.itsNCls() > ConfTrack.confTrkMinItsCls;
+        return track.itsNCls() >= ConfTrack.confTrkMinItsCls;
       case kDCAxy:
         return std::abs(track.dcaXY()) < (ConfTrack.confTrkDCAxyCutPar1 + ConfTrack.confTrkDCAxyCutPar2 / track.pt());
       default:
@@ -874,8 +874,8 @@ struct FemtoUniversePairTaskTrackD0 {
         weight = efficiencyCalculator.getWeight(ParticleNo::ONE, track.pt()) * efficiencyCalculator.getWeight(ParticleNo::TWO, d0candidate.pt());
       }
       // Enable part-part or part-antipart pairs
-      const bool isLS = d0candidate.mLambda() * track.sign() > 0 || d0candidate.mAntiLambda() * track.sign() > 0;
-      const bool isULS = d0candidate.mLambda() * track.sign() < 0 || d0candidate.mAntiLambda() * track.sign() < 0;
+      const bool isLS = d0candidate.mLambda() * track.sign() > 0 || d0candidate.mAntiLambda() * track.sign() < 0;
+      const bool isULS = d0candidate.mLambda() * track.sign() < 0 || d0candidate.mAntiLambda() * track.sign() > 0;
 
       if (fillChargeConjugate) {
         if (isLS) {
@@ -1077,8 +1077,8 @@ struct FemtoUniversePairTaskTrackD0 {
         weight = efficiencyCalculator.getWeight(ParticleNo::ONE, track.pt()) * efficiencyCalculator.getWeight(ParticleNo::TWO, d0candidate.pt());
       }
       // Enable part-part or part-antipart pairs
-      const bool isLS = d0candidate.mLambda() * track.sign() > 0 || d0candidate.mAntiLambda() * track.sign() > 0;
-      const bool isULS = d0candidate.mLambda() * track.sign() < 0 || d0candidate.mAntiLambda() * track.sign() < 0;
+      const bool isLS = d0candidate.mLambda() * track.sign() > 0 || d0candidate.mAntiLambda() * track.sign() < 0;
+      const bool isULS = d0candidate.mLambda() * track.sign() < 0 || d0candidate.mAntiLambda() * track.sign() > 0;
 
       if (fillChargeConjugate) {
         if (isLS) {

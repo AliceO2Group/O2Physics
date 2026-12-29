@@ -83,7 +83,7 @@ struct TaskEmcExtensiveMcQa {
   HistogramRegistry mHistManager{"EMCalExtensiveMCQAHistograms"};
 
   o2::emcal::Geometry* mGeometry = nullptr;
-  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb;
+  o2::framework::Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   o2::ctpRateFetcher rateFetcher;
   HfEventSelection hfEvSel;

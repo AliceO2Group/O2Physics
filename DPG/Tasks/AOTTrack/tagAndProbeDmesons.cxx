@@ -323,7 +323,7 @@ struct TagTwoProngDisplacedVertices {
   std::array<o2::analysis::MlResponse<float>, aod::tagandprobe::TagChannels::NTagChannels> mlResponse{};
   std::array<bool, aod::tagandprobe::TagChannels::NTagChannels> applyMl{};
   ccdb::CcdbApi ccdbApi;
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
   vertexing::DCAFitterN<2> vertexer;
   int runNumber{0};
 
@@ -335,10 +335,10 @@ struct TagTwoProngDisplacedVertices {
 
   std::array<LabeledArray<double>, aod::tagandprobe::TagChannels::NTagChannels> topologicalCuts{};
   std::array<std::vector<double>, aod::tagandprobe::TagChannels::NTagChannels> ptBinsForTopologicalCuts{};
-  std::vector<std::shared_ptr<TH2>> hBkgMlScore{};
-  std::vector<std::shared_ptr<TH2>> hPromptMlScore{};
-  std::vector<std::shared_ptr<TH2>> hNonPromptMlScore{};
-  std::vector<std::shared_ptr<TH2>> hDataMlScore{};
+  std::vector<std::shared_ptr<TH2>> hBkgMlScore;
+  std::vector<std::shared_ptr<TH2>> hPromptMlScore;
+  std::vector<std::shared_ptr<TH2>> hNonPromptMlScore;
+  std::vector<std::shared_ptr<TH2>> hDataMlScore;
 
   HistogramRegistry registry{"registry"};
 
@@ -626,7 +626,7 @@ struct TagTwoProngDisplacedVertices {
     }
     topoVars.push_back(decLenXy);
 
-    float phi, theta;
+    float phi = NAN, theta = NAN;
     getPointDirection(pvCoord, secVtx, phi, theta);
     auto errorDecLen = std::sqrt(getRotatedCovMatrixXX(covMatrixPV, phi, theta) + getRotatedCovMatrixXX(covMatrixSecVtx, phi, theta));
     if (decLen / errorDecLen < topologicalCuts[channel].get(ptBin, 4u)) {
@@ -1282,7 +1282,7 @@ struct ProbeThirdTrack {
           axisTitles.append("; #it{M}(tag) (GeV/#it{c}^{2}); #it{p}_{T}(D) (GeV/#it{c}); #it{p}_{T}(tag) (GeV/#it{c}); #it{p}_{T}^{TPC in}(probe) (GeV/#it{c}); #it{#eta}(probe); #it{N}_{cross rows}^{TPC}(probe); #chi^{2}/#it{N}_{clusters}^{TPC}(probe); #it{N}_{clusters}^{ITS}(probe); radius(tag) (cm)");
         }
         histos[iChannel][iTrackType] = registry.add<THnSparse>(Form("h%sVsPtProbeTag_%s", tagChannels[iChannel].data(), trackTypes[iTrackType].data()), axisTitles.data(), HistType::kTHnSparseF, axes);
-        auto invMassBins = axisMass[iChannel].binEdges;
+        const auto& invMassBins = axisMass[iChannel].binEdges;
         minInvMass[iChannel] = invMassBins.front();
         maxInvMass[iChannel] = invMassBins.back();
       }
@@ -1300,7 +1300,7 @@ struct ProbeThirdTrack {
         axesGen.push_back(axisPtMinTagdaught);
         axesGen.push_back(axisAbsEtaMaxTagdaught);
         axesGen.push_back(axisRadiusTag);
-        axisTitlesGen.append(";#it{p}_{T}(D_{parent}) (GeV/#it{c}); #it{y}(D_{parent});#it{p}_{T}(tag) (GeV/#it{c}); #it{y}(tag);#it{p}_{T}(probe) (GeV/#it{c}); #it{#eta}(probe);#it{p}_{T}^{min}(tag daughters);#it{#eta}_{max}(tag daughters); radius(tag) (cm)");
+        axisTitlesGen.append(";#it{p}_{T}(D_{parent}) (GeV/#it{c}); #it{y}(D_{parent}); #it{y}(tag); #it{#eta}(probe);#it{p}_{T}^{min}(tag daughters);#it{#eta}_{max}(tag daughters); radius(tag) (cm)");
       }
       histosGen[iChannel] = registry.add<THnSparse>(Form("hGen%s", tagChannels[iChannel].data()), axisTitlesGen.data(), HistType::kTHnSparseF, axesGen);
     }
@@ -1394,7 +1394,7 @@ struct ProbeThirdTrack {
         }
         if (trackSelector[iTrackType].IsSelected(trackThird)) {
           if (activateLiteSparse) {
-            histos[channel][iTrackType]->Fill(ptTrackThird, invMass);
+            histos[channel][iTrackType]->Fill(invMass, ptTrackThird);
           } else {
             histos[channel][iTrackType]->Fill(invMass, ptTrackThird, invMassTag, ptD, ptTag, ptTpcInnerTrackThird, etaTrackThird, numTpcCrossRowTrackThird, numTpcChi2NumCluTrackThird, numItsCluTrackThird, radius);
           }
@@ -1584,7 +1584,7 @@ struct ProbeThirdTrack {
     int8_t* sign = nullptr;
     std::vector<int> listIndexDaughters;
     float ptDzero = -1, yDzero = -999, ptSoftPion = -1, etaSoftPion = -999, ptminTagDaughers = 9999., etamaxTagDaugthers = 0.;
-    int indexProbe;
+    int indexProbe = 0;
     for (auto const& mcPart : mcParticles) {
       //  LOGP(info, "particle id: {}", mcPart.pdgCode());
       if (RecoDecay::isMatchedMCGen<true, true, 3>(mcParticles, mcPart, constants::physics::Pdg::kDStar, arrDstar, true, sign, 2, &listIndexDaughters)) {
@@ -1622,13 +1622,13 @@ struct ProbeThirdTrack {
           if (activateLiteSparse) {
             histosGen[aod::tagandprobe::DstarPlusToDzeroPi]->Fill(ptDzero, ptSoftPion);
           } else {
-            histosGen[aod::tagandprobe::DstarPlusToDzeroPi]->Fill(mcPart.pt(), mcPart.y(), ptDzero, yDzero, ptSoftPion, etaSoftPion, ptminTagDaughers, etamaxTagDaugthers);
+            histosGen[aod::tagandprobe::DstarPlusToDzeroPi]->Fill(ptDzero, ptSoftPion, mcPart.pt(), mcPart.y(), yDzero, etaSoftPion, ptminTagDaughers, etamaxTagDaugthers);
           }
         } else {
           if (activateLiteSparse) {
             histosGen[aod::tagandprobe::DstarMinusToDzeroBarPi]->Fill(ptDzero, ptSoftPion);
           } else {
-            histosGen[aod::tagandprobe::DstarMinusToDzeroBarPi]->Fill(mcPart.pt(), mcPart.y(), ptDzero, yDzero, ptSoftPion, etaSoftPion, ptminTagDaughers, etamaxTagDaugthers);
+            histosGen[aod::tagandprobe::DstarMinusToDzeroBarPi]->Fill(ptDzero, ptSoftPion, mcPart.pt(), mcPart.y(), yDzero, etaSoftPion, ptminTagDaughers, etamaxTagDaugthers);
           }
         }
       }

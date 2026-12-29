@@ -72,33 +72,33 @@ typedef std::vector<Bool_t> Bool_1d;
 
 enum {
   kECbegin = 0,
-  kDATA = 1,
+  kDATA,
   kINEL,
   kINELg0,
   kECend
 };
 enum {
   kTrigbegin = 0,
-  kSel8 = 1,
+  kSel8,
   kSel8g0,
   kTrigend
 };
 enum {
   kSpeciesbegin = 0,
-  kK0short = 1,
+  kK0short,
   kLambda,
   kAntilambda,
   kSpeciesend
 };
 enum {
   kSignbegin = 0,
-  kPositive = 1,
+  kPositive,
   kNegative,
   kSignend
 };
 enum {
   kStepbegin = 0,
-  kAll = 1,
+  kAll,
   kBasiccut,
   kMasscut,
   kStepend
@@ -106,7 +106,7 @@ enum {
 
 enum {
   kParTypebegin = 0,
-  kParDATA = 1,
+  kParDATA,
   kMotherStrange,
   kBkg,
   kNotPrimary,
@@ -118,7 +118,7 @@ enum {
 };
 enum {
   kPtVarbegin = 0,
-  kNoPtVar = 1,
+  kNoPtVar,
   kPtUp,
   kPtDw,
   kPtVarend
@@ -177,7 +177,7 @@ struct MultiplicityCounter {
   SliceCache cache;
   Preslice<aod::McParticles> perMCCol = aod::mcparticle::mcCollisionId;
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   Configurable<float> estimatorEta{"estimatorEta", 2.0, "eta range for INEL>0 sample definition"};
   Configurable<bool> useEvSel{"useEvSel", true, "use event selection"};

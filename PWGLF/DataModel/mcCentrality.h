@@ -45,6 +45,7 @@ DECLARE_SOA_TABLE(McCentFDDMs, "AOD", "MCCENTFDDM", o2::soa::Marker<7>, cent::Ce
 DECLARE_SOA_TABLE(McCentNTPVs, "AOD", "MCCENTNTPV", o2::soa::Marker<8>, cent::CentNTPV);
 DECLARE_SOA_TABLE(McCentNGlobals, "AOD", "MCCENTNGLOBAL", o2::soa::Marker<9>, cent::CentNGlobal);
 DECLARE_SOA_TABLE(McCentMFTs, "AOD", "MCCENTMFT", o2::soa::Marker<10>, cent::CentMFT);
+DECLARE_SOA_TABLE(McCentFT0MOuterAs, "AOD", "MCCENTFT0MOUTERA", o2::soa::Marker<11>, cent::CentFT0MOuterA);
 
 } // namespace o2::aod
 

@@ -72,7 +72,7 @@ static const float cutsTable[nPart][nCuts]{
 
 struct femtoUniversePairTaskTrackTrack3DMultKtExtended {
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   /// Particle selection part
 
@@ -148,7 +148,7 @@ struct femtoUniversePairTaskTrackTrack3DMultKtExtended {
   FemtoUniverseEventHisto eventHisto;
 
   /// The configurables need to be passed to an std::vector
-  int vPIDPartOne, vPIDPartTwo;
+  int vPIDPartOne{}, vPIDPartTwo{};
   std::vector<float> kNsigma;
 
   /// Event part
@@ -247,7 +247,7 @@ struct femtoUniversePairTaskTrackTrack3DMultKtExtended {
   HistogramRegistry SameMultRegistryMM{"SameMultRegistryMM", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};
   HistogramRegistry MixedMultRegistryMM{"MixedMultRegistryMM", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};
 
-  TRandom2* randgen;
+  TRandom2* randgen{};
 
   // PID for protons
   bool IsProtonNSigma(float mom, float nsigmaTPCPr, float nsigmaTOFPr) // previous version from: https://github.com/alisw/AliPhysics/blob/master/PWGCF/FEMTOSCOPY/AliFemtoUser/AliFemtoMJTrackCut.cxx
@@ -529,7 +529,7 @@ struct femtoUniversePairTaskTrackTrack3DMultKtExtended {
       }
     } else {
       /// Now build the combinations for identical particles pairs
-      double rand;
+      double rand = NAN;
       for (const auto& [p1, p2] : combinations(CombinationsStrictlyUpperIndexPolicy(groupPartsOne, groupPartsOne))) {
 
         if (!IsParticleNSigma(static_cast<int8_t>(2), p1.p(), trackCuts.getNsigmaTPC(p1, o2::track::PID::Proton), trackCuts.getNsigmaTOF(p1, o2::track::PID::Proton), trackCuts.getNsigmaTPC(p1, o2::track::PID::Pion), trackCuts.getNsigmaTOF(p1, o2::track::PID::Pion), trackCuts.getNsigmaTPC(p1, o2::track::PID::Kaon), trackCuts.getNsigmaTOF(p1, o2::track::PID::Kaon))) {
@@ -737,7 +737,7 @@ struct femtoUniversePairTaskTrackTrack3DMultKtExtended {
         }
       }
 
-      double rand;
+      double rand = NAN;
       rand = randgen->Rndm();
 
       switch (ContType) {

@@ -220,7 +220,7 @@ struct femtoDreamPairTaskV0V0 {
   /// Histogram output
   HistogramRegistry Registry{"Output", {}, OutputObjHandlingPolicy::AnalysisObject};
 
-  TRandom3* random;
+  TRandom3* random{};
 
   void init(InitContext&)
   {

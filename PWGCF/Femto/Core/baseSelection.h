@@ -456,7 +456,7 @@ class BaseSelection
           line << "-> most permissive bit not saved";
         } else {
           int bit = container.getOffset() + (j - (container.skipMostPermissiveBit() ? 1 : 0));
-          line << "-> Bit: 0x" << std::hex << std::uppercase << (1ULL << bit) << std::dec;
+          line << "-> Bit: 0x" << std::hex << std::uppercase << (1ULL << static_cast<unsigned>(bit)) << std::dec;
         }
 
         if (!comment.empty()) {

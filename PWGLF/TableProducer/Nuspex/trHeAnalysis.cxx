@@ -480,7 +480,7 @@ struct TrHeAnalysis {
             continue;
 
           // TPC PID
-          float tpcNsigma;
+          float tpcNsigma = NAN;
           switch (tpcMethod) {
             case kNone:
               tpcNsigma = 0;

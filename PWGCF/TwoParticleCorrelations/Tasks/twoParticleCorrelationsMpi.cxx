@@ -341,10 +341,25 @@ struct TwoParticleCorrelationsMpi {
 
   using DerivedCollisions = soa::Filtered<aod::CFCollisions>;
   using DerivedCollisionsCorrected = soa::Filtered<aod::CFCollisionsWithExtra>;
+  using DerivedCollisionsPoisson = soa::Filtered<aod::CFCollisionsWithPoisson>;
   using DerivedMCClosureCollisions = soa::Join<aod::CFCollisions, aod::CFCollisionsExtra, aod::CFCollLabels>;
+  using DerivedMCClosureCollisionsPoisson = soa::Join<aod::CFCollisions, aod::CFCollisionsPoisson, aod::CFCollLabels>;
   using DerivedCollisionsMultSet = soa::Filtered<soa::Join<aod::CFCollisions, aod::CFMultSets>>;
   using DerivedCollisionsMultSetCorrected = soa::Filtered<soa::Join<aod::CFCollisions, aod::CFCollisionsExtra, aod::CFMultSets>>;
+  using DerivedCollisionsMultSetPoisson = soa::Filtered<soa::Join<aod::CFCollisions, aod::CFCollisionsPoisson, aod::CFMultSets>>;
   using DerivedTracks = soa::Filtered<aod::CFTracks>;
+
+  bool hasDetectorClosure()
+  {
+    return doprocessMCDetectorClosure || doprocessMCDetectorClosurePoisson;
+  }
+
+  bool hasReconstructedSame()
+  {
+    return doprocessMCSameDerived || hasDetectorClosure() ||
+           doprocessSameDerived || doprocessSameDerivedCorrected || doprocessSameDerivedPoisson ||
+           doprocessSameDerivedMultSet || doprocessSameDerivedMultSetCorrected || doprocessSameDerivedMultSetPoisson;
+  }
 
   void init(o2::framework::InitContext&)
   {
@@ -354,30 +369,40 @@ struct TwoParticleCorrelationsMpi {
     if (cfgGeneral.cfgCentBinsForMC < 0 || cfgGeneral.cfgCentBinsForMC > 1) {
       LOGF(fatal, "Unsupported cfgCentBinsForMC=%d; use 0 (generated multiplicity), 1 (reconstructed multiplicity and all associated collisions)", cfgGeneral.cfgCentBinsForMC.value);
     }
-    const int enabledDerivedSameProcesses = static_cast<int>(doprocessSameDerived) + static_cast<int>(doprocessSameDerivedCorrected) + static_cast<int>(doprocessSameDerivedMultSet) + static_cast<int>(doprocessSameDerivedMultSetCorrected);
+    const bool samePoisson = doprocessSameDerivedPoisson || doprocessSameDerivedMultSetPoisson;
+    const int enabledDerivedSameProcesses = static_cast<int>(doprocessSameDerived) + static_cast<int>(doprocessSameDerivedCorrected) + static_cast<int>(doprocessSameDerivedPoisson) +
+                                            static_cast<int>(doprocessSameDerivedMultSet) + static_cast<int>(doprocessSameDerivedMultSetCorrected) + static_cast<int>(doprocessSameDerivedMultSetPoisson);
     if (enabledDerivedSameProcesses > 1) {
       LOGF(fatal, "Only one reconstructed derived same-event process can be enabled");
     }
-    const int enabledDerivedMixedProcesses = static_cast<int>(doprocessMixedDerived) + static_cast<int>(doprocessMixedDerivedCorrected) + static_cast<int>(doprocessMixedDerivedMultSet) + static_cast<int>(doprocessMixedDerivedMultSetCorrected);
+    const bool mixedPoisson = doprocessMixedDerivedPoisson || doprocessMixedDerivedMultSetPoisson;
+    const int enabledDerivedMixedProcesses = static_cast<int>(doprocessMixedDerived) + static_cast<int>(doprocessMixedDerivedCorrected) + static_cast<int>(doprocessMixedDerivedPoisson) +
+                                             static_cast<int>(doprocessMixedDerivedMultSet) + static_cast<int>(doprocessMixedDerivedMultSetCorrected) + static_cast<int>(doprocessMixedDerivedMultSetPoisson);
     if (enabledDerivedMixedProcesses > 1) {
       LOGF(fatal, "Only one reconstructed derived mixed-event process can be enabled");
     }
-    if ((doprocessMCSameDerived || doprocessMCDetectorClosure) && enabledDerivedSameProcesses > 0) {
+    if (enabledDerivedSameProcesses && enabledDerivedMixedProcesses && samePoisson != mixedPoisson) {
+      LOGF(fatal, "Select Poisson multiplicity consistently for same and mixed events");
+    }
+    if (doprocessMCDetectorClosure && doprocessMCDetectorClosurePoisson) {
+      LOGF(fatal, "Only one MC detector closure process can be enabled");
+    }
+    if ((doprocessMCSameDerived || hasDetectorClosure()) && enabledDerivedSameProcesses > 0) {
       LOGF(fatal, "The MC generated/reconstructed same-event processes are mutually exclusive with the reconstructed derived same-event processes because they also fill those outputs");
     }
-    if (doprocessMCSameDerived && doprocessMCDetectorClosure) {
+    if (doprocessMCSameDerived && hasDetectorClosure()) {
       LOGF(fatal, "processMCSameDerived and processMCDetectorClosure are mutually exclusive because both fill generated and reconstructed same-event outputs");
     }
-    if (doprocessSameGenMC && (doprocessMCSameDerived || doprocessMCDetectorClosure)) {
+    if (doprocessSameGenMC && (doprocessMCSameDerived || hasDetectorClosure())) {
       LOGF(fatal, "processSameGenMC is mutually exclusive with processMCSameDerived and processMCDetectorClosure because they fill the same generated outputs");
     }
-    if (doprocessMCDetectorClosure && cfgGeneral.cfgCentBinsForMC != 0) {
+    if (hasDetectorClosure() && cfgGeneral.cfgCentBinsForMC != 0) {
       LOGF(fatal, "processMCDetectorClosure requires cfgCentBinsForMC=0 so generated and reconstructed outputs are both filled versus true charged multiplicity");
     }
-    if (doprocessMCDetectorClosure && cfgUserAxis == NMPIAxis) {
+    if (hasDetectorClosure() && cfgUserAxis == NMPIAxis) {
       LOGF(fatal, "processMCDetectorClosure does not support cfgUserAxis=3 (true N MPI); use the true charged-multiplicity axis for detector closure");
     }
-    if (doprocessMCDetectorClosure && cfgCorrections.cfgFillAcceptanceWeights) {
+    if (hasDetectorClosure() && cfgCorrections.cfgFillAcceptanceWeights) {
       LOGF(fatal, "processMCDetectorClosure cannot be used to produce acceptance weights");
     }
     if (cfgUserAxis == NMPIAxis &&
@@ -390,7 +415,7 @@ struct TwoParticleCorrelationsMpi {
     if (cfgCorrections.cfgFillAcceptanceWeights && !cfgCorrections.cfgAcceptance.value.empty()) {
       LOGF(fatal, "cfgFillAcceptanceWeights and cfgAcceptance are mutually exclusive: produce and apply acceptance weights in separate jobs");
     }
-    if (cfgCorrections.cfgFillAcceptanceWeights && !(doprocessSameDerived || doprocessSameDerivedCorrected || doprocessSameDerivedMultSet || doprocessSameDerivedMultSetCorrected || doprocessMCSameDerived)) {
+    if (cfgCorrections.cfgFillAcceptanceWeights && !(enabledDerivedSameProcesses > 0 || doprocessMCSameDerived)) {
       LOGF(fatal, "cfgFillAcceptanceWeights requires a reconstructed derived same-event process");
     }
     if (cfgCorrections.cfgAcceptancePhiBins < 1 || cfgCorrections.cfgAcceptanceEtaBins < 1) {
@@ -446,7 +471,7 @@ struct TwoParticleCorrelationsMpi {
 
     registry.add("yields", "multiplicity/centrality vs pT vs eta", {HistType::kTH3F, {{axisMultiplicityQA, "/multiplicity/centrality"}, {40, 0, 20, "p_{T}"}, {100, -2, 2, "#eta"}}});
     registry.add("etaphi", "multiplicity/centrality vs eta vs phi", {HistType::kTH3F, {{axisMultiplicityQA, "multiplicity/centrality"}, {100, -2, 2, "#eta"}, {200, 0, o2::constants::math::TwoPI, "#varphi"}}});
-    if (doprocessSameDerivedMultSet || doprocessSameDerivedMultSetCorrected) {
+    if (doprocessSameDerivedMultSet || doprocessSameDerivedMultSetCorrected || doprocessSameDerivedMultSetPoisson) {
       if (cfgMultCorrelationsMask == 0) {
         LOGF(fatal, "cfgMultCorrelationsMask can not be 0 when MultSet process functions are in use.");
       }
@@ -469,10 +494,10 @@ struct TwoParticleCorrelationsMpi {
       registry.add("multCorrelations", "Multiplicity correlations", {HistType::kTHnSparseF, multAxes});
     }
     registry.add("multiplicity", "event multiplicity", {HistType::kTH1F, {{axisMultiplicityQA, "/multiplicity/centrality"}}});
-    if (doprocessSameDerivedCorrected || doprocessSameDerivedMultSetCorrected || doprocessMCDetectorClosure) {
+    if (doprocessSameDerivedCorrected || doprocessSameDerivedMultSetCorrected || samePoisson || hasDetectorClosure()) {
       registry.add("correctedVsRawMultiplicity", "corrected versus raw event multiplicity;corrected sum-of-weights N_{ch};raw N_{ch};events", {HistType::kTH2F, {axisMultiplicityQA, axisMultiplicityQA}});
     }
-    if (doprocessMCDetectorClosure) {
+    if (hasDetectorClosure()) {
       registry.add("detectorClosure/rawMultiplicityVsTrue", "raw reconstructed versus true charged multiplicity;N_{ch}^{true};N_{ch}^{raw,reco}", {HistType::kTH2F, {axisMultiplicity, axisMultiplicity}});
       registry.add("detectorClosure/correctedMultiplicityVsTrue", "corrected reconstructed versus true charged multiplicity;N_{ch}^{true};N_{ch}^{corr,reco}", {HistType::kTH2F, {axisMultiplicity, axisMultiplicity}});
       registry.add("detectorClosure/triggerResponseRaw", "efficiency-weighted trigger response versus raw reconstructed multiplicity", {HistType::kTHnSparseF, {{axisMultiplicity, "N_{ch}^{true}"}, {axisMultiplicity, "N_{ch}^{raw,reco}"}, {axisPtTrigger, "p_{T,trig}"}}});
@@ -697,7 +722,7 @@ struct TwoParticleCorrelationsMpi {
       ++nPtPtSubevents;
     }
 
-    if (!cfgCorrections.cfgFillAcceptanceWeights && (doprocessMCSameDerived || doprocessMCDetectorClosure || doprocessSameDerived || doprocessSameDerivedCorrected || doprocessSameDerivedMultSet || doprocessSameDerivedMultSetCorrected)) {
+    if (!cfgCorrections.cfgFillAcceptanceWeights && hasReconstructedSame()) {
       auto recoProfiles = std::make_unique<TObjArray>();
       addConfigObjectsToObjArray(recoProfiles.get(), mCorrConfigs, cfgUserAxis == EventSeedAxis && eventClassifierPercentileAxisEnabled);
       fFC.setObject(new FlowContainer("FlowContainer"));
@@ -711,7 +736,7 @@ struct TwoParticleCorrelationsMpi {
       fFCpt->initialise(axisMultiplicity, MaxPtCorrelationOrder, cfgCorrConfig.value, FlowNBootstrap);
       fFCpt->initialiseSubevent(axisMultiplicity, MaxPtCorrelationOrder, nPtPtSubevents, FlowNBootstrap);
     }
-    if (!cfgCorrections.cfgFillAcceptanceWeights && (doprocessMCSameDerived || doprocessMCDetectorClosure || doprocessSameGenMC)) {
+    if (!cfgCorrections.cfgFillAcceptanceWeights && (doprocessMCSameDerived || hasDetectorClosure() || doprocessSameGenMC)) {
       auto generatedProfiles = std::make_unique<TObjArray>();
       addConfigObjectsToObjArray(generatedProfiles.get(), mCorrConfigs, cfgUserAxis == NMPIAxis && eventClassifierPercentileAxisEnabled);
       fFCGen.setObject(new FlowContainer("FlowContainer_gen"));
@@ -977,10 +1002,15 @@ struct TwoParticleCorrelationsMpi {
   template <class T>
   using HasCorrectedMultiplicity = decltype(std::declval<T&>().multiplicityCorrected());
 
+  template <class T>
+  using HasPoissonCorrectedMultiplicity = decltype(std::declval<T&>().multiplicityCorrectedPoisson());
+
   template <typename TCollision>
   static float getAnalysisMultiplicity(const TCollision& collision)
   {
-    if constexpr (std::experimental::is_detected<HasCorrectedMultiplicity, TCollision>::value) {
+    if constexpr (std::experimental::is_detected<HasPoissonCorrectedMultiplicity, TCollision>::value) {
+      return collision.multiplicityCorrectedPoisson();
+    } else if constexpr (std::experimental::is_detected<HasCorrectedMultiplicity, TCollision>::value) {
       return collision.multiplicityCorrected();
     }
     return collision.multiplicity();
@@ -990,8 +1020,9 @@ struct TwoParticleCorrelationsMpi {
   void fillQA(const TCollision& collision, float multiplicity, const TTracks& tracks)
   {
     registry.fill(HIST("multiplicity"), multiplicity);
-    if constexpr (std::experimental::is_detected<HasCorrectedMultiplicity, TCollision>::value) {
-      registry.fill(HIST("correctedVsRawMultiplicity"), collision.multiplicityCorrected(), collision.multiplicity());
+    if constexpr (std::experimental::is_detected<HasCorrectedMultiplicity, TCollision>::value ||
+                  std::experimental::is_detected<HasPoissonCorrectedMultiplicity, TCollision>::value) {
+      registry.fill(HIST("correctedVsRawMultiplicity"), getAnalysisMultiplicity(collision), collision.multiplicity());
     }
     if constexpr (std::experimental::is_detected<HasMultSet, TCollision>::value) {
       if (std::popcount(cfgMultCorrelationsMask.value) != static_cast<int>(collision.multiplicities().size())) {
@@ -2319,7 +2350,13 @@ struct TwoParticleCorrelationsMpi {
   {
     processSameDerivedT(collision, tracks, tracks);
   }
-  PROCESS_SWITCH(TwoParticleCorrelationsMpi, processSameDerivedCorrected, "Process same event on derived data with corrected multiplicity", false);
+  PROCESS_SWITCH(TwoParticleCorrelationsMpi, processSameDerivedCorrected, "Process same event on derived data with sum-of-weights corrected multiplicity", false);
+
+  void processSameDerivedPoisson(DerivedCollisionsPoisson::iterator const& collision, DerivedTracks const& tracks)
+  {
+    processSameDerivedT(collision, tracks, tracks);
+  }
+  PROCESS_SWITCH(TwoParticleCorrelationsMpi, processSameDerivedPoisson, "Process same event on derived data with Poisson-corrected multiplicity", false);
 
   void processSameDerivedMultSet(DerivedCollisionsMultSet::iterator const& collision, DerivedTracks const& tracks)
   {
@@ -2337,7 +2374,16 @@ struct TwoParticleCorrelationsMpi {
     }
     processSameDerivedT(collision, tracks, tracks);
   }
-  PROCESS_SWITCH(TwoParticleCorrelationsMpi, processSameDerivedMultSetCorrected, "Process same event on derived data with corrected multiplicity and multiplicity sets", false);
+  PROCESS_SWITCH(TwoParticleCorrelationsMpi, processSameDerivedMultSetCorrected, "Process same event on derived data with sum-of-weights corrected multiplicity and multiplicity sets", false);
+
+  void processSameDerivedMultSetPoisson(DerivedCollisionsMultSetPoisson::iterator const& collision, DerivedTracks const& tracks)
+  {
+    if (!passOutlier(collision)) {
+      return;
+    }
+    processSameDerivedT(collision, tracks, tracks);
+  }
+  PROCESS_SWITCH(TwoParticleCorrelationsMpi, processSameDerivedMultSetPoisson, "Process same event on derived data with Poisson-corrected multiplicity and multiplicity sets", false);
 
   using BinningTypeAOD = ColumnBinningPolicy<aod::collision::PosZ, aod::cent::CentRun2V0M>;
   void processMixedAOD(AodCollisions const& collisions, AodTracks const& tracks, aod::BCsWithTimestamps const&)
@@ -2393,7 +2439,7 @@ struct TwoParticleCorrelationsMpi {
   {
     auto getMultiplicity =
       [this](const auto& col) {
-        if constexpr (std::experimental::is_detected<HasMultSet, CollType>::value) {
+        if constexpr (std::experimental::is_detected<HasMultSet, decltype(col)>::value) {
           if (!passOutlier(col)) {
             return -1.0f;
           }
@@ -2475,7 +2521,13 @@ struct TwoParticleCorrelationsMpi {
   {
     processMixedDerivedT(collisions, tracks);
   }
-  PROCESS_SWITCH(TwoParticleCorrelationsMpi, processMixedDerivedCorrected, "Process mixed events on derived data with corrected multiplicity", false);
+  PROCESS_SWITCH(TwoParticleCorrelationsMpi, processMixedDerivedCorrected, "Process mixed events on derived data with sum-of-weights corrected multiplicity", false);
+
+  void processMixedDerivedPoisson(DerivedCollisionsPoisson const& collisions, DerivedTracks const& tracks)
+  {
+    processMixedDerivedT(collisions, tracks);
+  }
+  PROCESS_SWITCH(TwoParticleCorrelationsMpi, processMixedDerivedPoisson, "Process mixed events on derived data with Poisson-corrected multiplicity", false);
 
   void processMixedDerivedMultSet(DerivedCollisionsMultSet const& collisions, DerivedTracks const& tracks)
   {
@@ -2487,7 +2539,13 @@ struct TwoParticleCorrelationsMpi {
   {
     processMixedDerivedT(collisions, tracks);
   }
-  PROCESS_SWITCH(TwoParticleCorrelationsMpi, processMixedDerivedMultSetCorrected, "Process mixed events on derived data with corrected multiplicity and multiplicity sets", false);
+  PROCESS_SWITCH(TwoParticleCorrelationsMpi, processMixedDerivedMultSetCorrected, "Process mixed events on derived data with sum-of-weights corrected multiplicity and multiplicity sets", false);
+
+  void processMixedDerivedMultSetPoisson(DerivedCollisionsMultSetPoisson const& collisions, DerivedTracks const& tracks)
+  {
+    processMixedDerivedT(collisions, tracks);
+  }
+  PROCESS_SWITCH(TwoParticleCorrelationsMpi, processMixedDerivedMultSetPoisson, "Process mixed events on derived data with Poisson-corrected multiplicity and multiplicity sets", false);
 
   template <class McCollision, class Particles1, class Particles2, class Collisions>
   void processMCSameDerivedT(McCollision const& mcCollision, Particles1 const& mcParticles1, Particles2 const& mcParticles2, Collisions const& collisions)
@@ -2515,7 +2573,7 @@ struct TwoParticleCorrelationsMpi {
                                            ? getTrueNMPIUserAxisValue(multiplicity, mcCollision.nMPI())
                                            : -1.0;
 
-    if (!(doprocessMCSameDerived || doprocessMCDetectorClosure || doprocessSameDerived || doprocessSameDerivedCorrected || doprocessSameDerivedMultSet || doprocessSameDerivedMultSetCorrected)) {
+    if (!hasReconstructedSame()) {
       if constexpr (std::experimental::is_detected<HasDecay, typename Particles1::iterator>::value) {
         fillQA(mcCollision, multiplicity, mcCollision.posZ(), mcParticles1, mcParticles2);
       } else {
@@ -2585,10 +2643,11 @@ struct TwoParticleCorrelationsMpi {
   }
   PROCESS_SWITCH(TwoParticleCorrelationsMpi, processMCSameDerived, "Process generated and reconstructed MC same events on derived data and validate against HepMC N MPI", false);
 
-  void processMCDetectorClosure(soa::Filtered<aod::CFMcCollisionsWithExtra>::iterator const& mcCollision,
-                                soa::Filtered<aod::CFMcParticles> const& mcParticles,
-                                soa::SmallGroups<DerivedMCClosureCollisions> const& collisions,
-                                soa::Filtered<aod::CFTracks> const& tracks)
+  template <typename TCollisions>
+  void processMCDetectorClosureT(soa::Filtered<aod::CFMcCollisionsWithExtra>::iterator const& mcCollision,
+                                 soa::Filtered<aod::CFMcParticles> const& mcParticles,
+                                 TCollisions const& collisions,
+                                 soa::Filtered<aod::CFTracks> const& tracks)
   {
     registry.fill(HIST("detectorClosure/recoCollisionsPerMCCollision"), static_cast<float>(collisions.size()));
 
@@ -2625,20 +2684,37 @@ struct TwoParticleCorrelationsMpi {
       }
 
       const float rawMultiplicity = collision.multiplicity();
-      const float correctedMultiplicity = collision.multiplicityCorrected();
+      const float correctedMultiplicity = getAnalysisMultiplicity(collision);
       registry.fill(HIST("detectorClosure/rawMultiplicityVsTrue"), trueMultiplicity, rawMultiplicity);
       registry.fill(HIST("detectorClosure/correctedMultiplicityVsTrue"), trueMultiplicity, correctedMultiplicity);
       registry.fill(HIST("detectorClosure/profileCorrectedMultiplicityVsTrue"), trueMultiplicity, correctedMultiplicity);
       registry.fill(HIST("detectorClosure/profileTrueMultiplicityVsCorrected"), correctedMultiplicity, trueMultiplicity);
 
       auto collisionTracks = tracks.sliceBy(derivedTracksPerCollision, collision.globalIndex());
-      const DetectorClosureResponseCoordinates responseCoordinates{trueMultiplicity, rawMultiplicity, correctedMultiplicity};
+      const DetectorClosureResponseCoordinates responseCoordinates{.trueMultiplicity = trueMultiplicity, .rawMultiplicity = rawMultiplicity, .correctedMultiplicity = correctedMultiplicity};
       // Physics histograms use true multiplicity, while efficiency weights use
       // the reconstructed multiplicity coordinate for which the map was made.
       processSameDerivedT(collision, collisionTracks, collisionTracks, &trueNMPI, &trueMultiplicity, &rawMultiplicity, &responseCoordinates);
     }
   }
+
+  void processMCDetectorClosure(soa::Filtered<aod::CFMcCollisionsWithExtra>::iterator const& mcCollision,
+                                soa::Filtered<aod::CFMcParticles> const& mcParticles,
+                                soa::SmallGroups<DerivedMCClosureCollisions> const& collisions,
+                                soa::Filtered<aod::CFTracks> const& tracks)
+  {
+    processMCDetectorClosureT(mcCollision, mcParticles, collisions, tracks);
+  }
   PROCESS_SWITCH(TwoParticleCorrelationsMpi, processMCDetectorClosure, "Fill generated, raw reconstructed, and efficiency-corrected MC correlations versus true charged multiplicity", false);
+
+  void processMCDetectorClosurePoisson(soa::Filtered<aod::CFMcCollisionsWithExtra>::iterator const& mcCollision,
+                                       soa::Filtered<aod::CFMcParticles> const& mcParticles,
+                                       soa::SmallGroups<DerivedMCClosureCollisionsPoisson> const& collisions,
+                                       soa::Filtered<aod::CFTracks> const& tracks)
+  {
+    processMCDetectorClosureT(mcCollision, mcParticles, collisions, tracks);
+  }
+  PROCESS_SWITCH(TwoParticleCorrelationsMpi, processMCDetectorClosurePoisson, "Fill generated, raw reconstructed, and Poisson-corrected MC correlations versus true charged multiplicity", false);
 
   PresliceUnsorted<aod::CFCollisionsWithLabel> collisionPerMCCollision = aod::cfcollision::cfMcCollisionId;
   template <typename... ParticleTypes>

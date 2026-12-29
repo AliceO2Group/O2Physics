@@ -63,7 +63,9 @@ using namespace o2::analysis::femto;
 
 namespace o2::analysis::femto::rawinputs
 {
+// pp and light ions (OO, NeNe) use the same tables and estimators (centrality from FT0M), so light ions are processed as pp
 using Run3PpCollisions = o2::soa::Join<o2::aod::Collisions, o2::aod::EvSels, o2::aod::Mults, o2::aod::CentFT0Ms, o2::aod::CentFT0Cs, o2::aod::CentFT0As>;
+using Run3PpCollisionsWithEventShape = o2::soa::Join<Run3PpCollisions, o2::aod::QvectorFT0CVecs, o2::aod::QvectorFT0AVecs>;
 using Run3PpMcRecoCollisions = o2::soa::Join<Run3PpCollisions, o2::aod::McCollisionLabels>;
 using Run3PpMcGenCollisions = o2::soa::Join<o2::aod::McCollisions, o2::aod::MultsExtraMC, o2::aod::McCentFT0Ms>;
 
@@ -232,11 +234,12 @@ struct FemtoProducer {
     builders.xiBuilder.init(&hRegistry, confs.confXiBits, confs.confCascadeFilters, confs.confCascadeTables, context, builders.trackBuilder);
     builders.omegaBuilder.init(&hRegistry, confs.confOmegaBits, confs.confCascadeFilters, confs.confCascadeTables, context, builders.trackBuilder);
 
-    builders.mcBuilder.init(confs.confMc, confs.confMcTables, context);
+    builders.mcBuilder.init(confs.confMc, confs.confMcTables, context, pdgDb);
 
     // ---- guard: enabled tables vs. enabled process function ------------------
     if ((builders.xiBuilder.fillAnyTable() || builders.omegaBuilder.fillAnyTable()) &&
         (!doprocessTracksV0sCascadesRun3pp && !doprocessTracksV0sCascadesRun3PbPb &&
+         !doprocessTracksV0sCascadesRun3ppWithEventShape &&
          !doprocessTracksV0sCascadesRun3PbPbWithEventShape &&
          !doprocessTracksV0sCascadesPhotonsRun3PbPbWithEventShape &&
          !doprocessTracksV0sCascadesKinksRun3pp && !doprocessTracksV0sCascadesKinksPhotonsRun3pp && !doprocessTracksV0sCascadesKinksPhotonsSigmaPlusPcmsRun3pp &&
@@ -247,6 +250,7 @@ struct FemtoProducer {
     if ((builders.lambdaBuilder.fillAnyTable() || builders.antilambdaBuilder.fillAnyTable() || builders.k0shortBuilder.fillAnyTable()) &&
         (!doprocessTracksV0sCascadesRun3pp && !doprocessTracksV0sCascadesRun3PbPb &&
          !doprocessTracksV0sRun3pp && !doprocessTracksV0sCascadesKinksRun3pp && !doprocessTracksV0sCascadesKinksPhotonsRun3pp && !doprocessTracksV0sCascadesKinksPhotonsSigmaPlusPcmsRun3pp &&
+         !doprocessTracksV0sCascadesRun3ppWithEventShape &&
          !doprocessTracksV0sCascadesRun3PbPbWithEventShape && !doprocessTracksV0sCascadesPhotonsRun3PbPbWithEventShape &&
          !doprocessTracksV0sRun3ppMc && !doprocessTracksV0sRun3PbPb && !doprocessTracksV0sRun3PbPbMc &&
          !doprocessTracksV0sCascadesRun3ppMc && !doprocessTracksV0sCascadesRun3PbPbMc &&
@@ -280,6 +284,13 @@ struct FemtoProducer {
         (!doprocessTracksLcsRun3pp && !doprocessTracksLcsRun3PbPb &&
          !doprocessTracksLcsRun3ppMc && !doprocessTracksLcsRun3PbPbMc)) {
       LOG(fatal) << "At least one lc table is enabled, but wrong process function is enabled. Breaking...";
+    }
+    if ((builders.collisionBuilder.producingShapes() || builders.collisionBuilder.producingLiteShapes()) &&
+        (!doprocessTracksRun3PbPbWithEventShape &&
+         !doprocessTracksV0sCascadesRun3ppWithEventShape &&
+         !doprocessTracksV0sCascadesRun3PbPbWithEventShape &&
+         !doprocessTracksV0sCascadesPhotonsRun3PbPbWithEventShape)) {
+      LOG(fatal) << "At least one event shape table is enabled, but no process function with event shape information is enabled. Breaking...";
     }
     if (builders.mcBuilder.fillAnyTable() &&
         (!doprocessTracksRun3ppMc && !doprocessTracksRun3PbPbMc &&
@@ -368,6 +379,7 @@ struct FemtoProducer {
       static_cast<int>(doprocessTracksV0sRun3PbPb) +
       static_cast<int>(doprocessTracksV0sCascadesRun3pp) +
       static_cast<int>(doprocessTracksV0sCascadesRun3PbPb) +
+      static_cast<int>(doprocessTracksV0sCascadesRun3ppWithEventShape) +
       static_cast<int>(doprocessTracksV0sCascadesRun3PbPbWithEventShape) +
       static_cast<int>(doprocessTracksV0sCascadesPhotonsRun3PbPbWithEventShape) +
       static_cast<int>(doprocessTracksKinksRun3pp) +
@@ -586,7 +598,6 @@ struct FemtoProducer {
                                               o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
       processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
     }
-    builders.mcBuilder.flushMcParticles(products.mcProducts);
     builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksRun3pp, "Provide tracks", true);
@@ -762,6 +773,30 @@ struct FemtoProducer {
     builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
   }
   PROCESS_SWITCH(FemtoProducer, processTracksV0sCascadesRun3PbPb, "Provide tracks, v0s and cascades in PbPb collisions", false);
+
+  void processTracksV0sCascadesRun3ppWithEventShape(rawinputs::Run3PpCollisionsWithEventShape const& cols,
+                                                    o2::aod::BCsWithTimestamps const& bcs,
+                                                    rawinputs::Run3FullPidTracks const& tracks,
+                                                    rawinputs::Run3Vzeros const& v0s,
+                                                    rawinputs::Run3Cascades const& cascades)
+  {
+    builders.trackBuilder.reset(tracks);
+    for (auto const& col : cols) {
+      auto tracksThisCol = tracks.sliceBy(preslices.perColTracks, col.globalIndex());
+      if (!processCollisions<modes::System::kPP_Run3>(col, bcs, tracksThisCol)) {
+        continue;
+      }
+      auto tracksWithItsPid = o2::soa::Attach<rawinputs::Run3FullPidTracks, o2::aod::pidits::ITSNSigmaEl, o2::aod::pidits::ITSNSigmaPi, o2::aod::pidits::ITSNSigmaKa,
+                                              o2::aod::pidits::ITSNSigmaPr, o2::aod::pidits::ITSNSigmaDe, o2::aod::pidits::ITSNSigmaTr, o2::aod::pidits::ITSNSigmaHe>(tracksThisCol);
+      processTracks<modes::System::kPP_Run3>(col, tracksWithItsPid);
+      auto v0sThisCol = v0s.sliceBy(preslices.perColV0s, col.globalIndex());
+      processV0s<modes::System::kPP_Run3>(col, tracksThisCol, v0sThisCol);
+      auto cascadesThisCol = cascades.sliceBy(preslices.perColCascades, col.globalIndex());
+      processCascades<modes::System::kPP_Run3>(col, tracksThisCol, cascadesThisCol);
+    }
+    builders.trackBuilder.flushDaughters(products.trackBuilderProducts);
+  }
+  PROCESS_SWITCH(FemtoProducer, processTracksV0sCascadesRun3ppWithEventShape, "Provide tracks, v0s and cascades in pp (and light ion) collisions with event shape information", false);
 
   void processTracksV0sCascadesRun3PbPbWithEventShape(rawinputs::Run3PbPbCollisionsWithEventShape const& cols,
                                                       o2::aod::BCsWithTimestamps const& bcs,

@@ -228,10 +228,10 @@ struct QaDcaMc {
   }
 
   // Selection cuts defined from the binning
-  double ptMin, ptMax;
-  double etaMin, etaMax;
-  double phiMin, phiMax;
-  double yMin, yMax;
+  double ptMin{}, ptMax{};
+  double etaMin{}, etaMax{};
+  double phiMin{}, phiMax{};
+  double yMin{}, yMax{};
 
   void init(InitContext&)
   {

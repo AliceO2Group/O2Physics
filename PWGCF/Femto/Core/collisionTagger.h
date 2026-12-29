@@ -854,7 +854,7 @@ inline std::vector<TaggedRole> discoverTaggedRoles(o2::framework::RunningWorkflo
       // not covered by the plain prefix.
       if (hasAnyEnabledOptionStartingWith(device, "processMixedEventWithTagging") ||
           hasAnyEnabledOptionStartingWith(device, "processMixedEventMcWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::TrackTrackPair), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::TrackTrackPair), .bit = counter++});
       }
     } else if (device.name.find(devicename::FemtoPairTrackV0) != std::string::npos) {
       // Each species gates independently on its own *MixedEventWithTagging* switch family --
@@ -865,11 +865,11 @@ inline std::vector<TaggedRole> discoverTaggedRoles(o2::framework::RunningWorkflo
       // variant is checked separately, same reason as above.
       if (hasAnyEnabledOptionStartingWith(device, "processLambdaMixedEventWithTagging") ||
           hasAnyEnabledOptionStartingWith(device, "processLambdaMixedEventMcWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::TrackLambdaPair), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::TrackLambdaPair), .bit = counter++});
       }
       if (hasAnyEnabledOptionStartingWith(device, "processK0shortMixedEventWithTagging") ||
           hasAnyEnabledOptionStartingWith(device, "processK0shortMixedEventMcWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::TrackK0shortPair), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::TrackK0shortPair), .bit = counter++});
       }
     } else if (device.name.find(devicename::FemtoPairTrackCascade) != std::string::npos) {
       // Xi and Omega are mutually exclusive on a single instance (the task itself fatals if
@@ -877,28 +877,28 @@ inline std::vector<TaggedRole> discoverTaggedRoles(o2::framework::RunningWorkflo
       // here. The Mc-tagged variant is checked separately, same reason as above.
       if (hasAnyEnabledOptionStartingWith(device, "processXiMixedEventWithTagging") ||
           hasAnyEnabledOptionStartingWith(device, "processXiMixedEventMcWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::TrackXiPair), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::TrackXiPair), .bit = counter++});
       }
       if (hasAnyEnabledOptionStartingWith(device, "processOmegaMixedEventWithTagging") ||
           hasAnyEnabledOptionStartingWith(device, "processOmegaMixedEventMcWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::TrackOmegaPair), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::TrackOmegaPair), .bit = counter++});
       }
     } else if (device.name.find(devicename::FemtoPairTrackKink) != std::string::npos) {
       if (hasAnyEnabledOptionStartingWith(device, "processSigmaMixedEventWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::TrackSigmaPair), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::TrackSigmaPair), .bit = counter++});
       }
       if (hasAnyEnabledOptionStartingWith(device, "processSigmaPlusMixedEventWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::TrackSigmaPlusPair), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::TrackSigmaPlusPair), .bit = counter++});
       }
       if (hasAnyEnabledOptionStartingWith(device, "processSigmaPlusPcmMixedEventWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::TrackSigmaPlusPcmPair), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::TrackSigmaPlusPcmPair), .bit = counter++});
       }
     } else if (device.name.find(devicename::FemtoPairTrackCharmHadron) != std::string::npos) {
       if (hasAnyEnabledOptionStartingWith(device, "processD0MixedEventWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::TrackD0Pair), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::TrackD0Pair), .bit = counter++});
       }
       if (hasAnyEnabledOptionStartingWith(device, "processLcMixedEventWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::TrackLcPair), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::TrackLcPair), .bit = counter++});
       }
     } else if (device.name.find(devicename::FemtoPairV0V0) != std::string::npos) {
       // Lambda-lambda, k0short-k0short and lambda-k0short are mutually exclusive on a single
@@ -907,80 +907,80 @@ inline std::vector<TaggedRole> discoverTaggedRoles(o2::framework::RunningWorkflo
       // separately, same reason as for FemtoPairTrackTrack above.
       if (hasAnyEnabledOptionStartingWith(device, "processLambdaLambdaMixedEventWithTagging") ||
           hasAnyEnabledOptionStartingWith(device, "processLambdaLambdaMixedEventMcWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::LambdaLambdaPair), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::LambdaLambdaPair), .bit = counter++});
       }
       if (hasAnyEnabledOptionStartingWith(device, "processK0shortK0shortMixedEventWithTagging") ||
           hasAnyEnabledOptionStartingWith(device, "processK0shortK0shortMixedEventMcWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::K0shortK0shortPair), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::K0shortK0shortPair), .bit = counter++});
       }
       if (hasAnyEnabledOptionStartingWith(device, "processLambdaK0shortMixedEventWithTagging") ||
           hasAnyEnabledOptionStartingWith(device, "processLambdaK0shortMixedEventMcWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::LambdaK0shortPair), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::LambdaK0shortPair), .bit = counter++});
       }
     } else if (device.name.find(devicename::FemtoPairD0D0) != std::string::npos) {
       // Only one pair type possible per instance (sign on D0Selection1/2 picks the hypothesis), so
       // this task's WithTagging process function is just "processMixedEventWithTagging", same local
       // name as femtoPairTrackTrack.cxx's -- fine since option names are scoped per-device.
       if (hasAnyEnabledOptionStartingWith(device, "processMixedEventWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::D0D0Pair), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::D0D0Pair), .bit = counter++});
       }
     } else if (device.name.find(devicename::FemtoPairTrackTwoTrackResonance) != std::string::npos) {
       // Phi, Kstar0 and Rho0 are mutually exclusive on a single instance (the task itself fatals
       // if more than one is enabled), but gating independently costs nothing here either.
       if (hasAnyEnabledOptionStartingWith(device, "processPhiMixedEventWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::TrackPhiPair), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::TrackPhiPair), .bit = counter++});
       }
       if (hasAnyEnabledOptionStartingWith(device, "processKstar0MixedEventWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::TrackKstar0Pair), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::TrackKstar0Pair), .bit = counter++});
       }
       if (hasAnyEnabledOptionStartingWith(device, "processRho0MixedEventWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::TrackRho0Pair), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::TrackRho0Pair), .bit = counter++});
       }
     } else if (device.name.find(devicename::FemtoPairTrackTwoPhotonResonance) != std::string::npos) {
       // Pi0 and Eta are mutually exclusive on a single instance, same as above.
       if (hasAnyEnabledOptionStartingWith(device, "processPi0MixedEventWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::TrackPi0Pair), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::TrackPi0Pair), .bit = counter++});
       }
       if (hasAnyEnabledOptionStartingWith(device, "processEtaMixedEventWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::TrackEtaPair), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::TrackEtaPair), .bit = counter++});
       }
     } else if (device.name.find(devicename::FemtoPairV0TwoTrackResonance) != std::string::npos) {
       // All six v0 x resonance combinations are mutually exclusive on a single instance (the task
       // itself fatals if more than one is enabled), same as above.
       if (hasAnyEnabledOptionStartingWith(device, "processLambdaPhiMixedEventWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::LambdaPhiPair), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::LambdaPhiPair), .bit = counter++});
       }
       if (hasAnyEnabledOptionStartingWith(device, "processLambdaKstar0MixedEventWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::LambdaKstar0Pair), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::LambdaKstar0Pair), .bit = counter++});
       }
       if (hasAnyEnabledOptionStartingWith(device, "processLambdaRho0MixedEventWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::LambdaRho0Pair), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::LambdaRho0Pair), .bit = counter++});
       }
       if (hasAnyEnabledOptionStartingWith(device, "processK0shortPhiMixedEventWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::K0shortPhiPair), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::K0shortPhiPair), .bit = counter++});
       }
       if (hasAnyEnabledOptionStartingWith(device, "processK0shortKstar0MixedEventWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::K0shortKstar0Pair), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::K0shortKstar0Pair), .bit = counter++});
       }
       if (hasAnyEnabledOptionStartingWith(device, "processK0shortRho0MixedEventWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::K0shortRho0Pair), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::K0shortRho0Pair), .bit = counter++});
       }
     } else if (device.name.find(devicename::FemtoTripletTrackTrackTrack) != std::string::npos) {
       if (hasAnyEnabledOptionStartingWith(device, "processMixedEventWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::TrackTrackTrackTriplet), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::TrackTrackTrackTriplet), .bit = counter++});
       }
     } else if (device.name.find(devicename::FemtoTripletTrackTrackV0) != std::string::npos) {
       if (hasAnyEnabledOptionStartingWith(device, "processMixedEventWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::TrackTrackLambdaTriplet), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::TrackTrackLambdaTriplet), .bit = counter++});
       }
     } else if (device.name.find(devicename::FemtoTripletTrackTrackCascade) != std::string::npos) {
       // Xi and Omega are mutually exclusive on a single instance (the task itself fatals if both
       // are enabled), but gating independently costs nothing here either.
       if (hasAnyEnabledOptionStartingWith(device, "processXiMixedEventWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::TrackTrackXiTriplet), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::TrackTrackXiTriplet), .bit = counter++});
       }
       if (hasAnyEnabledOptionStartingWith(device, "processOmegaMixedEventWithTagging")) {
-        roles.push_back({device.name, static_cast<char const*>(role::TrackTrackOmegaTriplet), counter++});
+        roles.push_back({.deviceName = device.name, .role = static_cast<char const*>(role::TrackTrackOmegaTriplet), .bit = counter++});
       }
     }
     // TODO: add the remaining triplet task types (mc-particle triplets, ...), following the same

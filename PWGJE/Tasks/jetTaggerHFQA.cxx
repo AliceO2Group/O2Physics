@@ -523,7 +523,7 @@ struct JetTaggerHFQA {
       registry.fill(HIST("h3_jet_pt_track_pt_track_phi"), jet.pt(), track.pt(), track.phi());
       int geoSign = jettaggingutilities::getGeoSign(jet, track);
       if (fillIPxy) {
-        float varImpXY, varSignImpXY, varImpXYSig, varSignImpXYSig;
+        float varImpXY = NAN, varSignImpXY = NAN, varImpXYSig = NAN, varSignImpXYSig = NAN;
         varImpXY = track.dcaXY() * jettaggingutilities::cmTomum;
         varSignImpXY = geoSign * std::abs(track.dcaXY()) * jettaggingutilities::cmTomum;
         varImpXYSig = track.dcaXY() / track.sigmadcaXY();
@@ -535,7 +535,7 @@ struct JetTaggerHFQA {
         vecSignImpXYSig.push_back({varSignImpXYSig, track.pt()});
       }
       if (fillIPz) {
-        float varImpZ, varSignImpZ, varImpZSig, varSignImpZSig;
+        float varImpZ = NAN, varSignImpZ = NAN, varImpZSig = NAN, varSignImpZSig = NAN;
         varImpZ = track.dcaZ() * jettaggingutilities::cmTomum;
         varSignImpZ = geoSign * std::abs(track.dcaZ()) * jettaggingutilities::cmTomum;
         varImpZSig = track.dcaZ() / track.sigmadcaZ();
@@ -547,7 +547,7 @@ struct JetTaggerHFQA {
         vecSignImpZSig.push_back({varSignImpZSig, track.pt()});
       }
       if (fillIPxyz) {
-        float varImpXYZ, varSignImpXYZ, varImpXYZSig, varSignImpXYZSig;
+        float varImpXYZ = NAN, varSignImpXYZ = NAN, varImpXYZSig = NAN, varSignImpXYZSig = NAN;
         varImpXYZ = track.dcaXYZ() * jettaggingutilities::cmTomum;
         varSignImpXYZ = geoSign * std::abs(track.dcaXYZ()) * jettaggingutilities::cmTomum;
         varImpXYZSig = track.dcaXYZ() / track.sigmadcaXYZ();
@@ -655,7 +655,7 @@ struct JetTaggerHFQA {
       registry.fill(HIST("h3_jet_pt_track_phi_flavour"), mcdjet.pt(), track.phi(), jetflavour, eventWeight);
       int geoSign = jettaggingutilities::getGeoSign(mcdjet, track);
       if (fillIPxy) {
-        float varImpXY, varSignImpXY, varImpXYSig, varSignImpXYSig;
+        float varImpXY = NAN, varSignImpXY = NAN, varImpXYSig = NAN, varSignImpXYSig = NAN;
         varImpXY = track.dcaXY() * jettaggingutilities::cmTomum;
         float varSigmaImpXY = track.dcaXY() * jettaggingutilities::cmTomum;
         varSignImpXY = geoSign * std::abs(track.dcaXY()) * jettaggingutilities::cmTomum;
@@ -677,7 +677,7 @@ struct JetTaggerHFQA {
         vecSignImpXYSigTC.push_back({varSignImpXYSig, track.pt()});
       }
       if (fillIPz) {
-        float varImpZ, varSignImpZ, varImpZSig, varSignImpZSig;
+        float varImpZ = NAN, varSignImpZ = NAN, varImpZSig = NAN, varSignImpZSig = NAN;
         varImpZ = track.dcaZ() * jettaggingutilities::cmTomum;
         varSignImpZ = geoSign * std::abs(track.dcaZ()) * jettaggingutilities::cmTomum;
         varImpZSig = track.dcaZ() / track.sigmadcaZ();
@@ -697,7 +697,7 @@ struct JetTaggerHFQA {
         vecSignImpZSigTC.push_back({varSignImpZSig, track.pt()});
       }
       if (fillIPxyz) {
-        float varImpXYZ, varSignImpXYZ, varImpXYZSig, varSignImpXYZSig;
+        float varImpXYZ = NAN, varSignImpXYZ = NAN, varImpXYZSig = NAN, varSignImpXYZSig = NAN;
         float dcaXYZ = track.dcaXYZ();
         float sigmadcaXYZ = track.sigmadcaXYZ();
         varImpXYZ = dcaXYZ * jettaggingutilities::cmTomum;
@@ -962,7 +962,7 @@ struct JetTaggerHFQA {
       if (!jetderiveddatautilities::selectTrack(track, trackSelection)) {
         continue;
       }
-      float varImpXY, varImpXYSig, varImpZ, varImpZSig, varImpXYZ, varImpXYZSig;
+      float varImpXY = NAN, varImpXYSig = NAN, varImpZ = NAN, varImpZSig = NAN, varImpXYZ = NAN, varImpXYZSig = NAN;
       varImpXY = track.dcaXY() * jettaggingutilities::cmTomum;
       varImpXYSig = track.dcaXY() / track.sigmadcaXY();
       varImpZ = track.dcaZ() * jettaggingutilities::cmTomum;

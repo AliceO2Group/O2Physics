@@ -39,6 +39,7 @@
 #include <numbers>
 #include <string>
 #include <utility>
+#include <vector>
 
 using namespace o2;
 using namespace o2::aod;
@@ -67,6 +68,7 @@ struct TaskFlowReso {
   Configurable<bool> saveEpResoHisto{"saveEpResoHisto", true, "Flag to save event plane resolution histogram"};
   Configurable<bool> saveSPResoHist{"saveSPResoHist", true, "Flag to save scalar product resolution histogram"};
   Configurable<float> cfgMaxQVector{"cfgMaxQVector", 999999999.f, "Maximum allowed absolute QVector value."};
+  Configurable<std::vector<int>> cfgQvecDetectorsToCheck{"cfgQvecDetectorsToCheck", {}, "Detectors whose Q vectors must be valid for the event to be accepted (FT0M: 0, FT0A: 1, FT0C: 2, TPC Pos: 3, TPC Neg: 4, TPC Tot: 5, FV0A: 6). Empty: qvecDetector, qvecSubADetector and qvecSubBDetector"};
 
   // configurable axis
   ConfigurableAxis thnConfigAxisCent{"thnConfigAxisCent", {20, 0., 100.}, "centrality axis for the current event"};
@@ -120,7 +122,11 @@ struct TaskFlowReso {
     fEMEventCut.SetRequireGoodQvec(true);
     fEMEventCut.SetQvecHarmonic(harmonic);
     fEMEventCut.SetMaxQvec(cfgMaxQVector);
-    fEMEventCut.SetQvecDetectors({qvecDetector.value, qvecSubADetector.value, qvecSubBDetector.value});
+    if (cfgQvecDetectorsToCheck.value.empty()) {
+      fEMEventCut.SetQvecDetectors({qvecDetector.value, qvecSubADetector.value, qvecSubBDetector.value});
+    } else {
+      fEMEventCut.SetQvecDetectors(cfgQvecDetectorsToCheck.value);
+    }
   }
 
   void init(InitContext&)

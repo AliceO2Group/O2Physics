@@ -176,7 +176,7 @@ struct prefilterDielectron {
     // Configurable<bool> enableOptimizations{"enableOptimizations", false, "Enables the ONNX extended model-optimization: sessionOptions.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_EXTENDED)"};
   } dielectroncuts;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   int mRunNumber{0};
   float d_bz{0};
   o2::base::Propagator::MatCorrType matCorr = o2::base::Propagator::MatCorrType::USEMatCorrNONE;
@@ -226,7 +226,7 @@ struct prefilterDielectron {
     mRunNumber = collision.runNumber();
   }
 
-  ~prefilterDielectron() {}
+  ~prefilterDielectron() = default;
 
   void addhistograms()
   {

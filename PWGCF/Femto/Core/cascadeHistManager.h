@@ -110,9 +110,9 @@ struct ConfCascadeBinning : o2::framework::ConfigurableGroup {
   o2::framework::ConfigurableAxis fractionCpa{"fractionCpa", {{100, 0.95, 1}}, "Cosine of pointing angle (fraction estimation)"};
 };
 
-constexpr const char PrefixXiBinning[] = "XiBinning";
+inline constexpr const char PrefixXiBinning[] = "XiBinning";
 using ConfXiBinning = ConfCascadeBinning<PrefixXiBinning>;
-constexpr const char PrefixOmegaBinning[] = "OmegaBinning";
+inline constexpr const char PrefixOmegaBinning[] = "OmegaBinning";
 using ConfOmegaBinning = ConfCascadeBinning<PrefixOmegaBinning>;
 
 template <auto& Prefix>
@@ -135,10 +135,10 @@ struct ConfCascadeQaBinning : o2::framework::ConfigurableGroup {
   o2::framework::ConfigurableAxis strangeTof{"strangeTof", {{500, -5, 5}}, "Strangeness TOF vs TOF Nsigma for bachelor/daughters"};
 };
 
-constexpr const char PrefixXiQaBinning[] = "XiQaBinning";
+inline constexpr const char PrefixXiQaBinning[] = "XiQaBinning";
 using ConfXiQaBinning = ConfCascadeQaBinning<PrefixXiQaBinning>;
 
-constexpr const char PrefixOmegaQaBinning[] = "OmegaQaBinning";
+inline constexpr const char PrefixOmegaQaBinning[] = "OmegaQaBinning";
 using ConfOmegaQaBinning = ConfCascadeQaBinning<PrefixOmegaQaBinning>;
 
 // must be in sync with enum TrackVariables
@@ -289,14 +289,14 @@ std::map<CascadeHist, std::vector<o2::framework::AxisSpec>> makeCascadeMcQaHistS
 #undef CASCADE_HIST_QA_MAP
 #undef CASCADE_HIST_FITVARS_MC_MAP
 
-constexpr char PrefixXiQa[] = "XiQA/";
-constexpr char PrefixXiSe[] = "Xi/SE/";
-constexpr char PrefixXiMe[] = "Xi/ME/";
-constexpr char PrefixOmegaQa[] = "OmegaQa/";
-constexpr char PrefixOmegaSe[] = "Omega/SE/";
-constexpr char PrefixOmegaMe[] = "Omega/ME/";
+inline constexpr char PrefixXiQa[] = "XiQA/";
+inline constexpr char PrefixXiSe[] = "Xi/SE/";
+inline constexpr char PrefixXiMe[] = "Xi/ME/";
+inline constexpr char PrefixOmegaQa[] = "OmegaQa/";
+inline constexpr char PrefixOmegaSe[] = "Omega/SE/";
+inline constexpr char PrefixOmegaMe[] = "Omega/ME/";
 
-constexpr char PrefixLambdaCascade[] = "LambdaCascadeQa/";
+inline constexpr char PrefixLambdaCascade[] = "LambdaCascadeQa/";
 
 constexpr std::string_view AnalysisDir = "Analysis/";
 constexpr std::string_view QaDir = "QA/";
@@ -432,7 +432,7 @@ class CascadeHistManager
   void fillDaughters(T1 const& cascadeCandidate, T2 const& daughters, Ts const&... mc)
   {
     // in mc processing (mc = col, mcParticles) the daughters are also compared to their expected pdg code
-    auto fillDaughter = [&](auto& manager, decaykinematics::PtEtaPhi const& kinematics, auto const& daughter, int expectedPdgCode) {
+    auto fillDaughter = [&](auto& manager, decaykinematics::PtEtaPhi const& kinematics, auto const& daughter, [[maybe_unused]] int expectedPdgCode) {
       if constexpr (sizeof...(Ts) == 0) {
         manager.template fill<mode>(kinematics.pt, kinematics.eta, kinematics.phi, daughter);
       } else {

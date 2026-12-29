@@ -70,7 +70,7 @@ struct doublephitable {
   Produces<aod::PhiTracks> phiTrack;
   Produces<aod::PhiPhiPairs> phiPhiPair;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdbApi;
 
   Zorro zorro;

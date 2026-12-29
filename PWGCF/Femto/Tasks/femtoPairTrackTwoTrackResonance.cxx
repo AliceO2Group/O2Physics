@@ -86,9 +86,9 @@ struct FemtoPairTrackTwoTrackResonance {
   // opt-in, only needed by the processXxxMixedEventWithTagging functions below -- three separate
   // instances since Phi/Kstar0/Rho0 are mutually exclusive on one instance, but tagged
   // independently (see init()).
-  collisiontagger::ConfTagging<collisiontagger::role::TrackPhiPair> confTaggingPhi;
-  collisiontagger::ConfTagging<collisiontagger::role::TrackKstar0Pair> confTaggingKstar0;
-  collisiontagger::ConfTagging<collisiontagger::role::TrackRho0Pair> confTaggingRho0;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackPhiPair)> confTaggingPhi;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackKstar0Pair)> confTaggingKstar0;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackRho0Pair)> confTaggingRho0;
 
   // setup tracks
   trackbuilder::ConfTrackSelection1 trackSelection;
@@ -221,7 +221,7 @@ struct FemtoPairTrackTwoTrackResonance {
           LOG(fatal) << "processPhiMixedEventWithTagging is enabled, but no femto-collision-tagger device "
                      << "(with processTrackTwoTrackResonance enabled) tagging this device (" << ownDevice.name << ") was found in this workflow.";
         }
-        confTaggingPhi.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << bit;
+        confTaggingPhi.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << static_cast<unsigned>(bit);
         LOG(info) << "Collision tagger bit for " << ownDevice.name << " (Phi): " << bit;
       }
       if (doprocessKstar0MixedEventWithTagging) {
@@ -230,7 +230,7 @@ struct FemtoPairTrackTwoTrackResonance {
           LOG(fatal) << "processKstar0MixedEventWithTagging is enabled, but no femto-collision-tagger device "
                      << "(with processTrackTwoTrackResonance enabled) tagging this device (" << ownDevice.name << ") was found in this workflow.";
         }
-        confTaggingKstar0.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << bit;
+        confTaggingKstar0.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << static_cast<unsigned>(bit);
         LOG(info) << "Collision tagger bit for " << ownDevice.name << " (Kstar0): " << bit;
       }
       if (doprocessRho0MixedEventWithTagging) {
@@ -239,7 +239,7 @@ struct FemtoPairTrackTwoTrackResonance {
           LOG(fatal) << "processRho0MixedEventWithTagging is enabled, but no femto-collision-tagger device "
                      << "(with processTrackTwoTrackResonance enabled) tagging this device (" << ownDevice.name << ") was found in this workflow.";
         }
-        confTaggingRho0.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << bit;
+        confTaggingRho0.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << static_cast<unsigned>(bit);
         LOG(info) << "Collision tagger bit for " << ownDevice.name << " (Rho0): " << bit;
       }
     }

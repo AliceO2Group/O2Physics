@@ -73,16 +73,16 @@ using MyEvents = aod::Collisions;
 
 struct mchAlignRecordTask {
 
-  Service<o2::ccdb::BasicCCDBManager> fCCDB;
-  parameters::GRPMagField* grpmag;
-  TGeoManager* geo;
+  Service<o2::ccdb::BasicCCDBManager> fCCDB{};
+  parameters::GRPMagField* grpmag{};
+  TGeoManager* geo{};
 
   mch::TrackFitter trackFitter;
-  mch::Aligner mAlign{};
+  mch::Aligner mAlign;
   double mImproveCutChi2{};
   Double_t weightRecord{1.0};
 
-  int fCurrentRun;
+  int fCurrentRun{};
 
   map<int, math_utils::Transform3D> transformOld;
   map<int, math_utils::Transform3D> transformNew;

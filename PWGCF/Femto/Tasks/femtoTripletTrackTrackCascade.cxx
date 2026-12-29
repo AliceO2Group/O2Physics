@@ -86,8 +86,8 @@ struct FemtoTripletTrackTrackCascade {
   // opt-in, only needed by the processXxxMixedEventWithTagging functions below -- two separate
   // instances since Xi and Omega are mutually exclusive on one instance, but tagged independently
   // (see init()).
-  collisiontagger::ConfTagging<collisiontagger::role::TrackTrackXiTriplet> confTaggingXi;
-  collisiontagger::ConfTagging<collisiontagger::role::TrackTrackOmegaTriplet> confTaggingOmega;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackTrackXiTriplet)> confTaggingXi;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackTrackOmegaTriplet)> confTaggingOmega;
 
   // setup tracks
   trackbuilder::ConfTrackSelection1 confTrackSelections1;
@@ -239,7 +239,7 @@ struct FemtoTripletTrackTrackCascade {
           LOG(fatal) << "processXiMixedEventWithTagging is enabled, but no femto-collision-tagger device "
                      << "(with processTripletTrackTrackCascade enabled) tagging this device (" << ownDevice.name << ") was found in this workflow.";
         }
-        confTaggingXi.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << bit;
+        confTaggingXi.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << static_cast<unsigned>(bit);
         LOG(info) << "Collision tagger bit for " << ownDevice.name << " (Xi): " << bit;
       }
       if (doprocessOmegaMixedEventWithTagging) {
@@ -248,7 +248,7 @@ struct FemtoTripletTrackTrackCascade {
           LOG(fatal) << "processOmegaMixedEventWithTagging is enabled, but no femto-collision-tagger device "
                      << "(with processTripletTrackTrackCascade enabled) tagging this device (" << ownDevice.name << ") was found in this workflow.";
         }
-        confTaggingOmega.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << bit;
+        confTaggingOmega.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << static_cast<unsigned>(bit);
         LOG(info) << "Collision tagger bit for " << ownDevice.name << " (Omega): " << bit;
       }
     }

@@ -37,7 +37,7 @@ using decaykinematics::Trajectory;
 inline Trajectory makeTrajectory(decaykinematics::Vec3 const& p, float chargeSign, float x0, float y0, float z0)
 {
   const auto kinematics = decaykinematics::toPtEtaPhi(p);
-  return Trajectory{chargeSign * kinematics.pt, kinematics.eta, kinematics.phi, x0, y0, z0};
+  return Trajectory{.signedPt = chargeSign * kinematics.pt, .eta = kinematics.eta, .phi = kinematics.phi, .x0 = x0, .y0 = y0, .z0 = z0};
 }
 
 /// trajectory of a primary track (starts at the primary vertex)

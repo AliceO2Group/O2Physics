@@ -91,7 +91,7 @@ struct nucleiFlowTree {
   Produces<o2::aod::NucleiTable> nucleiTable;
   Produces<o2::aod::NucleiTableMC> nucleiTableMC;
   Produces<o2::aod::NucleiTableFlow> nucleiTableFlow;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   Zorro zorro;
   OutputObj<ZorroSummary> zorroSummary{"zorroSummary"};
 
@@ -325,7 +325,7 @@ struct nucleiFlowTree {
       const int iC{track.sign() < 0};
 
       bool selectedTPC[5]{false}, goodToAnalyse{false};
-      std::array<float, 5> nSigmaTPC;
+      std::array<float, 5> nSigmaTPC{};
 
       for (int iS{0}; iS < nuclei::Species::kNspecies; ++iS) {
 
@@ -346,7 +346,7 @@ struct nucleiFlowTree {
       setTrackParCov(track, mTrackParCov);
       mTrackParCov.setPID(track.pidForTracking());
 
-      std::array<float, 2> dcaInfo;
+      std::array<float, 2> dcaInfo{};
       o2::base::Propagator::Instance()->propagateToDCA(collVtx, mTrackParCov, mBz, 2.f, static_cast<o2::base::Propagator::MatCorrType>(cfgMaterialCorrection.value), &dcaInfo);
 
       float beta{o2::pid::tof::Beta::GetBeta(track)};

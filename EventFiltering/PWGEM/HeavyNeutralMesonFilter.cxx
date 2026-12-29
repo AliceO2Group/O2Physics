@@ -194,7 +194,7 @@ struct HeavyNeutralMesonFilter {
   Preslice<aod::V0PhotonsKF> perCollisionPCM = aod::v0photonkf::collisionId;
   Preslice<aod::SkimEMCClusters> perCollisionEMC = aod::skimmedcluster::collisionId;
 
-  bool colContainsPCMOmega, colContainsEMCOmega, colContainsPCMEtaPrime, colContainsEMCEtaPrime = false;
+  bool colContainsPCMOmega{}, colContainsEMCOmega{}, colContainsPCMEtaPrime{}, colContainsEMCEtaPrime = false;
 
   template <typename T>
   bool isSelectedTrack(T const& track, hnmtrigger::TracksPID partSpecies)

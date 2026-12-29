@@ -229,6 +229,7 @@ struct OnTheFlyTracker {
     Configurable<bool> doXiQA{"doXiQA", false, "QA plots for when treating Xi"};
     Configurable<int> minStraTrackHits{"minStraTrackHits", 1, "if trackXi, set min strangeness tracking hits"};
     Configurable<int> doKinkReco{"doKinkReco", 0, "Flag for kink reco setting: 0 - disabled, 1 - complementary, 2 - only"};
+    Configurable<float> maxEtaDaughters{"maxEtaDaughters", 999.f, "max |eta| of Xi daughters (bachelor, pos, neg) to consider viable"};
   } cascadeDecaySettings;
 
   struct : ConfigurableGroup {
@@ -472,16 +473,22 @@ struct OnTheFlyTracker {
     if (!smearer->hasTable(pdg)) {
       return false;
     }
+    std::array<float, 3> productionPosition{};
+    productionTrack.getXYZGlo(productionPosition);
+    const float productionRadius = std::hypot(productionPosition[0], productionPosition[1]);
+    nHits = smearer->sampleNHits(track, pdg, dNdEta, productionRadius);
+
+    // The LUT supplies multiplicities only. Keep the geometric radii and use
+    // the crossing count for legacy tables and bins without hit statistics.
     const auto hits = fastTracker[icfg]->countSiliconLayerHits(productionTrack);
     if (hits.count < 0) {
       LOG(error) << "Failed to count secondary silicon hits for PDG " << pdg;
       return false;
     }
-    nHits = hits.count;
-    hitRadii = {hits.innerRadius, hits.outerRadius};
-    std::array<float, 3> productionPosition{};
-    productionTrack.getXYZGlo(productionPosition);
-    const float productionRadius = std::hypot(productionPosition[0], productionPosition[1]);
+    if (nHits < 0) {
+      nHits = hits.count;
+    }
+    hitRadii = nHits == 0 ? std::array{-1.f, -1.f} : std::array{hits.innerRadius, hits.outerRadius};
     return smearer->smearTrack(track, pdg, dNdEta, productionRadius, nHits, wasSmeared);
   }
 
@@ -1190,6 +1197,9 @@ struct OnTheFlyTracker {
       nHitsCascadeProngs[i] = 0;
       nSiliconHitsCascadeProngs[i] = 0;
       nTPCHitsCascadeProngs[i] = 0;
+      if (std::fabs(xiDaughterTrackParCovsPerfect[i].getEta()) > cascadeDecaySettings.maxEtaDaughters) {
+        continue;
+      }
       if (enableSecondarySmearing) {
         if (secondaryLutSettings.useSecondaryLUT) {
           xiDaughterTrackParCovsTracked[i] = xiDaughterTrackParCovsPerfect[i];
@@ -2187,11 +2197,11 @@ struct OnTheFlyTracker {
         continue;
       }
 
-      if ((std::fabs(mcParticle.eta()) > maxEta) || (mcParticle.pt() < minPt)) {
+      const bool isCascadeToDecay = (mcParticle.pdgCode() == kXiMinus) && cascadeDecaySettings.decayXi;
+      if (!isCascadeToDecay && ((std::fabs(mcParticle.eta()) > maxEta) || (mcParticle.pt() < minPt))) {
         continue;
       }
 
-      const bool isCascadeToDecay = (mcParticle.pdgCode() == kXiMinus) && cascadeDecaySettings.decayXi;
       const bool isV0ToDecay = std::find(V0PDGs.begin(), V0PDGs.end(), mcParticle.pdgCode()) != V0PDGs.end() && v0DecaySettings.decayV0;
       const bool longLivedToBeHandled = std::find(LongLivedHandledPDGs.begin(), LongLivedHandledPDGs.end(), std::abs(mcParticle.pdgCode())) != LongLivedHandledPDGs.end();
       const bool shortLivedToBeHandled = std::find(ShortLivedHandledPDGs.begin(), ShortLivedHandledPDGs.end(), std::abs(mcParticle.pdgCode())) != ShortLivedHandledPDGs.end();

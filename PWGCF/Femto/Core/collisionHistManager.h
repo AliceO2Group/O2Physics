@@ -73,9 +73,9 @@ constexpr std::string_view McDir = "MC/";
 // prefix the enclosing builder uses for its other managers -- keeps every collision histogram
 // under one shared "Collision/" directory regardless of which pair/triplet type produced it.
 // Standalone QA tasks have no SE/ME split, so they use PrefixQa directly.
-constexpr char PrefixQa[] = "Collision/";
-constexpr char PrefixSe[] = "Collision/SE/";
-constexpr char PrefixMe[] = "Collision/ME/";
+inline constexpr char PrefixQa[] = "Collision/";
+inline constexpr char PrefixSe[] = "Collision/SE/";
+inline constexpr char PrefixMe[] = "Collision/ME/";
 
 constexpr std::array<histmanager::HistInfo<ColHist>, kColHistLast> HistTable = {
   {

@@ -103,9 +103,9 @@ struct FemtoPairV0V0 {
   // opt-in, only needed by the processXxxMixedEventWithTagging functions below -- three separate
   // instances since lambda-lambda/k0short-k0short/lambda-k0short are mutually exclusive on one
   // instance, but tagged independently (see init()).
-  collisiontagger::ConfTagging<collisiontagger::role::LambdaLambdaPair> confTaggingLambdaLambda;
-  collisiontagger::ConfTagging<collisiontagger::role::K0shortK0shortPair> confTaggingK0shortK0short;
-  collisiontagger::ConfTagging<collisiontagger::role::LambdaK0shortPair> confTaggingLambdaK0short;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::LambdaLambdaPair)> confTaggingLambdaLambda;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::K0shortK0shortPair)> confTaggingK0shortK0short;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::LambdaK0shortPair)> confTaggingLambdaK0short;
 
   // setup for daughters
   // separate binning per v0 slot, so that e.g. lambda (proton/pion daughters) and
@@ -290,7 +290,7 @@ struct FemtoPairV0V0 {
           LOG(fatal) << "A processLambdaLambdaMixedEventWithTagging* function is enabled, but no femto-collision-tagger device "
                      << "(with processV0V0 enabled) tagging this device (" << ownDevice.name << ") was found in this workflow.";
         }
-        confTaggingLambdaLambda.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << bit;
+        confTaggingLambdaLambda.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << static_cast<unsigned>(bit);
         LOG(info) << "Collision tagger bit for " << ownDevice.name << " (LambdaLambda): " << bit;
       }
       if (doprocessK0shortK0shortMixedEventWithTagging || doprocessK0shortK0shortMixedEventMcWithTagging) {
@@ -299,7 +299,7 @@ struct FemtoPairV0V0 {
           LOG(fatal) << "A processK0shortK0shortMixedEventWithTagging* function is enabled, but no femto-collision-tagger device "
                      << "(with processV0V0 enabled) tagging this device (" << ownDevice.name << ") was found in this workflow.";
         }
-        confTaggingK0shortK0short.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << bit;
+        confTaggingK0shortK0short.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << static_cast<unsigned>(bit);
         LOG(info) << "Collision tagger bit for " << ownDevice.name << " (K0shortK0short): " << bit;
       }
       if (doprocessLambdaK0shortMixedEventWithTagging || doprocessLambdaK0shortMixedEventMcWithTagging) {
@@ -308,7 +308,7 @@ struct FemtoPairV0V0 {
           LOG(fatal) << "A processLambdaK0shortMixedEventWithTagging* function is enabled, but no femto-collision-tagger device "
                      << "(with processV0V0 enabled) tagging this device (" << ownDevice.name << ") was found in this workflow.";
         }
-        confTaggingLambdaK0short.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << bit;
+        confTaggingLambdaK0short.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << static_cast<unsigned>(bit);
         LOG(info) << "Collision tagger bit for " << ownDevice.name << " (LambdaK0short): " << bit;
       }
     }

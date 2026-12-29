@@ -51,8 +51,8 @@ struct ConfTwoPhotonResonanceFilters : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<float> massMin{"massMin", 0.f, "Minimum invariant mass for the resonance"};
   o2::framework::Configurable<float> massMax{"massMax", 1.f, "Maximum invariant mass for the resonance"};
 };
-constexpr const char PrefixPi0Filters[] = "Pi0Filters1";
-constexpr const char PrefixEtaFilters[] = "EtaFilters1";
+inline constexpr const char PrefixPi0Filters[] = "Pi0Filters1";
+inline constexpr const char PrefixEtaFilters[] = "EtaFilters1";
 
 using ConfPi0Filters = ConfTwoPhotonResonanceFilters<PrefixPi0Filters>;
 using ConfEtaFilters = ConfTwoPhotonResonanceFilters<PrefixEtaFilters>;

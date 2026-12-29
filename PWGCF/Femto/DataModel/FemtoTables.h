@@ -346,10 +346,10 @@ DECLARE_SOA_COLUMN(TpcInnerParam, tpcInnerParam, float);                     //!
 DECLARE_SOA_COLUMN(TpcNClsFound, tpcNClsFound, uint8_t);                     //! Number of Tpc clusters
 DECLARE_SOA_COLUMN(TpcNClsCrossedRows, tpcNClsCrossedRows, uint8_t);         //! Number of Tpc crossed rows
 DECLARE_SOA_DYNAMIC_COLUMN(TpcCrossedRowsOverFound, tpcCrossedRowsOverFound, //! Number of crossed rows over found Tpc clusters
-                           [](uint8_t tpcNClsFound, uint8_t tpcNClsCrossedRows) -> float { return static_cast<float>(tpcNClsCrossedRows) / static_cast<float>(tpcNClsFound); });
+                           [](uint8_t tpcNClsFound, uint8_t tpcNClsCrossedRows) -> float { return tpcNClsFound > 0 ? static_cast<float>(tpcNClsCrossedRows) / static_cast<float>(tpcNClsFound) : 0.f; });
 DECLARE_SOA_COLUMN(TpcNClsShared, tpcNClsShared, uint8_t);         //! Number of shared Tpc clusters
-DECLARE_SOA_DYNAMIC_COLUMN(TpcSharedOverFound, tpcSharedOverFound, //! Number of crossed rows over found Tpc clusters
-                           [](uint8_t tpcNclsFound, uint8_t tpcNClsShared) -> float { return static_cast<float>(tpcNClsShared) / static_cast<float>(tpcNclsFound); });
+DECLARE_SOA_DYNAMIC_COLUMN(TpcSharedOverFound, tpcSharedOverFound, //! Number of shared over found Tpc clusters
+                           [](uint8_t tpcNClsFound, uint8_t tpcNClsShared) -> float { return tpcNClsFound > 0 ? static_cast<float>(tpcNClsShared) / static_cast<float>(tpcNClsFound) : 0.f; });
 DECLARE_SOA_COLUMN(TpcChi2NCl, tpcChi2NCl, float); //! Tpc chi2
 
 // detector map and row type

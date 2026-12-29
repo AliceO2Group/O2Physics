@@ -89,9 +89,9 @@ struct FemtoPairTrackKink {
 
   // opt-in, only needed by the processXxxMixedEventWithTagging functions below -- three separate
   // instances since Sigma/SigmaPlus/SigmaPlusPcm are tagged independently (see init()).
-  collisiontagger::ConfTagging<collisiontagger::role::TrackSigmaPair> confTaggingSigma;
-  collisiontagger::ConfTagging<collisiontagger::role::TrackSigmaPlusPair> confTaggingSigmaPlus;
-  collisiontagger::ConfTagging<collisiontagger::role::TrackSigmaPlusPcmPair> confTaggingSigmaPlusPcm;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackSigmaPair)> confTaggingSigma;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackSigmaPlusPair)> confTaggingSigmaPlus;
+  collisiontagger::ConfTagging<static_cast<char const*>(collisiontagger::role::TrackSigmaPlusPcmPair)> confTaggingSigmaPlusPcm;
 
   // setup tracks
   trackbuilder::ConfTrackSelection1 confTrackSelection;
@@ -233,7 +233,7 @@ struct FemtoPairTrackKink {
           LOG(fatal) << "processSigmaMixedEventWithTagging is enabled, but no femto-collision-tagger device "
                      << "(with processTrackKink enabled) tagging this device (" << ownDevice.name << ") was found in this workflow.";
         }
-        confTaggingSigma.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << bit;
+        confTaggingSigma.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << static_cast<unsigned>(bit);
         LOG(info) << "Collision tagger bit for " << ownDevice.name << " (Sigma): " << bit;
       }
       if (doprocessSigmaPlusMixedEventWithTagging) {
@@ -242,7 +242,7 @@ struct FemtoPairTrackKink {
           LOG(fatal) << "processSigmaPlusMixedEventWithTagging is enabled, but no femto-collision-tagger device "
                      << "(with processTrackKink enabled) tagging this device (" << ownDevice.name << ") was found in this workflow.";
         }
-        confTaggingSigmaPlus.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << bit;
+        confTaggingSigmaPlus.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << static_cast<unsigned>(bit);
         LOG(info) << "Collision tagger bit for " << ownDevice.name << " (SigmaPlus): " << bit;
       }
       if (doprocessSigmaPlusPcmMixedEventWithTagging) {
@@ -251,7 +251,7 @@ struct FemtoPairTrackKink {
           LOG(fatal) << "processSigmaPlusPcmMixedEventWithTagging is enabled, but no femto-collision-tagger device "
                      << "(with processTrackSigmaPlusPcm enabled) tagging this device (" << ownDevice.name << ") was found in this workflow.";
         }
-        confTaggingSigmaPlusPcm.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << bit;
+        confTaggingSigmaPlusPcm.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << static_cast<unsigned>(bit);
         LOG(info) << "Collision tagger bit for " << ownDevice.name << " (SigmaPlusPcm): " << bit;
       }
     }

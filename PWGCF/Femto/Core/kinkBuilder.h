@@ -164,16 +164,16 @@ struct ConfSigmaPlusPcmSelection : o2::framework::ConfigurableGroup {
 
 #undef KINK_DEFAULT_SELECTIONS
 
-constexpr const char PrefixSigmaSelection1[] = "SigmaSelection1";
-constexpr const char PrefixSigmaSelection2[] = "SigmaSelection2";
+inline constexpr const char PrefixSigmaSelection1[] = "SigmaSelection1";
+inline constexpr const char PrefixSigmaSelection2[] = "SigmaSelection2";
 using ConfSigmaSelection1 = ConfSigmaSelection<PrefixSigmaSelection1>;
 using ConfSigmaSelection2 = ConfSigmaSelection<PrefixSigmaSelection2>;
-constexpr const char PrefixSigmaPlusSelection1[] = "SigmaPlusSelection1";
-constexpr const char PrefixSigmaPlusSelection2[] = "SigmaPlusSelection2";
+inline constexpr const char PrefixSigmaPlusSelection1[] = "SigmaPlusSelection1";
+inline constexpr const char PrefixSigmaPlusSelection2[] = "SigmaPlusSelection2";
 using ConfSigmaPlusSelection1 = ConfSigmaPlusSelection<PrefixSigmaPlusSelection1>;
 using ConfSigmaPlusSelection2 = ConfSigmaPlusSelection<PrefixSigmaPlusSelection2>;
-constexpr const char PrefixSigmaPlusPcmSelection1[] = "SigmaPlusPcmSelection1";
-constexpr const char PrefixSigmaPlusPcmSelection2[] = "SigmaPlusPcmSelection2";
+inline constexpr const char PrefixSigmaPlusPcmSelection1[] = "SigmaPlusPcmSelection1";
+inline constexpr const char PrefixSigmaPlusPcmSelection2[] = "SigmaPlusPcmSelection2";
 using ConfSigmaPlusPcmSelection1 = ConfSigmaPlusPcmSelection<PrefixSigmaPlusPcmSelection1>;
 using ConfSigmaPlusPcmSelection2 = ConfSigmaPlusPcmSelection<PrefixSigmaPlusPcmSelection2>;
 
@@ -205,9 +205,9 @@ enum KinkSeles {
   kKinkSelsMax
 };
 
-constexpr char SigmaSelHistName[] = "hSigmaSelection";
-constexpr char SigmaPlusSelHistName[] = "hSigmaPlusSelection";
-constexpr char SigmaPlusPcmSelHistName[] = "hSigmaPlusPcmSelection";
+inline constexpr char SigmaSelHistName[] = "hSigmaSelection";
+inline constexpr char SigmaPlusSelHistName[] = "hSigmaPlusSelection";
+inline constexpr char SigmaPlusPcmSelHistName[] = "hSigmaPlusPcmSelection";
 const char kinkSelsName[] = "Kink selection object";
 const std::unordered_map<KinkSeles, std::string> kinkSelectionNames = {
   {kKinkTopoDcaMax, "kinkTopoDcaMax"},
@@ -243,11 +243,11 @@ enum KinkFilters {
   kKinkFiltersMax
 };
 
-constexpr char SigmaFilterHistName[] = "hSigmaFilters";
-constexpr char SigmaPtRecalculationHistName[] = "hSigmaPtRecalculation";
-constexpr char SigmaPlusPtRecalculationHistName[] = "hSigmaPlusPtRecalculation";
-constexpr char SigmaPlusFilterHistName[] = "hSigmaPlusFilters";
-constexpr char SigmaPlusPcmFilterHistName[] = "hSigmaPlusPcmFilters";
+inline constexpr char SigmaFilterHistName[] = "hSigmaFilters";
+inline constexpr char SigmaPtRecalculationHistName[] = "hSigmaPtRecalculation";
+inline constexpr char SigmaPlusPtRecalculationHistName[] = "hSigmaPlusPtRecalculation";
+inline constexpr char SigmaPlusFilterHistName[] = "hSigmaPlusFilters";
+inline constexpr char SigmaPlusPcmFilterHistName[] = "hSigmaPlusPcmFilters";
 const std::unordered_map<KinkFilters, std::string> kinkFilterNames = {
   {kPtMin, "ptMin"},
   {kPtMax, "ptMax"},
@@ -748,11 +748,11 @@ class KinkBuilder
       return;
     }
     mKinkSelection.configure(registry, config, filter);
-    mKinkSelection.printSelections(kinkSelsName);
+    mKinkSelection.printSelections(static_cast<const char*>(kinkSelsName));
     if (mProduceDecays || mProduceLiteDecays) {
       // the decay tables are exact only if the pt of the mother could be recalculated with the decay kinematics
       mRegistry = registry;
-      const char* name = modes::isEqual(kinkType, modes::Kink::kSigma) ? SigmaPtRecalculationHistName : SigmaPlusPtRecalculationHistName;
+      const char* name = modes::isEqual(kinkType, modes::Kink::kSigma) ? static_cast<const char*>(SigmaPtRecalculationHistName) : static_cast<const char*>(SigmaPlusPtRecalculationHistName);
       auto hist = registry->add<TH1>(name, "pT recalculation of the kink mother;;Entries", o2::framework::HistType::kTH1F, {{2, -0.5, 1.5}});
       hist->GetXaxis()->SetBinLabel(1, "recalculated");
       hist->GetXaxis()->SetBinLabel(2, "original pT kept");
@@ -958,7 +958,7 @@ class KinkBuilder
 
   /// onNewDaughter: see TrackBuilder::getDaughterRow (writes the daughter label in mc processing)
   template <typename T1, typename T2, typename T3, typename F>
-  void fillDaughterRow(T1 const& daughter, T2& trackProducts, T3& trackBuilder, F&& onNewDaughter)
+  void fillDaughterRow(T1 const& daughter, T2& trackProducts, T3& trackBuilder, F const& onNewDaughter)
   {
     if (!mProduceDecays && !mProduceLiteDecays) {
       return;
@@ -1231,7 +1231,7 @@ class SigmaPlusPcmBuilder
       return;
     }
     mSigmaPlusPcmSelection.configure(registry, config, filter);
-    mSigmaPlusPcmSelection.printSelections(kinkSelsName);
+    mSigmaPlusPcmSelection.printSelections(static_cast<const char*>(kinkSelsName));
     LOG(info) << "Initialization done...";
   }
 

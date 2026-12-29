@@ -46,7 +46,7 @@ struct UDTutorial08 {
   // Create instance of the selector class which runs the gap selection algorithm
   SGSelector sgSelector;
   // Create instance of cut holder class to contain the user defined cuts
-  SGCutParHolder sgCuts = SGCutParHolder();
+  SGCutParHolder sgCuts;
 
   void init(o2::framework::InitContext&)
   {

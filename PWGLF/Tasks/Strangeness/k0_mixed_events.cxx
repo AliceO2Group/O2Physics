@@ -91,7 +91,7 @@ using MyFemtoPair = o2::aod::singletrackselector::FemtoPair<TrackTypePtr>;
 class ResoPair : public MyFemtoPair
 {
  public:
-  ResoPair() {}
+  ResoPair() = default;
   ResoPair(TrackTypePtr const& first, TrackTypePtr const& second) : MyFemtoPair(first, second)
   {
     setPair(first, second);
@@ -194,7 +194,7 @@ struct K0MixedEvents {
   ConfigurableAxis dcaXyBinning{"dcaXyBinning", {100, -1.f, 1.f}, "dcaXY binning (Nbins, lowlimit, uplimit)"};
   ConfigurableAxis multPercentileBinning{"multPercentileBinning", {VARIABLE_WIDTH, 0.0, 1.0, 5.0, 10.0, 15.0, 20.0, 30.0, 40.0, 50.0, 70.0, 100.0}, "Binning in multiplicity percentile"};
 
-  bool IsIdentical;
+  bool IsIdentical{};
 
   std::pair<int, std::vector<float>> TPCcuts_1;
   std::pair<int, std::vector<float>> TOFcuts_1;
@@ -314,7 +314,7 @@ struct K0MixedEvents {
 
   int mRunNumber = 0;
   float d_bz = 0.f;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   void initCCDB(aod::BCsWithTimestamps::iterator const& bc) // inspired by PWGLF/TableProducer/lambdakzerobuilder.cxx
   {
     if (mRunNumber == bc.runNumber()) {
@@ -910,7 +910,7 @@ struct K0MixedEvents {
   using RecoMCTracks = soa::Join<RecoTracks, aod::McTrackLabels>;
   using GenMCCollisions = soa::Join<aod::McCollisions, aod::McCentFT0Ms>;
 
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
   Preslice<aod::McParticles> perMCCol = aod::mcparticle::mcCollisionId;
   Preslice<RecoMCTracks> perCollision = aod::track::collisionId;
   SliceCache cache;
