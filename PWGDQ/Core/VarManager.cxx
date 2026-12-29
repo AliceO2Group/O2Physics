@@ -219,12 +219,12 @@ void VarManager::ComputeOccupancyEstimators(std::vector<EstimatorCollision> cons
   std::map<int64_t, int32_t> collMultPos;              // key: collision index; value: tpc multiplicity on the A side
   std::map<int64_t, int32_t> collMultNeg;              // key: collision index; value: tpc multiplicity on the C side
 
-  const double bcUS = o2::constants::lhc::LHCBunchSpacingNS / 1000.0;               // BC spacing in micro-seconds
-  const double vdrift = 2.5;                                                        // cm / mus
-  int32_t bcShortPast = std::lrint(shortPast / bcUS);     // (close in time collisions) 8 micro-seconds in BC intervals
-  int32_t bcShortFuture = std::lrint(shortFuture / bcUS); // (close in time collisions) 8 micro-seconds in BC intervals
-  int32_t bcLongPast = std::lrint(longPast / bcUS);       // (wide time range collisions) past 40 micro-seconds in BC intervals
-  int32_t bcLongFuture = std::lrint(longFuture / bcUS);   // (wide time range collisions) future 100 micro-seconds in BC intervals
+  const double bcUS = o2::constants::lhc::LHCBunchSpacingNS / 1000.0; // BC spacing in micro-seconds
+  const double vdrift = 2.5;                                          // cm / mus
+  int32_t bcShortPast = std::lrint(shortPast / bcUS);                 // (close in time collisions) 8 micro-seconds in BC intervals
+  int32_t bcShortFuture = std::lrint(shortFuture / bcUS);             // (close in time collisions) 8 micro-seconds in BC intervals
+  int32_t bcLongPast = std::lrint(longPast / bcUS);                   // (wide time range collisions) past 40 micro-seconds in BC intervals
+  int32_t bcLongFuture = std::lrint(longFuture / bcUS);               // (wide time range collisions) future 100 micro-seconds in BC intervals
 
   // Loop over collisions and extract needed info (BC, vtxZ, multiplicity separately in A and C sides)
   for (const auto& collision : collisions) {
@@ -301,7 +301,7 @@ void VarManager::ComputeOccupancyEstimators(std::vector<EstimatorCollision> cons
           oTimeMapShortC[dt - dtDrift] += collMultNeg[thisColl];
         }
       }
-    }  // end loop over BCs
+    } // end loop over BCs
     // normalize to obtain the mean time
     if (result.oContribLongA[collision] > 0) {
       result.oMeanTimeLongA[collision] /= result.oContribLongA[collision];

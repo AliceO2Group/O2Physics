@@ -658,7 +658,6 @@ struct TableMakerMC {
     } // end loop over mc stack
   }
 
-
   template <uint32_t TEventFillMap, typename TEvents, typename TBCs,
             typename TFt0s, typename TFv0as, typename TFdds>
   void skimCollisions(TEvents const& collisions, TBCs const& bcs,
