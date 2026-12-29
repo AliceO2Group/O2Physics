@@ -366,7 +366,7 @@ struct HfTaskXicToXiPiPi {
       registry.fill(HIST("hCPAXi"), candidate.cpaXi(), ptCandXic);
       registry.fill(HIST("hCPAxyXi"), candidate.cpaXYXi(), ptCandXic);
       registry.fill(HIST("hCPALambda"), candidate.cpaLambda(), ptCandXic);
-      registry.fill(HIST("hCPAxyLambda"), candidate.cpaLambda(), ptCandXic);
+      registry.fill(HIST("hCPAxyLambda"), candidate.cpaXYLambda(), ptCandXic);
       registry.fill(HIST("hMassXiPi1"), candidate.invMassXiPi0(), ptCandXic);
       registry.fill(HIST("hMassXiPi2"), candidate.invMassXiPi1(), ptCandXic);
 
@@ -440,12 +440,14 @@ struct HfTaskXicToXiPiPi {
         registry.fill(HIST("hCPAXiRecSig"), candidate.cpaXi(), ptCandXic);
         registry.fill(HIST("hCPAxyXiRecSig"), candidate.cpaXYXi(), ptCandXic);
         registry.fill(HIST("hCPALambdaRecSig"), candidate.cpaLambda(), ptCandXic);
-        registry.fill(HIST("hCPAxyLambdaRecSig"), candidate.cpaLambda(), ptCandXic);
+        registry.fill(HIST("hCPAxyLambdaRecSig"), candidate.cpaXYLambda(), ptCandXic);
+        registry.fill(HIST("hMassXiPi1RecSig"), candidate.invMassXiPi0(), ptCandXic);
+        registry.fill(HIST("hMassXiPi2RecSig"), candidate.invMassXiPi1(), ptCandXic);
 
         // fill KFParticle specific histograms
         if constexpr (UseKfParticle) {
-          registry.fill(HIST("hChi2geoXiRecSig"), candidate.kfCascadeChi2(), ptCandXic);
-          registry.fill(HIST("hChi2geoLamRecSig"), candidate.kfV0Chi2(), ptCandXic);
+          registry.fill(HIST("hChi2GeoXiRecSig"), candidate.kfCascadeChi2(), ptCandXic);
+          registry.fill(HIST("hChi2GeoLamRecSig"), candidate.kfV0Chi2(), ptCandXic);
           registry.fill(HIST("hChi2TopoXicPlusToPVRecSig"), candidate.chi2TopoXicPlusToPV(), ptCandXic);
         }
       } else {
@@ -478,12 +480,14 @@ struct HfTaskXicToXiPiPi {
         registry.fill(HIST("hCPAXiRecBg"), candidate.cpaXi(), ptCandXic);
         registry.fill(HIST("hCPAxyXiRecBg"), candidate.cpaXYXi(), ptCandXic);
         registry.fill(HIST("hCPALambdaRecBg"), candidate.cpaLambda(), ptCandXic);
-        registry.fill(HIST("hCPAxyLambdaRecBg"), candidate.cpaLambda(), ptCandXic);
+        registry.fill(HIST("hCPAxyLambdaRecBg"), candidate.cpaXYLambda(), ptCandXic);
+        registry.fill(HIST("hMassXiPi1RecBg"), candidate.invMassXiPi0(), ptCandXic);
+        registry.fill(HIST("hMassXiPi2RecBg"), candidate.invMassXiPi1(), ptCandXic);
 
         // fill KFParticle specific histograms
         if constexpr (UseKfParticle) {
-          registry.fill(HIST("hChi2geoXiRecBg"), candidate.kfCascadeChi2(), ptCandXic);
-          registry.fill(HIST("hChi2geoLamRecBg"), candidate.kfV0Chi2(), ptCandXic);
+          registry.fill(HIST("hChi2GeoXiRecBg"), candidate.kfCascadeChi2(), ptCandXic);
+          registry.fill(HIST("hChi2GeoLamRecBg"), candidate.kfV0Chi2(), ptCandXic);
           registry.fill(HIST("hChi2TopoXicPlusToPVRecBg"), candidate.chi2TopoXicPlusToPV(), ptCandXic);
         }
       }
@@ -527,7 +531,7 @@ struct HfTaskXicToXiPiPi {
         std::array<float, 3> prodVtxYProngs{};
         std::array<float, 3> prodVtxZProngs{};
         int counter = 0;
-        RecoDecay::getDaughters(particle, &arrDaughIndex, std::array{+kXiMinus, +kPiPlus, +kPiPlus}, 2);
+        RecoDecay::getDaughters<true>(particle, &arrDaughIndex, std::array{+kXiMinus, +kPiPlus, +kPiPlus}, 2); // only decay products, as in the MC matching
         for (const int iProng : arrDaughIndex) {
           auto daughI = mcParticles.rawIteratorAt(iProng);
           ptProngs[counter] = daughI.pt();

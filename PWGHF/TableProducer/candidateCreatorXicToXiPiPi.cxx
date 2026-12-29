@@ -1303,7 +1303,7 @@ struct HfCandidateCreatorXicToXiPiPiExpressions {
       if (rejectionMask != 0) {
         // at least one event selection not satisfied --> reject all particles from this collision
         for (unsigned int i = 0; i < mcParticlesPerMcColl.size(); ++i) {
-          rowMcMatchGen(-99, -99, -99, decayLengthGen, -1.f);
+          rowMcMatchGen(0, 0, 0, decayLengthGen, -1.f);
         }
         continue;
       }
