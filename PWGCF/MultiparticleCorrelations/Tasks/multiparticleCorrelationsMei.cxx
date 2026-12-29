@@ -1064,7 +1064,7 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
     const auto denominator = result[1].Re();
     if (denominator > 0.) {
       const auto fillValue = (result[0] / denominator).Re();
-      if (fillValue <= 1. && fillValue >= 0.) {
+      if (std::abs(fillValue) <= 1.) {
         profile->Fill(xValue, fillValue, denominator);
       }
     }
@@ -1076,7 +1076,7 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
     const auto denominator = result[1];
     if (denominator > 0.) {
       const auto fillValue = result[0] / denominator;
-      if (fillValue <= 1. && fillValue >= 0.) {
+      if (std::abs(fillValue) <= 1.) {
         profile->Fill(xValue, fillValue, denominator);
       }
     }
