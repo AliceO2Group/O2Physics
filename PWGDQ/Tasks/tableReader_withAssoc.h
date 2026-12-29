@@ -3117,7 +3117,7 @@ struct AnalysisSameEventPairing {
       }
       // same sliding window as selfCombinations, with the mixing depth counted for each track cut
       for (auto const& [key, poolEvents] : nSelPools) {
-        auto& poolMasks = nSelPoolMasks[key];
+        const auto& poolMasks = nSelPoolMasks[key];
         for (size_t i = 0; i < poolEvents.size(); i++) {
           uint32_t trackFilter1 = poolMasks[i];
           std::map<int, int> nMixedPerCut;
@@ -3182,7 +3182,6 @@ struct AnalysisSameEventPairing {
     }
     runMixedPairing<TPairType, TEventFillMap>(assocs1, assocs2, tracks, tracks, trackFilterForMixing);
     VarManager::fgValues[VarManager::kNPairsPerEvent] = fNPairPerEvent;
-    VarManager::fgValues[VarManager::kNSelTracksForPairing] = nSelEvent;
     if (fEnableBarrelMixingHistos && fConfigQA) {
       fHistMan->FillHistClass("PairingMEQA", dqtablereader_helpers::varValues());
     }

@@ -1394,10 +1394,10 @@ class VarManager : public TObject
   };
 
   struct EstimatorCollision {
-    int32_t index;
-    int64_t globalBC;
-    float posZ;
-    bool hadronic;
+    int32_t index = -1;
+    int64_t globalBC = -1;
+    float posZ = -999.0;
+    bool hadronic = false;
     int32_t multPos = 0;
     int32_t multNeg = 0;
   };
