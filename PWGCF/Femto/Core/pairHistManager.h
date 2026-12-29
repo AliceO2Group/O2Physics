@@ -16,6 +16,8 @@
 #ifndef PWGCF_FEMTO_CORE_PAIRHISTMANAGER_H_
 #define PWGCF_FEMTO_CORE_PAIRHISTMANAGER_H_
 
+#include "PWGCF/Femto/Core/decayKinematics.h"
+#include "PWGCF/Femto/Core/decayTrajectories.h"
 #include "PWGCF/Femto/Core/femtoMath.h"
 #include "PWGCF/Femto/Core/femtoUtils.h"
 #include "PWGCF/Femto/Core/histManager.h"
@@ -315,44 +317,46 @@ auto makePairMcTruthHistSpecMap(T1 const& /*confPairBinning*/, T2 const& confMix
 
 #undef PAIR_HIST_MIXING_QA_MAP
 
-constexpr char PrefixTrackTrackSe[] = "TrackTrack/SE/";
-constexpr char PrefixTrackTrackMe[] = "TrackTrack/ME/";
+inline constexpr char PrefixTrackTrackSe[] = "TrackTrack/SE/";
+inline constexpr char PrefixTrackTrackMe[] = "TrackTrack/ME/";
 
-constexpr char PrefixTrackV0Se[] = "TrackV0/SE/";
-constexpr char PrefixTrackV0Me[] = "TrackV0/ME/";
+inline constexpr char PrefixTrackV0Se[] = "TrackV0/SE/";
+inline constexpr char PrefixTrackV0Me[] = "TrackV0/ME/";
+inline constexpr char PrefixTrackSigma0Se[] = "TrackSigma0/SE/";
+inline constexpr char PrefixTrackSigma0Me[] = "TrackSigma0/ME/";
 
-constexpr char PrefixTrackD0Se[] = "TrackD0/SE/";
-constexpr char PrefixTrackD0Me[] = "TrackD0/ME/";
-constexpr char PrefixTrackLcSe[] = "TrackLc/SE/";
-constexpr char PrefixTrackLcMe[] = "TrackLc/ME/";
-constexpr char PrefixD0D0Se[] = "D0D0/SE/";
-constexpr char PrefixD0D0Me[] = "D0D0/ME/";
+inline constexpr char PrefixTrackD0Se[] = "TrackD0/SE/";
+inline constexpr char PrefixTrackD0Me[] = "TrackD0/ME/";
+inline constexpr char PrefixTrackLcSe[] = "TrackLc/SE/";
+inline constexpr char PrefixTrackLcMe[] = "TrackLc/ME/";
+inline constexpr char PrefixD0D0Se[] = "D0D0/SE/";
+inline constexpr char PrefixD0D0Me[] = "D0D0/ME/";
 
-constexpr char PrefixV0V0Se[] = "V0V0/SE/";
-constexpr char PrefixV0V0Me[] = "V0V0/ME/";
+inline constexpr char PrefixV0V0Se[] = "V0V0/SE/";
+inline constexpr char PrefixV0V0Me[] = "V0V0/ME/";
 
-constexpr char PrefixTrackResonanceSe[] = "TrackResonance/SE/";
-constexpr char PrefixTrackResonanceMe[] = "TrackResonance/ME/";
+inline constexpr char PrefixTrackResonanceSe[] = "TrackResonance/SE/";
+inline constexpr char PrefixTrackResonanceMe[] = "TrackResonance/ME/";
 
-constexpr char PrefixTrackPi0Se[] = "TrackPi0/SE/";
-constexpr char PrefixTrackPi0Me[] = "TrackPi0/ME/";
-constexpr char PrefixTrackEtaSe[] = "TrackEta/SE/";
-constexpr char PrefixTrackEtaMe[] = "TrackEta/ME/";
+inline constexpr char PrefixTrackPi0Se[] = "TrackPi0/SE/";
+inline constexpr char PrefixTrackPi0Me[] = "TrackPi0/ME/";
+inline constexpr char PrefixTrackEtaSe[] = "TrackEta/SE/";
+inline constexpr char PrefixTrackEtaMe[] = "TrackEta/ME/";
 
-constexpr char PrefixV0ResonanceSe[] = "V0Resonance/SE/";
-constexpr char PrefixV0ResonanceMe[] = "V0Resonance/ME/";
+inline constexpr char PrefixV0ResonanceSe[] = "V0Resonance/SE/";
+inline constexpr char PrefixV0ResonanceMe[] = "V0Resonance/ME/";
 
-constexpr char PrefixTrackCascadeSe[] = "TrackCascade/SE/";
-constexpr char PrefixTrackCascadeMe[] = "TrackCascade/ME/";
+inline constexpr char PrefixTrackCascadeSe[] = "TrackCascade/SE/";
+inline constexpr char PrefixTrackCascadeMe[] = "TrackCascade/ME/";
 
-constexpr char PrefixTrackKinkSe[] = "TrackKink/SE/";
-constexpr char PrefixTrackKinkMe[] = "TrackKink/ME/";
+inline constexpr char PrefixTrackKinkSe[] = "TrackKink/SE/";
+inline constexpr char PrefixTrackKinkMe[] = "TrackKink/ME/";
 
-constexpr char PrefixMcParticleMcParticleSe[] = "McParticleMcParticle/SE/";
-constexpr char PrefixMcParticleMcParticleMe[] = "McParticleMcParticle/ME/";
+inline constexpr char PrefixMcParticleMcParticleSe[] = "McParticleMcParticle/SE/";
+inline constexpr char PrefixMcParticleMcParticleMe[] = "McParticleMcParticle/ME/";
 
-constexpr char PrefixTrackOmegaMesonSe[] = "TrackOmegaMeson/SE/";
-constexpr char PrefixTrackOmegaMesonMe[] = "TrackOmegaMeson/ME/";
+inline constexpr char PrefixTrackOmegaMesonSe[] = "TrackOmegaMeson/SE/";
+inline constexpr char PrefixTrackOmegaMesonMe[] = "TrackOmegaMeson/ME/";
 
 } // namespace o2::analysis::femto::pairhistmanager
 
@@ -508,7 +512,7 @@ class PairHistManager
   }
 
   template <typename T1, typename T2, typename T3>
-  void setPairMc(T1 const& particle1, T2 const& particle2, const T3& /*mcParticles*/)
+  void setPairMc(T1 const& particle1, T2 const& particle2, T3 const& /*mcParticles*/)
   {
     if (!particle1.has_fMcParticle() || !particle2.has_fMcParticle()) {
       mHasMcPair = false;
@@ -799,9 +803,26 @@ class PairHistManager
   {
     setPairKinematicsCommon(particle1, particle2, col);
 
+    // particle2 with a decay table (daughters at the decay vertex) or with daughters in the track table (decays at the primary vertex)
+    // two-body decay table (V0s, D0s); the three-body decay table of the Lc has no positive/negative daughter
+    constexpr bool HasDecayTable = requires(T2 p) { p.thetaStar(); p.posDaughterId(); };
+    constexpr bool HasDaughterTracks = requires(T2 p) { p.posDauId(); p.negDauId(); };
+    constexpr bool IsTrackTwoBody = modes::isEqual(particleType1, modes::Particle::kTrack) && (modes::isEqual(particleType2, modes::Particle::kV0) || modes::isEqual(particleType2, modes::Particle::kTwoTrackResonance) || modes::isEqual(particleType2, modes::Particle::kCharmHadron));
+
     if (mResonanceHistManager.plotDalitz()) {
-      if constexpr (modes::isEqual(particleType1, modes::Particle::kTrack) && (modes::isEqual(particleType2, modes::Particle::kV0) || modes::isEqual(particleType2, modes::Particle::kTwoTrackResonance) || modes::isEqual(particleType2, modes::Particle::kCharmHadron)) &&
-                    requires(T2 p) { p.posDauId(); p.negDauId(); }) {
+      if constexpr (IsTrackTwoBody && HasDecayTable) {
+        // V0/D0 daughters from the decay table (momenta at the decay vertex)
+        const auto masses = decaytrajectories::twoBodyDaughterMasses(particle2);
+        const auto momenta = decaykinematics::reconstructDaughters(particle2.pt(), particle2.eta(), particle2.phi(), particle2.mass(), masses[0], masses[1], particle2.thetaStar(), particle2.psiStar());
+        const auto pos = decaykinematics::toPtEtaPhi(momenta.first);
+        const auto neg = decaykinematics::toPtEtaPhi(momenta.second);
+        ROOT::Math::PtEtaPhiMVector posDau4v(pos.pt, pos.eta, pos.phi, mPdgMassPosDau2);
+        ROOT::Math::PtEtaPhiMVector negDau4v(neg.pt, neg.eta, neg.phi, mPdgMassNegDau2);
+        mMassTot2 = (mParticle1 + posDau4v + negDau4v).M2();
+        mMass12 = (mParticle1 + posDau4v).M2();
+        mMass13 = (mParticle1 + negDau4v).M2();
+      } else if constexpr (IsTrackTwoBody && HasDaughterTracks) {
+        // particles decaying (close to) the primary vertex: the daughters are tracks
         auto posDaughter = trackTable.rawIteratorAt(particle2.posDauId() - trackTable.offset());
         auto negDaughter = trackTable.rawIteratorAt(particle2.negDauId() - trackTable.offset());
         ROOT::Math::PtEtaPhiMVector posDau4v = ROOT::Math::PtEtaPhiMVector(posDaughter.pt(), posDaughter.eta(), posDaughter.phi(), mPdgMassPosDau2);
@@ -813,8 +834,12 @@ class PairHistManager
     }
 
     if (mHelicityHistManager.needsCosTheta()) {
-      if constexpr (modes::isEqual(particleType1, modes::Particle::kTrack) && (modes::isEqual(particleType2, modes::Particle::kV0) || modes::isEqual(particleType2, modes::Particle::kTwoTrackResonance) || modes::isEqual(particleType2, modes::Particle::kCharmHadron)) &&
-                    requires(T2 p) { p.posDauId(); p.negDauId(); }) {
+      if constexpr (IsTrackTwoBody && HasDecayTable) {
+        // the decay table stores the helicity angle of the positive daughter directly (polar angle in the V0 rest frame
+        // w.r.t. the V0 direction); the negative daughter is back-to-back in the rest frame
+        bool posIsHeavier = !mUseHeavierHelicityDaughter || mPdgMassPosDau2 >= mPdgMassNegDau2;
+        mCosTheta = posIsHeavier ? std::cos(particle2.thetaStar()) : -std::cos(particle2.thetaStar());
+      } else if constexpr (IsTrackTwoBody && HasDaughterTracks) {
         auto posDaughter = trackTable.rawIteratorAt(particle2.posDauId() - trackTable.offset());
         auto negDaughter = trackTable.rawIteratorAt(particle2.negDauId() - trackTable.offset());
         // use whichever daughter is heavier (e.g. the (anti)proton in a Lambda/AntiLambda decay)
@@ -848,8 +873,8 @@ class PairHistManager
     setPairKinematicsCommon(particle1, particle2, col);
   }
 
-  template <typename T1, typename T2, typename T4>
-  void setPairKinematicsCommon(T1 const& particle1, T2 const& particle2, T4 const& col)
+  template <typename T1, typename T2, typename T3>
+  void setPairKinematicsCommon(T1 const& particle1, T2 const& particle2, T3 const& col)
   {
     // if one of the particles has a mass getter (like lambda), we cache the value for the filling later
     // otherwise set it to the pdg mass
@@ -932,7 +957,7 @@ class PairHistManager
       if (!mThreeDHistManager.plotBertschPratt()) {
         std::tie(mQout, mQside, mQlong) = femtomath::computeBertschPrattLCMS(mParticle1, mParticle2);
       }
-      if constexpr (utils::HasEventShape<T4>) {
+      if constexpr (utils::HasEventShape<T3>) {
         mPairPhiFromEventPlaneAngle = femtomath::getPairPhiFromEventPlaneAngle(mParticle1, mParticle2, col);
         mQvector = col.qvec();
         if (mThreeDHistManager.plotEventShapeEpRotated()) {
@@ -955,7 +980,7 @@ class PairHistManager
     mThreeDHistManager.fill(mMt, mCent, mQout, mQside, mQlong, mQxEp, mQyEp, mQvector, mPairPhiFromEventPlaneAngle);
     mShHistManager.fill(mKstar, mKt, mMult, mCent, mShKv, mShOut, mShSide, mShLong);
     mResonanceHistManager.fill(mKstar, mMt, mMult, mCent, mParticle1.Pt(), mParticle2.Pt(), mMassInv, mMass12, mMass13, mMassTot2, mPairPt, mPairEta, mPairPhi);
-    mHelicityHistManager.fill(mCosTheta, mKstar, mKt, mMt, mMassInv, mParticle2.P(), mMult, mCent, mParticle1.Pt(), mParticle2.Pt(), mRecoMass1, mRecoMass2);
+    mHelicityHistManager.fill(mCosTheta, mKstar, mKt, mMt, mMassInv, mMult, mCent, mParticle1.Pt(), mParticle2.Pt(), mParticle2.P(), mRecoMass1, mRecoMass2);
   }
 
   // reco-vs-truth correlation fill (kReco and kMc both set)
