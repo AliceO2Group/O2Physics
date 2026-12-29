@@ -80,9 +80,9 @@ using AssocKstars = soa::Join<aod::AssocKstars>;
 
 struct HResonanceCorrelation {
   // for efficiency corrections if requested
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
   o2::pwglf::ParticleCounter<o2::framework::O2DatabasePDG> mCounter;
 
   HistogramRegistry histos{"Histos", {}, OutputObjHandlingPolicy::AnalysisObject};
@@ -109,12 +109,33 @@ struct HResonanceCorrelation {
     Configurable<int> mixingParameter{"mixingParameter", 10, "how many events are mixed"};
     Configurable<bool> doMCassociation{"doMCassociation", false, "fill everything only for MC associated"};
     Configurable<bool> doTriggPhysicalPrimary{"doTriggPhysicalPrimary", false, "require physical primary for trigger particles"};
-    Configurable<bool> applyNewMCSelection{"applyNewMCSelection", false, "apply new MC Generated selection"};
     Configurable<bool> doSeparateFT0Prediction{"doSeparateFT0Prediction", false, "separate FT0M to FT0A and FT0C in prediction process"};
     Configurable<bool> useCentralityinPrediction{"useCentralityinPrediction", false, "if true, use centrality instead of multiplisity"};
     Configurable<bool> doMirroringInDelataEta{"doMirroringInDelataEta", false, "if true, fill only positive delta eta and mirror the negative side in post processing, Adjust the delta axis!"};
     Configurable<bool> fillCorrelationHistWithMass{"fillCorrelationHistWithMass", false, "if true, fill correlation histograms with particle mass"};
   } masterConfigurations;
+
+  // h-K*0 candidate-type options. Both need the AssocKstars table written by
+  // hResonanceCorrelationFilter.cxx with the kstarType column; like-sign
+  // candidates additionally need the filter run with
+  // configKstarLikeSign.doLikeSignKstar=true. The existing combined outputs
+  // (sameEvent|mixedEvent/{Signal,LeftBg,RightBg}/Kstar0, hKstarInvMass,
+  // hKstarMixedEventInvMass) always hold ONLY the unlike-sign K*0 + anti-K*0
+  // candidates, whatever these two switches are set to.
+  //   doKstarSeparately: additionally fill K*0 (K+pi-) and anti-K*0 (K-pi+)
+  //                     separately -> .../Kstar0Part and .../Kstar0Anti
+  //                     (Signal, LeftBg, RightBg), plus hKstarInvMassPart/Anti.
+  //   doKstarLikeSign : fill like-sign K+pi+ / K-pi- candidates ->
+  //                     .../Kstar0LSPos and .../Kstar0LSNeg (signal-mass window
+  //                     only; in mass mode the full mass axis), plus
+  //                     hKstarInvMassLSPos/LSNeg.
+  // Not supported with processMixedEventHKstarsInBuffer (use
+  // processMixedEventHKstars for these outputs).
+  // Memory: every extra THnF is as large as the existing Kstar0 ones; the
+  // split adds 6 SE + 6 ME THnFs, the like-sign 2 SE + 2 ME.
+  Configurable<bool> doKstarSeparately{"doKstarSeparately", false, "fill K*0 (K+pi-) and anti-K*0 (K-pi+) correlations separately, in addition to the combined ones"};
+  Configurable<bool> requireKstarDecayToKPi{"requireKstarDecayToKPi", true, "generated K*0 (efficiency denominator): count only K*0 -> K+- pi-+ (exactly one kaon and one pion daughter, opposite charge)"};
+  Configurable<bool> doKstarLikeSign{"doKstarLikeSign", false, "fill like-sign (K+pi+, K-pi-) K*0 candidates for the combinatorial-background estimate (needs configKstarLikeSign.doLikeSignKstar in the filter)"};
 
   // Trigger-selection-mode flags: which trigger-pT bin to require (if
   // processSelectEventWithTrigger is enabled), a charge cut on the trigger
@@ -165,6 +186,7 @@ struct HResonanceCorrelation {
     Configurable<bool> cfgEvtNoITSROFrameBorderCut{"cfgEvtNoITSROFrameBorderCut", true, "Evt sel: apply NoITSRO border cut"};
     Configurable<bool> cfgEvtSel8{"cfgEvtSel8", true, "Evt Sel 8 check for offline selection"};
     Configurable<bool> cfgEvtNoSameBunchPileupCut{"cfgEvtNoSameBunchPileupCut", true, "Evt sel: reject collisions associated with the same found-by-T0 bunch crossing"};
+    Configurable<bool> cfgEvtIsINELgt0{"cfgEvtIsINELgt0", true, "Evt sel: require INEL>0 (>=1 PV track in |eta|<1); same cut for data, MC-reco and the generated-level denominators"};
     Configurable<bool> cfgEvtGoodZvtxFT0vsPVCut{"cfgEvtGoodZvtxFT0vsPVCut", true, "Evt sel: require small difference between z-vertex from PV and from FT0"};
   } configEvents;
 
@@ -191,6 +213,7 @@ struct HResonanceCorrelation {
     // to what the narrower, physically-relevant range actually needs while
     // keeping comparable or finer MeV/bin resolution for the post-processing fit.
     ConfigurableAxis axisPhiMass{"axisPhiMass", {100, 0.99f, 1.05f}, "Inv. Mass (GeV/c^{2})"};
+    ConfigurableAxis axisMultEfficiency{"axisMultEfficiency", {105, 0.0f, 105.0f}, "fine multiplicity axis for the K*0 efficiency histograms (as in kstar0analysis)"};
     ConfigurableAxis axisKstarMass{"axisKstarMass", {150, 0.65f, 1.15f}, "Inv. Mass (GeV/c^{2})"};
     ConfigurableAxis axisMultiplicity{"axisMultiplicity", {VARIABLE_WIDTH, 0, 20, 40, 60, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300}, "Binning of the Multiplicity axis in model prediction process"};
     ConfigurableAxis axisMidrapidityMultiplicity{"axisMidrapidityMultiplicity", {VARIABLE_WIDTH, 0, 20, 40, 60, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300}, "Binning of the Midrapidity Multiplicity axis in model prediction process"};
@@ -317,7 +340,7 @@ struct HResonanceCorrelation {
     std::vector<ValidParticle> assocParticles;
     void addValidParticle(float eta, float phi, float pt, int region, float efficiency, float efficiencyError, int type, float mass = 0.f)
     {
-      ValidParticle particle{eta, phi, pt, region, efficiency, efficiencyError, mass};
+      ValidParticle particle{.eta = eta, .phi = phi, .pt = pt, .region = region, .efficiency = efficiency, .efficiencyError = efficiencyError, .mass = mass};
 
       if (type == -1) {
         trigParticles.push_back(particle);
@@ -362,7 +385,6 @@ struct HResonanceCorrelation {
 
   // collision slicing for mixed events
   Preslice<aod::TriggerTracks> collisionSliceTracks = aod::triggerTracks::collisionId;
-  // Preslice<aod::AssocPions> collisionSlicePions = aod::assocHadrons::collisionId;
   Preslice<aod::AssocHadrons> collisionSliceHadrons = aod::assocHadrons::collisionId;
   Preslice<aod::McParticles> perCollision = aod::mcparticle::mcCollisionId;
   Preslice<aod::AssocPhis> collisionSlicePhis = aod::assocPhis::collisionId;
@@ -702,7 +724,8 @@ struct HResonanceCorrelation {
       histos.get<TH1>(HIST("CollCutCounts"))->GetXaxis()->SetBinLabel(6, "sel8");
       histos.get<TH1>(HIST("CollCutCounts"))->GetXaxis()->SetBinLabel(7, "kNoSameBunchPileup");
       histos.get<TH1>(HIST("CollCutCounts"))->GetXaxis()->SetBinLabel(8, "kIsGoodZvtxFT0vsPV");
-      histos.get<TH1>(HIST("CollCutCounts"))->GetXaxis()->SetBinLabel(9, "All Passed Events");
+      histos.get<TH1>(HIST("CollCutCounts"))->GetXaxis()->SetBinLabel(9, "INEL>0");
+      histos.get<TH1>(HIST("CollCutCounts"))->GetXaxis()->SetBinLabel(10, "All Passed Events");
     }
 
     // ========================================================================
@@ -770,14 +793,38 @@ struct HResonanceCorrelation {
         if (i == IndexPhi && doSE) {
           histos.add("hPhiInvMass", "Phi candidate invariant mass, same event", kTH3F, {axesConfigurations.axisPhiMass, axesConfigurations.axisPtAssoc, axesConfigurations.axisMult});
         }
+        if (i == IndexKstar && doSE && masterConfigurations.doMCassociation) {
+          // K*0 efficiency numerator, same output as kstar0analysis (Result/MC/h3k892Recoinvmass):
+          // truth-matched reconstructed K*0 / anti-K*0 (candidates of the filter's AssocKstars table with
+          // mcTrueKstar), |y| < ySel, after the same event selection as the correlations. The mass axis
+          // allows the efficiency to be taken in the signal window (+-maxPeakNSigma) or over the full range.
+          histos.add("Result/MC/h3k892Recoinvmass", "Invariant mass of Reconstructed MC K(892)0", kTHnSparseF, {axesConfigurations.axisMultEfficiency, axesConfigurations.axisPtQA, axesConfigurations.axisKstarMass});
+          histos.add("Result/MC/h3antik892Recoinvmass", "Invariant mass of Reconstructed MC Anti-K(892)0", kTHnSparseF, {axesConfigurations.axisMultEfficiency, axesConfigurations.axisPtQA, axesConfigurations.axisKstarMass});
+        }
         if (i == IndexKstar && doSE) {
           histos.add("hKstarInvMass", "K*0 candidate invariant mass, same event", kTH3F, {axesConfigurations.axisKstarMass, axesConfigurations.axisPtAssoc, axesConfigurations.axisMult});
+          if (doKstarSeparately) {
+            histos.add("hKstarInvMassPart", "K*0 (K+pi-) candidate invariant mass, same event", kTH3F, {axesConfigurations.axisKstarMass, axesConfigurations.axisPtAssoc, axesConfigurations.axisMult});
+            histos.add("hKstarInvMassAnti", "anti-K*0 (K-pi+) candidate invariant mass, same event", kTH3F, {axesConfigurations.axisKstarMass, axesConfigurations.axisPtAssoc, axesConfigurations.axisMult});
+          }
+          if (doKstarLikeSign) {
+            histos.add("hKstarInvMassLSPos", "like-sign K+pi+ candidate invariant mass, same event", kTH3F, {axesConfigurations.axisKstarMass, axesConfigurations.axisPtAssoc, axesConfigurations.axisMult});
+            histos.add("hKstarInvMassLSNeg", "like-sign K-pi- candidate invariant mass, same event", kTH3F, {axesConfigurations.axisKstarMass, axesConfigurations.axisPtAssoc, axesConfigurations.axisMult});
+          }
         }
         if (i == IndexPhi && doME) {
           histos.add("hPhiMixedEventInvMass", "Phi candidate invariant mass, mixed event", kTH3F, {axesConfigurations.axisPhiMass, axesConfigurations.axisPtAssoc, axesConfigurations.axisMult});
         }
         if (i == IndexKstar && doME) {
           histos.add("hKstarMixedEventInvMass", "K*0 candidate invariant mass, mixed event", kTH3F, {axesConfigurations.axisKstarMass, axesConfigurations.axisPtAssoc, axesConfigurations.axisMult});
+          if (doKstarSeparately) {
+            histos.add("hKstarMixedEventInvMassPart", "K*0 (K+pi-) candidate invariant mass, mixed event", kTH3F, {axesConfigurations.axisKstarMass, axesConfigurations.axisPtAssoc, axesConfigurations.axisMult});
+            histos.add("hKstarMixedEventInvMassAnti", "anti-K*0 (K-pi+) candidate invariant mass, mixed event", kTH3F, {axesConfigurations.axisKstarMass, axesConfigurations.axisPtAssoc, axesConfigurations.axisMult});
+          }
+          if (doKstarLikeSign) {
+            histos.add("hKstarMixedEventInvMassLSPos", "like-sign K+pi+ candidate invariant mass, mixed event", kTH3F, {axesConfigurations.axisKstarMass, axesConfigurations.axisPtAssoc, axesConfigurations.axisMult});
+            histos.add("hKstarMixedEventInvMassLSNeg", "like-sign K-pi- candidate invariant mass, mixed event", kTH3F, {axesConfigurations.axisKstarMass, axesConfigurations.axisPtAssoc, axesConfigurations.axisMult});
+          }
         }
 
         // Kinematic QA (Only for Phi)
@@ -865,6 +912,51 @@ struct HResonanceCorrelation {
       histos.addClone("mixedEvent/Signal/", "mixedEvent/RightBg/");
     }
 
+    // ------------------------------------------------------------------------
+    // K*0 candidate-type THnFs (doKstarSeparately / doKstarLikeSign). Booked AFTER the
+    // Signal -> LeftBg/RightBg clone above on purpose: addClone() copies every
+    // histogram under the prefix, which would also give the like-sign THnFs a
+    // LeftBg/RightBg they do not need. Same axes/ordering as the combined
+    // Kstar0 THnFs so the same post-processing and the same-/mixed-event
+    // acceptance correction apply unchanged.
+    //   K*0 / anti-K*0 : Signal, LeftBg, RightBg (mass mode: Signal only, full mass axis)
+    //   like-sign      : Signal only (signal-mass window; mass mode: full mass axis)
+    // ------------------------------------------------------------------------
+    if (TESTBIT(doCorrelation, IndexKstar) && masterConfigurations.doFullCorrelationStudy &&
+        (doKstarSeparately || doKstarLikeSign)) {
+      if (doprocessMixedEventHKstarsInBuffer) {
+        LOGF(warning, "doKstarSeparately/doKstarLikeSign: the per-type K*0 THnFs are not filled by processMixedEventHKstarsInBuffer (their mixed-event versions stay empty); use processMixedEventHKstars.");
+      }
+      const bool kstarMassMode = masterConfigurations.fillCorrelationHistWithMass;
+      auto bookKstarTypeFamily = [&](std::string const& mode, std::string const& name, bool withSidebands) {
+        if (kstarMassMode) {
+          histos.add(fmt::format("{}/Signal/{}", mode, name).c_str(), "", kTHnF, {axisDeltaPhiNDim, axisDeltaEtaNDim, axesConfigurations.axisKstarMass, axisPtAssocNDim, axisPtTriggerNDim, axisVtxZNDim, axisMultNDim});
+        } else {
+          histos.add(fmt::format("{}/Signal/{}", mode, name).c_str(), "", kTHnF, {axisDeltaPhiNDim, axisDeltaEtaNDim, axisPtAssocNDim, axisPtTriggerNDim, axisVtxZNDim, axisMultNDim});
+          if (withSidebands) {
+            histos.add(fmt::format("{}/LeftBg/{}", mode, name).c_str(), "", kTHnF, {axisDeltaPhiNDim, axisDeltaEtaNDim, axisPtAssocNDim, axisPtTriggerNDim, axisVtxZNDim, axisMultNDim});
+            histos.add(fmt::format("{}/RightBg/{}", mode, name).c_str(), "", kTHnF, {axisDeltaPhiNDim, axisDeltaEtaNDim, axisPtAssocNDim, axisPtTriggerNDim, axisVtxZNDim, axisMultNDim});
+          }
+        }
+      };
+      auto bookKstarTypeMode = [&](std::string const& mode) {
+        if (doKstarSeparately) {
+          bookKstarTypeFamily(mode, "Kstar0Part", true);
+          bookKstarTypeFamily(mode, "Kstar0Anti", true);
+        }
+        if (doKstarLikeSign) {
+          bookKstarTypeFamily(mode, "Kstar0LSPos", false);
+          bookKstarTypeFamily(mode, "Kstar0LSNeg", false);
+        }
+      };
+      if (doprocessSameEventHKstars) {
+        bookKstarTypeMode("sameEvent");
+      }
+      if (doprocessMixedEventHKstars) {
+        bookKstarTypeMode("mixedEvent");
+      }
+    }
+
     // ========================================================================
     // TRIGGER AND ASSOC SPECIFIC QA
     // ========================================================================
@@ -947,6 +1039,13 @@ struct HResonanceCorrelation {
         }
       }
       histos.addClone("Generated/", "GeneratedWithPV/");
+
+      // K*0 efficiency denominator, same output as kstar0analysis (Result/MC/Genk892pt): generated
+      // K*0 / anti-K*0 -> K pi, |y| < ySel, after event selection && INEL>0, vs (pT, mult)
+      if (TESTBIT(doCorrelation, IndexKstar)) {
+        histos.add("Result/MC/Genk892pt", "pT distribution of True MC K(892)0", kTH2F, {axesConfigurations.axisPtQA, axesConfigurations.axisMultEfficiency});
+        histos.add("Result/MC/Genantik892pt", "pT distribution of True MC Anti-K(892)0", kTH2F, {axesConfigurations.axisPtQA, axesConfigurations.axisMultEfficiency});
+      }
 
       for (int i = 0; i < AssocParticleTypesNoHadron; i++) {
         if (TESTBIT(doCorrelation, i)) {
@@ -1095,8 +1194,14 @@ struct HResonanceCorrelation {
       return false;
     }
 
+    if constexpr (requires { collision.isInelGt0(); }) {
+      if (!applyCut(configEvents.cfgEvtIsINELgt0, collision.isInelGt0(), 8)) {
+        return false;
+      }
+    }
+
     if (fillHist) {
-      histos.fill(HIST("CollCutCounts"), 8);
+      histos.fill(HIST("CollCutCounts"), 9);
       histos.fill(HIST("EventQA/hMult"), collision.centFT0M());
       histos.fill(HIST("EventQA/hPvz"), collision.posZ());
     }
@@ -1202,12 +1307,11 @@ struct HResonanceCorrelation {
   }
   void fillCorrelationHistogram(std::shared_ptr<THn> const& hist, double binFillThn[], float etaWeight, float efficiency, float totalEffUncert, float purity, float totalPurityUncert)
   {
-    float previousContent, previousError2, currentContent, currentError2;
-    int bin = hist->GetBin(binFillThn);
-    previousContent = hist->GetBinContent(bin);
-    previousError2 = hist->GetBinError2(bin);
-    currentContent = previousContent + etaWeight * purity / (efficiency);
-    currentError2 = previousError2 + std::pow(etaWeight * purity / (efficiency), 2) + std::pow(etaWeight * totalPurityUncert / (efficiency), 2) + std::pow(totalEffUncert * purity * etaWeight, 2) / std::pow(efficiency, 4);
+    const int bin = hist->GetBin(binFillThn);
+    const float previousContent = hist->GetBinContent(bin);
+    const float previousError2 = hist->GetBinError2(bin);
+    const float currentContent = previousContent + etaWeight * purity / (efficiency);
+    const float currentError2 = previousError2 + std::pow(etaWeight * purity / (efficiency), 2) + std::pow(etaWeight * totalPurityUncert / (efficiency), 2) + std::pow(totalEffUncert * purity * etaWeight, 2) / std::pow(efficiency, 4);
     hist->SetBinContent(bin, currentContent);
     hist->SetBinError2(bin, currentError2);
   }
@@ -1445,7 +1549,7 @@ struct HResonanceCorrelation {
       auto postrack = assocCandidate.posTrackDaughter_as<TracksComplete>();
       auto negtrack = assocCandidate.negTrackDaughter_as<TracksComplete>();
 
-      CachedPhi c;
+      CachedPhi c{};
       c.phi = assocCandidate.phi();
       c.eta = assocCandidate.eta();
       c.pt = assocCandidate.pt();
@@ -1712,7 +1816,7 @@ struct HResonanceCorrelation {
       return;
 
     for (const auto& collision : validCollisions[binnumb]) {
-      BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}};
+      BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}, true};
       histos.fill(HIST("MixingQA/hMECollisionBins"), colBinning.getBin({collision.pvz, collision.mult}));
 
       for (const auto& trigger : collision.trigParticles) {
@@ -1762,6 +1866,60 @@ struct HResonanceCorrelation {
   }
 
   // ============================================================================
+  // K*0 invariant-mass spectra per candidate type. hKstarInvMass /
+  // hKstarMixedEventInvMass keep holding ONLY the unlike-sign (K*0 + anti-K*0)
+  // candidates exactly as before; the per-type spectra are optional extras
+  // (doKstarSeparately / doKstarLikeSign). Like-sign candidates are never counted in the
+  // combined spectra.
+  // ============================================================================
+  template <typename TCand>
+  void fillKstarMassSpectra(TCand const& cand, float mult, bool mixedEvent)
+  {
+    const uint8_t type = cand.kstarType();
+    const bool isLikeSign = (type >= aod::assocKstars::KstarTypeLikeSignPos);
+    if (isLikeSign) {
+      if (!doKstarLikeSign) {
+        return;
+      }
+      const bool isPos = (type == aod::assocKstars::KstarTypeLikeSignPos);
+      if (!mixedEvent) {
+        if (isPos) {
+          histos.fill(HIST("hKstarInvMassLSPos"), cand.mass(), cand.pt(), mult);
+        } else {
+          histos.fill(HIST("hKstarInvMassLSNeg"), cand.mass(), cand.pt(), mult);
+        }
+      } else {
+        if (isPos) {
+          histos.fill(HIST("hKstarMixedEventInvMassLSPos"), cand.mass(), cand.pt(), mult);
+        } else {
+          histos.fill(HIST("hKstarMixedEventInvMassLSNeg"), cand.mass(), cand.pt(), mult);
+        }
+      }
+      return;
+    }
+    const bool isPart = (type == aod::assocKstars::KstarTypeKstar0);
+    if (!mixedEvent) {
+      histos.fill(HIST("hKstarInvMass"), cand.mass(), cand.pt(), mult);
+      if (doKstarSeparately) {
+        if (isPart) {
+          histos.fill(HIST("hKstarInvMassPart"), cand.mass(), cand.pt(), mult);
+        } else {
+          histos.fill(HIST("hKstarInvMassAnti"), cand.mass(), cand.pt(), mult);
+        }
+      }
+    } else {
+      histos.fill(HIST("hKstarMixedEventInvMass"), cand.mass(), cand.pt(), mult);
+      if (doKstarSeparately) {
+        if (isPart) {
+          histos.fill(HIST("hKstarMixedEventInvMassPart"), cand.mass(), cand.pt(), mult);
+        } else {
+          histos.fill(HIST("hKstarMixedEventInvMassAnti"), cand.mass(), cand.pt(), mult);
+        }
+      }
+    }
+  }
+
+  // ============================================================================
   // fillCorrelationsKstar -- identical restructuring, mirrors fillCorrelationsPhi
   // exactly (K*0 has no separate LeftBg/Signal/RightBg physics difference from
   // Phi in this file -- same three-region sideband pattern, same daughter-pair
@@ -1800,14 +1958,26 @@ struct HResonanceCorrelation {
       float efficiency, efficiencyError;
       bool isLeftBg, isSignal, isRightBg;
       bool passesMcSelection; // (!doMCassociation || mcTrueKstar()) && (!mcSelections.doAssocPhysicalPrimary || mcPhysicalPrimary())
+      uint8_t type;           // aod::assocKstars::KstarTypeEnum (0 K*0, 1 anti-K*0, 2 like-sign K+pi+, 3 like-sign K-pi-)
+      bool isLikeSign;        // type >= KstarTypeLikeSignPos
     };
     std::vector<CachedKstar> cache;
     cache.reserve(assocs.size());
     for (auto const& assocCandidate : assocs) {
+      // Like-sign candidates are only used when requested; otherwise they are
+      // dropped here so they can never leak into the combined K*0 outputs.
+      const uint8_t kstarType = assocCandidate.kstarType();
+      const bool isLikeSignCand = (kstarType >= aod::assocKstars::KstarTypeLikeSignPos);
+      if (isLikeSignCand && !doKstarLikeSign) {
+        continue;
+      }
+
       auto postrack = assocCandidate.posTrackDaughter_as<TracksComplete>();
       auto negtrack = assocCandidate.negTrackDaughter_as<TracksComplete>();
 
-      CachedKstar c;
+      CachedKstar c{};
+      c.type = kstarType;
+      c.isLikeSign = isLikeSignCand;
       c.phi = assocCandidate.phi();
       c.eta = assocCandidate.eta();
       c.pt = assocCandidate.pt();
@@ -1851,7 +2021,7 @@ struct HResonanceCorrelation {
 
       // Same candidate-level Spectrum/EtaVsPtVsPhi QA as fillCorrelationsPhi
       // above -- see the comment there for rationale.
-      if (!mixing) {
+      if (!mixing && !c.isLikeSign) {
         float nSigmaVal = delta / sig;
         histos.fill(HIST("h3dKstar0Spectrum"), c.pt, mult, nSigmaVal);
         if (std::abs(c.eta) < phaseSpaceSelections.ySel) {
@@ -1877,6 +2047,45 @@ struct HResonanceCorrelation {
       cache.push_back(c);
     }
     // ---------------------------------------------------------------------
+
+    // Optional per-candidate-type THnFs (doKstarSeparately / doKstarLikeSign), resolved once per
+    // call: index = KstarTypeEnum (0 K*0, 1 anti-K*0, 2 LS K+pi+, 3 LS K-pi-).
+    // Left empty (and never touched) for the collision-buffer mixing mode.
+    const bool kstarMassMode = masterConfigurations.fillCorrelationHistWithMass;
+    std::shared_ptr<THn> hTypeSig[4], hTypeLeft[4], hTypeRight[4];
+    if (!mixingInBf) {
+      if (!mixing) {
+        if (doKstarSeparately) {
+          hTypeSig[0] = histos.get<THn>(HIST("sameEvent/Signal/Kstar0Part"));
+          hTypeSig[1] = histos.get<THn>(HIST("sameEvent/Signal/Kstar0Anti"));
+          if (!kstarMassMode) {
+            hTypeLeft[0] = histos.get<THn>(HIST("sameEvent/LeftBg/Kstar0Part"));
+            hTypeLeft[1] = histos.get<THn>(HIST("sameEvent/LeftBg/Kstar0Anti"));
+            hTypeRight[0] = histos.get<THn>(HIST("sameEvent/RightBg/Kstar0Part"));
+            hTypeRight[1] = histos.get<THn>(HIST("sameEvent/RightBg/Kstar0Anti"));
+          }
+        }
+        if (doKstarLikeSign) {
+          hTypeSig[2] = histos.get<THn>(HIST("sameEvent/Signal/Kstar0LSPos"));
+          hTypeSig[3] = histos.get<THn>(HIST("sameEvent/Signal/Kstar0LSNeg"));
+        }
+      } else {
+        if (doKstarSeparately) {
+          hTypeSig[0] = histos.get<THn>(HIST("mixedEvent/Signal/Kstar0Part"));
+          hTypeSig[1] = histos.get<THn>(HIST("mixedEvent/Signal/Kstar0Anti"));
+          if (!kstarMassMode) {
+            hTypeLeft[0] = histos.get<THn>(HIST("mixedEvent/LeftBg/Kstar0Part"));
+            hTypeLeft[1] = histos.get<THn>(HIST("mixedEvent/LeftBg/Kstar0Anti"));
+            hTypeRight[0] = histos.get<THn>(HIST("mixedEvent/RightBg/Kstar0Part"));
+            hTypeRight[1] = histos.get<THn>(HIST("mixedEvent/RightBg/Kstar0Anti"));
+          }
+        }
+        if (doKstarLikeSign) {
+          hTypeSig[2] = histos.get<THn>(HIST("mixedEvent/Signal/Kstar0LSPos"));
+          hTypeSig[3] = histos.get<THn>(HIST("mixedEvent/Signal/Kstar0LSNeg"));
+        }
+      }
+    }
 
     bool firstLoop = false;
     for (auto const& triggerTrack : triggers) {
@@ -1933,7 +2142,9 @@ struct HResonanceCorrelation {
         //---] removing autocorrelations [---
         if (checks.doAutocorrelationRejection) {
           if (trigg.globalIndex() == c.globalIndexPos || trigg.globalIndex() == c.globalIndexNeg) {
-            histos.fill(HIST("hNumberOfRejectedPairsKstar0"), 0.5);
+            if (!c.isLikeSign) {
+              histos.fill(HIST("hNumberOfRejectedPairsKstar0"), 0.5);
+            }
             continue;
           }
         }
@@ -1975,6 +2186,37 @@ struct HResonanceCorrelation {
         const double assocForDeltaPhiStarMinus[] = {c.phiNeg, c.ptNeg, c.signNeg};
 
         if (!c.passesMcSelection)
+          continue;
+
+        // ---- optional K*0 candidate-type outputs (doKstarSeparately / doKstarLikeSign) ----
+        // Same weights and bins as the combined fills below; mixed-event
+        // entries use unit eta weight exactly like the combined ones.
+        if (!mixingInBf) {
+          const float typeEtaWeight = mixing ? 1.0f : etaWeight;
+          if (c.isLikeSign) {
+            // like-sign background candidates: signal-mass window only (full mass axis in mass mode)
+            if (hTypeSig[c.type] && (kstarMassMode || c.isSignal)) {
+              fillCorrelationHistogram(hTypeSig[c.type], kstarMassMode ? binFillThnMass : binFillThn, typeEtaWeight, c.efficiency * efficiencyTrigg, totalEffUncert, purityTrigg, purityTriggErr);
+            }
+          } else if (c.type < 2 && hTypeSig[c.type]) {
+            if (kstarMassMode) {
+              fillCorrelationHistogram(hTypeSig[c.type], binFillThnMass, typeEtaWeight, c.efficiency * efficiencyTrigg, totalEffUncert, purityTrigg, purityTriggErr);
+            } else {
+              if (c.isLeftBg) {
+                fillCorrelationHistogram(hTypeLeft[c.type], binFillThn, typeEtaWeight, c.efficiency * efficiencyTrigg, totalEffUncert, purityTrigg, purityTriggErr);
+              }
+              if (c.isSignal) {
+                fillCorrelationHistogram(hTypeSig[c.type], binFillThn, typeEtaWeight, c.efficiency * efficiencyTrigg, totalEffUncert, purityTrigg, purityTriggErr);
+              }
+              if (c.isRightBg) {
+                fillCorrelationHistogram(hTypeRight[c.type], binFillThn, typeEtaWeight, c.efficiency * efficiencyTrigg, totalEffUncert, purityTrigg, purityTriggErr);
+              }
+            }
+          }
+        }
+        // Like-sign candidates never enter the combined K*0 outputs below
+        // (nor the collision buffer of the InBuffer mixing mode).
+        if (c.isLikeSign)
           continue;
 
         if (!mixing && c.isLeftBg && !masterConfigurations.fillCorrelationHistWithMass) {
@@ -2066,7 +2308,7 @@ struct HResonanceCorrelation {
       return;
 
     for (const auto& collision : validCollisions[binnumb]) {
-      BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}};
+      BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}, true};
       histos.fill(HIST("MixingQA/hMECollisionBins"), colBinning.getBin({collision.pvz, collision.mult}));
 
       for (const auto& trigger : collision.trigParticles) {
@@ -2172,9 +2414,8 @@ struct HResonanceCorrelation {
     if (!TESTBIT(doCorrelation, IndexHadron)) {
       return;
     }
-    // LOGF(info, "SameEventHadron: collisions=%d triggers=%zu assocHadrons=%zu", collision.globalIndex(), triggerTracks.size(), assocHadrons.size());
 
-    BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}};
+    BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}, true}; // true is for 'ignore overflows' (true by default). Underflows and overflows will have bin -1.
 
     // ________________________________________________
     // skip if desired trigger not found
@@ -2264,9 +2505,8 @@ struct HResonanceCorrelation {
     if (!TESTBIT(doCorrelation, IndexPion)) {
       return;
     }
-    // LOGF(info, "SameEventPion: collisions=%d triggers=%zu assocPions=%zu", collision.globalIndex(), triggerTracks.size(), associatedPions.size());
 
-    BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}};
+    BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}, true};
     // ________________________________________________
     // skip if desired trigger not found
     if (triggerPresenceMap.size() > 0 && !TESTBIT(triggerPresenceMap[collision.globalIndex()], triggerSelection.triggerBinToSelect)) {
@@ -2335,9 +2575,8 @@ struct HResonanceCorrelation {
     if (!TESTBIT(doCorrelation, IndexKaon)) {
       return;
     }
-    // LOGF(info, "SameEventKaon: collisions=%d triggers=%zu assocKaons=%zu", collision.globalIndex(), triggerTracks.size(), associatedKaons.size());
 
-    BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}};
+    BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}, true};
     // ________________________________________________
     // skip if desired trigger not found
     if (triggerPresenceMap.size() > 0 && !TESTBIT(triggerPresenceMap[collision.globalIndex()], triggerSelection.triggerBinToSelect)) {
@@ -2405,9 +2644,8 @@ struct HResonanceCorrelation {
     if (!TESTBIT(doCorrelation, IndexPhi)) {
       return;
     }
-    // LOGF(info, "SameEventPhi: collisions=%d triggers=%zu assocPhi=%zu", collision.globalIndex(), triggerTracks.size(), associatedPhis.size());
 
-    BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}};
+    BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}, true};
 
     // Skip if desired trigger not found
     if (triggerPresenceMap.size() > 0 && !TESTBIT(triggerPresenceMap[collision.globalIndex()], triggerSelection.triggerBinToSelect)) {
@@ -2482,9 +2720,8 @@ struct HResonanceCorrelation {
     if (!TESTBIT(doCorrelation, IndexKstar)) {
       return;
     }
-    // LOGF(info, "SameEventKstar: collisions=%d triggers=%zu assocKstar=%zu", collision.globalIndex(), triggerTracks.size(), associatedKstars.size());
 
-    BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}};
+    BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}, true};
 
     // Skip if desired trigger not found
     if (triggerPresenceMap.size() > 0 && !TESTBIT(triggerPresenceMap[collision.globalIndex()], triggerSelection.triggerBinToSelect)) {
@@ -2506,6 +2743,27 @@ struct HResonanceCorrelation {
 
     if (eventQAOwnerIndex == IndexKstar && qaSwitches.doMixingQAandEventQA) {
       histos.fill(HIST("MixingQA/hSECollisionBins"), colBinning.getBin({collision.posZ(), collision.centFT0M()}));
+    }
+
+    // -----------------------------
+    // K*0 efficiency numerator (MC): truth-matched reconstructed K*0 / anti-K*0, |y| < ySel, filled
+    // after the same event selection as the correlations, in the same format as kstar0analysis
+    // (Result/MC/h3k892Recoinvmass: mult, pT, mass). Denominator: Result/MC/Genk892pt (processMCGenerated).
+    // -----------------------------
+    if (masterConfigurations.doMCassociation) {
+      for (auto const& cand : associatedKstars) {
+        if (!cand.mcTrueKstar())
+          continue;
+        if (mcSelections.doAssocPhysicalPrimary && !cand.mcPhysicalPrimary())
+          continue;
+        if (std::abs(cand.rapidity()) >= phaseSpaceSelections.ySel)
+          continue;
+        if (cand.kstarType() == aod::assocKstars::KstarTypeKstar0) {
+          histos.fill(HIST("Result/MC/h3k892Recoinvmass"), collision.centFT0M(), cand.pt(), cand.mass());
+        } else if (cand.kstarType() == aod::assocKstars::KstarTypeKstar0Bar) {
+          histos.fill(HIST("Result/MC/h3antik892Recoinvmass"), collision.centFT0M(), cand.pt(), cand.mass());
+        }
+      }
     }
 
     // -----------------------------
@@ -2534,7 +2792,7 @@ struct HResonanceCorrelation {
     // Same-event invariant-mass cross-check -- see the matching comment in
     // processSameEventHPhis.
     for (auto const& cand : associatedKstars) {
-      histos.fill(HIST("hKstarInvMass"), cand.mass(), cand.pt(), collision.centFT0M());
+      fillKstarMassSpectra(cand, collision.centFT0M(), false);
     }
 
     // -----------------------------
@@ -2555,7 +2813,7 @@ struct HResonanceCorrelation {
     if (!TESTBIT(doCorrelation, IndexHadron)) {
       return;
     }
-    BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}};
+    BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}, true};
     for (auto const& [collision1, collision2] : soa::selfCombinations(colBinning, masterConfigurations.mixingParameter, -1, collisions, collisions)) {
       auto bc = collision1.bc_as<aod::BCsWithTimestamps>();
       auto bField = getMagneticField(bc.timestamp());
@@ -2604,7 +2862,7 @@ struct HResonanceCorrelation {
     if (!TESTBIT(doCorrelation, IndexPion)) {
       return;
     }
-    BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}};
+    BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}, true};
     for (auto const& [collision1, collision2] : soa::selfCombinations(colBinning, masterConfigurations.mixingParameter, -1, collisions, collisions)) {
       auto bc = collision1.bc_as<aod::BCsWithTimestamps>();
       auto bField = getMagneticField(bc.timestamp());
@@ -2653,7 +2911,7 @@ struct HResonanceCorrelation {
     if (!TESTBIT(doCorrelation, IndexKaon)) {
       return;
     }
-    BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}};
+    BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}, true};
     for (auto const& [collision1, collision2] : soa::selfCombinations(colBinning, masterConfigurations.mixingParameter, -1, collisions, collisions)) {
       auto bc = collision1.bc_as<aod::BCsWithTimestamps>();
       auto bField = getMagneticField(bc.timestamp());
@@ -2702,7 +2960,7 @@ struct HResonanceCorrelation {
     if (!TESTBIT(doCorrelation, IndexPhi)) {
       return;
     }
-    BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}};
+    BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}, true};
 
     for (auto const& [collision1, collision2] : soa::selfCombinations(colBinning, masterConfigurations.mixingParameter, -1, collisions, collisions)) {
 
@@ -2764,7 +3022,7 @@ struct HResonanceCorrelation {
     if (!TESTBIT(doCorrelation, IndexKstar)) {
       return;
     }
-    BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}};
+    BinningTypePP colBinning{{axesConfigurations.axisVtxZ, axesConfigurations.axisMult}, true};
 
     for (auto const& [collision1, collision2] : soa::selfCombinations(colBinning, masterConfigurations.mixingParameter, -1, collisions, collisions)) {
 
@@ -2804,7 +3062,7 @@ struct HResonanceCorrelation {
       // Mixed-event invariant-mass cross-check -- see the matching comment
       // in processMixedEventHPhis.
       for (auto const& cand : slicedAssocKstars) {
-        histos.fill(HIST("hKstarMixedEventInvMass"), cand.mass(), cand.pt(), collision1.centFT0M());
+        fillKstarMassSpectra(cand, collision1.centFT0M(), true);
       }
 
       if (masterConfigurations.doFullCorrelationStudy) {
@@ -2815,9 +3073,53 @@ struct HResonanceCorrelation {
     }
   }
 
+  // Generated K*0 / anti-K*0 -> K pi decay-channel check, used for the generated
+  // (efficiency denominator) K*0 in processMCGenerated. PYTHIA also decays
+  // K*0 -> K0 pi0 (1/3), which the reconstruction cannot see.
+  template <typename McPartType>
+  bool isGeneratedKstarToKPi(McPartType const& mcParticle)
+  {
+    if (!requireKstarDecayToKPi)
+      return true;
+    int nKaon = 0;
+    int nPion = 0;
+    int nOther = 0;
+    int kaonPdg = 0;
+    int pionPdg = 0;
+    for (auto const& daughter : mcParticle.template daughters_as<aod::McParticles>()) {
+      const int pdg = daughter.pdgCode();
+      if (std::abs(pdg) == PDG_t::kKPlus) {
+        ++nKaon;
+        kaonPdg = pdg;
+      } else if (std::abs(pdg) == PDG_t::kPiPlus) {
+        ++nPion;
+        pionPdg = pdg;
+      } else {
+        ++nOther;
+      }
+    }
+    return nKaon == 1 && nPion == 1 && nOther == 0 && (kaonPdg * pionPdg < 0);
+  }
+
   void processMCGenerated(aod::McCollision const& /*mcCollision*/, soa::SmallGroups<soa::Join<aod::McCollisionLabels, aod::Collisions, aod::EvSels, aod::CentFT0Ms, aod::CentFT0Cs, aod::PVMults>> const& collisions, aod::McParticles const& mcParticles)
   {
     histos.fill(HIST("hClosureTestEventCounter"), 2.5f);
+
+    // Multiplicity of the best reconstructed collision (largest numContrib), used as the
+    // multiplicity coordinate of the "Generated/" histograms (filled before event selection).
+    // MC events without a reconstructed collision keep -1 (underflow bin).
+    float genMultFT0M = -1.f;
+    float genMultFT0C = -1.f;
+    {
+      int nContribsMax = -1;
+      for (auto const& collision : collisions) {
+        if (collision.numContrib() <= nContribsMax)
+          continue;
+        nContribsMax = collision.numContrib();
+        genMultFT0M = collision.centFT0M();
+        genMultFT0C = collision.centFT0C();
+      }
+    }
 
     //---------------------------------------------
     // Generated particles before event selection
@@ -2841,26 +3143,36 @@ struct HResonanceCorrelation {
 
       if (std::abs(mcParticle.pdgCode()) == Pdg::kPhi && masterConfigurations.doCorrelationPhi) {
 
-        // if (!mcSelections.doAssocPhysicalPrimaryInGen ||
-        //   mcParticle.isPhysicalPrimary()) {
-
         histos.fill(HIST("hGeneratedQAPtAssociatedPhi"), pt, 0.0f);
-
-        //}
       }
     }
 
     for (auto const& mcParticle : mcParticles) {
 
       // phi
-      if (std::abs(mcParticle.pdgCode()) == Pdg::kPhi) {
+      if (std::abs(mcParticle.pdgCode()) == Pdg::kPhi && TESTBIT(doCorrelation, IndexPhi)) {
         if (efficiencyFlags.applyEffAsFunctionOfMultAndPhi) {
-          histos.fill(HIST("Generated/hPhi"), mcParticle.pt(), mcParticle.eta(), mcParticle.phi(), 1.0);
+          histos.fill(HIST("Generated/hPhi"), mcParticle.pt(), mcParticle.eta(), mcParticle.phi(), genMultFT0C);
         } else {
-          histos.fill(HIST("Generated/hPhi"), mcParticle.pt(), mcParticle.eta(), 1.0);
+          histos.fill(HIST("Generated/hPhi"), mcParticle.pt(), mcParticle.eta(), genMultFT0M);
         }
       }
 
+      // generated K*0 / anti-K*0 (efficiency denominator before event selection):
+      // same rapidity window as the filter's cfgCutRapidity (phaseSpaceSelections.ySel)
+      if (TESTBIT(doCorrelation, IndexKstar) && std::abs(mcParticle.pdgCode()) == PdgCodes[IndexKstar] &&
+          std::abs(mcParticle.y()) < phaseSpaceSelections.ySel && isGeneratedKstarToKPi(mcParticle) &&
+          (!mcSelections.doAssocPhysicalPrimaryInGen || mcParticle.isPhysicalPrimary())) {
+        if (efficiencyFlags.applyEffAsFunctionOfMultAndPhi) {
+          histos.fill(HIST("Generated/hKstar0"), mcParticle.pt(), mcParticle.eta(), mcParticle.phi(), genMultFT0C);
+        } else {
+          histos.fill(HIST("Generated/hKstar0"), mcParticle.pt(), mcParticle.eta(), genMultFT0M);
+        }
+      }
+
+      // Generated/hPion, hPositivePion, hNegativePion are booked only if the pion correlation is on
+      if (!TESTBIT(doCorrelation, IndexPion))
+        continue;
       if (mcSelections.doAssocPhysicalPrimaryInGen && !mcParticle.isPhysicalPrimary())
         continue;
       // NOTE: intentionally restricted to Pion only (IndexPion..IndexPion); Kstar0 is
@@ -2868,14 +3180,14 @@ struct HResonanceCorrelation {
       static_for<IndexPion, IndexPion>([&](auto i) {
         constexpr int Index = i.value;
         if (i == IndexPion && mcParticle.pdgCode() > Neutral) {
-          histos.fill(HIST("Generated/hPositive") + HIST(Particlenames[Index]), mcParticle.pt(), mcParticle.eta(), 1);
+          histos.fill(HIST("Generated/hPositive") + HIST(Particlenames[Index]), mcParticle.pt(), mcParticle.eta(), genMultFT0M);
         } else if (i == IndexPion && mcParticle.pdgCode() < Neutral) {
-          histos.fill(HIST("Generated/hNegative") + HIST(Particlenames[Index]), mcParticle.pt(), mcParticle.eta(), 1);
+          histos.fill(HIST("Generated/hNegative") + HIST(Particlenames[Index]), mcParticle.pt(), mcParticle.eta(), genMultFT0M);
         } else if (mcParticle.pdgCode() == PdgCodes[i]) {
           if (efficiencyFlags.applyEffAsFunctionOfMultAndPhi) {
-            histos.fill(HIST("Generated/h") + HIST(Particlenames[Index]), mcParticle.pt(), mcParticle.eta(), mcParticle.phi(), 1);
+            histos.fill(HIST("Generated/h") + HIST(Particlenames[Index]), mcParticle.pt(), mcParticle.eta(), mcParticle.phi(), genMultFT0C);
           } else {
-            histos.fill(HIST("Generated/h") + HIST(Particlenames[Index]), mcParticle.pt(), mcParticle.eta(), 1);
+            histos.fill(HIST("Generated/h") + HIST(Particlenames[Index]), mcParticle.pt(), mcParticle.eta(), genMultFT0M);
           }
         }
       });
@@ -2889,11 +3201,8 @@ struct HResonanceCorrelation {
       return;
 
     int biggestNContribs = -1;
-    float bestCollisionVtxZ = 0.f;
     float bestCollisionFT0Mpercentile = -1.f;
     float bestCollisionFT0Cpercentile = -1.f;
-    bool bestCollisionSel8 = false;
-    bool bestCollisionINELgtZERO = false;
     bool isCollisionSelect = false;
     uint32_t bestCollisionTriggerPresenceMap = 0;
 
@@ -2907,17 +3216,9 @@ struct HResonanceCorrelation {
       bestCollisionFT0Mpercentile = collision.centFT0M();
       bestCollisionFT0Cpercentile = collision.centFT0C();
 
-      if (masterConfigurations.applyNewMCSelection) {
-        // isSelectedEvents() is the one selection used everywhere in this
-        // task now (pp and Pb-Pb alike), matching the filter task; see its
-        // own comment for why -- no more doPPAnalysis branch to a different
-        // cut set here.
-        isCollisionSelect = isSelectedEvents(collision, false);
-      } else {
-        bestCollisionSel8 = collision.sel8();
-        bestCollisionVtxZ = collision.posZ();
-        bestCollisionINELgtZERO = collision.isInelGt0();
-      }
+      // isSelectedEvents() is the single event selection of this task
+      // (data, MC-reco, closure and the generated-level denominators).
+      isCollisionSelect = isSelectedEvents(collision, false);
 
       if (triggerPresenceMap.size() > 0)
         bestCollisionTriggerPresenceMap = triggerPresenceMap[collision.globalIndex()];
@@ -2928,10 +3229,18 @@ struct HResonanceCorrelation {
 
         if (std::abs(mcParticle.y()) > phaseSpaceSelections.ySel)
           continue;
-        if (std::abs(mcParticle.pdgCode()) == Pdg::kPhi) {
+        if (TESTBIT(doCorrelation, IndexPhi) && std::abs(mcParticle.pdgCode()) == Pdg::kPhi) {
           histos.fill(HIST("GeneratedWithPV/hPhi") + HIST("_MidYVsMult_TwoPVsOrMore"), mcParticle.pt(), bestCollisionFT0Mpercentile);
         }
 
+        if (TESTBIT(doCorrelation, IndexKstar) && std::abs(mcParticle.pdgCode()) == PdgCodes[IndexKstar] &&
+            isGeneratedKstarToKPi(mcParticle) &&
+            (!mcSelections.doAssocPhysicalPrimaryInGen || mcParticle.isPhysicalPrimary())) {
+          histos.fill(HIST("GeneratedWithPV/hKstar0") + HIST("_MidYVsMult_TwoPVsOrMore"), mcParticle.pt(), bestCollisionFT0Mpercentile);
+        }
+
+        if (!TESTBIT(doCorrelation, IndexPion))
+          continue;
         if (mcSelections.doAssocPhysicalPrimaryInGen && !mcParticle.isPhysicalPrimary())
           continue;
 
@@ -2952,22 +3261,8 @@ struct HResonanceCorrelation {
     if (triggerPresenceMap.size() > 0 && !TESTBIT(bestCollisionTriggerPresenceMap, triggerSelection.triggerBinToSelect))
       return;
 
-    if (masterConfigurations.applyNewMCSelection) {
-
-      if (!isCollisionSelect)
-        return;
-
-    } else {
-
-      if (!bestCollisionSel8)
-        return;
-
-      if (std::abs(bestCollisionVtxZ) > masterConfigurations.zVertexCut)
-        return;
-
-      if (!bestCollisionINELgtZERO)
-        return;
-    }
+    if (!isCollisionSelect)
+      return;
 
     histos.fill(HIST("hClosureTestEventCounter"), 3.5f);
 
@@ -2996,10 +3291,6 @@ struct HResonanceCorrelation {
       if (std::abs(mcParticle.pdgCode()) != Pdg::kPhi)
         continue;
 
-      // if (mcSelections.doAssocPhysicalPrimaryInGen &&
-      //   !mcParticle.isPhysicalPrimary())
-      // continue;
-
       histos.fill(HIST("hGeneratedQAPtAssociatedPhi"), pt, 1.0f);
     }
 
@@ -3010,7 +3301,7 @@ struct HResonanceCorrelation {
 
       // generated phi
 
-      if (std::abs(mcParticle.pdgCode()) == Pdg::kPhi) {
+      if (TESTBIT(doCorrelation, IndexPhi) && std::abs(mcParticle.pdgCode()) == Pdg::kPhi) {
 
         if (efficiencyFlags.applyEffAsFunctionOfMultAndPhi) {
 
@@ -3021,6 +3312,32 @@ struct HResonanceCorrelation {
         }
         if (std::abs(mcParticle.y()) < phaseSpaceSelections.ySel)
           histos.fill(HIST("GeneratedWithPV/hPhi") + HIST("_MidYVsMult"), pt, bestCollisionFT0Mpercentile);
+      }
+
+      // generated K*0 / anti-K*0 in events with a reconstructed collision (efficiency denominator).
+      // Multiplicity: FT0M percentile, the same estimator as the reconstructed K*0 (collision.centFT0M()).
+      if (TESTBIT(doCorrelation, IndexKstar) && std::abs(mcParticle.pdgCode()) == PdgCodes[IndexKstar] &&
+          isGeneratedKstarToKPi(mcParticle) &&
+          (!mcSelections.doAssocPhysicalPrimaryInGen || mcParticle.isPhysicalPrimary())) {
+        if (std::abs(mcParticle.y()) < phaseSpaceSelections.ySel) {
+          if (efficiencyFlags.applyEffAsFunctionOfMultAndPhi) {
+            histos.fill(HIST("GeneratedWithPV/hKstar0"), pt, mcParticle.eta(), mcParticle.phi(), bestCollisionFT0Mpercentile);
+          } else {
+            histos.fill(HIST("GeneratedWithPV/hKstar0"), pt, mcParticle.eta(), bestCollisionFT0Mpercentile);
+          }
+          histos.fill(HIST("GeneratedWithPV/hKstar0") + HIST("_MidYVsMult"), pt, bestCollisionFT0Mpercentile);
+        }
+      }
+
+      // kstar0analysis-style generated K*0 (Result/MC/Genk892pt): |y| < ySel, K pi decay, pT vs mult
+      if (TESTBIT(doCorrelation, IndexKstar) && std::abs(mcParticle.pdgCode()) == PdgCodes[IndexKstar] &&
+          std::abs(mcParticle.y()) < phaseSpaceSelections.ySel && isGeneratedKstarToKPi(mcParticle) &&
+          (!mcSelections.doAssocPhysicalPrimaryInGen || mcParticle.isPhysicalPrimary())) {
+        if (mcParticle.pdgCode() > 0) {
+          histos.fill(HIST("Result/MC/Genk892pt"), pt, bestCollisionFT0Mpercentile);
+        } else {
+          histos.fill(HIST("Result/MC/Genantik892pt"), pt, bestCollisionFT0Mpercentile);
+        }
       }
 
       if (mcSelections.doAssocPhysicalPrimaryInGen && !mcParticle.isPhysicalPrimary()) {
@@ -3039,24 +3356,26 @@ struct HResonanceCorrelation {
       }
 
       // NOTE: Pion only, see note above; Kstar0 not extended here.
-      static_for<IndexPion, IndexPion>([&](auto i) {
-        constexpr int Index = i.value;
-        if (i == IndexPion && std::abs(mcParticle.pdgCode()) == std::abs(PdgCodes[i]) && mcParticle.pdgCode() > Neutral) {
-          histos.fill(HIST("GeneratedWithPV/hPositive") + HIST(Particlenames[Index]), mcParticle.pt(), mcParticle.eta(), bestCollisionFT0Mpercentile);
-        } else if (i == IndexPion && std::abs(mcParticle.pdgCode()) == std::abs(PdgCodes[i]) && mcParticle.pdgCode() < Neutral) {
-          histos.fill(HIST("GeneratedWithPV/hNegative") + HIST(Particlenames[Index]), mcParticle.pt(), mcParticle.eta(), bestCollisionFT0Mpercentile);
-        }
-
-        if (std::abs(mcParticle.pdgCode()) == std::abs(PdgCodes[i])) {
-          if (efficiencyFlags.applyEffAsFunctionOfMultAndPhi) {
-            histos.fill(HIST("GeneratedWithPV/h") + HIST(Particlenames[Index]), pt, eta, mcParticle.phi(), bestCollisionFT0Cpercentile);
-          } else {
-            histos.fill(HIST("GeneratedWithPV/h") + HIST(Particlenames[Index]), pt, eta, bestCollisionFT0Mpercentile);
+      if (TESTBIT(doCorrelation, IndexPion)) {
+        static_for<IndexPion, IndexPion>([&](auto i) {
+          constexpr int Index = i.value;
+          if (i == IndexPion && std::abs(mcParticle.pdgCode()) == std::abs(PdgCodes[i]) && mcParticle.pdgCode() > Neutral) {
+            histos.fill(HIST("GeneratedWithPV/hPositive") + HIST(Particlenames[Index]), mcParticle.pt(), mcParticle.eta(), bestCollisionFT0Mpercentile);
+          } else if (i == IndexPion && std::abs(mcParticle.pdgCode()) == std::abs(PdgCodes[i]) && mcParticle.pdgCode() < Neutral) {
+            histos.fill(HIST("GeneratedWithPV/hNegative") + HIST(Particlenames[Index]), mcParticle.pt(), mcParticle.eta(), bestCollisionFT0Mpercentile);
           }
-          if (std::abs(mcParticle.y()) < phaseSpaceSelections.ySel)
-            histos.fill(HIST("GeneratedWithPV/h") + HIST(Particlenames[Index]) + HIST("_MidYVsMult"), pt, bestCollisionFT0Mpercentile);
-        }
-      });
+
+          if (std::abs(mcParticle.pdgCode()) == std::abs(PdgCodes[i])) {
+            if (efficiencyFlags.applyEffAsFunctionOfMultAndPhi) {
+              histos.fill(HIST("GeneratedWithPV/h") + HIST(Particlenames[Index]), pt, eta, mcParticle.phi(), bestCollisionFT0Cpercentile);
+            } else {
+              histos.fill(HIST("GeneratedWithPV/h") + HIST(Particlenames[Index]), pt, eta, bestCollisionFT0Mpercentile);
+            }
+            if (std::abs(mcParticle.y()) < phaseSpaceSelections.ySel)
+              histos.fill(HIST("GeneratedWithPV/h") + HIST(Particlenames[Index]) + HIST("_MidYVsMult"), pt, bestCollisionFT0Mpercentile);
+          }
+        });
+      }
     }
   }
 
@@ -3083,19 +3402,16 @@ struct HResonanceCorrelation {
         }
       }
 
-      // if (!mcSelections.doAssocPhysicalPrimary || mcParticle.isPhysicalPrimary()) {
       if (std::abs(mcParticle.pdgCode()) == Pdg::kPhi && masterConfigurations.doCorrelationPhi) {
         histos.fill(HIST("hClosureQAPtAssociatedPhi"), gpt, 0.0f); // step 1: no event selection whatsoever
       }
-      // }
     }
 
     histos.fill(HIST("hClosureTestEventCounter"), 0.5f);
 
-    int bestCollisionFT0Mpercentile = -1;
-    float bestCollisionVtxZ = 0.0f;
-    bool bestCollisionSel8 = false;
-    bool bestCollisionINELgtZERO = false;
+    float bestCollisionFT0Mpercentile = -1.f;
+    float bestCollisionVtxZ = 0.0f; // only used to fill the closure-test THns
+    bool isCollisionSelect = false;
     int biggestNContribs = -1;
     uint32_t bestCollisionTriggerPresenceMap = 0;
 
@@ -3103,9 +3419,8 @@ struct HResonanceCorrelation {
       if (biggestNContribs < recCollision.numContrib()) {
         biggestNContribs = recCollision.numContrib();
         bestCollisionFT0Mpercentile = recCollision.centFT0M();
-        bestCollisionSel8 = recCollision.sel8();
         bestCollisionVtxZ = recCollision.posZ();
-        bestCollisionINELgtZERO = recCollision.isInelGt0();
+        isCollisionSelect = isSelectedEvents(recCollision, false);
         if (triggerPresenceMap.size() > 0)
           bestCollisionTriggerPresenceMap = triggerPresenceMap[recCollision.globalIndex()];
       }
@@ -3117,11 +3432,7 @@ struct HResonanceCorrelation {
     }
 
     if (masterConfigurations.doGenEventSelection) {
-      if (!bestCollisionSel8)
-        return;
-      if (std::abs(bestCollisionVtxZ) > masterConfigurations.zVertexCut)
-        return;
-      if (!bestCollisionINELgtZERO)
+      if (!isCollisionSelect)
         return;
       if (bestCollisionFT0Mpercentile > axisRanges[5][1] || bestCollisionFT0Mpercentile < axisRanges[5][0]) {
         return;
@@ -3142,11 +3453,9 @@ struct HResonanceCorrelation {
         }
       }
 
-      // if (!mcSelections.doAssocPhysicalPrimary || mcParticle.isPhysicalPrimary()) {
       if (std::abs(mcParticle.pdgCode()) == Pdg::kPhi && masterConfigurations.doCorrelationPhi) {
         histos.fill(HIST("hClosureQAPtAssociatedPhi"), gpt, 1.0f); // step 2: after event selection
       }
-      // }
     }
 
     int iteratorNum = -1;
@@ -3245,6 +3554,16 @@ struct HResonanceCorrelation {
       auto slicedTriggerTracks = triggerTracks.sliceBy(collisionSliceTracks, collision.globalIndex());
       auto slicedAssocPhis = assocPhis.sliceBy(collisionSlicePhis, collision.globalIndex());
 
+      // Mixed-event invariant-mass cross-check -- see the matching comment
+      // and fill in processMixedEventHPhis. This InBuffer variant used to
+      // skip it entirely (it only ever called fillCorrelationsPhi below),
+      // which left hPhiMixedEventInvMass empty whenever
+      // processMixedEventHPhisInBuffer was the enabled mixing method instead
+      // of processMixedEventHPhis.
+      for (auto const& cand : slicedAssocPhis) {
+        histos.fill(HIST("hPhiMixedEventInvMass"), cand.mass(), cand.pt(), collision.centFT0M());
+      }
+
       // Guarded by doFullCorrelationStudy -- see the matching comment in
       // processSameEventHPhis; this call used to be unconditional.
       if (masterConfigurations.doFullCorrelationStudy) {
@@ -3267,6 +3586,16 @@ struct HResonanceCorrelation {
 
       auto slicedTriggerTracks = triggerTracks.sliceBy(collisionSliceTracks, collision.globalIndex());
       auto slicedAssocKstars = assocKstars.sliceBy(collisionSliceKstars, collision.globalIndex());
+
+      // Mixed-event invariant-mass cross-check -- see the matching comment
+      // and fill in processMixedEventHKstars. This InBuffer variant used to
+      // skip it entirely (it only ever called fillCorrelationsKstar below),
+      // which left hKstarMixedEventInvMass empty whenever
+      // processMixedEventHKstarsInBuffer was the enabled mixing method
+      // instead of processMixedEventHKstars.
+      for (auto const& cand : slicedAssocKstars) {
+        fillKstarMassSpectra(cand, collision.centFT0M(), true);
+      }
 
       // Guarded by doFullCorrelationStudy -- see the matching comment above.
       if (masterConfigurations.doFullCorrelationStudy) {

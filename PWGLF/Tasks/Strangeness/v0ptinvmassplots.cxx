@@ -806,7 +806,7 @@ struct V0PtInvMassPlots {
   // Defining the type of the daughter tracks
   using DaughterTracks = soa::Join<aod::TracksIU, aod::TracksExtra, aod::pidTPCPi, aod::pidTPCPr>;
   using DaughterTracksDerived = soa::Join<aod::DauTrackExtras, aod::DauTrackTPCPIDs>;
-  o2::framework::Service<o2::framework::O2DatabasePDG> pdgDB;
+  o2::framework::Service<o2::framework::O2DatabasePDG> pdgDB{};
 
   // This is the process for Generated Particles
   void genMCProcess(soa::Join<aod::McCollisions, aod::McCentFT0Ms, aod::MultMCExtras>::iterator const& mcCollision,

@@ -53,7 +53,7 @@ const float ctauOmegaPDG = 2.461; // Omega PDG lifetime
 
 struct CascDerivedQAanalysis {
   // Switch between Data/MC-dedicated histograms
-  bool isMC;
+  bool isMC{};
 
   // for MC
   Configurable<bool> doMCAssociation{"doMCAssociation", true, "if MC, do MC association"};

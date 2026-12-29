@@ -51,9 +51,9 @@ namespace pwglf
 struct V0group {
   std::vector<int> V0Ids;        // index list to original aod::V0s
   std::vector<int> collisionIds; // coll indices
-  int posTrackId;
-  int negTrackId;
-  uint8_t v0Type;
+  int posTrackId{};
+  int negTrackId{};
+  uint8_t v0Type{};
 };
 
 //_______________________________________________________________________
@@ -171,14 +171,14 @@ struct v0candidate {
   float v0DCAToPVz = 0.0f;
 
   // calculated masses for convenience
-  float massGamma;
-  float massK0Short;
-  float massLambda;
-  float massAntiLambda;
+  float massGamma{};
+  float massK0Short{};
+  float massLambda{};
+  float massAntiLambda{};
 
   // stored for decay chains
-  float positionCovariance[6];
-  float momentumCovariance[6];
+  float positionCovariance[6]{};
+  float momentumCovariance[6]{};
 };
 
 //__________________________________________
@@ -227,12 +227,12 @@ struct cascadeCandidate {
   float kfV0Chi2 = 0.0f;
   float kfCascadeChi2 = 0.0f;
   float kfMLambda = 0.0f;
-  float kfTrackCovarianceV0[21];
-  float kfTrackCovariancePos[21];
-  float kfTrackCovarianceNeg[21];
+  float kfTrackCovarianceV0[21]{};
+  float kfTrackCovariancePos[21]{};
+  float kfTrackCovarianceNeg[21]{};
 
   // stored for decay chains
-  float covariance[21];
+  float covariance[21]{};
 };
 
 //__________________________________________
@@ -264,7 +264,7 @@ class strangenessBuilderHelper
     v0selections.maxDaughterEta = 2.0;
 
     // LUT has to be loaded later
-    lut = nullptr;
+
     fitter.setMatCorrType(o2::base::Propagator::MatCorrType::USEMatCorrLUT);
 
     // mag field has to be set later
@@ -321,7 +321,7 @@ class strangenessBuilderHelper
 
     if constexpr (calculateProngDCAtoPV) {
       // Calculate DCA with respect to the collision associated to the V0
-      std::array<float, 2> dcaInfo;
+      std::array<float, 2> dcaInfo{};
 
       // do DCA to PV on TrackPar copies and not TrackParCov
       // TrackPar preferred: don't calculate multiple scattering / CovMat changes
@@ -375,7 +375,7 @@ class strangenessBuilderHelper
     // Calculate DCAToPV of the V0
     o2::track::TrackPar V0Temp = fitter.createParentTrackPar();
     V0Temp.setAbsCharge(0); // charge zero
-    std::array<float, 2> dcaV0Info;
+    std::array<float, 2> dcaV0Info{};
 
     // propagate to collision vertex
     dcaV0Info[0] = dcaV0Info[1] = 999.0f; // default DCA: large, use with care if propagation fails
@@ -522,7 +522,7 @@ class strangenessBuilderHelper
     }
 
     // Calculate DCA with respect to the collision associated to the V0
-    std::array<float, 2> dcaInfo;
+    std::array<float, 2> dcaInfo{};
 
     // do DCA to PV on TrackPar copies and not TrackParCov
     // TrackPar preferred: don't calculate multiple scattering / CovMat changes
@@ -756,7 +756,7 @@ class strangenessBuilderHelper
 
     // bachelor DCA track to PV
     // Calculate DCA with respect to the collision associated to the V0, not individual tracks
-    std::array<float, 2> dcaInfo;
+    std::array<float, 2> dcaInfo{};
     dcaInfo[0] = dcaInfo[1] = 999.0f; // by default, take large value to make sure candidate accepted
 
     auto bachTrackPar = getTrackPar(bachelorTrack);
@@ -983,7 +983,7 @@ class strangenessBuilderHelper
 
     // bachelor DCA track to PV
     // Calculate DCA with respect to the collision associated to the V0, not individual tracks
-    std::array<float, 2> dcaInfo;
+    std::array<float, 2> dcaInfo{};
     dcaInfo[0] = dcaInfo[1] = 999.0f; // by default, take large value to make sure candidate accepted
 
     auto bachTrackPar = getTrackPar(bachelorTrack);
@@ -1009,7 +1009,7 @@ class strangenessBuilderHelper
     o2::track::TrackParCov posTrackParCov = getTrackParCov(positiveTrack);
     o2::track::TrackParCov negTrackParCov = getTrackParCov(negativeTrack);
 
-    float massPosTrack, massNegTrack;
+    float massPosTrack = NAN, massNegTrack = NAN;
     if (cascade.charge < 0) {
       massPosTrack = o2::constants::physics::MassProton;
       massNegTrack = o2::constants::physics::MassPionCharged;
@@ -1061,7 +1061,7 @@ class strangenessBuilderHelper
     }
 
     // Calculate V0 mass before mass constraint
-    float MLambda, SigmaLambda;
+    float MLambda = NAN, SigmaLambda = NAN;
     KFV0.GetMass(MLambda, SigmaLambda);
     cascade.kfMLambda = MLambda;
 
@@ -1126,7 +1126,7 @@ class strangenessBuilderHelper
 
     // Calculate masses a priori before potentially applying mass constraint
     // --> this is the invariant mass of the decay products, not the mass-constrained value
-    float MXi, SigmaXi, MOmega, SigmaOmega;
+    float MXi = NAN, SigmaXi = NAN, MOmega = NAN, SigmaOmega = NAN;
     KFXi.GetMass(MXi, SigmaXi);
     KFOmega.GetMass(MOmega, SigmaOmega);
     cascade.massXi = MXi;
@@ -1233,21 +1233,21 @@ class strangenessBuilderHelper
     cascade.pointingAngle = TMath::ACos(cosPA);
 
     // KF Cascade covariance matrix
-    std::array<float, 21> covCascKF;
+    std::array<float, 21> covCascKF{};
     for (int i = 0; i < 21; i++) { // get covariance matrix elements (lower triangle)
       covCascKF[i] = KFXi.GetCovariance(i);
       cascade.covariance[i] = covCascKF[i];
     }
 
     // KF V0 covariance matrix
-    std::array<float, 21> covV0KF;
+    std::array<float, 21> covV0KF{};
     for (int i = 0; i < 21; i++) { // get covariance matrix elements (lower triangle)
       covV0KF[i] = KFV0.GetCovariance(i);
       cascade.kfTrackCovarianceV0[i] = covV0KF[i];
     }
 
     // V0 daughter covariance matrices
-    std::array<float, 21> cvPosKF, cvNegKF;
+    std::array<float, 21> cvPosKF{}, cvNegKF{};
     posTrackParCov.getCovXYZPxPyPzGlo(cvPosKF);
     negTrackParCov.getCovXYZPxPyPzGlo(cvNegKF);
     for (int i = 0; i < 21; i++) {
@@ -1258,8 +1258,8 @@ class strangenessBuilderHelper
     return true;
   }
 
-  o2::base::MatLayerCylSet* lut;       // material LUT for DCA fitter
-  o2::vertexing::DCAFitterN<2> fitter; // 2-prong o2 dca fitter
+  o2::base::MatLayerCylSet* lut{nullptr}; // material LUT for DCA fitter
+  o2::vertexing::DCAFitterN<2> fitter;    // 2-prong o2 dca fitter
 
   v0candidate v0;           // storage for V0 candidate properties
   cascadeCandidate cascade; // storage for cascade candidate properties
@@ -1273,7 +1273,7 @@ class strangenessBuilderHelper
     float dcav0dau;
     float v0radius;
     float maxDaughterEta;
-  } v0selections;
+  } v0selections{};
 
   // cascade candidate criteria
   struct {
@@ -1284,7 +1284,7 @@ class strangenessBuilderHelper
     float dcacascdau;
     float lambdaMassWindow;
     float maxDaughterEta;
-  } cascadeselections;
+  } cascadeselections{};
 
  private:
   // internal helper to calculate DCA (3D) of a straight line to a given PV analytically
@@ -1317,7 +1317,7 @@ class strangenessBuilderHelper
     // Calculate DCAxy of the cascade (with bending)
     o2::track::TrackPar wrongV0 = fitter.createParentTrackPar();
     wrongV0.setAbsCharge(0); // charge zero
-    std::array<float, 2> dcaInfo;
+    std::array<float, 2> dcaInfo{};
     dcaInfo[0] = dcaInfo[1] = 999.0f; // by default, take large value
 
     // bachelor-baryon DCAxy to PV
@@ -1328,8 +1328,8 @@ class strangenessBuilderHelper
     if (!fitter.isPropagateTracksToVertexDone())
       return;
 
-    std::array<float, 3> tr1p;
-    std::array<float, 3> tr2p;
+    std::array<float, 3> tr1p{};
+    std::array<float, 3> tr2p{};
 
     fitter.getTrack(1).getPxPyPzGlo(tr1p);
     fitter.getTrack(2).getPxPyPzGlo(tr2p);

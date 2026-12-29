@@ -87,12 +87,12 @@ float* correlation(TLorentzVector* lv1, TLorentzVector* lv2, TLorentzVector* lv)
   float* q = new float[3]; // to save values
 
   // Accoplanarity angle
-  Float_t deltaPhi;
+  Float_t deltaPhi = NAN;
   deltaPhi = lv1->Phi() - lv2->Phi();
   float accoplCut = 1. - std::abs(deltaPhi) / o2::constants::math::PI;
   // z
   TLorentzVector z;
-  Float_t part1, part2;
+  Float_t part1 = NAN, part2 = NAN;
 
   // Dot product: v1*v2 = t1*t2-x1*x2-y1*y2-z1*z2
 

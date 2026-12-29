@@ -126,7 +126,7 @@ struct lambda1405analysis {
   Produces<aod::Lambda1405CandsMC> outputDataTableMC;   // Output table for Lambda(1405) candidates in MC
   Produces<aod::Lambda1405SigmaEffMC> outputSigmaEffMC; // Output table for Lambda(1405) sigma efficiency in MC
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
   // Histograms are defined with HistogramRegistry
   HistogramRegistry rEventSelection{"eventSelection", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};
@@ -1293,7 +1293,7 @@ struct lambda1405analysis {
     int MaxDepthFinState = 2; // Maximum depth to look for the decay chain
 
     std::vector<int> arrL1405Daugs = {};
-    std::array<int, 3> finalState;
+    std::array<int, 3> finalState{};
     int decayChannel = -1;
     bool isMatched = false;
 

@@ -66,7 +66,7 @@ struct LightIonsEvSelQa {
   Configurable<bool> isMC{"isMC", false, "Run MC"};
 
   uint64_t minGlobalBC = 0;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   HistogramRegistry histos{"Histos", {}, OutputObjHandlingPolicy::AnalysisObject};
   bool* applySelection = NULL;
   int nBCsPerOrbit = 3564;

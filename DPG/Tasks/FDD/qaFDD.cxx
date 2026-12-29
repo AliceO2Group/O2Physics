@@ -51,15 +51,15 @@ using BCsWithRun3Matchings = soa::Join<aod::BCs, aod::BcSels, aod::Timestamps, a
 
 struct fddQA {
   o2::ccdb::CcdbApi ccdbApi;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   BCPattern CollidingBunch;
-  double timeFrameInMs;
+  double timeFrameInMs{};
   int newRunNumber = -999;
   int oldRunNumber = -999;
   int nTF = 0;
-  int nOrAFDD, nOrCFDD, nVertexFDD;
-  int nOrAFTO, nOrCFTO, nVertexFTO;
-  std::array<int, nBCsPerOrbit> RateVertexPerBCFDD, RateVertexPerBCFT0;
+  int nOrAFDD{}, nOrCFDD{}, nVertexFDD{};
+  int nOrAFTO{}, nOrCFTO{}, nVertexFTO{};
+  std::array<int, nBCsPerOrbit> RateVertexPerBCFDD{}, RateVertexPerBCFT0{};
 
   Configurable<double> minOrbit{"minOrbit", 0, "minimum orbit"};
   Configurable<int> nOrbits{"nOrbits", 10000, "number of orbits"};

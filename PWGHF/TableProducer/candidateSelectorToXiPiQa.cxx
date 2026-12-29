@@ -138,6 +138,96 @@ struct HfCandidateSelectorToXiPiQa {
   Configurable<int> nClustersItsMin{"nClustersItsMin", 3, "Minimum number of ITS clusters requirement for pi <- charm baryon"};
   Configurable<int> nClustersItsInnBarrMin{"nClustersItsInnBarrMin", 1, "Minimum number of ITS clusters in inner barrel requirement for pi <- charm baryon"};
   Configurable<float> itsChi2PerClusterMax{"itsChi2PerClusterMax", 36, "Maximum value of chi2 fit over ITS clusters for pi <- charm baryon"};
+  // Histograms
+  Configurable<bool> fillHistoBeforeSel{"fillHistoBeforeSel", true, "Fill QA histogram before selection"};
+  Configurable<bool> fillHistoAfterSel{"fillHistoAfterSel", true, "Fill QA histogram before selection"};
+  Configurable<bool> fillHistoCharmInvMass{"fillHistoCharmInvMass", true, "Fill charm hadron's Inv.mass vs pt by each selection step"};
+
+  // Binning of QA histograms
+  struct : ConfigurableGroup {
+    std::string prefix = "histConfigs";
+    // Pt - daughter tracks
+    Configurable<int> nBinV0PosDauPt{"nBinV0PosDauPt", 400, "Number of bins of v0 pos dau's pt distribution"};
+    Configurable<float> minBinV0PosDauPt{"minBinV0PosDauPt", 0.f, "Min bin v0 pos dau pt"};
+    Configurable<float> maxBinV0PosDauPt{"maxBinV0PosDauPt", 10.f, "Max bin v0 pos dau pt"};
+    Configurable<int> nBinV0NegDauPt{"nBinV0NegDauPt", 400, "Number of bins of v0 neg dau's pt distribution"};
+    Configurable<float> minBinV0NegDauPt{"minBinV0NegDauPt", 0.f, "Min bin v0 neg dau pt"};
+    Configurable<float> maxBinV0NegDauPt{"maxBinV0NegDauPt", 10.f, "Max bin v0 neg dau pt"};
+    Configurable<int> nBinBachPt{"nBinBachPt", 400, "Number of bins of bachelor from casc's pt distribution"};
+    Configurable<float> minBinBachPt{"minBinBachPt", 0.f, "Min bin bach pt"};
+    Configurable<float> maxBinBachPt{"maxBinBachPt", 10.f, "Max bin bach pt"};
+    Configurable<int> nBinCharmBachPt{"nBinCharmBachPt", 400, "Number of bins of charm bachelor's pt distribution"};
+    Configurable<float> minBinCharmBachPt{"minBinCharmBachPt", 0.f, "Min bin charm bach pt"};
+    Configurable<float> maxBinCharmBachPt{"maxBinCharmBachPt", 10.f, "Max bin charm bach pt"};
+    // Pt - V0, cascade, charm hadron
+    Configurable<int> nBinV0Pt{"nBinV0Pt", 800, "Number of bins of v0's pt distribution"};
+    Configurable<float> minBinV0Pt{"minBinV0Pt", 0.f, "Min bin v0 pt"};
+    Configurable<float> maxBinV0Pt{"maxBinV0Pt", 20.f, "Max bin v0 pt"};
+    Configurable<int> nBinCascPt{"nBinCascPt", 800, "Number of bins of casc's pt distribution"};
+    Configurable<float> minBinCascPt{"minBinCascPt", 0.f, "Min bin casc pt"};
+    Configurable<float> maxBinCascPt{"maxBinCascPt", 20.f, "Max bin casc pt"};
+    Configurable<int> nBinCharmHadPt{"nBinCharmHadPt", 2000, "Number of bins of charm hadron's pt distribution"};
+    Configurable<float> minBinCharmHadPt{"minBinCharmHadPt", 0.f, "Min bin charm hadron pt"};
+    Configurable<float> maxBinCharmHadPt{"maxBinCharmHadPt", 20.f, "Max bin charm hadron pt"};
+    // Eta
+    Configurable<int> nBinEta{"nBinEta", 200, "Number of bins for eta distribution"};
+    Configurable<float> minBinEta{"minBinEta", -5.f, "Min bin eta"};
+    Configurable<float> maxBinEta{"maxBinEta", 5.f, "Max bin eta"};
+    // DcaXY of LF daughters to PV
+    Configurable<int> nBinDcaXY{"nBinDcaXY", 2000, "Number of bins for DCAXY of LF daughters"};
+    Configurable<float> minBinDcaXY{"minBinDcaXY", -10.f, "Min bin DCAXY of LF daughters"};
+    Configurable<float> maxBinDcaXY{"maxBinDcaXY", 10.f, "Max bin DCAXY of LF daughters"};
+    // Impact parameter (XY, Z) of charm bachelor & cascade to PV
+    Configurable<int> nBinImpactPar{"nBinImpactPar", 3000, "Number of bins for impact parameter of charm bach & casc"};
+    Configurable<float> minBinImpactPar{"minBinImpactPar", -15.f, "Min bin impact parameter of charm bach & casc"};
+    Configurable<float> maxBinImpactPar{"maxBinImpactPar", 15.f, "Max bin impact parameter of charm bach & casc"};
+    // TPC clusters (found clusters & crossed rows)
+    Configurable<int> nBinTpcNCls{"nBinTpcNCls", 161, "Number of bins for TPC found clusters / crossed rows"};
+    Configurable<float> minBinTpcNCls{"minBinTpcNCls", -0.5f, "Min bin TPC found clusters / crossed rows"};
+    Configurable<float> maxBinTpcNCls{"maxBinTpcNCls", 160.5f, "Max bin TPC found clusters / crossed rows"};
+    // TPC crossed rows over findable clusters
+    Configurable<int> nBinTpcCrossedRowsOverFindableCls{"nBinTpcCrossedRowsOverFindableCls", 120, "Number of bins for TPC crossed rows over findable clusters"};
+    Configurable<float> minBinTpcCrossedRowsOverFindableCls{"minBinTpcCrossedRowsOverFindableCls", 0.f, "Min bin TPC crossed rows over findable clusters"};
+    Configurable<float> maxBinTpcCrossedRowsOverFindableCls{"maxBinTpcCrossedRowsOverFindableCls", 1.2f, "Max bin TPC crossed rows over findable clusters"};
+    // TPC chi2 per cluster
+    Configurable<int> nBinTpcChi2NCl{"nBinTpcChi2NCl", 100, "Number of bins for TPC chi2 per cluster"};
+    Configurable<float> minBinTpcChi2NCl{"minBinTpcChi2NCl", 0.f, "Min bin TPC chi2 per cluster"};
+    Configurable<float> maxBinTpcChi2NCl{"maxBinTpcChi2NCl", 10.f, "Max bin TPC chi2 per cluster"};
+    // ITS number of clusters
+    Configurable<int> nBinItsNCls{"nBinItsNCls", 100, "Number of bins for ITS number of clusters"};
+    Configurable<float> minBinItsNCls{"minBinItsNCls", 0.f, "Min bin ITS number of clusters"};
+    Configurable<float> maxBinItsNCls{"maxBinItsNCls", 10.f, "Max bin ITS number of clusters"};
+    // ITS chi2 per cluster
+    Configurable<int> nBinItsChi2NCl{"nBinItsChi2NCl", 100, "Number of bins for ITS chi2 per cluster"};
+    Configurable<float> minBinItsChi2NCl{"minBinItsChi2NCl", 0.f, "Min bin ITS chi2 per cluster"};
+    Configurable<float> maxBinItsChi2NCl{"maxBinItsChi2NCl", 10.f, "Max bin ITS chi2 per cluster"};
+    // TPC N-sigma
+    Configurable<int> nBinNSigma{"nBinNSigma", 400, "Number of bins for TPC n-sigma"};
+    Configurable<float> minBinNSigma{"minBinNSigma", -10.f, "Min bin TPC n-sigma"};
+    Configurable<float> maxBinNSigma{"maxBinNSigma", 10.f, "Max bin TPC n-sigma"};
+    // Radius
+    Configurable<int> nBinRadius{"nBinRadius", 1000, "Number of bins for radius"};
+    Configurable<float> minBinRadius{"minBinRadius", 0.f, "Min bin radius"};
+    Configurable<float> maxBinRadius{"maxBinRadius", 100.f, "Max bin radius"};
+    // Daughter DCA
+    Configurable<int> nBinDaughterDca{"nBinDaughterDca", 200, "Number of bins for DCA between daughters"};
+    Configurable<float> minBinDaughterDca{"minBinDaughterDca", -10.f, "Min bin DCA between daughters"};
+    Configurable<float> maxBinDaughterDca{"maxBinDaughterDca", 10.f, "Max bin DCA between daughters"};
+    // CosPA
+    Configurable<int> nBinCosPa{"nBinCosPa", 100, "Number of bins for CosPA"};
+    Configurable<float> minBinCosPa{"minBinCosPa", 0.9f, "Min bin CosPA"};
+    Configurable<float> maxBinCosPa{"maxBinCosPa", 1.f, "Max bin CosPA"};
+    // Invariant mass
+    Configurable<int> nBinInvMassV0{"nBinInvMassV0", 1000, "Number of bins for V0 invariant mass"};
+    Configurable<float> minBinInvMassV0{"minBinInvMassV0", 1.f, "Min bin V0 invariant mass"};
+    Configurable<float> maxBinInvMassV0{"maxBinInvMassV0", 2.f, "Max bin V0 invariant mass"};
+    Configurable<int> nBinInvMassCasc{"nBinInvMassCasc", 1000, "Number of bins for cascade invariant mass"};
+    Configurable<float> minBinInvMassCasc{"minBinInvMassCasc", 1.f, "Min bin cascade invariant mass"};
+    Configurable<float> maxBinInvMassCasc{"maxBinInvMassCasc", 2.f, "Max bin cascade invariant mass"};
+    Configurable<int> nBinInvMassCharmHad{"nBinInvMassCharmHad", 1500, "Number of bins for charm hadron invariant mass"};
+    Configurable<float> minBinInvMassCharmHad{"minBinInvMassCharmHad", 1.5f, "Min bin charm hadron invariant mass"};
+    Configurable<float> maxBinInvMassCharmHad{"maxBinInvMassCharmHad", 4.5f, "Max bin charm hadron invariant mass"};
+  } histConfigs;
 
   o2::analysis::HfMlResponseXic0ToXiPiQa<float, aod::hf_cand_casc_lf::ConstructMethod::DcaFitter> hfMlResponseDca;
   o2::analysis::HfMlResponseXic0ToXiPiQa<float, aod::hf_cand_casc_lf::ConstructMethod::KfParticle> hfMlResponseKf;
@@ -218,105 +308,134 @@ struct HfCandidateSelectorToXiPiQa {
     selectorProton.setRangeNSigmaTof(-nSigmaTofPrMax, nSigmaTofPrMax);
     selectorProton.setRangeNSigmaTofCondTpc(-nSigmaTofCombinedPrMax, nSigmaTofCombinedPrMax);
 
-    // Histtograms for QA - Distributions before applying selection
-    registry.add("QaBeforeSelector/h2V0PosDauPtEta", "V0 pos daughter, pT vs Eta;pT(GeV);eta", {kTH2F, {{400, 0.0, 10.0}, {200, -5.0, 5.0}}});
-    registry.add("QaBeforeSelector/h2V0NegDauPtEta", "V0 neg daughter, pT vs Eta;pT(GeV);eta", {kTH2F, {{400, 0.0, 10.0}, {200, -5.0, 5.0}}});
-    registry.add("QaBeforeSelector/h2BachPtEta", "Casc bachelor, pT vs Eta;pT(GeV);eta", {kTH2F, {{400, 0.0, 10.0}, {200, -5.0, 5.0}}});
-    registry.add("QaBeforeSelector/h2CharmBachPtEta", "Charm bachelor, pT vs Eta;pT(GeV);eta", {kTH2F, {{400, 0.0, 10.0}, {200, -5.0, 5.0}}});
-    registry.add("QaBeforeSelector/h1CharmBachPt", "Charm bachelor, pT;pT(GeV);", {kTH1F, {{400, 0.0, 10.0}}});
+    // Axes for QA histograms
+    AxisSpec axisPtV0PosDau{histConfigs.nBinV0PosDauPt, histConfigs.minBinV0PosDauPt, histConfigs.maxBinV0PosDauPt, "#it{p}_{T} V0 pos. daughter (GeV/#it{c})"};
+    AxisSpec axisPtV0NegDau{histConfigs.nBinV0NegDauPt, histConfigs.minBinV0NegDauPt, histConfigs.maxBinV0NegDauPt, "#it{p}_{T} V0 neg. daughter (GeV/#it{c})"};
+    AxisSpec axisPtBach{histConfigs.nBinBachPt, histConfigs.minBinBachPt, histConfigs.maxBinBachPt, "#it{p}_{T} cascade bachelor (GeV/#it{c})"};
+    AxisSpec axisPtCharmBach{histConfigs.nBinCharmBachPt, histConfigs.minBinCharmBachPt, histConfigs.maxBinCharmBachPt, "#it{p}_{T} charm bachelor (GeV/#it{c})"};
+    AxisSpec axisPtV0{histConfigs.nBinV0Pt, histConfigs.minBinV0Pt, histConfigs.maxBinV0Pt, "#it{p}_{T} V0 (GeV/#it{c})"};
+    AxisSpec axisPtCasc{histConfigs.nBinCascPt, histConfigs.minBinCascPt, histConfigs.maxBinCascPt, "#it{p}_{T} cascade (GeV/#it{c})"};
+    AxisSpec axisPtCharmHad{histConfigs.nBinCharmHadPt, histConfigs.minBinCharmHadPt, histConfigs.maxBinCharmHadPt, "#it{p}_{T} charm hadron (GeV/#it{c})"};
+    AxisSpec axisEta{histConfigs.nBinEta, histConfigs.minBinEta, histConfigs.maxBinEta, "#eta"};
+    AxisSpec axisDcaXY{histConfigs.nBinDcaXY, histConfigs.minBinDcaXY, histConfigs.maxBinDcaXY, "DCA_{xy} to PV (cm)"};
+    AxisSpec axisImpactParXY{histConfigs.nBinImpactPar, histConfigs.minBinImpactPar, histConfigs.maxBinImpactPar, "DCA_{xy} to PV (cm)"};
+    AxisSpec axisImpactParZ{histConfigs.nBinImpactPar, histConfigs.minBinImpactPar, histConfigs.maxBinImpactPar, "DCA_{z} to PV (cm)"};
+    AxisSpec axisTpcClsFound{histConfigs.nBinTpcNCls, histConfigs.minBinTpcNCls, histConfigs.maxBinTpcNCls, "TPC found clusters"};
+    AxisSpec axisTpcNClsCrossedRows{histConfigs.nBinTpcNCls, histConfigs.minBinTpcNCls, histConfigs.maxBinTpcNCls, "TPC crossed rows"};
+    AxisSpec axisTpcCrossedRowsOverFindableCls{histConfigs.nBinTpcCrossedRowsOverFindableCls, histConfigs.minBinTpcCrossedRowsOverFindableCls, histConfigs.maxBinTpcCrossedRowsOverFindableCls, "TPC crossed rows / findable clusters"};
+    AxisSpec axisTpcChi2NCl{histConfigs.nBinTpcChi2NCl, histConfigs.minBinTpcChi2NCl, histConfigs.maxBinTpcChi2NCl, "TPC #chi^{2}/N_{cls}"};
+    AxisSpec axisItsNCls{histConfigs.nBinItsNCls, histConfigs.minBinItsNCls, histConfigs.maxBinItsNCls, "ITS N_{cls}"};
+    AxisSpec axisItsChi2NCl{histConfigs.nBinItsChi2NCl, histConfigs.minBinItsChi2NCl, histConfigs.maxBinItsChi2NCl, "ITS #chi^{2}/N_{cls}"};
+    AxisSpec axisNSigmaTpc{histConfigs.nBinNSigma, histConfigs.minBinNSigma, histConfigs.maxBinNSigma, "n#sigma_{TPC}"};
+    AxisSpec axisRadius{histConfigs.nBinRadius, histConfigs.minBinRadius, histConfigs.maxBinRadius, "decay radius (cm)"};
+    AxisSpec axisDaughterDca{histConfigs.nBinDaughterDca, histConfigs.minBinDaughterDca, histConfigs.maxBinDaughterDca, "DCA between daughters (cm)"};
+    AxisSpec axisCosPa{histConfigs.nBinCosPa, histConfigs.minBinCosPa, histConfigs.maxBinCosPa, "cos(PA)"};
+    AxisSpec axisInvMassV0{histConfigs.nBinInvMassV0, histConfigs.minBinInvMassV0, histConfigs.maxBinInvMassV0, "#it{M}_{V0} (GeV/#it{c}^{2})"};
+    AxisSpec axisInvMassCasc{histConfigs.nBinInvMassCasc, histConfigs.minBinInvMassCasc, histConfigs.maxBinInvMassCasc, "#it{M}_{cascade} (GeV/#it{c}^{2})"};
+    AxisSpec axisInvMassCharmHad{histConfigs.nBinInvMassCharmHad, histConfigs.minBinInvMassCharmHad, histConfigs.maxBinInvMassCharmHad, "#it{M}_{charm hadron} (GeV/#it{c}^{2})"};
 
-    registry.add("QaBeforeSelector/h2V0PosDauPtDcaXY", "V0 pos daughter, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{400, 0.0, 10.0}, {2000, -10.0, 10.0}}});
-    registry.add("QaBeforeSelector/h2V0NegDauPtDcaXY", "V0 neg daughter, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{400, 0.0, 10.0}, {2000, -10.0, 10.0}}});
-    registry.add("QaBeforeSelector/h2BachPtDcaXY", "Casc bachelor, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{400, 0.0, 10.0}, {2000, -10.0, 10.0}}});
-    registry.add("QaBeforeSelector/h2CharmBachPtDcaXY", "Charm bach, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{400, 0.0, 10.0}, {3000, -15.0, 15.0}}});
-    registry.add("QaBeforeSelector/h2CharmBachPtDcaZ", "Charm bach, pT vs DcaZ to PV;pT;DcaZ To PV", {kTH2F, {{400, 0.0, 10.0}, {3000, -15.0, 15.0}}});
-    registry.add("QaBeforeSelector/h2CascadePtDcaXY", "Cascade, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{400, 0.0, 10.0}, {3000, -15.0, 15.0}}});
-    registry.add("QaBeforeSelector/h2CascadePtDcaZ", "Cascade, pT vs DcaZ to PV;pT;DcaZ To PV", {kTH2F, {{400, 0.0, 10.0}, {3000, -15.0, 15.0}}});
+    // Histograms for QA - Distributions before applying selection
+    if (fillHistoBeforeSel) {
+      registry.add("QaBeforeSelector/h2V0PosDauPtEta", "V0 pos daughter, pT vs Eta;pT(GeV);eta", {kTH2F, {axisPtV0PosDau, axisEta}});
+      registry.add("QaBeforeSelector/h2V0NegDauPtEta", "V0 neg daughter, pT vs Eta;pT(GeV);eta", {kTH2F, {axisPtV0NegDau, axisEta}});
+      registry.add("QaBeforeSelector/h2BachPtEta", "Casc bachelor, pT vs Eta;pT(GeV);eta", {kTH2F, {axisPtBach, axisEta}});
+      registry.add("QaBeforeSelector/h2CharmBachPtEta", "Charm bachelor, pT vs Eta;pT(GeV);eta", {kTH2F, {axisPtCharmBach, axisEta}});
+      registry.add("QaBeforeSelector/h1CharmBachPt", "Charm bachelor, pT;pT(GeV);", {kTH1F, {axisPtCharmBach}});
 
-    registry.add("QaBeforeSelector/h2V0PosDauPtTpcClsFound", "V0 pos daughter, pT vs TpcClsFound;pT(GeV);TpcClsFound", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
-    registry.add("QaBeforeSelector/h2V0NegDauPtTpcClsFound", "V0 neg daughter, pT vs TpcClsFound;pT(GeV);TpcClsFound", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
-    registry.add("QaBeforeSelector/h2BachPtTpcClsFound", "Bach, pT vs TpcClsFound;pT(GeV);TpcClsFound", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
-    registry.add("QaBeforeSelector/h2CharmBachPtTpcClsFound", "Charm Bach, pT vs TpcClsFound;pT(GeV);TpcClsFound", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
-    registry.add("QaBeforeSelector/h2V0PosDauPtTpcNClsCrossedRows", "V0 pos daughter, pT vs TpcNClsCrossedRows;pT(GeV);TpcNClsCrossedRows", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
-    registry.add("QaBeforeSelector/h2V0NegDauPtTpcNClsCrossedRows", "V0 neg daughter, pT vs TpcNClsCrossedRows;pT(GeV);TpcNClsCrossedRows", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
-    registry.add("QaBeforeSelector/h2BachPtTpcNClsCrossedRows", "Bach, pT vs TpcNClsCrossedRows;pT(GeV);TpcNClsCrossedRows", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
-    registry.add("QaBeforeSelector/h2CharmBachPtTpcNClsCrossedRows", "Charm Bach, pT vs TpcNClsCrossedRows;pT(GeV);TpcNClsCrossedRows", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
-    registry.add("QaBeforeSelector/h2V0PosDauPtTpcCrossedRowsOverFindableCls", "V0 pos daughter, pT vs TpcCrossedRowsOverFindableCls;pT(GeV);TpcCrossedRowsOverFindableCls", {kTH2F, {{400, 0.0, 10.0}, {120, 0.0, 1.2}}});
-    registry.add("QaBeforeSelector/h2V0NegDauPtTpcCrossedRowsOverFindableCls", "V0 neg daughter, pT vs TpcCrossedRowsOverFindableCls;pT(GeV);TpcCrossedRowsOverFindableCls", {kTH2F, {{400, 0.0, 10.0}, {120, 0.0, 1.2}}});
-    registry.add("QaBeforeSelector/h2BachPtTpcCrossedRowsOverFindableCls", "Bach, pT vs TpcCrossedRowsOverFindableCls;pT(GeV);TpcCrossedRowsOverFindableCls", {kTH2F, {{400, 0.0, 10.0}, {120, 0.0, 1.2}}});
-    registry.add("QaBeforeSelector/h2CharmBachPtTpcCrossedRowsOverFindableCls", "Charm Bach, pT vs TpcCrossedRowsOverFindableCls;pT(GeV);TpcCrossedRowsOverFindableCls", {kTH2F, {{400, 0.0, 10.0}, {120, 0.0, 1.2}}});
-    registry.add("QaBeforeSelector/h2V0PosDauPtTpcChi2NCls", "V0 pos daughter, pT vs TpcChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
-    registry.add("QaBeforeSelector/h2V0NegDauPtTpcChi2NCls", "V0 neg daughter, pT vs TpcChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
-    registry.add("QaBeforeSelector/h2BachPtTpcChi2NCls", "Bach, pT vs TpcChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
-    registry.add("QaBeforeSelector/h2CharmBachPtTpcChi2NCls", "Charm Bach, pT vs TpcChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
-    registry.add("QaBeforeSelector/h2CharmBachPtItsNCls", "Charm Bach, pT vs ItsNCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
-    registry.add("QaBeforeSelector/h2CharmBachPtItsChi2NCls", "Charm Bach, pT vs ItsChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
+      registry.add("QaBeforeSelector/h2V0PosDauPtDcaXY", "V0 pos daughter, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {axisPtV0PosDau, axisDcaXY}});
+      registry.add("QaBeforeSelector/h2V0NegDauPtDcaXY", "V0 neg daughter, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {axisPtV0NegDau, axisDcaXY}});
+      registry.add("QaBeforeSelector/h2BachPtDcaXY", "Casc bachelor, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {axisPtBach, axisDcaXY}});
+      registry.add("QaBeforeSelector/h2CharmBachPtDcaXY", "Charm bach, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {axisPtCharmBach, axisImpactParXY}});
+      registry.add("QaBeforeSelector/h2CharmBachPtDcaZ", "Charm bach, pT vs DcaZ to PV;pT;DcaZ To PV", {kTH2F, {axisPtCharmBach, axisImpactParZ}});
+      registry.add("QaBeforeSelector/h2CascadePtDcaXY", "Cascade, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {axisPtCasc, axisImpactParXY}});
+      registry.add("QaBeforeSelector/h2CascadePtDcaZ", "Cascade, pT vs DcaZ to PV;pT;DcaZ To PV", {kTH2F, {axisPtCasc, axisImpactParZ}});
 
-    registry.add("QaBeforeSelector/h2PiFromLamPtTpcNSigma", "V0 pos daughter, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {{400, 0.0, 10.0}, {400, -10.0, 10.0}}});
-    registry.add("QaBeforeSelector/h2PrFromLamPtTpcNSigma", "V0 neg daughter, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {{400, 0.0, 10.0}, {400, -10.0, 10.0}}});
-    registry.add("QaBeforeSelector/h2PiFromCascPtTpcNSigma", "Bach, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {{400, 0.0, 10.0}, {400, -10.0, 10.0}}});
-    registry.add("QaBeforeSelector/h2PiFromCharmPtTpcNSigma", "Charm Bach, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {{400, 0.0, 10.0}, {400, -10.0, 10.0}}});
+      registry.add("QaBeforeSelector/h2V0PosDauPtTpcClsFound", "V0 pos daughter, pT vs TpcClsFound;pT(GeV);TpcClsFound", {kTH2F, {axisPtV0PosDau, axisTpcClsFound}});
+      registry.add("QaBeforeSelector/h2V0NegDauPtTpcClsFound", "V0 neg daughter, pT vs TpcClsFound;pT(GeV);TpcClsFound", {kTH2F, {axisPtV0NegDau, axisTpcClsFound}});
+      registry.add("QaBeforeSelector/h2BachPtTpcClsFound", "Bach, pT vs TpcClsFound;pT(GeV);TpcClsFound", {kTH2F, {axisPtBach, axisTpcClsFound}});
+      registry.add("QaBeforeSelector/h2CharmBachPtTpcClsFound", "Charm Bach, pT vs TpcClsFound;pT(GeV);TpcClsFound", {kTH2F, {axisPtCharmBach, axisTpcClsFound}});
+      registry.add("QaBeforeSelector/h2V0PosDauPtTpcNClsCrossedRows", "V0 pos daughter, pT vs TpcNClsCrossedRows;pT(GeV);TpcNClsCrossedRows", {kTH2F, {axisPtV0PosDau, axisTpcNClsCrossedRows}});
+      registry.add("QaBeforeSelector/h2V0NegDauPtTpcNClsCrossedRows", "V0 neg daughter, pT vs TpcNClsCrossedRows;pT(GeV);TpcNClsCrossedRows", {kTH2F, {axisPtV0NegDau, axisTpcNClsCrossedRows}});
+      registry.add("QaBeforeSelector/h2BachPtTpcNClsCrossedRows", "Bach, pT vs TpcNClsCrossedRows;pT(GeV);TpcNClsCrossedRows", {kTH2F, {axisPtBach, axisTpcNClsCrossedRows}});
+      registry.add("QaBeforeSelector/h2CharmBachPtTpcNClsCrossedRows", "Charm Bach, pT vs TpcNClsCrossedRows;pT(GeV);TpcNClsCrossedRows", {kTH2F, {axisPtCharmBach, axisTpcNClsCrossedRows}});
+      registry.add("QaBeforeSelector/h2V0PosDauPtTpcCrossedRowsOverFindableCls", "V0 pos daughter, pT vs TpcCrossedRowsOverFindableCls;pT(GeV);TpcCrossedRowsOverFindableCls", {kTH2F, {axisPtV0PosDau, axisTpcCrossedRowsOverFindableCls}});
+      registry.add("QaBeforeSelector/h2V0NegDauPtTpcCrossedRowsOverFindableCls", "V0 neg daughter, pT vs TpcCrossedRowsOverFindableCls;pT(GeV);TpcCrossedRowsOverFindableCls", {kTH2F, {axisPtV0NegDau, axisTpcCrossedRowsOverFindableCls}});
+      registry.add("QaBeforeSelector/h2BachPtTpcCrossedRowsOverFindableCls", "Bach, pT vs TpcCrossedRowsOverFindableCls;pT(GeV);TpcCrossedRowsOverFindableCls", {kTH2F, {axisPtBach, axisTpcCrossedRowsOverFindableCls}});
+      registry.add("QaBeforeSelector/h2CharmBachPtTpcCrossedRowsOverFindableCls", "Charm Bach, pT vs TpcCrossedRowsOverFindableCls;pT(GeV);TpcCrossedRowsOverFindableCls", {kTH2F, {axisPtCharmBach, axisTpcCrossedRowsOverFindableCls}});
+      registry.add("QaBeforeSelector/h2V0PosDauPtTpcChi2NCls", "V0 pos daughter, pT vs TpcChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {axisPtV0PosDau, axisTpcChi2NCl}});
+      registry.add("QaBeforeSelector/h2V0NegDauPtTpcChi2NCls", "V0 neg daughter, pT vs TpcChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {axisPtV0NegDau, axisTpcChi2NCl}});
+      registry.add("QaBeforeSelector/h2BachPtTpcChi2NCls", "Bach, pT vs TpcChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {axisPtBach, axisTpcChi2NCl}});
+      registry.add("QaBeforeSelector/h2CharmBachPtTpcChi2NCls", "Charm Bach, pT vs TpcChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {axisPtCharmBach, axisTpcChi2NCl}});
+      registry.add("QaBeforeSelector/h2CharmBachPtItsNCls", "Charm Bach, pT vs ItsNCls;pT(GeV);ItsNCls", {kTH2F, {axisPtCharmBach, axisItsNCls}});
+      registry.add("QaBeforeSelector/h2CharmBachPtItsChi2NCls", "Charm Bach, pT vs ItsChi2NCls;pT(GeV);ItsChi2NCls", {kTH2F, {axisPtCharmBach, axisItsChi2NCl}});
 
-    registry.add("QaBeforeSelector/h2V0PtRadius", "V0, pT vs radius;pT;V0Radius", {kTH2F, {{800, 0.0, 20.0}, {1000, 0.0, 100}}});
-    registry.add("QaBeforeSelector/h2V0PtDaughterDca", "V0, pT vs Dca between daughters;pT;Dca between Daughters", {kTH2F, {{800, 0.0, 20.0}, {200, -10.0, 10}}});
-    registry.add("QaBeforeSelector/h2V0PtCosPA", "V0, pT vs cosPA;pT;CosPA", {kTH2F, {{800, 0.0, 20.0}, {100, 0.9, 1.0}}});
+      registry.add("QaBeforeSelector/h2PiFromLamPtTpcNSigma", "Pi from Lambda, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {axisPtV0NegDau, axisNSigmaTpc}});
+      registry.add("QaBeforeSelector/h2PrFromLamPtTpcNSigma", "Pr from Lambda, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {axisPtV0PosDau, axisNSigmaTpc}});
+      registry.add("QaBeforeSelector/h2PiFromCascPtTpcNSigma", "Bach, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {axisPtBach, axisNSigmaTpc}});
+      registry.add("QaBeforeSelector/h2PiFromCharmPtTpcNSigma", "Charm Bach, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {axisPtCharmBach, axisNSigmaTpc}});
 
-    registry.add("QaBeforeSelector/h2CascPtRadius", "Casc, pT vs radius;pT;CascRadius", {kTH2F, {{800, 0.0, 20.0}, {1000, 0.0, 100}}});
-    registry.add("QaBeforeSelector/h2CascPtDaughterDca", "Casc, pT vs Dca between daughters;pT;Dca between Daughters", {kTH2F, {{800, 0.0, 20.0}, {200, -10.0, 10}}});
-    registry.add("QaBeforeSelector/h2CascPtCosPA", "Casc, pT vs cosPA;pT;CosPA", {kTH2F, {{800, 0.0, 20.0}, {100, 0.9, 1.0}}});
+      registry.add("QaBeforeSelector/h2V0PtRadius", "V0, pT vs radius;pT;V0Radius", {kTH2F, {axisPtV0, axisRadius}});
+      registry.add("QaBeforeSelector/h2V0PtDaughterDca", "V0, pT vs Dca between daughters;pT;Dca between Daughters", {kTH2F, {axisPtV0, axisDaughterDca}});
+      registry.add("QaBeforeSelector/h2V0PtCosPA", "V0, pT vs cosPA;pT;CosPA", {kTH2F, {axisPtV0, axisCosPa}});
 
-    registry.add("QaBeforeSelector/h2V0PtInvMass", "V0, pT vs Inv.Mass;pT;Inv.Mass", {kTH2F, {{800, 0.0, 20.0}, {1000, 1.0, 2.0}}});
-    registry.add("QaBeforeSelector/h2CascPtInvMass", "Casc, pT vs Inv.Mass;pT;Inv.Mass", {kTH2F, {{800, 0.0, 20.0}, {1000, 1.0, 2.0}}});
+      registry.add("QaBeforeSelector/h2CascPtRadius", "Casc, pT vs radius;pT;CascRadius", {kTH2F, {axisPtCasc, axisRadius}});
+      registry.add("QaBeforeSelector/h2CascPtDaughterDca", "Casc, pT vs Dca between daughters;pT;Dca between Daughters", {kTH2F, {axisPtCasc, axisDaughterDca}});
+      registry.add("QaBeforeSelector/h2CascPtCosPA", "Casc, pT vs cosPA;pT;CosPA", {kTH2F, {axisPtCasc, axisCosPa}});
 
-    // Histtograms for QA - Distributions after applying selection
-    registry.add("QaAfterSelector/h2V0PosDauPtEta", "V0 pos daughter, pT vs Eta;pT(GeV);eta", {kTH2F, {{400, 0.0, 10.0}, {200, -5.0, 5.0}}});
-    registry.add("QaAfterSelector/h2V0NegDauPtEta", "V0 neg daughter, pT vs Eta;pT(GeV);eta", {kTH2F, {{400, 0.0, 10.0}, {200, -5.0, 5.0}}});
-    registry.add("QaAfterSelector/h2BachPtEta", "Casc bachelor, pT vs Eta;pT(GeV);eta", {kTH2F, {{400, 0.0, 10.0}, {200, -5.0, 5.0}}});
-    registry.add("QaAfterSelector/h2CharmBachPtEta", "Charm bachelor, pT vs Eta;pT(GeV);eta", {kTH2F, {{400, 0.0, 10.0}, {200, -5.0, 5.0}}});
-    registry.add("QaAfterSelector/h1CharmBachPt", "Charm bachelor, pT;pT(GeV);", {kTH1F, {{400, 0.0, 10.0}}});
+      registry.add("QaBeforeSelector/h2V0PtInvMass", "V0, pT vs Inv.Mass;pT;Inv.Mass", {kTH2F, {axisPtV0, axisInvMassV0}});
+      registry.add("QaBeforeSelector/h2CascPtInvMass", "Casc, pT vs Inv.Mass;pT;Inv.Mass", {kTH2F, {axisPtCasc, axisInvMassCasc}});
+    }
+    // Histograms for QA - Distributions after applying selection
+    if (fillHistoAfterSel) {
+      registry.add("QaAfterSelector/h2V0PosDauPtEta", "V0 pos daughter, pT vs Eta;pT(GeV);eta", {kTH2F, {axisPtV0PosDau, axisEta}});
+      registry.add("QaAfterSelector/h2V0NegDauPtEta", "V0 neg daughter, pT vs Eta;pT(GeV);eta", {kTH2F, {axisPtV0NegDau, axisEta}});
+      registry.add("QaAfterSelector/h2BachPtEta", "Casc bachelor, pT vs Eta;pT(GeV);eta", {kTH2F, {axisPtBach, axisEta}});
+      registry.add("QaAfterSelector/h2CharmBachPtEta", "Charm bachelor, pT vs Eta;pT(GeV);eta", {kTH2F, {axisPtCharmBach, axisEta}});
+      registry.add("QaAfterSelector/h1CharmBachPt", "Charm bachelor, pT;pT(GeV);", {kTH1F, {axisPtCharmBach}});
 
-    registry.add("QaAfterSelector/h2V0PosDauPtDcaXY", "V0 pos daughter, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{400, 0.0, 10.0}, {2000, -10.0, 10.0}}});
-    registry.add("QaAfterSelector/h2V0NegDauPtDcaXY", "V0 neg daughter, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{400, 0.0, 10.0}, {2000, -10.0, 10.0}}});
-    registry.add("QaAfterSelector/h2BachPtDcaXY", "Casc bachelor, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{400, 0.0, 10.0}, {2000, -10.0, 10.0}}});
-    registry.add("QaAfterSelector/h2CharmBachPtDcaXY", "Charm bach, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{400, 0.0, 10.0}, {3000, -15.0, 15.0}}});
-    registry.add("QaAfterSelector/h2CharmBachPtDcaZ", "Charm bach, pT vs DcaZ to PV;pT;DcaZ To PV", {kTH2F, {{400, 0.0, 10.0}, {3000, -15.0, 15.0}}});
-    registry.add("QaAfterSelector/h2CascadePtDcaXY", "Cascade, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {{400, 0.0, 10.0}, {3000, -15.0, 15.0}}});
-    registry.add("QaAfterSelector/h2CascadePtDcaZ", "Cascade, pT vs DcaZ to PV;pT;DcaZ To PV", {kTH2F, {{400, 0.0, 10.0}, {3000, -15.0, 15.0}}});
+      registry.add("QaAfterSelector/h2V0PosDauPtDcaXY", "V0 pos daughter, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {axisPtV0PosDau, axisDcaXY}});
+      registry.add("QaAfterSelector/h2V0NegDauPtDcaXY", "V0 neg daughter, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {axisPtV0NegDau, axisDcaXY}});
+      registry.add("QaAfterSelector/h2BachPtDcaXY", "Casc bachelor, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {axisPtBach, axisDcaXY}});
+      registry.add("QaAfterSelector/h2CharmBachPtDcaXY", "Charm bach, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {axisPtCharmBach, axisImpactParXY}});
+      registry.add("QaAfterSelector/h2CharmBachPtDcaZ", "Charm bach, pT vs DcaZ to PV;pT;DcaZ To PV", {kTH2F, {axisPtCharmBach, axisImpactParZ}});
+      registry.add("QaAfterSelector/h2CascadePtDcaXY", "Cascade, pT vs DcaXY to PV;pT;DcaXY To PV", {kTH2F, {axisPtCasc, axisImpactParXY}});
+      registry.add("QaAfterSelector/h2CascadePtDcaZ", "Cascade, pT vs DcaZ to PV;pT;DcaZ To PV", {kTH2F, {axisPtCasc, axisImpactParZ}});
 
-    registry.add("QaAfterSelector/h2V0PosDauPtTpcClsFound", "V0 pos daughter, pT vs TpcClsFound;pT(GeV);TpcClsFound", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
-    registry.add("QaAfterSelector/h2V0NegDauPtTpcClsFound", "V0 neg daughter, pT vs TpcClsFound;pT(GeV);TpcClsFound", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
-    registry.add("QaAfterSelector/h2BachPtTpcClsFound", "Bach, pT vs TpcClsFound;pT(GeV);TpcClsFound", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
-    registry.add("QaAfterSelector/h2CharmBachPtTpcClsFound", "Charm Bach, pT vs TpcClsFound;pT(GeV);TpcClsFound", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
-    registry.add("QaAfterSelector/h2V0PosDauPtTpcNClsCrossedRows", "V0 pos daughter, pT vs TpcNClsCrossedRows;pT(GeV);TpcNClsCrossedRows", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
-    registry.add("QaAfterSelector/h2V0NegDauPtTpcNClsCrossedRows", "V0 neg daughter, pT vs TpcNClsCrossedRows;pT(GeV);TpcNClsCrossedRows", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
-    registry.add("QaAfterSelector/h2BachPtTpcNClsCrossedRows", "Bach, pT vs TpcNClsCrossedRows;pT(GeV);TpcNClsCrossedRows", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
-    registry.add("QaAfterSelector/h2CharmBachPtTpcNClsCrossedRows", "Charm Bach, pT vs TpcNClsCrossedRows;pT(GeV);TpcNClsCrossedRows", {kTH2F, {{400, 0.0, 10.0}, {161, -0.5, 160.5}}});
-    registry.add("QaAfterSelector/h2V0PosDauPtTpcCrossedRowsOverFindableCls", "V0 pos daughter, pT vs TpcCrossedRowsOverFindableCls;pT(GeV);TpcCrossedRowsOverFindableCls", {kTH2F, {{400, 0.0, 10.0}, {120, 0.0, 1.2}}});
-    registry.add("QaAfterSelector/h2V0NegDauPtTpcCrossedRowsOverFindableCls", "V0 neg daughter, pT vs TpcCrossedRowsOverFindableCls;pT(GeV);TpcCrossedRowsOverFindableCls", {kTH2F, {{400, 0.0, 10.0}, {120, 0.0, 1.2}}});
-    registry.add("QaAfterSelector/h2BachPtTpcCrossedRowsOverFindableCls", "Bach, pT vs TpcCrossedRowsOverFindableCls;pT(GeV);TpcCrossedRowsOverFindableCls", {kTH2F, {{400, 0.0, 10.0}, {120, 0.0, 1.2}}});
-    registry.add("QaAfterSelector/h2CharmBachPtTpcCrossedRowsOverFindableCls", "Charm Bach, pT vs TpcCrossedRowsOverFindableCls;pT(GeV);TpcCrossedRowsOverFindableCls", {kTH2F, {{400, 0.0, 10.0}, {120, 0.0, 1.2}}});
-    registry.add("QaAfterSelector/h2V0PosDauPtTpcChi2NCls", "V0 pos daughter, pT vs TpcChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
-    registry.add("QaAfterSelector/h2V0NegDauPtTpcChi2NCls", "V0 neg daughter, pT vs TpcChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
-    registry.add("QaAfterSelector/h2BachPtTpcChi2NCls", "Bach, pT vs TpcChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
-    registry.add("QaAfterSelector/h2CharmBachPtTpcChi2NCls", "Charm Bach, pT vs TpcChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
-    registry.add("QaAfterSelector/h2CharmBachPtItsNCls", "Charm Bach, pT vs ItsNCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
-    registry.add("QaAfterSelector/h2CharmBachPtItsChi2NCls", "Charm Bach, pT vs ItsChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {{400, 0.0, 10.0}, {100, 0.0, 10.0}}});
+      registry.add("QaAfterSelector/h2V0PosDauPtTpcClsFound", "V0 pos daughter, pT vs TpcClsFound;pT(GeV);TpcClsFound", {kTH2F, {axisPtV0PosDau, axisTpcClsFound}});
+      registry.add("QaAfterSelector/h2V0NegDauPtTpcClsFound", "V0 neg daughter, pT vs TpcClsFound;pT(GeV);TpcClsFound", {kTH2F, {axisPtV0NegDau, axisTpcClsFound}});
+      registry.add("QaAfterSelector/h2BachPtTpcClsFound", "Bach, pT vs TpcClsFound;pT(GeV);TpcClsFound", {kTH2F, {axisPtBach, axisTpcClsFound}});
+      registry.add("QaAfterSelector/h2CharmBachPtTpcClsFound", "Charm Bach, pT vs TpcClsFound;pT(GeV);TpcClsFound", {kTH2F, {axisPtCharmBach, axisTpcClsFound}});
+      registry.add("QaAfterSelector/h2V0PosDauPtTpcNClsCrossedRows", "V0 pos daughter, pT vs TpcNClsCrossedRows;pT(GeV);TpcNClsCrossedRows", {kTH2F, {axisPtV0PosDau, axisTpcNClsCrossedRows}});
+      registry.add("QaAfterSelector/h2V0NegDauPtTpcNClsCrossedRows", "V0 neg daughter, pT vs TpcNClsCrossedRows;pT(GeV);TpcNClsCrossedRows", {kTH2F, {axisPtV0NegDau, axisTpcNClsCrossedRows}});
+      registry.add("QaAfterSelector/h2BachPtTpcNClsCrossedRows", "Bach, pT vs TpcNClsCrossedRows;pT(GeV);TpcNClsCrossedRows", {kTH2F, {axisPtBach, axisTpcNClsCrossedRows}});
+      registry.add("QaAfterSelector/h2CharmBachPtTpcNClsCrossedRows", "Charm Bach, pT vs TpcNClsCrossedRows;pT(GeV);TpcNClsCrossedRows", {kTH2F, {axisPtCharmBach, axisTpcNClsCrossedRows}});
+      registry.add("QaAfterSelector/h2V0PosDauPtTpcCrossedRowsOverFindableCls", "V0 pos daughter, pT vs TpcCrossedRowsOverFindableCls;pT(GeV);TpcCrossedRowsOverFindableCls", {kTH2F, {axisPtV0PosDau, axisTpcCrossedRowsOverFindableCls}});
+      registry.add("QaAfterSelector/h2V0NegDauPtTpcCrossedRowsOverFindableCls", "V0 neg daughter, pT vs TpcCrossedRowsOverFindableCls;pT(GeV);TpcCrossedRowsOverFindableCls", {kTH2F, {axisPtV0NegDau, axisTpcCrossedRowsOverFindableCls}});
+      registry.add("QaAfterSelector/h2BachPtTpcCrossedRowsOverFindableCls", "Bach, pT vs TpcCrossedRowsOverFindableCls;pT(GeV);TpcCrossedRowsOverFindableCls", {kTH2F, {axisPtBach, axisTpcCrossedRowsOverFindableCls}});
+      registry.add("QaAfterSelector/h2CharmBachPtTpcCrossedRowsOverFindableCls", "Charm Bach, pT vs TpcCrossedRowsOverFindableCls;pT(GeV);TpcCrossedRowsOverFindableCls", {kTH2F, {axisPtCharmBach, axisTpcCrossedRowsOverFindableCls}});
+      registry.add("QaAfterSelector/h2V0PosDauPtTpcChi2NCls", "V0 pos daughter, pT vs TpcChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {axisPtV0PosDau, axisTpcChi2NCl}});
+      registry.add("QaAfterSelector/h2V0NegDauPtTpcChi2NCls", "V0 neg daughter, pT vs TpcChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {axisPtV0NegDau, axisTpcChi2NCl}});
+      registry.add("QaAfterSelector/h2BachPtTpcChi2NCls", "Bach, pT vs TpcChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {axisPtBach, axisTpcChi2NCl}});
+      registry.add("QaAfterSelector/h2CharmBachPtTpcChi2NCls", "Charm Bach, pT vs TpcChi2NCls;pT(GeV);TpcChi2NCls", {kTH2F, {axisPtCharmBach, axisTpcChi2NCl}});
+      registry.add("QaAfterSelector/h2CharmBachPtItsNCls", "Charm Bach, pT vs ItsNCls;pT(GeV);ItsNCls", {kTH2F, {axisPtCharmBach, axisItsNCls}});
+      registry.add("QaAfterSelector/h2CharmBachPtItsChi2NCls", "Charm Bach, pT vs ItsChi2NCls;pT(GeV);ItsChi2NCls", {kTH2F, {axisPtCharmBach, axisItsChi2NCl}});
 
-    registry.add("QaAfterSelector/h2PiFromLamPtTpcNSigma", "V0 pos daughter, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {{400, 0.0, 10.0}, {400, -10.0, 10.0}}});
-    registry.add("QaAfterSelector/h2PrFromLamPtTpcNSigma", "V0 neg daughter, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {{400, 0.0, 10.0}, {400, -10.0, 10.0}}});
-    registry.add("QaAfterSelector/h2PiFromCascPtTpcNSigma", "Bach, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {{400, 0.0, 10.0}, {400, -10.0, 10.0}}});
-    registry.add("QaAfterSelector/h2PiFromCharmPtTpcNSigma", "Charm Bach, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {{400, 0.0, 10.0}, {400, -10.0, 10.0}}});
+      registry.add("QaAfterSelector/h2PiFromLamPtTpcNSigma", "Pi from Lambda, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {axisPtV0NegDau, axisNSigmaTpc}});
+      registry.add("QaAfterSelector/h2PrFromLamPtTpcNSigma", "Pr from Lambda, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {axisPtV0PosDau, axisNSigmaTpc}});
+      registry.add("QaAfterSelector/h2PiFromCascPtTpcNSigma", "Bach, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {axisPtBach, axisNSigmaTpc}});
+      registry.add("QaAfterSelector/h2PiFromCharmPtTpcNSigma", "Charm Bach, pT vs Tpc N-Sigma;pT(GeV);Tpc N-Sigma", {kTH2F, {axisPtCharmBach, axisNSigmaTpc}});
 
-    registry.add("QaAfterSelector/h2V0PtRadius", "V0, pT vs radius;pT;V0Radius", {kTH2F, {{800, 0.0, 20.0}, {1000, 0.0, 100}}});
-    registry.add("QaAfterSelector/h2V0PtDaughterDca", "V0, pT vs Dca between daughters;pT;Dca between Daughters", {kTH2F, {{800, 0.0, 20.0}, {200, -10.0, 10}}});
-    registry.add("QaAfterSelector/h2V0PtCosPA", "V0, pT vs cosPA;pT;CosPA", {kTH2F, {{800, 0.0, 20.0}, {100, 0.9, 1.0}}});
+      registry.add("QaAfterSelector/h2V0PtRadius", "V0, pT vs radius;pT;V0Radius", {kTH2F, {axisPtV0, axisRadius}});
+      registry.add("QaAfterSelector/h2V0PtDaughterDca", "V0, pT vs Dca between daughters;pT;Dca between Daughters", {kTH2F, {axisPtV0, axisDaughterDca}});
+      registry.add("QaAfterSelector/h2V0PtCosPA", "V0, pT vs cosPA;pT;CosPA", {kTH2F, {axisPtV0, axisCosPa}});
 
-    registry.add("QaAfterSelector/h2CascPtRadius", "Casc, pT vs radius;pT;CascRadius", {kTH2F, {{800, 0.0, 20.0}, {1000, 0.0, 100}}});
-    registry.add("QaAfterSelector/h2CascPtDaughterDca", "Casc, pT vs Dca between daughters;pT;Dca between Daughters", {kTH2F, {{800, 0.0, 20.0}, {200, -10.0, 10}}});
-    registry.add("QaAfterSelector/h2CascPtCosPA", "Casc, pT vs cosPA;pT;CosPA", {kTH2F, {{800, 0.0, 20.0}, {100, 0.9, 1.0}}});
+      registry.add("QaAfterSelector/h2CascPtRadius", "Casc, pT vs radius;pT;CascRadius", {kTH2F, {axisPtCasc, axisRadius}});
+      registry.add("QaAfterSelector/h2CascPtDaughterDca", "Casc, pT vs Dca between daughters;pT;Dca between Daughters", {kTH2F, {axisPtCasc, axisDaughterDca}});
+      registry.add("QaAfterSelector/h2CascPtCosPA", "Casc, pT vs cosPA;pT;CosPA", {kTH2F, {axisPtCasc, axisCosPa}});
 
-    registry.add("QaAfterSelector/h2V0PtInvMass", "V0, pT vs Inv.Mass;pT;Inv.Mass", {kTH2F, {{800, 0.0, 20.0}, {1000, 1.0, 2.0}}});
-    registry.add("QaAfterSelector/h2CascPtInvMass", "Casc, pT vs Inv.Mass;pT;Inv.Mass", {kTH2F, {{800, 0.0, 20.0}, {1000, 1.0, 2.0}}});
+      registry.add("QaAfterSelector/h2V0PtInvMass", "V0, pT vs Inv.Mass;pT;Inv.Mass", {kTH2F, {axisPtV0, axisInvMassV0}});
+      registry.add("QaAfterSelector/h2CascPtInvMass", "Casc, pT vs Inv.Mass;pT;Inv.Mass", {kTH2F, {axisPtCasc, axisInvMassCasc}});
+    }
 
     // Histograms for QA - Summarize selection status
     const AxisSpec axisSel{NSelections, -0.5f, +NSelections - 0.5, "status"};
@@ -357,10 +476,10 @@ struct HfCandidateSelectorToXiPiQa {
     registry.get<TH1>(HIST("hSelStatus"))->GetXaxis()->SetBinLabel(1 + passMlSelection, "PassMlSelection");
 
     // invarinat mass histograms
-    registry.add("h2CharmHadPtInvMassSelStatus01", "Charm hadron, Pt vs Inv.Mass;pT;Inv.Mass ", {HistType::kTH2F, {{2000, 0.0, 20.0}, {1500, 1.5, 4.5}}});
-    registry.add("h2CharmHadPtInvMassSelStatus03", "Charm hadron, Pt vs Inv.Mass;pT;Inv.Mass ", {HistType::kTH2F, {{2000, 0.0, 20.0}, {1500, 1.5, 4.5}}});
-    registry.add("h2CharmHadPtInvMassSelStatus07", "Charm hadron, Pt vs Inv.Mass;pT;Inv.Mass ", {HistType::kTH2F, {{2000, 0.0, 20.0}, {1500, 1.5, 4.5}}});
-    registry.add("h2CharmHadPtInvMassSelStatus15", "Charm hadron, Pt vs Inv.Mass;pT;Inv.Mass ", {HistType::kTH2F, {{2000, 0.0, 20.0}, {1500, 1.5, 4.5}}});
+    registry.add("h2CharmHadPtInvMassSelStatus01", "Charm hadron, Pt vs Inv.Mass;pT;Inv.Mass ", {HistType::kTH2F, {axisPtCharmHad, axisInvMassCharmHad}});
+    registry.add("h2CharmHadPtInvMassSelStatus03", "Charm hadron, Pt vs Inv.Mass;pT;Inv.Mass ", {HistType::kTH2F, {axisPtCharmHad, axisInvMassCharmHad}});
+    registry.add("h2CharmHadPtInvMassSelStatus07", "Charm hadron, Pt vs Inv.Mass;pT;Inv.Mass ", {HistType::kTH2F, {axisPtCharmHad, axisInvMassCharmHad}});
+    registry.add("h2CharmHadPtInvMassSelStatus15", "Charm hadron, Pt vs Inv.Mass;pT;Inv.Mass ", {HistType::kTH2F, {axisPtCharmHad, axisInvMassCharmHad}});
 
     // HfMlResponse initialization
     if (applyMl) {
@@ -777,7 +896,9 @@ struct HfCandidateSelectorToXiPiQa {
       }
 
       // Fill QA histogram - Before selection
-      fillQaHistograms(true, candidate, tracks, lfTracks);
+      if (fillHistoBeforeSel) {
+        fillQaHistograms(true, candidate, tracks, lfTracks);
+      }
 
       auto ptCandXic0 = candidate.pt();
       const double invMassCharmBaryon = HfHelper::invMassXiczeroToXiPi(candidate);
@@ -791,7 +912,9 @@ struct HfCandidateSelectorToXiPiQa {
         }
         continue;
       } else {
-        registry.fill(HIST("h2CharmHadPtInvMassSelStatus01"), ptCandXic0, invMassCharmBaryon);
+        if (fillHistoCharmInvMass) {
+          registry.fill(HIST("h2CharmHadPtInvMassSelStatus01"), ptCandXic0, invMassCharmBaryon);
+        }
       }
 
       // Topological selection
@@ -849,7 +972,9 @@ struct HfCandidateSelectorToXiPiQa {
         continue;
       }
       SETBIT(selectionStatus, aod::SelectionStep::RecoTopol);
-      registry.fill(HIST("h2CharmHadPtInvMassSelStatus03"), ptCandXic0, invMassCharmBaryon);
+      if (fillHistoCharmInvMass) {
+        registry.fill(HIST("h2CharmHadPtInvMassSelStatus03"), ptCandXic0, invMassCharmBaryon);
+      }
 
       // Track level PID selection
       TrackSelectorPID::Status statusPidPrFromLam{};
@@ -897,7 +1022,10 @@ struct HfCandidateSelectorToXiPiQa {
         continue;
       }
       SETBIT(selectionStatus, aod::SelectionStep::RecoPID);
-      registry.fill(HIST("h2CharmHadPtInvMassSelStatus07"), ptCandXic0, invMassCharmBaryon);
+
+      if (fillHistoCharmInvMass) {
+        registry.fill(HIST("h2CharmHadPtInvMassSelStatus07"), ptCandXic0, invMassCharmBaryon);
+      }
 
       // ML BDT selection if required
       if (applyMl && findBin(binsPtMl, ptCandXic0) != -1) {
@@ -912,7 +1040,9 @@ struct HfCandidateSelectorToXiPiQa {
 
         if (isSelectedMlXic0) {
           SETBIT(selectionStatus, aod::SelectionStep::RecoMl);
-          registry.fill(HIST("h2CharmHadPtInvMassSelStatus15"), ptCandXic0, invMassCharmBaryon);
+          if (fillHistoCharmInvMass) {
+            registry.fill(HIST("h2CharmHadPtInvMassSelStatus15"), ptCandXic0, invMassCharmBaryon);
+          }
         }
       }
 
@@ -922,7 +1052,9 @@ struct HfCandidateSelectorToXiPiQa {
       }
 
       // Fill QA histogram - After full selection
-      fillQaHistograms(false, candidate, tracks, lfTracks);
+      if (fillHistoAfterSel) {
+        fillQaHistograms(false, candidate, tracks, lfTracks);
+      }
 
     } // end of candidate loop
   } // end run fuction

@@ -65,6 +65,7 @@ inline std::vector<double> generatedAbsYBins()
 DECLARE_SOA_COLUMN(GeneratedGamma, generatedGamma, std::vector<uint16_t>);             //! gamma binned generated data
 DECLARE_SOA_COLUMN(GeneratedPi0, generatedPi0, std::vector<uint16_t>);                 //! pi0 binned generated data
 DECLARE_SOA_COLUMN(GeneratedEta, generatedEta, std::vector<uint16_t>);                 //! eta binned generated data
+DECLARE_SOA_COLUMN(GeneratedEtaPrime, generatedEtaPrime, std::vector<uint16_t>);       //! eta-prime binned generated data
 DECLARE_SOA_COLUMN(GeneratedPositron, generatedPositron, std::vector<uint16_t>);       //! primary positrons binned in pT and |y|
 DECLARE_SOA_COLUMN(GeneratedElectron, generatedElectron, std::vector<uint16_t>);       //! primary electrons binned in pT and |y|
 DECLARE_SOA_COLUMN(GeneratedOmega, generatedOmega, std::vector<uint16_t>);             //! omega(782) binned generated data
@@ -98,6 +99,10 @@ DECLARE_SOA_TABLE(BinnedGenPts, "AOD", "BINNEDGENPT", // To be joined with EMMCE
 );
 using BinnedGenPt = BinnedGenPts::iterator;
 
+DECLARE_SOA_TABLE(BinnedGenEtaPrimes, "AOD", "BINNEDGENETAP",
+                  emmcbinnedgen::GeneratedEtaPrime);
+using BinnedGenEtaPrime = BinnedGenEtaPrimes::iterator;
+
 DECLARE_SOA_TABLE(BinnedGenElectrons, "AOD", "BINNEDGENELE", //! Primary electrons and positrons binned per MC collision
                   mcparticle::McCollisionId,
                   emmcbinnedgen::GeneratedPositron,
@@ -114,6 +119,17 @@ DECLARE_SOA_TABLE(BinnedGenDalitzs, "AOD", "BINNEDGENDAL", // To be joined with 
                   emmcbinnedgendalitz::GeneratedPi0Dalitz,
                   emmcbinnedgendalitz::GeneratedEtaDalitz);
 using BinnedGenDalitz = BinnedGenDalitzs::iterator;
+
+namespace emmcbinnedgendalitzphoton
+{
+DECLARE_SOA_COLUMN(GeneratedPi0DalitzPhoton, generatedPi0DalitzPhoton, std::vector<uint16_t>); //! pi0 -> e+e-gamma counts in (meson pT, photon pT, |meson y|)
+DECLARE_SOA_COLUMN(GeneratedEtaDalitzPhoton, generatedEtaDalitzPhoton, std::vector<uint16_t>); //! eta -> e+e-gamma counts in (meson pT, photon pT, |meson y|)
+} // namespace emmcbinnedgendalitzphoton
+
+DECLARE_SOA_TABLE(BinnedGenDalitzPhotons, "AOD", "BINNGENDALPHOT",
+                  emmcbinnedgendalitzphoton::GeneratedPi0DalitzPhoton,
+                  emmcbinnedgendalitzphoton::GeneratedEtaDalitzPhoton);
+using BinnedGenDalitzPhoton = BinnedGenDalitzPhotons::iterator;
 
 // DECLARE_SOA_TABLE(BinnedGenPtAccs, "AOD", "BINNEDGENPTACC", // To be joined with EMMCEvents table at analysis level.
 //                   emmcbinnedgen::GeneratedPi0_Acc_gg,

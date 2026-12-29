@@ -189,6 +189,10 @@ DECLARE_SOA_COLUMN(QxZDCA, qxZDCA, float);   //! Qx in ZDCA (i.e. positive eta)
 DECLARE_SOA_COLUMN(QyZDCA, qyZDCA, float);   //! Qy in ZDCA (i.e. positive eta)
 DECLARE_SOA_COLUMN(QxZDCC, qxZDCC, float);   //! Qx in ZDCC (i.e. negative eta)
 DECLARE_SOA_COLUMN(QyZDCC, qyZDCC, float);   //! Qy in ZDCC (i.e. negative eta)
+DECLARE_SOA_COLUMN(QxTPCA, qxTPCA, float);   //! Qx in TPCA (i.e. positive eta)
+DECLARE_SOA_COLUMN(QyTPCA, qyTPCA, float);   //! Qy in TPCA (i.e. positive eta)
+DECLARE_SOA_COLUMN(QxTPCC, qxTPCC, float);   //! Qx in TPCC (i.e. negative eta)
+DECLARE_SOA_COLUMN(QyTPCC, qyTPCC, float);   //! Qy in TPCC (i.e. negative eta)
 
 DECLARE_SOA_COLUMN(SpherocityPtWeighted, spherocity_ptweighted, float);     //! transverse spherocity
 DECLARE_SOA_COLUMN(SpherocityPtUnWeighted, spherocity_ptunweighted, float); //! transverse spherocity
@@ -396,7 +400,8 @@ using EMEventsQvec3 = EMEventsQvec3_000;
 using EMEventQvec3 = EMEventsQvec3::iterator;
 
 DECLARE_SOA_TABLE_VERSIONED(EMEventsZDC_000, "AOD", "EMEVENTZDC", 0, //!   ZDC Qvector information
-                            emevent::QxZDCA, emevent::QyZDCA, emevent::QxZDCC, emevent::QyZDCC);
+                            emevent::QxZDCA, emevent::QyZDCA, emevent::QxZDCC, emevent::QyZDCC,
+                            emevent::QxTPCA, emevent::QyTPCA, emevent::QxTPCC, emevent::QyTPCC);
 using EMEventsZDC = EMEventsZDC_000;
 using EMEventZDC = EMEventsZDC::iterator;
 

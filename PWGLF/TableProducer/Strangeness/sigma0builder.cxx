@@ -80,7 +80,7 @@ static const std::vector<std::string> DirList2 = {"EMCalPhotonBeforeSel", "EMCal
 struct sigma0builder {
   o2::common::StandardCCDBLoaderConfigurables standardCCDBLoaderConfigurables;
   o2::common::StandardCCDBLoader ccdbLoader;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   int mRunNumber = 0;
   ctpRateFetcher rateFetcher;
 
@@ -115,12 +115,14 @@ struct sigma0builder {
 
   //__________________________________________________
   // Xi0 specific
-  Produces<aod::Xi0Cores> xi0cores;           // xi0 candidates info for analysis
-  Produces<aod::Xi0CollRefs> xi0collRefs;     // references to straCollision
-  Produces<aod::Xi0Indices> xi0Indices;       // references to V0Cores
-  Produces<aod::Xi0MCCores> xi0mccores;       // Reco xi0 MC properties
-  Produces<aod::Xi0MCCollRefs> xi0mccollRefs; // references to straMCCollision
-  Produces<aod::Xi0MCIndices> xi0mcIndices;   // references to V0MCCores
+  Produces<aod::Xi0Cores> xi0cores;             // xi0 candidates info for analysis
+  Produces<aod::Xi0CollRefs> xi0collRefs;       // references to straCollision
+  Produces<aod::Xi0Indices> xi0Indices;         // references to V0Cores
+  Produces<aod::Xi0MCCores> xi0mccores;         // Reco xi0 MC properties
+  Produces<aod::Xi0MCCollRefs> xi0mccollRefs;   // references to straMCCollision
+  Produces<aod::Xi0MCIndices> xi0mcIndices;     // references to V0MCCores
+  Produces<aod::Xi0Gens> xi0Gens;               // Generated xi0s
+  Produces<aod::Xi0GenCollRefs> xi0GenCollRefs; // references to straMCCollision from xi0Gens
 
   //__________________________________________________
   // pack track quality but separte also afterburner
@@ -953,6 +955,8 @@ struct sigma0builder {
     bool IsKStar = false;
     bool IsLambdaStar = false;
     bool IsAntiLambdaStar = false;
+    bool IsXi0 = false;
+    bool IsAntiXi0 = false;
     bool IsProducedByGenerator = false;
     bool IsSterile = false;
     int MCProcess = -1;
@@ -1072,8 +1076,8 @@ struct sigma0builder {
     info.daughterDCA = (cross.Mag2() > 0) ? std::abs(posdiff.Dot(cross)) / cross.R() : 999.f;
     info.cosPA = v01momentumNorm.Dot(v02momentumNorm);
 
-    float Min_threshold = 1e-5f;      // Threshold to consider lines as parallel, can be tuned
-    if (d < Min_threshold) {          // Parallel or nearly parallel lines
+    float Min_threshold = 1e-5f;                                    // Threshold to consider lines as parallel, can be tuned
+    if (d < Min_threshold) {                                        // Parallel or nearly parallel lines
       info.position[0] = info.position[1] = info.position[2] = 0.f; // should we use another dummy value? Perhaps 999.f?
       return info;
     }
@@ -1914,6 +1918,8 @@ struct sigma0builder {
     GenInfo.IsLambdaStar = mcParticle.pdgCode() == 3124;                                         // 102134 (PYTHIA8)
     GenInfo.IsAntiLambdaStar = mcParticle.pdgCode() == -3124;                                    // -102134
     GenInfo.IsKStar = std::abs(mcParticle.pdgCode()) == o2::constants::physics::Pdg::kK0Star892; // 313;
+    GenInfo.IsXi0 = mcParticle.pdgCode() == o2::constants::physics::Pdg::kXi0;                   // 3322
+    GenInfo.IsAntiXi0 = mcParticle.pdgCode() == -o2::constants::physics::Pdg::kXi0;              // -3322
     GenInfo.IsProducedByGenerator = mcParticle.producedByGenerator();
     GenInfo.MCProcess = mcParticle.getProcess();
     GenInfo.MCPt = mcParticle.pt();
@@ -2101,6 +2107,12 @@ struct sigma0builder {
       if (fillPi0Tables && MCGenInfo.IsPi0) {
         pi0Gens(MCGenInfo.IsProducedByGenerator, MCGenInfo.MCPt, mcParticle.y()); // optional table to store generated pi0 candidates. Be careful, this is a large table!
         pi0GenCollRefs(MCGenInfo.MCCollId);                                       // link to stramccollision table
+      }
+
+      // Xi0/AntiXi0
+      if (fillXi0Tables && (MCGenInfo.IsXi0 || MCGenInfo.IsAntiXi0)) {
+        xi0Gens(MCGenInfo.IsXi0, MCGenInfo.IsPrimary, MCGenInfo.IsProducedByGenerator, MCGenInfo.MCPt, mcParticle.y());
+        xi0GenCollRefs(MCGenInfo.MCCollId); // link to stramccollision table
       }
 
       // Sigma0/ASigma0 (Lambda(1520)/ALambda(1520))

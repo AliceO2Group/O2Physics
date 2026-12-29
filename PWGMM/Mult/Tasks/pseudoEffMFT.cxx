@@ -372,18 +372,18 @@ struct PseudoEffMFT {
     Configurable<float> maxIR{"maxIR", -1, "maximum IR (kHz) collisions"};
   } eventCuts;
 
-  Service<o2::framework::O2DatabasePDG> pdg;
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<o2::framework::O2DatabasePDG> pdg{};
+  Service<ccdb::BasicCCDBManager> ccdb{};
   Configurable<int64_t> ccdbNoLaterThan{"ccdbNoLaterThan", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(), "latest acceptable timestamp of creation for the object"};
   Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
   Configurable<std::string> ccdbPath{"ccdbPath", "MFT/Calib/TimeDeadMap", "ccdb path to MFT deadmap"};
 
   int nBCsPerOrbit = 3564;
-  uint64_t mOrbit;
-  uint64_t mPrevOrbit;
+  uint64_t mOrbit{};
+  uint64_t mPrevOrbit{};
   o2::itsmft::TimeDeadMap* deadmap = nullptr;
   std::array<std::vector<int>, 10> chipsPerLayer{};
-  std::array<TH2I*, 10> layerMasks;
+  std::array<TH2I*, 10> layerMasks{};
   const o2::itsmft::ChipMappingMFT mapping;
   const std::array<o2::itsmft::MFTChipMappingData, 936> chipMap = mapping.getChipMappingData();
 
@@ -396,7 +396,7 @@ struct PseudoEffMFT {
   float mMinSeconds{-1.};
   std::unordered_map<int, TH2*> gHadronicRate;
   ctpRateFetcher rateFetcher;
-  TH2* gCurrentHadronicRate;
+  TH2* gCurrentHadronicRate{};
   RCTFlagsChecker rctChecker;
 
   /// @brief init function, definition of histograms

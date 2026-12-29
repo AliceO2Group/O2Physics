@@ -45,6 +45,8 @@ namespace o2::analysis
 
 /// Output classes of the track-level HF model.
 /// The ordering must match the one used at training time.
+/// Models of species with a proton prong (Lc → pKπ) have a fourth output, the proton, at index
+/// NClasses: they are handled by the task, NClasses stays the class count of the π/K models.
 enum class HfTrackMlClass : uint8_t {
   Background = 0, ///< track is not a daughter of a D+ → πKπ / Ds → φπ → KKπ decay
   Pion,           ///< track is the π± of a D+ → πKπ / Ds → φπ → KKπ decay
@@ -81,6 +83,7 @@ enum class InputFeaturesTracks : uint8_t {
   // TPC PID
   tpcNSigmaPi,
   tpcNSigmaKa,
+  tpcNSigmaPr,
   // event
   centrality
 };
@@ -118,6 +121,7 @@ struct HfTrackMlFeatures {
   // TPC PID
   float tpcNSigmaPi{0.f};
   float tpcNSigmaKa{0.f};
+  float tpcNSigmaPr{0.f};
   // event
   float centrality{0.f};
 };
@@ -179,6 +183,7 @@ class HfMlResponseHfTracks : public HfMlResponse<TypeOutputScore>
         CHECK_AND_FILL_VEC_HF_TRACK(tpcFractionSharedCls);
         CHECK_AND_FILL_VEC_HF_TRACK(tpcNSigmaPi);
         CHECK_AND_FILL_VEC_HF_TRACK(tpcNSigmaKa);
+        CHECK_AND_FILL_VEC_HF_TRACK(tpcNSigmaPr);
         CHECK_AND_FILL_VEC_HF_TRACK(centrality);
       }
     }
@@ -213,6 +218,7 @@ class HfMlResponseHfTracks : public HfMlResponse<TypeOutputScore>
       FILL_MAP_HF_TRACK(tpcFractionSharedCls),
       FILL_MAP_HF_TRACK(tpcNSigmaPi),
       FILL_MAP_HF_TRACK(tpcNSigmaKa),
+      FILL_MAP_HF_TRACK(tpcNSigmaPr),
       FILL_MAP_HF_TRACK(centrality)};
   }
 };

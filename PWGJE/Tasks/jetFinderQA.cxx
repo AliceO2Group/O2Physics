@@ -1289,24 +1289,25 @@ struct JetFinderQATask {
       filledJetRHigh[iJetRadius] = false;
     }
     for (const auto& jet : jets) {
+      const int nStepsPt = static_cast<int>(jet.pt());
       for (std::size_t iJetRadius = 0; iJetRadius < jetRadiiValues.size(); iJetRadius++) {
         if (jet.r() == round(jetRadiiValues[iJetRadius] * 100.0f)) {
           if (jetderiveddatautilities::selectTrigger(collision, jetderiveddatautilities::JTrigSel::JetChLowPt) && !filledJetRLow[iJetRadius]) {
             filledJetRLow[iJetRadius] = true;
-            for (double pt = 0.0; pt <= jet.pt(); pt += 1.0) {
-              registry.fill(HIST("h2_jet_r_jet_pT_triggered_Low"), jet.r() / 100.0, pt);
+            for (int iPt = 0; iPt <= nStepsPt; ++iPt) {
+              registry.fill(HIST("h2_jet_r_jet_pT_triggered_Low"), jet.r() / 100.0, iPt);
             }
           }
           if (jetderiveddatautilities::selectTrigger(collision, jetderiveddatautilities::JTrigSel::JetChHighPt) && !filledJetRHigh[iJetRadius]) {
             filledJetRHigh[iJetRadius] = true;
-            for (double pt = 0.0; pt <= jet.pt(); pt += 1.0) {
-              registry.fill(HIST("h2_jet_r_jet_pT_triggered_High"), jet.r() / 100.0, pt);
+            for (int iPt = 0; iPt <= nStepsPt; ++iPt) {
+              registry.fill(HIST("h2_jet_r_jet_pT_triggered_High"), jet.r() / 100.0, iPt);
             }
           }
           if (jetderiveddatautilities::selectTrigger(collision, jetderiveddatautilities::JTrigSel::JetChLowPt) && jetderiveddatautilities::selectTrigger(collision, jetderiveddatautilities::JTrigSel::JetChHighPt) && !filledJetRBoth[iJetRadius]) {
             filledJetRBoth[iJetRadius] = true;
-            for (double pt = 0.0; pt <= jet.pt(); pt += 1.0) {
-              registry.fill(HIST("h2_jet_r_jet_pT_triggered_Both"), jet.r() / 100.0, pt);
+            for (int iPt = 0; iPt <= nStepsPt; ++iPt) {
+              registry.fill(HIST("h2_jet_r_jet_pT_triggered_Both"), jet.r() / 100.0, iPt);
             }
           }
         }

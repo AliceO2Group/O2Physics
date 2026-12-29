@@ -91,7 +91,7 @@ struct JetFinderFullQATask {
 
   std::vector<double> jetPtBins;
 
-  Service<o2::framework::O2DatabasePDG> pdgDatabase;
+  Service<o2::framework::O2DatabasePDG> pdgDatabase{};
 
   void init(o2::framework::InitContext&)
   {

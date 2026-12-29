@@ -38,9 +38,9 @@ class pidSelector
 {
  public:
   // constructor/destructor
-  pidSelector() {}
+  pidSelector() = default;
   explicit pidSelector(std::vector<std::vector<double>>& pidcuts);
-  ~pidSelector() {}
+  ~pidSelector() = default;
 
   // setter
   void clear();
@@ -169,9 +169,9 @@ class angleCut
 {
  public:
   // constructor/destructor
-  angleCut() {}
+  angleCut() = default;
   explicit angleCut(std::pair<std::string, std::string> rNames, double angleMin, double angleMax);
-  ~angleCut() {}
+  ~angleCut() = default;
 
   std::pair<std::string, std::string> rNames() { return fRnames; }
   std::pair<double, double> angleRange() { return std::pair<double, double>{fAngleMin, fAngleMax}; }
@@ -180,8 +180,8 @@ class angleCut
 
  private:
   std::pair<std::string, std::string> fRnames;
-  double fAngleMin;
-  double fAngleMax;
+  double fAngleMin{};
+  double fAngleMax{};
 
   // ClassDefNV(angleCut, 1);
 };
@@ -191,14 +191,11 @@ class reconstructedParticle
 {
  public:
   // constructor/destructor
-  reconstructedParticle() {}
-  explicit reconstructedParticle(std::string name, const TLorentzVector& ivm, std::vector<int>& comb)
+  reconstructedParticle() = default;
+  explicit reconstructedParticle(std::string name, const TLorentzVector& ivm, std::vector<int>& comb) : fName(std::move(name)), fIVM(ivm), fComb(comb)
   {
-    fName = std::move(name);
-    fIVM = ivm;
-    fComb = comb;
-  };
-  ~reconstructedParticle() {}
+  }
+  ~reconstructedParticle() = default;
 
   std::string name() { return fName; }
   TLorentzVector lv() { return fIVM; }
@@ -216,22 +213,20 @@ class reconstructedEvent
 {
  public:
   // constructor/destructor
-  reconstructedEvent() {}
-  explicit reconstructedEvent(recResType recs, int chargeState, std::vector<int>& comb)
+  reconstructedEvent() = default;
+  explicit reconstructedEvent(recResType recs, int chargeState, std::vector<int>& comb) : fRecs(std::move(recs)), fComb(comb), fChargeState(chargeState)
   {
-    fRecs = std::move(recs);
-    fComb = comb;
-    fChargeState = chargeState;
-  };
-  ~reconstructedEvent() {}
+  }
+  ~reconstructedEvent() = default;
 
   recResType recResonances() { return fRecs; }
   std::vector<int> comb() { return fComb; }
+  int chargeState() { return fChargeState; }
 
  private:
   recResType fRecs;
   std::vector<int> fComb;
-  int fChargeState;
+  int fChargeState{};
 };
 
 using decayTreeResType = std::map<std::string, recResType>;
@@ -242,7 +237,7 @@ class resonance
  public:
   // constructor/destructor
   resonance();
-  ~resonance() {}
+  ~resonance() = default;
 
   // setters
   void init();
@@ -408,16 +403,16 @@ class resonance
   }
 
  private:
-  bool fisFinal;
-  int fCounter;
+  bool fisFinal{};
+  int fCounter{};
 
   // resonance name
   std::string fName;
-  int fStatus;
+  int fStatus{};
 
   // nominal pid
-  int fPID;
-  int fPIDfun;
+  int fPID{};
+  int fPIDfun{};
   std::vector<int> fdetectorHits;
 
   // name of parents and daughters
@@ -426,30 +421,30 @@ class resonance
   void updateParents();
 
   // mass, pT, , eta range
-  double fmassMin;
-  double fmassMax;
-  double fptMin;
-  double fptMax;
-  double fetaMin;
-  double fetaMax;
-  int fncltpcMin;
-  int fncltpcMax;
-  double fchi2ncltpcMin;
-  double fchi2ncltpcMax;
-  double fdcaxyMax;
-  double fdcazMax;
+  double fmassMin{};
+  double fmassMax{};
+  double fptMin{};
+  double fptMax{};
+  double fetaMin{};
+  double fetaMax{};
+  int fncltpcMin{};
+  int fncltpcMax{};
+  double fchi2ncltpcMin{};
+  double fchi2ncltpcMax{};
+  double fdcaxyMax{};
+  double fdcazMax{};
 
   // histogram axes
-  int fnmassBins;
-  double fmassHistMax;
-  double fmassHistMin;
-  int fnmomBins;
-  double fmomHistMax;
-  double fmomHistMin;
+  int fnmassBins{};
+  double fmassHistMax{};
+  double fmassHistMin{};
+  int fnmomBins{};
+  double fmomHistMax{};
+  double fmomHistMin{};
 
   // invariant mass
   TLorentzVector fIVM;
-  int fCharge;
+  int fCharge{};
 
   // pidcuts, anglecuts
   pidSelector fpidSelector;
@@ -464,7 +459,7 @@ class decayTree
  public:
   // constructor/destructor
   decayTree();
-  ~decayTree() {}
+  ~decayTree() = default;
 
   // setters
   // read decay tree from json file
@@ -508,7 +503,7 @@ class decayTree
     // loop over possible combinations
     LOGF(debug, "New event");
     for (auto& comb : combs) {
-      std::string scomb("");
+      std::string scomb;
       for (const auto& i : comb) {
         scomb.append(" ").append(std::to_string(i));
       }
@@ -745,25 +740,25 @@ class decayTree
   //  1: not accepted
   //  2: ULS accepted
   //  3: LS accepted
-  int fStatus;
+  int fStatus{};
   TDatabasePDG* fPDG;
 
   // event requierements
-  int fnTracksMin;
-  int fnTracksMax;
-  double frgtwtofMin;
-  int fdBCMin;
-  int fdBCMax;
+  int fnTracksMin{};
+  int fnTracksMax{};
+  double frgtwtofMin{};
+  int fdBCMin{};
+  int fdBCMax{};
   std::vector<int> fFITvetos;
   std::vector<int> fULSstates;
   std::vector<int> fLSstates;
 
   // vectors of Resonances
   std::vector<resonance*> fResonances;
-  int fChargeState;
+  int fChargeState{};
 
   // number of finals
-  int fnFinals;
+  int fnFinals{};
   std::vector<std::vector<int>> fPermutations;
 
   // histogram registry

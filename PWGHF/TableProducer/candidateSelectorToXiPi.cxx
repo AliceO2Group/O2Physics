@@ -154,7 +154,7 @@ struct HfCandidateSelectorToXiPi {
   Configurable<bool> loadModelsFromCCDB{"loadModelsFromCCDB", false, "Flag to enable or disable the loading of models from CCDB"};
 
   o2::analysis::HfMlResponseXic0ToXiPi<float> hfMlResponse;
-  std::vector<float> outputMlXic0ToXiPi = {};
+  std::vector<float> outputMlXic0ToXiPi;
   o2::ccdb::CcdbApi ccdbApi;
 
   TrackSelectorPi selectorPion;

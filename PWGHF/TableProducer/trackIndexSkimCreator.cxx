@@ -1507,8 +1507,8 @@ struct HfTrackIndexSkimCreator {
   std::array<std::vector<double>, kN2ProngDecays> binsPt2Prong{};
   std::array<LabeledArray<double>, kN3ProngDecays> cut3Prong{};
   std::array<std::vector<double>, kN3ProngDecays> binsPt3Prong{};
-  LabeledArray<double> cutsDstar{};
-  std::vector<double> binsPtDstar{};
+  LabeledArray<double> cutsDstar;
+  std::vector<double> binsPtDstar;
 
   // ML response
   o2::analysis::MlResponse<float> hfMlResponse2Prongs;                               // only D0
@@ -4277,7 +4277,7 @@ struct HfTrackIndexSkimCreatorLfCascades {
                 // we propagate the cascade to the pipi vertex
                 trackParCovCascXi.setPID(o2::track::PID::XiMinus);
                 trackParCovCascXi.setAbsCharge(1); // to be sure
-                std::array<float, 2> dcaInfoXi;
+                std::array<float, 2> dcaInfoXi{};
                 o2::base::Propagator::Instance()->propagateToDCABxByBz({collision.posX(), collision.posY(), collision.posZ()}, trackParCovCascXi, 2.f, matCorr, &dcaInfoXi);
                 std::array<float, 3> pVecXiProp{};
                 getPxPyPz(trackParCovCascXi, pVecXiProp);

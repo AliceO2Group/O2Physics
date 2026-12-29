@@ -83,7 +83,7 @@ struct strangenessTrackingQC {
   ConfigurableAxis omegaMassBins{"omegaMassBins", {125, 1.650, 1.700}, "Invariant mass (GeV/#it{c}^{2})"};
   ConfigurableAxis xiMassBins{"xiMassBins", {125, 1.296, 1.346}, "Invariant mass (GeV/#it{c}^{2})"};
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   int mRunNumber = 0;
   float bz = 0.f;
   o2::vertexing::DCAFitterN<2> m_fitter;
@@ -158,9 +158,9 @@ struct strangenessTrackingQC {
     float cascCpa = -1;
     float cascDauDCA = -1;
 
-    std::array<float, 3> cascMom;
-    std::array<float, 3> v0Mom;
-    std::array<float, 3> bachelorMom;
+    std::array<float, 3> cascMom{};
+    std::array<float, 3> v0Mom{};
+    std::array<float, 3> bachelorMom{};
 
     // track propagation
     o2::track::TrackParCov trackParCovV0;
@@ -261,7 +261,7 @@ struct strangenessTrackingQC {
   {
 
     for (const auto& trackedCascade : trackedCascades) {
-      miniCasc miniCasc;
+      miniCasc miniCasc{};
       const auto& casc = trackedCascade.cascade();
       auto collision = trackedCascade.collision_as<CollisionCandidates>();
       if (!collision.sel8() || std::abs(collision.posZ()) > 10) {
@@ -290,7 +290,7 @@ struct strangenessTrackingQC {
     }
 
     for (auto& cascade : cascades) {
-      miniCasc miniCasc;
+      miniCasc miniCasc{};
       auto collision = cascade.collision_as<CollisionCandidates>();
       if (!collision.sel8() || std::abs(collision.posZ()) > 10) {
         continue;

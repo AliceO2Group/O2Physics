@@ -72,6 +72,7 @@
 #include <Rtypes.h>
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <memory>
@@ -1114,15 +1115,15 @@ struct HfCandidateCreatorXic0Omegac0 {
       kfOmegac0Candidate.kfDcaOmegacDau = kfBachPionToOmegaC.GetDistanceFromParticle(kfOmegaToOmegaC);
 
       // KF decay length
-      float decayLxyLam, errDecayLxyLam;
+      float decayLxyLam = NAN, errDecayLxyLam = NAN;
       kfV0ToCasc.GetDecayLengthXY(decayLxyLam, errDecayLxyLam);
       kfOmegac0Candidate.decayLenXYLambda = decayLxyLam;
 
-      float decayLxyCasc, errDecayLxyCasc;
+      float decayLxyCasc = NAN, errDecayLxyCasc = NAN;
       kfOmegaToOmegaC.GetDecayLengthXY(decayLxyCasc, errDecayLxyCasc);
       kfOmegac0Candidate.decayLenXYCasc = decayLxyCasc;
 
-      float decayLxyOmegac0, errDecayLxyOmegac0;
+      float decayLxyOmegac0 = NAN, errDecayLxyOmegac0 = NAN;
       kfOmegac0ToPv.GetDecayLengthXY(decayLxyOmegac0, errDecayLxyOmegac0);
       kfOmegac0Candidate.decayLenXYOmegac = decayLxyOmegac0;
 
@@ -1358,7 +1359,7 @@ struct HfCandidateCreatorXic0Omegac0 {
       }
 
       // mass window cut on lambda before mass constraint
-      float massLam, sigLam;
+      float massLam = NAN, sigLam = NAN;
       kfV0.GetMass(massLam, sigLam);
       if (std::abs(massLam - MassLambda0) > lambdaMassWindow) {
         continue;
@@ -1395,7 +1396,7 @@ struct HfCandidateCreatorXic0Omegac0 {
         continue;
       }
 
-      float massCasc, sigCasc;
+      float massCasc = NAN, sigCasc = NAN;
       kfXi.GetMass(massCasc, sigCasc);
       // err_massXi > 0
       if (sigCasc <= 0) {
@@ -1435,7 +1436,7 @@ struct HfCandidateCreatorXic0Omegac0 {
         LOG(debug) << "Failed to construct XiC0 from Cascade and bachelor pion track: " << e.what();
         continue;
       }
-      float massXiC0, sigXiC0;
+      float massXiC0 = NAN, sigXiC0 = NAN;
       kfXiC0.GetMass(massXiC0, sigXiC0);
       if (sigXiC0 <= 0) {
         continue;
@@ -1588,15 +1589,15 @@ struct HfCandidateCreatorXic0Omegac0 {
       kfXic0Candidate.kfDcaXicDau = kfCharmBachPionToXiC.GetDistanceFromParticle(kfXiToXiC);
 
       // KF decay length
-      float decayLxyLam, errDecayLxyLam;
+      float decayLxyLam = NAN, errDecayLxyLam = NAN;
       kfV0ToCasc.GetDecayLengthXY(decayLxyLam, errDecayLxyLam);
       kfXic0Candidate.decayLenXYLambda = decayLxyLam;
 
-      float decayLxyCasc, errDecayLxyCasc;
+      float decayLxyCasc = NAN, errDecayLxyCasc = NAN;
       kfXiToXiC.GetDecayLengthXY(decayLxyCasc, errDecayLxyCasc);
       kfXic0Candidate.decayLenXYCasc = decayLxyCasc;
 
-      float decayLxyXic0, errDecayLxyXic0;
+      float decayLxyXic0 = NAN, errDecayLxyXic0 = NAN;
       kfXic0ToPv.GetDecayLengthXY(decayLxyXic0, errDecayLxyXic0);
       kfXic0Candidate.decayLenXYXic = decayLxyXic0;
 
@@ -1796,7 +1797,7 @@ struct HfCandidateCreatorXic0Omegac0 {
         continue;
       }
       // mass window cut on lambda before mass constraint
-      float massLam, sigLam;
+      float massLam = NAN, sigLam = NAN;
       kfV0.GetMass(massLam, sigLam);
       if (std::abs(massLam - MassLambda0) > lambdaMassWindow) {
         continue;
@@ -1831,8 +1832,8 @@ struct HfCandidateCreatorXic0Omegac0 {
         LOG(debug) << "Failed to construct Omega or Omega_rej from V0 and bachelor track: " << e.what();
         continue;
       }
-      float massCasc, sigCasc;
-      float massCascrej, sigCascrej;
+      float massCasc = NAN, sigCasc = NAN;
+      float massCascrej = NAN, sigCascrej = NAN;
       kfOmega.GetMass(massCasc, sigCasc);
       kfOmegarej.GetMass(massCascrej, sigCascrej); // rej
       // err_massOmega and err_massXiRej > 0
@@ -1869,7 +1870,7 @@ struct HfCandidateCreatorXic0Omegac0 {
         LOG(debug) << "Failed to construct OmegaKa from Cascade and bachelor pion track: " << e.what();
         continue;
       }
-      float massOmegaKa, sigOmegaKa;
+      float massOmegaKa = NAN, sigOmegaKa = NAN;
       kfOmegaKa.GetMass(massOmegaKa, sigOmegaKa);
       if (sigOmegaKa <= 0) {
         continue;
@@ -1970,11 +1971,11 @@ struct HfCandidateCreatorXic0Omegac0 {
       float const ldlOmegaKa = ldlFromKF(kfOmegaKa, kfPv);
 
       // KF decay length
-      float decayLxyLam, errDecayLxyLam;
+      float decayLxyLam = NAN, errDecayLxyLam = NAN;
       kfV0ToOmega.GetDecayLengthXY(decayLxyLam, errDecayLxyLam);
-      float decayLxyCasc, errDecayLxyCasc;
+      float decayLxyCasc = NAN, errDecayLxyCasc = NAN;
       kfOmegaToOmegaKa.GetDecayLengthXY(decayLxyCasc, errDecayLxyCasc);
-      float decayLxyOmegaKa, errDecayLxyOmegaKa;
+      float decayLxyOmegaKa = NAN, errDecayLxyOmegaKa = NAN;
       kfCharmToPv.GetDecayLengthXY(decayLxyOmegaKa, errDecayLxyOmegaKa);
 
       // KF pT

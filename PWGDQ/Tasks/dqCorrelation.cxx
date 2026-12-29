@@ -135,7 +135,7 @@ struct DqCumulantFlow {
   Configurable<float> fConfigDileptonHighMass{"cfgDileptonHighMass", 4., "High mass cut for the dileptons used in analysis"};
 
   // Connect to ccdb
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
   Configurable<int64_t> nolaterthan{"ccdb-no-later-than", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(), "latest acceptable timestamp of creation for the object"};
   Configurable<std::string> url{"ccdb-url", "http://ccdb-test.cern.ch:8080", "url of the ccdb repository"};
 
@@ -155,10 +155,10 @@ struct DqCumulantFlow {
   constexpr static uint32_t fgDimuonsFillMap = VarManager::ObjTypes::ReducedMuon | VarManager::ObjTypes::Pair;   // fill map
 
   // use two values array to avoid mixing up the quantities
-  float* fValuesDilepton;
-  float* fValuesHadron;
+  float* fValuesDilepton{};
+  float* fValuesHadron{};
 
-  int fNHadronCutBit;
+  int fNHadronCutBit{};
 
   NoBinningPolicy<aod::dqanalysisflags::MixingHash> hashBin;
 
@@ -177,7 +177,7 @@ struct DqCumulantFlow {
   GFW* fGFW = new GFW();
   std::vector<GFW::CorrConfig> corrconfigs;
   TRandom3* fRndm = new TRandom3(0);
-  TAxis* fPtAxis;
+  TAxis* fPtAxis{};
 
   void init(o2::framework::InitContext&)
   {
@@ -259,7 +259,7 @@ struct DqCumulantFlow {
     requires is_const_str<TName>::value
   void FillProfile(const GFW::CorrConfig& corrconf, const TName& tarName, const double& axis)
   {
-    double dnx, val;
+    double dnx = NAN, val = NAN;
     dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
     if (dnx == 0)
       return;
@@ -390,7 +390,7 @@ WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
 void FillFC(GFW* fGFW, OutputObj<FlowContainer> fFC, const GFW::CorrConfig& corrconf, const double& cent, const double& rndm, bool /*fillflag*/)
 {
   // Calculate the correlations from the GFW
-  double dnx, dny, valx;
+  double dnx = NAN, dny = NAN, valx = NAN;
   dnx = fGFW->Calculate(corrconf, 0, kTRUE).real();
   dny = fGFW->Calculate(corrconf, 0, kTRUE).imag();
   if (dnx == 0) {

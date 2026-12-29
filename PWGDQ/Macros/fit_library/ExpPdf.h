@@ -25,14 +25,14 @@
 class ExpPdf : public RooAbsPdf
 {
  public:
-  ExpPdf() {}
+  ExpPdf() = default;
   ExpPdf(const char* name, const char* title,
          RooAbsReal& _x,
          RooAbsReal& A,
          RooAbsReal& B);
   ExpPdf(const ExpPdf& other, const char* name = 0);
   virtual TObject* clone(const char* newname) const { return new ExpPdf(*this, newname); }
-  inline virtual ~ExpPdf() {}
+  inline virtual ~ExpPdf() = default;
 
  protected:
   RooRealProxy x;

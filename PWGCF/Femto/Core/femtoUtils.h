@@ -43,8 +43,9 @@ namespace o2::analysis::femto
 namespace utils
 {
 
+/// the key type is taken from the map only, so e.g. an int32_t index column can be looked up in a map with int64_t keys
 template <typename T1, typename T2>
-inline std::optional<T2> getIndex(const T1& index, const std::unordered_map<T1, T2>& map)
+inline std::optional<T2> getIndex(const std::type_identity_t<T1>& index, const std::unordered_map<T1, T2>& map)
 {
   auto it = map.find(index);
   if (it != map.end()) {
@@ -98,18 +99,17 @@ int64_t daughterRow(int64_t daughterId, T const& trackTable)
 template <typename T>
 float itsSignal(T const& track)
 {
-  uint32_t clsizeflag = track.itsClusterSizes();
-  auto clSizeLayer0 = (clsizeflag >> (0 * 4)) & 0xf;
-  auto clSizeLayer1 = (clsizeflag >> (1 * 4)) & 0xf;
-  auto clSizeLayer2 = (clsizeflag >> (2 * 4)) & 0xf;
-  auto clSizeLayer3 = (clsizeflag >> (3 * 4)) & 0xf;
-  auto clSizeLayer4 = (clsizeflag >> (4 * 4)) & 0xf;
-  auto clSizeLayer5 = (clsizeflag >> (5 * 4)) & 0xf;
-  auto clSizeLayer6 = (clsizeflag >> (6 * 4)) & 0xf;
-  int numLayers = 7;
-  int sumClusterSizes = clSizeLayer0 + clSizeLayer1 + clSizeLayer2 + clSizeLayer3 + clSizeLayer4 + clSizeLayer5 + clSizeLayer6;
-  double cosLamnda = 1. / std::cosh(track.eta());
-  double signal = (static_cast<double>(sumClusterSizes) / numLayers) * cosLamnda;
+  // ITS cluster sizes are stored with 4 bits per layer
+  constexpr unsigned NumLayers = 7U;
+  constexpr unsigned BitsPerLayer = 4U;
+  constexpr uint32_t LayerMask = 0xFU;
+  const uint32_t clsizeflag = track.itsClusterSizes();
+  uint32_t sumClusterSizes = 0U;
+  for (unsigned layer = 0U; layer < NumLayers; layer++) {
+    sumClusterSizes += (clsizeflag >> (layer * BitsPerLayer)) & LayerMask;
+  }
+  double cosLambda = 1. / std::cosh(track.eta());
+  double signal = (static_cast<double>(sumClusterSizes) / NumLayers) * cosLambda;
   return static_cast<float>(signal);
 };
 
@@ -286,6 +286,24 @@ concept HasEventShapeRow = requires(T row) {
 template <typename T>
 concept HasEventShape = HasEventShapeRow<std::decay_t<T>> || (requires { typename std::decay_t<T>::iterator; } && HasEventShapeRow<typename std::decay_t<T>::iterator>);
 
+/// mc label of a particle reconstructed from two labelled particles (e.g. the daughters of a resonance): the row in
+/// FMcParticles of their common mother, -1 if they have none. Every generated particle has a single row, so the same
+/// row means the same mother.
+/// TMcParticles: FMcParticles
+template <typename T1, typename T2, typename T3>
+int64_t commonMcMother(T2 const& particle1, T3 const& particle2)
+{
+  if (!particle1.has_fMcParticle() || !particle2.has_fMcParticle()) {
+    return -1;
+  }
+  auto mcParticle1 = particle1.template fMcParticle_as<T1>();
+  auto mcParticle2 = particle2.template fMcParticle_as<T1>();
+  if (!mcParticle1.has_fMcMother() || !mcParticle2.has_fMcMother() || mcParticle1.fMcMotherId() != mcParticle2.fMcMotherId()) {
+    return -1;
+  }
+  return mcParticle1.fMcMotherId();
+}
+
 /// Azimuth of the momentum of a charged particle at the primary vertex, from its azimuth at the decay vertex.
 /// The decay vertex (xDecay, yDecay) has to be given relative to the primary vertex. In a solenoidal field the transverse
 /// trajectory is a circle through both points, and the tangents at the two ends of a chord make the same angle with it:
@@ -296,6 +314,14 @@ inline float phiAtPrimaryVertex(float phiDecay, float xDecay, float yDecay)
     return phiDecay;
   }
   return RecoDecay::constrainAngle(2.f * std::atan2(yDecay, xDecay) - phiDecay);
+}
+
+/// Azimuth of the momentum at the decay vertex, from the azimuth at the primary vertex stored in the femto tables.
+/// The chord relation of phiAtPrimaryVertex is its own inverse, so this is the same transformation; it is used to
+/// recover the direction of the mother at its decay vertex, in which the decay angles of the daughters are defined.
+inline float phiAtDecayVertex(float phiPrimary, float xDecay, float yDecay)
+{
+  return phiAtPrimaryVertex(phiPrimary, xDecay, yDecay);
 }
 
 /// Recalculate the pT of a kink mother from its direction and the charged daughter momentum
@@ -495,24 +521,26 @@ constexpr int PurityNSlots = 4;
 /// pack 4 already-binned uint16_t codes (one per slot) into a single int64_t
 inline int64_t packPurity4(uint16_t slot0, uint16_t slot1, uint16_t slot2, uint16_t slot3)
 {
-  return (static_cast<int64_t>(slot0) << 48) |
-         (static_cast<int64_t>(slot1) << 32) |
-         (static_cast<int64_t>(slot2) << 16) |
-         static_cast<int64_t>(slot3);
+  // pack in unsigned arithmetic, then reinterpret as the int64_t column type
+  return static_cast<int64_t>((static_cast<uint64_t>(slot0) << 48U) |
+                              (static_cast<uint64_t>(slot1) << 32U) |
+                              (static_cast<uint64_t>(slot2) << 16U) |
+                              static_cast<uint64_t>(slot3));
 }
 
 /// extract the raw uint16_t code of one of the 4 slots (0..3) from a packed int64_t
 inline uint16_t unpackPurity4(int64_t packed, int slot)
 {
+  const auto bits = static_cast<uint64_t>(packed);
   switch (slot) {
     case 0:
-      return static_cast<uint16_t>((packed >> 48) & 0xFFFF);
+      return static_cast<uint16_t>((bits >> 48U) & 0xFFFFU);
     case 1:
-      return static_cast<uint16_t>((packed >> 32) & 0xFFFF);
+      return static_cast<uint16_t>((bits >> 32U) & 0xFFFFU);
     case 2:
-      return static_cast<uint16_t>((packed >> 16) & 0xFFFF);
+      return static_cast<uint16_t>((bits >> 16U) & 0xFFFFU);
     case 3:
-      return static_cast<uint16_t>(packed & 0xFFFF);
+      return static_cast<uint16_t>(bits & 0xFFFFU);
     default:
       LOG(fatal) << "unpackPurity4: invalid slot " << slot << " (must be 0-3). Breaking...";
       return 0;

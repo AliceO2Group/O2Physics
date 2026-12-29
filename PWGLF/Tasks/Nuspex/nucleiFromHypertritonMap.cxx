@@ -89,7 +89,7 @@ struct nucleiFromHypertritonMap {
 
   Configurable<int> cfgMaterialCorrection{"cfgMaterialCorrection", static_cast<int>(o2::base::Propagator::MatCorrType::USEMatCorrLUT), "Type of material correction"};
   Configurable<std::string> cfgCCDBurl{"ccdb-url", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
-  Service<o2::ccdb::BasicCCDBManager> mCcdb;
+  Service<o2::ccdb::BasicCCDBManager> mCcdb{};
   int mRunNumber = 0;
   float mBz = 0.f;
 
@@ -218,7 +218,7 @@ struct nucleiFromHypertritonMap {
         mDcaInfoCov.set(999, 999, 999, 999, 999);
         setTrackParCov(track, mTrackParCov);
         mTrackParCov.setPID(track.pidForTracking());
-        std::array<float, 2> dcaInfo;
+        std::array<float, 2> dcaInfo{};
         o2::base::Propagator::Instance()->propagateToDCA(collisionVertex, mTrackParCov, mBz, 2.f, static_cast<o2::base::Propagator::MatCorrType>(cfgMaterialCorrection.value), &dcaInfo);
 
         const float dcaXY = dcaInfo[0];

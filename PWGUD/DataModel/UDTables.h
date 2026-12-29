@@ -21,6 +21,7 @@
 #ifndef PWGUD_DATAMODEL_UDTABLES_H_
 #define PWGUD_DATAMODEL_UDTABLES_H_
 
+#include "Common/CCDB/EventSelectionParams.h"
 #include "Common/DataModel/PIDResponseTOF.h"
 #include "Common/DataModel/PIDResponseTPC.h"
 #include "Common/DataModel/TrackSelectionTables.h"
@@ -125,8 +126,15 @@ DECLARE_SOA_COLUMN(Sbp, sbp, int);
 DECLARE_SOA_COLUMN(ZvtxFT0vPV, zVtxFT0vPV, int);
 DECLARE_SOA_COLUMN(VtxITSTPC, vtxITSTPC, int);
 // information about mask names -> Common/CCDB/RCTSelectionFlags.h
-// DECLARE_SOA_COLUMN(Rct, rct, uint32_t); //! run condition table mask
-DECLARE_SOA_BITMAP_COLUMN(Rct, rct, 32); //! run condition table mask
+DECLARE_SOA_BITMAP_COLUMN(Rct, rct, 32);           //! run condition table mask
+DECLARE_SOA_BITMAP_COLUMN(SelFlags, selFlags, 64); //! all selection flags
+
+DECLARE_SOA_DYNAMIC_COLUMN(IsNoCollRofStrict, isNoCollRofStrict,
+                           [](uint64_t selFlags) -> bool { return TESTBIT(selFlags, o2::aod::evsel::kNoCollInRofStrict); });
+DECLARE_SOA_DYNAMIC_COLUMN(IsGoodITSLayersAll, isGoodITSLayersAll,
+                           [](uint64_t selFlags) -> bool { return TESTBIT(selFlags, o2::aod::evsel::kIsGoodITSLayersAll); });
+DECLARE_SOA_DYNAMIC_COLUMN(IsVertexTOFmatched, isVertexTOFmatched,
+                           [](uint64_t selFlags) -> bool { return TESTBIT(selFlags, o2::aod::evsel::kIsVertexTOFmatched); });
 
 // Gap Side Information
 DECLARE_SOA_COLUMN(GapSide, gapSide, uint8_t); // 0 for side A, 1 for side C, 2 for both sides (or use an enum for better readability)
@@ -284,6 +292,25 @@ DECLARE_SOA_TABLE_VERSIONED(UDCollisionSelExtras_003, "AOD", "UDCOLSELEXTRA", 3,
                             udcollision::VtxITSTPC,       //! kIsVertexITSTPC
                             udcollision::Rct);            //! RCT mask
 
+DECLARE_SOA_TABLE_VERSIONED(UDCollisionSelExtras_004, "AOD", "UDCOLSELEXTRA", 4,
+                            udcollision::ChFT0A,          //! number of active channels in FT0A
+                            udcollision::ChFT0C,          //! number of active channels in FT0C
+                            udcollision::ChFDDA,          //! number of active channels in FDDA
+                            udcollision::ChFDDC,          //! number of active channels in FDDC
+                            udcollision::ChFV0A,          //! number of active channels in FV0A
+                            udcollision::OccupancyInTime, //! Occupancy
+                            udcollision::HadronicRate,    //! Interaction Rate
+                            udcollision::Trs,             //! kNoCollInTimeRangeStandard
+                            udcollision::Trofs,           //! kNoCollInRofStandard
+                            udcollision::Hmpr,            //! kNoHighMultCollInPrevRof
+                            udcollision::TFb,             //! kNoTimeFrameBorder
+                            udcollision::ITSROFb,         //! kNoITSROFrameBorder
+                            udcollision::Sbp,             //! kNoSameBunchPileup
+                            udcollision::ZvtxFT0vPV,      //! kIsGoodZvtxFT0vsPV
+                            udcollision::VtxITSTPC,       //! kIsVertexITSTPC
+                            udcollision::Rct,             //! RCT mask
+                            udcollision::SelFlags);       //! event selection flags
+
 // central barrel-specific selections
 DECLARE_SOA_TABLE(UDCollisionsSelsCent, "AOD", "UDCOLSELCNT",
                   udcollision::DBcTOR,
@@ -307,7 +334,7 @@ DECLARE_SOA_TABLE(UDMcCollsLabels, "AOD", "UDMCCOLLSLABEL",
                   udcollision::UDMcCollisionId);
 
 using UDCollisions = UDCollisions_001;
-using UDCollisionSelExtras = UDCollisionSelExtras_003;
+using UDCollisionSelExtras = UDCollisionSelExtras_004;
 
 using UDCollision = UDCollisions::iterator;
 using SGCollision = SGCollisions::iterator;
@@ -480,13 +507,13 @@ DECLARE_SOA_COLUMN(TrackTime, trackTime, double);      //!
 DECLARE_SOA_COLUMN(TrackTimeRes, trackTimeRes, float); //! time resolution
 
 DECLARE_SOA_DYNAMIC_COLUMN(MIDBoardCh1, midBoardCh1, //!
-                           [](uint32_t midBoards) -> int { return static_cast<int>(midBoards & 0xFF); });
+                           [](uint32_t midBoards) -> int { return static_cast<int>(midBoards & 0xFFu); });
 DECLARE_SOA_DYNAMIC_COLUMN(MIDBoardCh2, midBoardCh2, //!
-                           [](uint32_t midBoards) -> int { return static_cast<int>((midBoards >> 8) & 0xFF); });
+                           [](uint32_t midBoards) -> int { return static_cast<int>((midBoards >> 8u) & 0xFFu); });
 DECLARE_SOA_DYNAMIC_COLUMN(MIDBoardCh3, midBoardCh3, //!
-                           [](uint32_t midBoards) -> int { return static_cast<int>((midBoards >> 16) & 0xFF); });
+                           [](uint32_t midBoards) -> int { return static_cast<int>((midBoards >> 16u) & 0xFFu); });
 DECLARE_SOA_DYNAMIC_COLUMN(MIDBoardCh4, midBoardCh4, //!
-                           [](uint32_t midBoards) -> int { return static_cast<int>((midBoards >> 24) & 0xFF); });
+                           [](uint32_t midBoards) -> int { return static_cast<int>((midBoards >> 24u) & 0xFFu); });
 } // namespace udfwdtrack
 
 // Muon track kinematics

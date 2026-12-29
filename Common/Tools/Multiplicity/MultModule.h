@@ -353,36 +353,21 @@ struct standardConfigurables : o2::framework::ConfigurableGroup {
 class MultModule
 {
  public:
-  MultModule()
-  {
-    // constructor
-    mRunNumber = 0;
-    mRunNumberCentrality = 0;
-    lCalibLoaded = false;
-    lCalibObjects = nullptr;
-    hVtxZFV0A = nullptr;
-    hVtxZFT0A = nullptr;
-    hVtxZFT0C = nullptr;
-    hVtxZFDDA = nullptr;
-    hVtxZFDDC = nullptr;
-    hVtxZNTracks = nullptr;
-    hVtxZNMFTTracks = nullptr;
-    hVtxZNGlobalTracks = nullptr;
-  }
+  MultModule() = default;
 
   // internal: calib related, vtx-z profiles
-  int mRunNumber;
-  int mRunNumberCentrality;
-  bool lCalibLoaded;
-  TList* lCalibObjects;
-  TProfile* hVtxZFV0A;
-  TProfile* hVtxZFT0A;
-  TProfile* hVtxZFT0C;
-  TProfile* hVtxZFDDA;
-  TProfile* hVtxZFDDC;
-  TProfile* hVtxZNTracks;
-  TProfile* hVtxZNMFTTracks;    // non-legacy, added August/2025
-  TProfile* hVtxZNGlobalTracks; // non-legacy, added August/2025
+  int mRunNumber{0};
+  int mRunNumberCentrality{0};
+  bool lCalibLoaded{false};
+  TList* lCalibObjects{nullptr};
+  TProfile* hVtxZFV0A{nullptr};
+  TProfile* hVtxZFT0A{nullptr};
+  TProfile* hVtxZFT0C{nullptr};
+  TProfile* hVtxZFDDA{nullptr};
+  TProfile* hVtxZFDDC{nullptr};
+  TProfile* hVtxZNTracks{nullptr};
+  TProfile* hVtxZNMFTTracks{nullptr};    // non-legacy, added August/2025
+  TProfile* hVtxZNGlobalTracks{nullptr}; // non-legacy, added August/2025
 
   // declaration of structs here
   // (N.B.: will be invisible to the outside, create your own copies)
@@ -425,17 +410,14 @@ class MultModule
     TH1* mhMultSelCalib = nullptr;
   } Run2CL1Info;
   struct CalibrationInfo {
-    std::string name = "";
+    std::string name;
     bool mCalibrationStored = false;
     TH1* mhMultSelCalib = nullptr;
     float mMCScalePars[6] = {0.0};
     TFormula* mMCScale = nullptr;
     explicit CalibrationInfo(std::string name)
-      : name(std::move(name)),
-        mCalibrationStored(false),
-        mhMultSelCalib(nullptr),
-        mMCScalePars{0.0},
-        mMCScale(nullptr)
+      : name(std::move(name))
+
     {
     }
     bool isSane(bool fatalize = false)
@@ -686,14 +668,14 @@ class MultModule
     }
 
     if (lCalibObjects) {
-      hVtxZFV0A = static_cast<TProfile*>(lCalibObjects->FindObject("hVtxZFV0A"));
-      hVtxZFT0A = static_cast<TProfile*>(lCalibObjects->FindObject("hVtxZFT0A"));
-      hVtxZFT0C = static_cast<TProfile*>(lCalibObjects->FindObject("hVtxZFT0C"));
-      hVtxZFDDA = static_cast<TProfile*>(lCalibObjects->FindObject("hVtxZFDDA"));
-      hVtxZFDDC = static_cast<TProfile*>(lCalibObjects->FindObject("hVtxZFDDC"));
-      hVtxZNTracks = static_cast<TProfile*>(lCalibObjects->FindObject("hVtxZNTracksPV"));
-      hVtxZNMFTTracks = static_cast<TProfile*>(lCalibObjects->FindObject("hVtxZMFT"));
-      hVtxZNGlobalTracks = static_cast<TProfile*>(lCalibObjects->FindObject("hVtxZNGlobals"));
+      hVtxZFV0A = dynamic_cast<TProfile*>(lCalibObjects->FindObject("hVtxZFV0A"));
+      hVtxZFT0A = dynamic_cast<TProfile*>(lCalibObjects->FindObject("hVtxZFT0A"));
+      hVtxZFT0C = dynamic_cast<TProfile*>(lCalibObjects->FindObject("hVtxZFT0C"));
+      hVtxZFDDA = dynamic_cast<TProfile*>(lCalibObjects->FindObject("hVtxZFDDA"));
+      hVtxZFDDC = dynamic_cast<TProfile*>(lCalibObjects->FindObject("hVtxZFDDC"));
+      hVtxZNTracks = dynamic_cast<TProfile*>(lCalibObjects->FindObject("hVtxZNTracksPV"));
+      hVtxZNMFTTracks = dynamic_cast<TProfile*>(lCalibObjects->FindObject("hVtxZMFT"));
+      hVtxZNGlobalTracks = dynamic_cast<TProfile*>(lCalibObjects->FindObject("hVtxZNGlobals"));
       lCalibLoaded = true;
       // Capture error
       if (!hVtxZFV0A || !hVtxZFT0A || !hVtxZFT0C || !hVtxZFDDA || !hVtxZFDDC || !hVtxZNTracks) {
@@ -1025,6 +1007,8 @@ class MultModule
     int multBarrelEta05 = 0;
     int multBarrelEta08 = 0;
     int multBarrelEta10 = 0;
+    int multMFT = 0;
+    int multFT0AOuter = 0;
     for (auto const& mcPart : mcparticles) {
       if (!mcPart.isPhysicalPrimary()) {
         continue;
@@ -1048,10 +1032,14 @@ class MultModule
           }
         }
       }
+      if (-3.6 < mcPart.eta() && mcPart.eta() < -2.45)
+        multMFT++;
       if (-3.3 < mcPart.eta() && mcPart.eta() < -2.1)
         multFT0C++;
       if (3.5 < mcPart.eta() && mcPart.eta() < 4.9)
         multFT0A++;
+      if (3.5 < mcPart.eta() && mcPart.eta() < 4.2)
+        multFT0AOuter++;
       if (2.2 < mcPart.eta() && mcPart.eta() < 5.0)
         multFV0A++;
       if (-6.9 < mcPart.eta() && mcPart.eta() < -4.9)
@@ -1059,7 +1047,7 @@ class MultModule
       if (4.7 < mcPart.eta() && mcPart.eta() < 6.3)
         multFDDA++;
     }
-    cursors.tableExtraMc(multFT0A, multFT0C, multFV0A, multFDDA, multFDDC, multBarrelEta05, multBarrelEta08, multBarrelEta10, mccollision.posZ());
+    cursors.tableExtraMc(multFT0A, multFT0C, multFV0A, multFDDA, multFDDC, multBarrelEta05, multBarrelEta08, multBarrelEta10, mccollision.posZ(), multMFT, multFT0AOuter);
   }
 
   //__________________________________________________
@@ -1413,7 +1401,7 @@ class MultModule
        * @param multiplicity The multiplicity value.
        *************************************************************/
 
-      auto populateTable = [&](auto& table, struct CalibrationInfo& estimator, float multiplicity, bool isInelGt0) {
+      auto populateTable = [&](auto& table, struct CalibrationInfo const& estimator, float multiplicity, bool isInelGt0) {
         const float percentile = getCentralityRun3(estimator, multiplicity, isInelGt0);
         table(percentile);
         return percentile;
@@ -1486,7 +1474,7 @@ class MultModule
   {
     float cV0M = 105.0f;
     if (Run2V0MInfo.mCalibrationStored) {
-      float v0m;
+      float v0m = NAN;
       if (Run2V0MInfo.mMCScale != nullptr) {
         v0m = scaleMC(mults.multFV0A + mults.multFV0C, Run2V0MInfo.mMCScalePars);
         LOGF(debug, "Unscaled v0m: %f, scaled v0m: %f", mults.multFV0A + mults.multFV0C, v0m);

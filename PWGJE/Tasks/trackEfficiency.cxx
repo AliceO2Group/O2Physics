@@ -47,7 +47,7 @@ using namespace o2::framework;
 using namespace o2::framework::expressions;
 
 struct TrackEfficiency {
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   using JetParticlesWithOriginal = soa::Join<aod::JetParticles, aod::JMcParticlePIs>;
 

@@ -623,7 +623,7 @@ struct TauThreeProngEventTableProducer {
   //     return true;
   //   }
 
-  std::vector<std::pair<int8_t, std::set<uint8_t>>> cutMyRequiredITSHits{};
+  std::vector<std::pair<int8_t, std::set<uint8_t>>> cutMyRequiredITSHits;
 
   void mySetRequireHitsInITSLayers(int8_t minNRequiredHits, const std::set<uint8_t>& requiredLayers)
   {

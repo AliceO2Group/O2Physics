@@ -90,9 +90,9 @@ class EventSelectionParams
   void setOnVsOfParams(float newV0MOnVsOfA, float newV0MOnVsOfB, float newSPDOnVsOfA, float newSPDOnVsOfB);
   bool* getSelection(int iSelection);
 
-  bool selectionBarrel[o2::aod::evsel::kNsel];
-  bool selectionMuonWithPileupCuts[o2::aod::evsel::kNsel];
-  bool selectionMuonWithoutPileupCuts[o2::aod::evsel::kNsel];
+  bool selectionBarrel[o2::aod::evsel::kNsel]{};
+  bool selectionMuonWithPileupCuts[o2::aod::evsel::kNsel]{};
+  bool selectionMuonWithoutPileupCuts[o2::aod::evsel::kNsel]{};
 
   // time-of-flight offset
   float fV0ADist = 329.00 / TMath::Ccgs() * 1e9; // ns

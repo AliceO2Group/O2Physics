@@ -50,7 +50,7 @@ struct FemtoTripletMcParticleMcParticleMcParticle {
   using FilteredFemtoMcCollisions = o2::soa::Filtered<FemtoMcCollisions>;
   using FilteredFemtoMcCollision = FilteredFemtoMcCollisions::iterator;
 
-  using FemtoMcParticles = o2::soa::Join<o2::aod::FMcParticles, o2::aod::FMcMotherLabels>;
+  using FemtoMcParticles = o2::aod::FMcParticles;
 
   o2::framework::SliceCache cache;
 
@@ -139,17 +139,17 @@ struct FemtoTripletMcParticleMcParticleMcParticle {
   // DPL auto-register a sorted per-collision slicing cache for fMcColId, which then collides with the
   // manual sliceByCachedUnsorted() used inside the builder (see the same workaround in
   // femtoDndetaPair.cxx/femtoDndetaTriplet.cxx); we run the per-collision loop ourselves instead
-  void processSameEvent(FilteredFemtoMcCollisions const& cols, FemtoMcParticles const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+  void processSameEvent(FilteredFemtoMcCollisions const& cols, FemtoMcParticles const& mcParticles)
   {
     for (auto const& col : cols) {
-      tripletMcParticleMcParticleMcParticleBuilder.processSameEvent<modes::Mode::kSe_Mc>(col, mcParticles, mcMothers, mcPartonicMothers, mcParticlesPartition1, mcParticlesPartition2, mcParticlesPartition3, cache);
+      tripletMcParticleMcParticleMcParticleBuilder.processSameEvent<modes::Mode::kSe_Mc>(col, mcParticles, mcParticlesPartition1, mcParticlesPartition2, mcParticlesPartition3, cache);
     }
   }
   PROCESS_SWITCH(FemtoTripletMcParticleMcParticleMcParticle, processSameEvent, "Enable processing same event processing", true);
 
-  void processMixedEvent(FilteredFemtoMcCollisions const& cols, FemtoMcParticles const& mcParticles, o2::aod::FMcMothers const& mcMothers, o2::aod::FMcPartMoths const& mcPartonicMothers)
+  void processMixedEvent(FilteredFemtoMcCollisions const& cols, FemtoMcParticles const& mcParticles)
   {
-    tripletMcParticleMcParticleMcParticleBuilder.processMixedEvent<modes::Mode::kMe_Mc>(cols, mcParticles, mcMothers, mcPartonicMothers, mcParticlesPartition1, mcParticlesPartition2, mcParticlesPartition3, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
+    tripletMcParticleMcParticleMcParticleBuilder.processMixedEvent<modes::Mode::kMe_Mc>(cols, mcParticles, mcParticlesPartition1, mcParticlesPartition2, mcParticlesPartition3, cache, mixBinsVtxMult, mixBinsVtxCent, mixBinsVtxMultCent);
   }
   PROCESS_SWITCH(FemtoTripletMcParticleMcParticleMcParticle, processMixedEvent, "Enable processing mixed event processing", true);
 };

@@ -124,7 +124,7 @@ struct FlowLongRangeCorrUpc {
   using UDCollisionsFull = soa::Filtered<soa::Join<aod::UDCollisions, aod::SGCollisions, aod::UDCollisionsSels, aod::UDZdcsReduced, aod::Truegapside, aod::UDCollisionSelExtras>>;
 
   // FT0 geometry
-  o2::ft0::Geometry ft0Det{};
+  o2::ft0::Geometry ft0Det;
   // Minimal offset container compatible with UDHelpers.h expectations: getX/getY/getZ
   struct OffsetXYZ {
     double x{0}, y{0}, z{0};
@@ -150,7 +150,7 @@ struct FlowLongRangeCorrUpc {
   HistogramRegistry registry{"registry"};
 
   // define global variables
-  Service<ccdb::BasicCCDBManager> ccdb;
+  Service<ccdb::BasicCCDBManager> ccdb{};
   TRandom3* gRandom = new TRandom3();
   enum EventType {
     SameEvent = 1,

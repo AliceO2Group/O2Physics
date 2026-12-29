@@ -61,7 +61,7 @@ struct qaLamMomResolution {
 
   Produces<aod::LamDaughters> lamdaughters;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::parameters::GRPMagField* grpmag = nullptr;
   o2::base::MatLayerCylSet* lut = nullptr;
   o2::base::Propagator::MatCorrType matCorr = o2::base::Propagator::MatCorrType::USEMatCorrLUT;
@@ -107,30 +107,30 @@ struct qaLamMomResolution {
   int tpcNClsProton = 0, tpcNClsPion = 0;
   int chargeProton = 0, chargePion = 0;
   // daughter momenta
-  std::array<float, 3> momProtonRecIU;
-  std::array<float, 3> momPionRecIU;
-  std::array<float, 3> momProtonRecIUErr;
-  std::array<float, 3> momPionRecIUErr;
-  std::array<float, 3> momProtonRec;
-  std::array<float, 3> momPionRec;
-  std::array<float, 3> momProtonRecErr;
-  std::array<float, 3> momPionRecErr;
+  std::array<float, 3> momProtonRecIU{};
+  std::array<float, 3> momPionRecIU{};
+  std::array<float, 3> momProtonRecIUErr{};
+  std::array<float, 3> momPionRecIUErr{};
+  std::array<float, 3> momProtonRec{};
+  std::array<float, 3> momPionRec{};
+  std::array<float, 3> momProtonRecErr{};
+  std::array<float, 3> momPionRecErr{};
   float sigma1PtProtonIU = -1.0f, sigma1PtPionIU = -1.0f;
   // daughter IU position
-  std::array<float, 3> posProtonRecIU;
-  std::array<float, 3> posPionRecIU;
-  std::array<float, 3> posProtonRecIUErr;
-  std::array<float, 3> posPionRecIUErr;
+  std::array<float, 3> posProtonRecIU{};
+  std::array<float, 3> posPionRecIU{};
+  std::array<float, 3> posProtonRecIUErr{};
+  std::array<float, 3> posPionRecIUErr{};
   // daughter DCA
-  std::array<float, 2> DCAProtonRec;    // 0: xy, 1: z // updated if tuner is used!
-  std::array<float, 2> DCAPionRec;      // 0: xy, 1: z // updated if tuner is used!
-  std::array<float, 2> DCAProtonRecErr; // 0: xy, 1: z // updated if tuner is used!
-  std::array<float, 2> DCAPionRecErr;   // 0: xy, 1: z // updated if tuner is used!
+  std::array<float, 2> DCAProtonRec{};    // 0: xy, 1: z // updated if tuner is used!
+  std::array<float, 2> DCAPionRec{};      // 0: xy, 1: z // updated if tuner is used!
+  std::array<float, 2> DCAProtonRecErr{}; // 0: xy, 1: z // updated if tuner is used!
+  std::array<float, 2> DCAPionRecErr{};   // 0: xy, 1: z // updated if tuner is used!
   // MC info
-  std::array<float, 3> momProtonGen;
-  std::array<float, 3> momPionGen;
-  std::array<float, 2> DCAProtonGen; // 0: xy, 1: z
-  std::array<float, 2> DCAPionGen;   // 0: xy, 1: z
+  std::array<float, 3> momProtonGen{};
+  std::array<float, 3> momPionGen{};
+  std::array<float, 2> DCAProtonGen{}; // 0: xy, 1: z
+  std::array<float, 2> DCAPionGen{};   // 0: xy, 1: z
 
   void init(InitContext const&)
   {
@@ -287,7 +287,7 @@ struct qaLamMomResolution {
   {
     // daughter momenta at IU
     o2::track::TrackParCov protonTrackParCov, pionTrackParCov;
-    std::array<float, 21> protoncv, pioncv;
+    std::array<float, 21> protoncv{}, pioncv{};
     protonTrackParCov = getTrackParCov(protonTrackIU);
     pionTrackParCov = getTrackParCov(pionTrackIU);
     protonTrackParCov.getCovXYZPxPyPzGlo(protoncv);
@@ -421,7 +421,7 @@ struct qaLamMomResolution {
                 // get smeared parameters and cov matrix
                 std::array<float, 3> pPos{0., 0., 0.};
                 std::array<float, 3> pNeg{0., 0., 0.};
-                std::array<float, 21> cPos, cNeg;
+                std::array<float, 21> cPos{}, cNeg{};
                 mTrackParCovPosVtx.getPxPyPzGlo(pPos);
                 mTrackParCovNegVtx.getPxPyPzGlo(pNeg);
                 mTrackParCovPosVtx.getCovXYZPxPyPzGlo(cPos);
@@ -517,7 +517,7 @@ struct qaLamMomResolution {
                 // get smeared parameters and cov matrix
                 std::array<float, 3> pPos{0., 0., 0.};
                 std::array<float, 3> pNeg{0., 0., 0.};
-                std::array<float, 21> cPos, cNeg;
+                std::array<float, 21> cPos{}, cNeg{};
                 mTrackParCovPosVtx.getPxPyPzGlo(pPos);
                 mTrackParCovNegVtx.getPxPyPzGlo(pNeg);
                 mTrackParCovPosVtx.getCovXYZPxPyPzGlo(cPos);

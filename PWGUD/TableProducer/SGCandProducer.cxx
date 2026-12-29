@@ -67,7 +67,7 @@ using namespace o2::aod::rctsel;
 #define getHist(type, name) std::get<std::shared_ptr<type>>(histPointers[name])
 
 struct SGCandProducer {
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   // data inputs
   using CCs = soa::Join<aod::Collisions, aod::EvSels>;
   using CC = CCs::iterator;
@@ -85,9 +85,9 @@ struct SGCandProducer {
   using MCCC = MCCCs::iterator;
 
   // get an SGCutparHolder
-  SGCutParHolder sameCuts = SGCutParHolder(); // SGCutparHolder
+  SGCutParHolder sameCuts; // SGCutparHolder
   Configurable<SGCutParHolder> SGCuts{"SGCuts", {}, "SG event cuts"};
-  FITCutParHolder fitCuts = FITCutParHolder();
+  FITCutParHolder fitCuts;
   Configurable<FITCutParHolder> FITCuts{"FITCuts", {}, "FIT bitset cuts"};
   Configurable<bool> verboseInfo{"verboseInfo", false, "Print general info to terminal; default it false."};
   Configurable<bool> saveAllTracks{"saveAllTracks", true, "save only PV contributors or all tracks associated to a collision"};
@@ -138,9 +138,7 @@ struct SGCandProducer {
   Produces<aod::UDCollisionFITBits> outputFITBits;
 
   // initialize histogram registry
-  HistogramRegistry registry{
-    "registry",
-    {}};
+  HistogramRegistry registry{"registry", {}};
   std::map<std::string, HistPtr> histPointers;
 
   int runNumber = -1;
@@ -241,36 +239,21 @@ struct SGCandProducer {
       return;
     }
     getHist(TH1, histdir + "/Stat")->Fill(2., 1.);
-    // reject Same Bunch PileUp
-    if (noSameBunchPileUp && !collision.selection_bit(aod::evsel::kNoSameBunchPileup)) {
-      return;
-    }
-    getHist(TH1, histdir + "/Stat")->Fill(3., 1.);
-    // check vertex matching to FT0
-    if (IsGoodVertex && !collision.selection_bit(aod::evsel::kIsGoodZvtxFT0vsPV)) {
-      return;
-    }
-    getHist(TH1, histdir + "/Stat")->Fill(4., 1.);
     // reject ITS Only vertices
     if (ITSTPCVertex && !collision.selection_bit(aod::evsel::kIsVertexITSTPC)) {
       return;
     }
-    getHist(TH1, histdir + "/Stat")->Fill(5., 1.);
-    // nominal BC
-    if (!collision.has_foundBC()) {
-      return;
-    }
-    getHist(TH1, histdir + "/Stat")->Fill(6., 1.);
+    getHist(TH1, histdir + "/Stat")->Fill(3., 1.);
     // RCT CBT for collision check
     if (isGoodRCTCollision && !myRCTChecker(collision)) {
       return;
     }
-    getHist(TH1, histdir + "/Stat")->Fill(7., 1.);
+    getHist(TH1, histdir + "/Stat")->Fill(4., 1.);
     // RCT CBT+ZDC for collision check
     if (isGoodRCTZdc && !myRCTChecker(collision)) {
       return;
     }
-    getHist(TH1, histdir + "/Stat")->Fill(8., 1.);
+    getHist(TH1, histdir + "/Stat")->Fill(5., 1.);
 
     //
     const int trs = collision.selection_bit(o2::aod::evsel::kNoCollInTimeRangeStandard) ? 1 : 0;
@@ -281,7 +264,10 @@ struct SGCandProducer {
     const int sbp = collision.selection_bit(o2::aod::evsel::kNoSameBunchPileup) ? 1 : 0;
     const int zVtxFT0vPv = collision.selection_bit(o2::aod::evsel::kIsGoodZvtxFT0vsPV) ? 1 : 0;
     const int vtxITSTPC = collision.selection_bit(o2::aod::evsel::kIsVertexITSTPC) ? 1 : 0;
-    auto bc = collision.template foundBC_as<BCs>();
+
+    // EK: use original bc since foundBC frome evsel is not well defined for UPCs
+    // auto bc = collision.template foundBC_as<BCs>();
+    auto bc = collision.template bc_as<BCs>();
     double ir = 0.;
     const uint64_t ts = bc.timestamp();
     const int runnumber = bc.runNumber();
@@ -291,7 +277,10 @@ struct SGCandProducer {
     auto newbc = bc;
 
     // obtain slice of compatible BCs
-    auto bcRange = udhelpers::compatibleBCs(collision, sameCuts.NDtcoll(), bcs, sameCuts.minNBCs());
+    // EK: use fixed bc range for reliable normalization (set to 0 = same-bc)
+    // auto bcRange = udhelpers::compatibleBCs(collision, sameCuts.NDtcoll(), bcs, sameCuts.minNBCs());
+    auto bcRange = udhelpers::compatibleBCs(bc, bc.globalBC(), 0, bcs);
+
     auto isSGEvent = sgSelector.IsSelected(sameCuts, collision, bcRange, bc);
     // auto isSGEvent = sgSelector.IsSelected(sameCuts, collision, bcRange, tracks);
     int issgevent = isSGEvent.value;
@@ -301,11 +290,11 @@ struct SGCandProducer {
       if (verboseInfo)
         LOGF(info, "No Newbc %i", bc.globalBC());
     }
-    getHist(TH1, histdir + "/Stat")->Fill(issgevent + 10, 1.);
+    getHist(TH1, histdir + "/Stat")->Fill(issgevent + 7, 1.);
     if ((storeDG && issgevent == o2::aod::sgselector::DoubleGap) || (storeSG && (issgevent == o2::aod::sgselector::SingleGapA || issgevent == o2::aod::sgselector::SingleGapC))) {
       if (verboseInfo)
         LOGF(info, "Current BC: %i, %i, %i", bc.globalBC(), newbc.globalBC(), issgevent);
-      if (sameCuts.minRgtrwTOF()) {
+      if (sameCuts.minRgtrwTOF() > 0) {
         if (udhelpers::rPVtrwTOF<true>(tracks, collision.numContrib()) < sameCuts.minRgtrwTOF())
           return;
       }
@@ -318,6 +307,7 @@ struct SGCandProducer {
       const int occ = collision.trackOccupancyInTimeRange();
       udhelpers::getFITinfo(fitInfo, newbc, bcs, ft0s, fv0as, fdds);
       const int upc_flag = (collision.flags() & dataformats::Vertex<o2::dataformats::TimeStamp<int>>::Flags::UPCMode) ? 1 : 0;
+
       // update SG candidates tables
       outputCollisions(bc.globalBC(), bc.runNumber(),
                        collision.posX(), collision.posY(), collision.posZ(), upc_flag,
@@ -333,7 +323,7 @@ struct SGCandProducer {
                            fitInfo.BBFT0Apf, fitInfo.BBFT0Cpf, fitInfo.BGFT0Apf, fitInfo.BGFT0Cpf,
                            fitInfo.BBFV0Apf, fitInfo.BGFV0Apf,
                            fitInfo.BBFDDApf, fitInfo.BBFDDCpf, fitInfo.BGFDDApf, fitInfo.BGFDDCpf);
-      outputCollisionSelExtras(chFT0A, chFT0C, chFDDA, chFDDC, chFV0A, occ, ir, trs, trofs, hmpr, tfb, itsROFb, sbp, zVtxFT0vPv, vtxITSTPC, collision.rct_raw());
+      outputCollisionSelExtras(chFT0A, chFT0C, chFDDA, chFDDC, chFV0A, occ, ir, trs, trofs, hmpr, tfb, itsROFb, sbp, zVtxFT0vPv, vtxITSTPC, collision.rct_raw(), collision.selection_raw());
       if (verboseInfo)
         LOGF(info, "%s Coll GID %d", histdir, collision.globalIndex());
       outputCollsLabels(collision.globalIndex());

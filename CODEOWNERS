@@ -86,7 +86,7 @@
 
 /PWGUD @alibuild @amatyja @ekryshen
 /PWGJE @alibuild @nzardosh @fjonasALICE @jaimenorman @mhemmer-cern
-/Tools/PIDML @alibuild @saganatt
+/Tools/PIDML @alibuild @saganatt @fcatalan92 @fmazzasc @ChSonnabend
 /Tools/ML @alibuild @fcatalan92 @fmazzasc @ChSonnabend
 /Tutorials/PWGCF @alibuild @jgrosseo @victor-gonzalez @zchochul
 /Tutorials/PWGDQ @alibuild @iarsene @XiaozhiBai @mguilbau @axti98 @lucamicheletti93 @glegras @bhagyasahoo @csuire @shreyasiacharya

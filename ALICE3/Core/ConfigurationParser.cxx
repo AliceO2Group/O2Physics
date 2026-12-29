@@ -92,7 +92,7 @@ std::string ConfigurationParser::accessFile(const std::string& path, const std::
     gSystem->mkdir(dirPath.c_str(), true);
 
     // Check if file is already fully downloaded
-    struct stat buffer;
+    struct stat buffer{};
     if (stat(doneFile.c_str(), &buffer) == 0) {
       LOG(info) << " --- Geometry configuration file already exists: " << localPath << ". Skipping download.";
       return localPath;

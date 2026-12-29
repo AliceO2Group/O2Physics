@@ -311,11 +311,11 @@ struct QuarkoniaToHyperons {
     Configurable<int> customRunNumber{"ccdbConfigurations.customRunNumber", 544122, "Manually set the run number "};
   } ccdbConfigurations;
 
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdbApi;
-  int mRunNumber;
+  int mRunNumber{};
   std::map<std::string, std::string> metadata;
-  float magField;
+  float magField{};
 
   Zorro zorro;
   OutputObj<ZorroSummary> zorroSummary{"zorroSummary"};
@@ -368,14 +368,14 @@ struct QuarkoniaToHyperons {
     ConfigurableAxis axisHypPairPhi{"axisHypPairPhi", {180, 0.0f, constants::math::TwoPI}, "Hyperon pair azimuthal angle (rad)"};
   } axes;
 
-  o2::base::MatLayerCylSet* lut; // material LUT for DCA fitter
+  o2::base::MatLayerCylSet* lut{}; // material LUT for DCA fitter
   o2::vertexing::DCAFitterN<2> fitter;
 
   // helper object
   o2::pwglf::strangenessBuilderHelper straHelper;
 
   // PDG database
-  Service<o2::framework::O2DatabasePDG> pdgDB;
+  Service<o2::framework::O2DatabasePDG> pdgDB{};
 
   // For manual sliceBy
   PresliceUnsorted<soa::Join<aod::StraCollisions, aod::StraCents, aod::StraEvSels, aod::StraEvSelExtras, aod::StraCollLabels>> perMcCollision = aod::v0data::straMCCollisionId;
@@ -429,25 +429,25 @@ struct QuarkoniaToHyperons {
                               selPhysPrimAntiLambda, // for mc tagging
   };
 
-  uint64_t maskTopological;
-  uint64_t maskTopoNoV0Radius;
-  uint64_t maskTopoNoDCANegToPV;
-  uint64_t maskTopoNoDCAPosToPV;
-  uint64_t maskTopoNoCosPA;
-  uint64_t maskTopoNoDCAV0Dau;
-  uint64_t maskTopoNoDCAV0ToPV;
-  uint64_t maskTrackProperties;
+  uint64_t maskTopological{};
+  uint64_t maskTopoNoV0Radius{};
+  uint64_t maskTopoNoDCANegToPV{};
+  uint64_t maskTopoNoDCAPosToPV{};
+  uint64_t maskTopoNoCosPA{};
+  uint64_t maskTopoNoDCAV0Dau{};
+  uint64_t maskTopoNoDCAV0ToPV{};
+  uint64_t maskTrackProperties{};
 
-  uint64_t maskK0ShortSpecific;
-  uint64_t maskLambdaSpecific;
-  uint64_t maskAntiLambdaSpecific;
+  uint64_t maskK0ShortSpecific{};
+  uint64_t maskLambdaSpecific{};
+  uint64_t maskAntiLambdaSpecific{};
 
-  uint64_t maskSelectionK0Short;
-  uint64_t maskSelectionLambda;
-  uint64_t maskSelectionAntiLambda;
+  uint64_t maskSelectionK0Short{};
+  uint64_t maskSelectionLambda{};
+  uint64_t maskSelectionAntiLambda{};
 
-  uint64_t secondaryMaskSelectionLambda;
-  uint64_t secondaryMaskSelectionAntiLambda;
+  uint64_t secondaryMaskSelectionLambda{};
+  uint64_t secondaryMaskSelectionAntiLambda{};
 
   void init(InitContext const&)
   {

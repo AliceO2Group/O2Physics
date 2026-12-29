@@ -41,14 +41,14 @@ template <typename TMcParticles, typename pdgDatabase>
 bool isINELgtNmc(TMcParticles particles, int nChToSatisfySelection, pdgDatabase pdgDB)
 {
   // INEL > N (at least N+1 charged particles in |eta| < 1.0)
-  EtaCharge etaCharge;
+  EtaCharge etaCharge{};
   std::vector<EtaCharge> ParticlesEtaAndCharge(particles.size());
   unsigned int nParticles = 0;
   for (const auto& particle : particles) {
     if (particle.isPhysicalPrimary() == 0) {
       continue; // consider only primaries
     }
-    etaCharge = {999, 0}; // refresh init. for safety
+    etaCharge = {.eta = 999, .charge = 0}; // refresh init. for safety
     TParticlePDG* p = pdgDB->GetParticle(particle.pdgCode());
     if (!p) {
       switch (std::to_string(particle.pdgCode()).length()) {

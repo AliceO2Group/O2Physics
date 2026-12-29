@@ -218,7 +218,7 @@ struct alice3decayFinder {
     float cosThetaStar;
     float normalizedDecayLength;
     int mcTruth; // 0 = bkg, 1 = D0, 2 = D0bar
-  } dmeson;
+  } dmeson{};
 
   struct {
     float dcaDau;
@@ -250,7 +250,7 @@ struct alice3decayFinder {
     int origin;                            // 1 = prompt, 2 = non-prompt
     float ptBMotherRec;                    // pT of the B hadron mother (reconstructed)
     int particleMcRec;                     // MC particle reconstructed
-  } mCandidate3Prong;
+  } mCandidate3Prong{};
 
   template <typename TTrackType>
   bool buildDecayCandidateTwoBody(TTrackType const& posTrackRow, TTrackType const& negTrackRow, float posMass, float negMass, aod::McParticles const& mcParticles)
@@ -273,8 +273,8 @@ struct alice3decayFinder {
 
     posTrack = fitter2prongs.getTrack(0);
     negTrack = fitter2prongs.getTrack(1);
-    std::array<float, 3> posP;
-    std::array<float, 3> negP;
+    std::array<float, 3> posP{};
+    std::array<float, 3> negP{};
     posTrack.getPxPyPzGlo(posP);
     negTrack.getPxPyPzGlo(negP);
     dmeson.dcaDau = TMath::Sqrt(fitter2prongs.getChi2AtPCACandidate());
@@ -388,7 +388,7 @@ struct alice3decayFinder {
     histos.fill(HIST("hDcaZProngs"), prong2.pt(), impactParameter2.getZ() * toMicrometers);
 
     // get uncertainty of the decay length
-    double phi, theta;
+    double phi = NAN, theta = NAN;
     getPointDirection(std::array{primaryVertex.getX(), primaryVertex.getY(), primaryVertex.getZ()}, secondaryVertex, phi, theta);
     mCandidate3Prong.errorDecayLength = std::sqrt(getRotatedCovMatrixXX(covMatrixPV, phi, theta) + getRotatedCovMatrixXX(covMatrixPCA, phi, theta));
     mCandidate3Prong.errorDecayLengthXY = std::sqrt(getRotatedCovMatrixXX(covMatrixPV, phi, 0.) + getRotatedCovMatrixXX(covMatrixPCA, phi, 0.));

@@ -267,7 +267,7 @@ struct DndetaHi {
   Preslice<Particles> perMCCol = aod::mcparticle::mcCollisionId;
   Preslice<FiDataTracks> perDataCol = aod::track::collisionId;
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   Configurable<float> estimatorEta{"estimatorEta", 2.0, "eta range for INEL>0 sample definition"};
   Configurable<bool> useEvSel{"useEvSel", true, "use event selection"};
@@ -1281,7 +1281,7 @@ struct DndetaHi {
 
     // Use global IDs, not row numbers: input slices may have nonzero offsets.
     for (const auto& collision : mcCollisions) {
-      truth.emplace(collision.globalIndex(), TruthEvent{collision.posZ(), collision.centFT0M(), collision.bestCollisionIndex()});
+      truth.emplace(collision.globalIndex(), TruthEvent{.z = collision.posZ(), .cent = collision.centFT0M(), .bestCollision = collision.bestCollisionIndex()});
     }
     for (const auto& particle : mcParticles) {
       auto event = truth.find(particle.mcCollisionId());

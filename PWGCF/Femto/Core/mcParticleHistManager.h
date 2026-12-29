@@ -84,9 +84,9 @@ struct ConfMcParticleBinning : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<std::vector<int>> pdgCodesForMothersOfSecondary{"pdgCodesForMothersOfSecondary", {3122}, "PDG codes of mothers of secondaries (Max 3 will be considered)"};
 };
 
-constexpr const char PrefixMcParticleBinning1[] = "McParticleBinning1";
-constexpr const char PrefixMcParticleBinning2[] = "McParticleBinning2";
-constexpr const char PrefixMcParticleBinning3[] = "McParticleBinning3";
+inline constexpr const char PrefixMcParticleBinning1[] = "McParticleBinning1";
+inline constexpr const char PrefixMcParticleBinning2[] = "McParticleBinning2";
+inline constexpr const char PrefixMcParticleBinning3[] = "McParticleBinning3";
 
 using ConfMcParticleBinning1 = ConfMcParticleBinning<PrefixMcParticleBinning1>;
 using ConfMcParticleBinning2 = ConfMcParticleBinning<PrefixMcParticleBinning2>;
@@ -192,8 +192,8 @@ class McParticleHistManager
     this->initOrigin(Specs);
   }
 
-  template <typename T1, typename T2, typename T3>
-  void fill(T1 const& mcParticle, T2 const& /*mcMothers*/, T3 const& /*mcPartonicMothers*/)
+  template <typename T1, typename T2>
+  void fill(T1 const& mcParticle, T2 const& /*mcParticles*/)
   {
     mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPt, HistTable)), mcParticle.pt());
     mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kEta, HistTable)), mcParticle.eta());
@@ -215,7 +215,7 @@ class McParticleHistManager
     }
 
     if (mcParticle.has_fMcPartMoth()) {
-      auto partonicMother = mcParticle.template fMcPartMoth_as<T3>();
+      auto partonicMother = mcParticle.template fMcPartMoth_as<T2>();
       mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPdgPartonicMother, HistTable)), partonicMother.pdgCode());
     } else {
       mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kPdgPartonicMother, HistTable)), 0);

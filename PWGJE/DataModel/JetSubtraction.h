@@ -40,6 +40,8 @@ namespace bkgcharged
 {
 DECLARE_SOA_INDEX_COLUMN(JCollision, collision);
 DECLARE_SOA_INDEX_COLUMN(JMcCollision, mcCollision);
+DECLARE_SOA_INDEX_COLUMN(JTrack, track);
+DECLARE_SOA_INDEX_COLUMN(JMcParticle, particle);
 } // namespace bkgcharged
 
 namespace bkgd0
@@ -251,9 +253,13 @@ DECLARE_SOA_TABLE(BkgDielectronMcRhos, "AOD", "BkgDIELMcRho",
                   bkgrho::RhoM,
                   o2::soa::Marker<19>);
 
+// trackId() identifies the input track for each surviving constituent.
+// This row stores subtracted kinematics. DCA and PID retrieved through the
+// source link refer to the original track measured before subtraction.
 DECLARE_SOA_TABLE(JTrackSubs, "AOD", "JTrackSubs",
                   o2::soa::Index<>,
                   bkgcharged::JCollisionId,
+                  bkgcharged::JTrackId,
                   jtrack::Pt,
                   jtrack::Eta,
                   jtrack::Phi,
@@ -266,9 +272,13 @@ DECLARE_SOA_TABLE(JTrackSubs, "AOD", "JTrackSubs",
 
 using JTrackSub = JTrackSubs::iterator;
 
+// particleId() identifies the input MC particle for each surviving constituent.
+// This row stores the subtracted four-momentum and the original PDG code,
+// status and flags. Use the source link to trace the original MC ancestry.
 DECLARE_SOA_TABLE(JMcParticleSubs, "AOD", "JMcPartSubs",
                   o2::soa::Index<>,
                   bkgcharged::JMcCollisionId,
+                  bkgcharged::JMcParticleId,
                   jmcparticle::Pt,
                   jmcparticle::Eta,
                   jmcparticle::Phi,
@@ -282,11 +292,11 @@ DECLARE_SOA_TABLE(JMcParticleSubs, "AOD", "JMcPartSubs",
                   jmcparticle::Pz<jmcparticle::Pt, jmcparticle::Eta>,
                   jmcparticle::P<jmcparticle::Pt, jmcparticle::Eta>,
                   jmcparticle::Energy<jmcparticle::E>,
-                  jmcparticle::ProducedByGenerator<jmcparticle::Flags>,                         // this will give a nonsensical value and should not be used
-                  jmcparticle::FromBackgroundEvent<jmcparticle::Flags>,                         // this will give a nonsensical value and should not be used
-                  jmcparticle::GetProcess<jmcparticle::Flags, jmcparticle::StatusCode>,         // this will give a nonsensical value and should not be used
-                  jmcparticle::GetGenStatusCode<jmcparticle::Flags, jmcparticle::StatusCode>,   // this will give a nonsensical value and should not be used
-                  jmcparticle::GetHepMCStatusCode<jmcparticle::Flags, jmcparticle::StatusCode>, // this will give a nonsensical value and should not be used
+                  jmcparticle::ProducedByGenerator<jmcparticle::Flags>,
+                  jmcparticle::FromBackgroundEvent<jmcparticle::Flags>,
+                  jmcparticle::GetProcess<jmcparticle::Flags, jmcparticle::StatusCode>,
+                  jmcparticle::GetGenStatusCode<jmcparticle::Flags, jmcparticle::StatusCode>,
+                  jmcparticle::GetHepMCStatusCode<jmcparticle::Flags, jmcparticle::StatusCode>,
                   jmcparticle::IsPhysicalPrimary<jmcparticle::Flags>);
 
 using JMcParticleSub = JMcParticleSubs::iterator;

@@ -105,7 +105,7 @@ struct lambdalambdatable {
   double massPr = o2::constants::physics::MassProton;
   double massPi = o2::constants::physics::MassPionCharged;
 
-  float centrality;
+  float centrality{};
 
   void init(o2::framework::InitContext&)
   {
