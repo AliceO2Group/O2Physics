@@ -2975,7 +2975,7 @@ struct derivedlambdakzeroanalysis {
         atLeastOne = true;
       }
 
-      if (eventSelections.useEvtSelAfterBestCollisionFinding && eventSelections.useEvtSelInDenomEff) {
+      if (eventSelections.useEvtSelAfterBestCollisionFinding) {
         auto const& collision = collisions.iteratorAt(bestCollisionIndex);
         if (!isEventAccepted(collision, false)) {
           // reset multiplicity and centrality values if best collision is not selected.
