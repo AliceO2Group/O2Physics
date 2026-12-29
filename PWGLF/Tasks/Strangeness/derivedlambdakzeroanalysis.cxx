@@ -160,7 +160,7 @@ struct derivedlambdakzeroanalysis {
     Configurable<float> maxZVtxPosition{"maxZVtxPosition", 10., "max Z vtx position"};
 
     Configurable<bool> useEvtSelInDenomEff{"useEvtSelInDenomEff", false, "Consider event selections in the recoed <-> gen collision association for the denominator (or numerator) of the acc. x eff. (or signal loss)?"};
-    Configurable<bool> useEvtSelAfterBestCollisionFinding{"useEvtSelAfterBestCollisionFinding", false, "Apply event selections after finding the best recoed collision or apply event selections during the best collision finding (default)?"};                                   
+    Configurable<bool> useEvtSelAfterBestCollisionFinding{"useEvtSelAfterBestCollisionFinding", false, "Apply event selections after finding the best recoed collision or apply event selections during the best collision finding (default)?"};
     Configurable<bool> applyZVtxSelOnMCPV{"applyZVtxSelOnMCPV", false, "Apply Z-vtx cut on the PV of the generated collision?"};
     Configurable<bool> useFT0CbasedOccupancy{"useFT0CbasedOccupancy", false, "Use sum of FT0-C amplitudes for estimating occupancy? (if not, use track-based definition)"};
     // fast check on occupancy
@@ -2824,7 +2824,7 @@ struct derivedlambdakzeroanalysis {
       if (eventSelections.useEvtSelAfterBestCollisionFinding && eventSelections.useEvtSelInDenomEff) {
         auto const& collision = collisions.iteratorAt(bestCollisionIndex);
         if (!isEventAccepted(collision, false)) {
-            bestCollisionIndex = -1;
+          bestCollisionIndex = -1;
         }
       }
       listBestCollisionIdx[mcCollision.globalIndex()] = bestCollisionIndex;
@@ -2978,14 +2978,14 @@ struct derivedlambdakzeroanalysis {
       if (eventSelections.useEvtSelAfterBestCollisionFinding && eventSelections.useEvtSelInDenomEff) {
         auto const& collision = collisions.iteratorAt(bestCollisionIndex);
         if (!isEventAccepted(collision, false)) {
-            // reset multiplicity and centrality values if best collision is not selected.
-            multFT0M = -1.f;
-            multFT0MOuterA = -1.f;
-            multFT0C = -1.f;
-            multNGlobal = -1.f;
-            multFV0A = -1.f;
-            centrality = 100.5f;
-            atLeastOne = false;
+          // reset multiplicity and centrality values if best collision is not selected.
+          multFT0M = -1.f;
+          multFT0MOuterA = -1.f;
+          multFT0C = -1.f;
+          multNGlobal = -1.f;
+          multFV0A = -1.f;
+          centrality = 100.5f;
+          atLeastOne = false;
         }
       }
 
