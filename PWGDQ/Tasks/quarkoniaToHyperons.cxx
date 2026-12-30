@@ -153,19 +153,15 @@ struct QuarkoniaToHyperons {
 
   Configurable<bool> buildSameSignPairs{"buildSameSignPairs", false, "If true: build same-sign pairs, otherwise consider only opposite-sign pairs"};
 
-  // combinatorial background estimation
+  // combinatorial background estimation (only one type of pair should be built at a time)
   struct : ConfigurableGroup {
-    // rotational background: the 2nd hyperon of each same-event pair is rotated in azimuth around the beam axis
     Configurable<bool> doRotation{"bkgEstimation.doRotation", false, "Build the rotational background?"};
-    Configurable<int> nRotations{"bkgEstimation.nRotations", 10, "Number of rotations per same-event pair, evenly spaced in [minRotationAngle, maxRotationAngle]"};
-    Configurable<float> minRotationAngle{"bkgEstimation.minRotationAngle", 5.f * o2::constants::math::PI / 6.f, "Minimum rotation angle (rad)"};
-    Configurable<float> maxRotationAngle{"bkgEstimation.maxRotationAngle", 7.f * o2::constants::math::PI / 6.f, "Maximum rotation angle (rad)"};
-    // mixed-event background: the hyperons of a collision are paired with those of previous, similar collisions
+    Configurable<int> nRotations{"bkgEstimation.nRotations", 10, "Number of rotations per same-event pair"};
+    Configurable<float> rotationWindow{"bkgEstimation.rotationWindow", o2::constants::math::PI / 6.f, "Rotation angles are evenly spaced in pi +/- this value (rad)"};
     Configurable<bool> doEventMixing{"bkgEstimation.doEventMixing", false, "Build the mixed-event background?"};
-    Configurable<int> nMixedEvents{"bkgEstimation.nMixedEvents", 10, "Number of previous collisions (with at least one selected hyperon) to mix with"};
-    Configurable<bool> mixSameRunOnly{"bkgEstimation.mixSameRunOnly", true, "Mix only collisions of the same run (always the case if doPairPropagationToDCA)"};
-    ConfigurableAxis axisMixingVtxZ{"bkgEstimation.axisMixingVtxZ", {10, -10.0f, 10.0f}, "PV z bins for event mixing (cm)"};
-    ConfigurableAxis axisMixingCentrality{"bkgEstimation.axisMixingCentrality", {VARIABLE_WIDTH, 0.0f, 1.0f, 5.0f, 10.0f, 20.0f, 30.0f, 40.0f, 50.0f, 70.0f, 100.0f}, "Centrality bins for event mixing (%)"};
+    Configurable<int> nMixedEvents{"bkgEstimation.nMixedEvents", 10, "Number of collisions to mix each collision with"};
+    ConfigurableAxis axisMixingVtxZ{"bkgEstimation.axisMixingVtxZ", {10, -10.f, 10.f}, "PV z bins for the event mixing (cm)"};
+    ConfigurableAxis axisMixingCentrality{"bkgEstimation.axisMixingCentrality", {VARIABLE_WIDTH, 0.f, 1.f, 5.f, 10.f, 20.f, 30.f, 40.f, 50.f, 70.f, 100.f}, "Centrality bins for the event mixing (%)"};
   } bkgEstimation;
 
   // fast check on occupancy
