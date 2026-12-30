@@ -344,13 +344,13 @@ struct Multiplicity {
 
   /// \brief The estimator definitions, in estimator order. The names of the Run 2 estimators histograms are kept
   static inline const std::array<EstimatorDefinition, kNoOfEstimators> estimators = {{
-    {"V0M", {{2.8f, 5.1f}, {-3.7f, -1.7f}}, "V0Multiplicity", "V0MCentMult"},
-    {"CL1", {{-1.4f, 1.4f}}, "CL1Multiplicity", "CL1MCentMult"},
-    {"CL1GAP", {{-1.4f, -0.8f}, {0.8f, 1.4f}}, "CL1EtaGapMultiplicity", "CL1EtaGapMCentMult"},
-    {"FT0M", {{3.5f, 4.9f}, {-3.3f, -2.1f}}, "FT0MMultiplicity", "FT0MCentMult"},
-    {"FT0A", {{3.5f, 4.9f}}, "FT0AMultiplicity", "FT0ACentMult"},
-    {"FT0C", {{-3.3f, -2.1f}}, "FT0CMultiplicity", "FT0CCentMult"},
-    {"FV0A", {{2.2f, 5.0f}}, "FV0AMultiplicity", "FV0ACentMult"},
+    {.name = "V0M", .acceptance = {{.min = 2.8f, .max = 5.1f}, {.min = -3.7f, .max = -1.7f}}, .multiplicityName = "V0Multiplicity", .percentileName = "V0MCentMult"},
+    {.name = "CL1", .acceptance = {{.min = -1.4f, .max = 1.4f}}, .multiplicityName = "CL1Multiplicity", .percentileName = "CL1MCentMult"},
+    {.name = "CL1GAP", .acceptance = {{.min = -1.4f, .max = -0.8f}, {.min = 0.8f, .max = 1.4f}}, .multiplicityName = "CL1EtaGapMultiplicity", .percentileName = "CL1EtaGapMCentMult"},
+    {.name = "FT0M", .acceptance = {{.min = 3.5f, .max = 4.9f}, {.min = -3.3f, .max = -2.1f}}, .multiplicityName = "FT0MMultiplicity", .percentileName = "FT0MCentMult"},
+    {.name = "FT0A", .acceptance = {{.min = 3.5f, .max = 4.9f}}, .multiplicityName = "FT0AMultiplicity", .percentileName = "FT0ACentMult"},
+    {.name = "FT0C", .acceptance = {{.min = -3.3f, .max = -2.1f}}, .multiplicityName = "FT0CMultiplicity", .percentileName = "FT0CCentMult"},
+    {.name = "FV0A", .acceptance = {{.min = 2.2f, .max = 5.0f}}, .multiplicityName = "FV0AMultiplicity", .percentileName = "FV0ACentMult"},
   }};
 
   /// \brief The multiplicity class assigned when there is no class estimator or no percentile histogram for it
@@ -479,7 +479,7 @@ struct Multiplicity {
               }
             }
           }
-          if (isIn(p, {-0.5f, 0.5f})) {
+          if (isIn(p, {.min = -0.5f, .max = 0.5f})) {
             dNchdEta++;
           }
           nPart++;
@@ -1219,7 +1219,7 @@ struct DptDptFilterTracks {
   Configurable<int> cfgTrackType{"cfgTrackType", 4, "Type of selected tracks: 0 = no selection;1 = Run2 global tracks FB96;3 = Run3 tracks;4 = Run3 tracks MM sel;5 = Run2 TPC only tracks;7 = Run 3 TPC only tracks;30-33 = any/two on 3 ITS,any/all in 7 ITS;40-43 same as 30-33 w tighter DCAxy;50-53 w tighter pT DCAz. Default 4"};
   Configurable<bool> cfgOnlyInOneSide{"cfgOnlyInOneSide", false, "select tracks that don't cross the TPC central membrane. Default false"};
   Configurable<o2::analysis::CheckRangeCfg> cfgTraceDCAOutliers{"cfgTraceDCAOutliers", {.mDoIt = false, .mLowValue = 0.0, .mUpValue = 0.0}, "Track the generator level DCAxy outliers: false/true, low dcaxy, up dcaxy. Default {false,0.0,0.0}"};
-  Configurable<float> cfgTraceOutOfSpeciesParticles{"cfgTraceOutOfSpeciesParticles", false, "Track the particles which are not e,mu,pi,K,p,d: false/true. Default false"};
+  Configurable<bool> cfgTraceOutOfSpeciesParticles{"cfgTraceOutOfSpeciesParticles", false, "Track the particles which are not e,mu,pi,K,p,d: false/true. Default false"};
   Configurable<int> cfgRecoIdMethod{"cfgRecoIdMethod", 0, "Method for identifying reconstructed tracks: 0 No PID, 1 PID, 2 mcparticle, 3 mcparticle only primaries, 4 mcparticle only sec, 5 mcparicle only sec from decays, 6 mcparticle only sec from material. Default 0"};
   Configurable<o2::analysis::TrackSelectionTuneCfg> cfgTuneTrackSelection{"cfgTuneTrackSelection", {}, "Track selection: {useit: true/false, tpccls-useit, tpcxrws-useit, tpcxrfc-useit, tpcshcls-useit, dcaxy-useit, dcaz-useit}. Default {false,0.70,false,0.8,false,0.4,false,2.4,false,3.2,false}"};
   Configurable<o2::analysis::TrackSelectionPIDCfg> cfgPionPIDSelection{"cfgPionPIDSelection",
