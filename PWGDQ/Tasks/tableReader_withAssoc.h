@@ -1077,6 +1077,10 @@ struct AnalysisTrackSelection {
   {
     runTrackSelection<gkEventFillMapWithCov, gkTrackFillMapWithCovWithEMCal>(assocs, events, tracks);
   }
+  void processSkimmedWithCovAndGlobalMult(o2::aod::ReducedTracksAssoc const& assocs, MyEventsVtxCovGlobalMultSelected const& events, MyBarrelTracksWithCov const& tracks)
+  {
+    runTrackSelection<gkEventFillMapWithCov, gkTrackFillMapWithCov>(assocs, events, tracks);
+  }
   void processDummy(MyEventsBasic const&)
   {
     // do nothing
@@ -1087,6 +1091,7 @@ struct AnalysisTrackSelection {
   PROCESS_SWITCH(AnalysisTrackSelection, processSkimmedWithCov, "Run barrel track selection on DQ skimmed tracks w/ cov matrix associations", false);
   PROCESS_SWITCH(AnalysisTrackSelection, processSkimmedWithEMCal, "Run barrel track selection on DQ skimmed track associations, with EMCal matching info", false);
   PROCESS_SWITCH(AnalysisTrackSelection, processSkimmedWithCovWithEMCal, "Run barrel track selection on DQ skimmed tracks w/ cov matrix associations, with EMCal matching info", false);
+  PROCESS_SWITCH(AnalysisTrackSelection, processSkimmedWithCovAndGlobalMult, "Run barrel track selection with global track multiplicity", false);
   PROCESS_SWITCH(AnalysisTrackSelection, processDummy, "Dummy function", true);
 };
 
