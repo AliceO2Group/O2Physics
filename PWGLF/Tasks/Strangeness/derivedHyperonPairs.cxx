@@ -18,16 +18,22 @@
 #include "Common/DataModel/EventSelection.h"
 
 #include <CommonConstants/PhysicsConstants.h>
+#include <Framework/ASoA.h>
+#include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisTask.h>
 #include <Framework/Configurable.h>
 #include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
 #include <Framework/runDataProcessing.h>
 
-#include <Math/Vector4D.h>
+#include <Math/Vector4D.h> // IWYU pragma: keep (complete LorentzVector type)
+#include <Math/Vector4Dfwd.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <vector>
 
 using namespace o2;
@@ -43,12 +49,12 @@ struct DerivedHyperonPairs {
   Configurable<float> maxZ{"maxZ", 10.f, "Maximum absolute PV z (cm)"};
 
   HistogramRegistry hist{"hist", {
-    {"lambdaMass", "V0 hypotheses;M_{p#pi} (GeV);p_{T} (GeV);baryon sign", {HistType::kTH3F, {{160, 1.075, 1.155}, {100, 0., 10.}, {2, -2., 2.}}}},
-    {"cascadeMass", "Cascades after Lambda cut;M_{#Lambda#pi} (GeV);p_{T} (GeV);baryon sign", {HistType::kTH3F, {{400, 1.25, 1.45}, {100, 0., 10.}, {2, -2., 2.}}}},
-    {"lambdaLambda", "Lambda Lambda;M (GeV);p_{T} (GeV);baryon sign", {HistType::kTH3F, {{400, 2.22, 2.42}, {100, 0., 10.}, {2, -2., 2.}}}},
-    {"lambdaPiXi", "Lambda pion Xi;M (GeV);p_{T} (GeV);baryon sign", {HistType::kTH3F, {{500, 2.55, 2.80}, {100, 0., 10.}, {2, -2., 2.}}}},
-    {"proxyMass", "Proxy leg;M (GeV);M_{#Lambda#pi} (GeV)", {HistType::kTH2F, {{500, 2.55, 2.80}, {200, 1.25, 1.45}}}},
-  }};
+                                   {"lambdaMass", "V0 hypotheses;M_{p#pi} (GeV);p_{T} (GeV);baryon sign", {HistType::kTH3F, {{160, 1.075, 1.155}, {100, 0., 10.}, {2, -2., 2.}}}},
+                                   {"cascadeMass", "Cascades after Lambda cut;M_{#Lambda#pi} (GeV);p_{T} (GeV);baryon sign", {HistType::kTH3F, {{400, 1.25, 1.45}, {100, 0., 10.}, {2, -2., 2.}}}},
+                                   {"lambdaLambda", "Lambda Lambda;M (GeV);p_{T} (GeV);baryon sign", {HistType::kTH3F, {{400, 2.22, 2.42}, {100, 0., 10.}, {2, -2., 2.}}}},
+                                   {"lambdaPiXi", "Lambda pion Xi;M (GeV);p_{T} (GeV);baryon sign", {HistType::kTH3F, {{500, 2.55, 2.80}, {100, 0., 10.}, {2, -2., 2.}}}},
+                                   {"proxyMass", "Proxy leg;M (GeV);M_{#Lambda#pi} (GeV)", {HistType::kTH2F, {{500, 2.55, 2.80}, {200, 1.25, 1.45}}}},
+                                 }};
 
   using V0s = soa::Join<aod::V0CollRefs, aod::V0Cores, aod::V0Extras>;
   using Cascades = soa::Join<aod::CascCollRefs, aod::CascCores, aod::CascExtras>;
@@ -94,9 +100,9 @@ struct DerivedHyperonPairs {
   template <bool IsCascade>
   void pairCandidates(std::vector<Candidate> const& candidates, float cent)
   {
-    for (size_t i = 0; i < candidates.size(); ++i) {
+    for (std::size_t i = 0; i < candidates.size(); ++i) {
       auto const& [a, ids, sign] = candidates[i];
-      for (size_t j = i + 1; j < candidates.size(); ++j) {
+      for (std::size_t j = i + 1; j < candidates.size(); ++j) {
         auto const& other = candidates[j];
         bool opposite = other.sign != sign;
         if (opposite && !includeOppositeSign) {
@@ -145,7 +151,7 @@ struct DerivedHyperonPairs {
     if (ids[2] >= 0) {
       hist.fill(HIST("cascadeMass"), p.M(), p.Pt(), sign);
     }
-    selected.push_back({p, ids, sign});
+    selected.push_back({.p = p, .ids = ids, .sign = sign});
   }
 
   template <bool Train, typename Vs, typename Cs>
@@ -172,7 +178,7 @@ struct DerivedHyperonPairs {
     pairCandidates<false>(selected, cent);
     selected.clear();
     for (auto const& c : cs) {
-      int bach;
+      int bach = -1;
       if constexpr (Train) {
         bach = c.bachelorId();
       } else {
@@ -187,13 +193,13 @@ struct DerivedHyperonPairs {
 
   void processTrain(soa::Join<aod::Collisions, aod::CentFT0Cs, aod::EvSels>::iterator const& col, soa::Join<aod::V0Indices, aod::V0Cores> const& vs, soa::Join<aod::CascIndices, aod::CascCores> const& cs)
   {
-    analyze<true>(col.posZ(), col.centFT0C(), col.sel8(), vs, cs);
+    analyze<true>(col.posZ(), col.centFT0C(), static_cast<int>(col.sel8()), vs, cs);
   }
   PROCESS_SWITCH(DerivedHyperonPairs, processTrain, "Run alongside strangenessbuilder", false);
 
   void processFull(soa::Join<aod::StraCollisions, aod::StraCents, aod::StraEvSels>::iterator const& col, V0s const& vs, Cascades const& cs)
   {
-    analyze<false>(col.posZ(), col.centFT0C(), col.sel8(), vs, cs);
+    analyze<false>(col.posZ(), col.centFT0C(), static_cast<int>(col.sel8()), vs, cs);
   }
   PROCESS_SWITCH(DerivedHyperonPairs, processFull, "Derived with FT0C and sel8", false);
 
@@ -215,7 +221,7 @@ struct DerivedHyperonPairs {
     };
     for (auto const& row : rows) {
       // Consume boundaries before any cuts, including cuts on the first row.
-      if (row.firstInEvent()) {
+      if (row.firstInEvent() != 0) {
         finishEvent();
         cent = row.centrality();
       }
@@ -253,7 +259,8 @@ struct DerivedHyperonPairs {
     if (requireSel8 && doprocessDerived) {
       LOGF(fatal, "Use processFull for derived input with sel8");
     }
-    if (doprocessDerived.value + doprocessFull.value + doprocessTrain.value + doprocessSkim.value != 1) {
+    const std::array modes{doprocessDerived.value, doprocessFull.value, doprocessTrain.value, doprocessSkim.value};
+    if (std::count(modes.begin(), modes.end(), true) != 1) {
       LOGF(fatal, "Enable exactly one hyperon pair input mode");
     }
   }

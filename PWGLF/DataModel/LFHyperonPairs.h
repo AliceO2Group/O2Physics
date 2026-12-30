@@ -14,13 +14,15 @@
 
 #include <Framework/AnalysisDataModel.h>
 
+#include <cstdint>
+
 namespace o2::aod
 {
 namespace hyp
 {
-DECLARE_SOA_COLUMN(Centrality, centrality, float);       // FT0C, -1 if absent
-DECLARE_SOA_COLUMN(Sel8Flag, sel8Flag, int);             // -1 if absent
-DECLARE_SOA_COLUMN(FirstInEvent, firstInEvent, uint8_t); // first stored row, before local cuts
+DECLARE_SOA_COLUMN(Centrality, centrality, float);            // FT0C, -1 if absent
+DECLARE_SOA_COLUMN(Sel8Flag, sel8Flag, int);                  // -1 if absent
+DECLARE_SOA_COLUMN(FirstInEvent, firstInEvent, std::uint8_t); // first stored row, before local cuts
 DECLARE_SOA_COLUMN(BaryonSign, baryonSign, int);
 DECLARE_SOA_COLUMN(LambdaMass, lambdaMass, float);
 DECLARE_SOA_COLUMN(LambdaPiMass, lambdaPiMass, float); // zero for standalone V0

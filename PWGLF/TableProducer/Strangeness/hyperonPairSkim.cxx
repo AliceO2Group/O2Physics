@@ -17,11 +17,18 @@
 #include "Common/DataModel/EventSelection.h"
 
 #include <CommonConstants/PhysicsConstants.h>
+#include <Framework/ASoA.h>
+#include <Framework/AnalysisDataModel.h>
+#include <Framework/AnalysisHelpers.h>
 #include <Framework/AnalysisTask.h>
 #include <Framework/Configurable.h>
 #include <Framework/HistogramRegistry.h>
+#include <Framework/HistogramSpec.h>
+#include <Framework/InitContext.h>
 #include <Framework/runDataProcessing.h>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 
 using namespace o2;
@@ -36,7 +43,8 @@ struct HyperonPairSkim {
 
   void init(InitContext const&)
   {
-    if (doprocessDerived.value + doprocessTrain.value + doprocessMinimal.value != 1) {
+    const std::array modes{doprocessDerived.value, doprocessTrain.value, doprocessMinimal.value};
+    if (std::count(modes.begin(), modes.end(), true) != 1) {
       LOGF(fatal, "Enable exactly one hyperon skim input mode");
     }
   }
@@ -50,7 +58,8 @@ struct HyperonPairSkim {
       if (std::abs(mass - constants::physics::MassLambda) >= skimWindow) {
         return;
       }
-      int pos, neg;
+      int pos = -1;
+      int neg = -1;
       if constexpr (Derived) {
         pos = c.posTrackExtraId();
         neg = c.negTrackExtraId();
@@ -69,7 +78,7 @@ struct HyperonPairSkim {
       store(v, -1, v.mAntiLambda(), 0.f, -1, v.v0cosPA(), -1.f);
     }
     for (auto const& c : cascades) {
-      int bach;
+      int bach = -1;
       if constexpr (Derived) {
         bach = c.bachTrackExtraId();
       } else {
@@ -86,7 +95,7 @@ struct HyperonPairSkim {
 
   void processDerived(soa::Join<aod::StraCollisions, aod::StraCents, aod::StraEvSels>::iterator const& col, V0s const& vs, Cascades const& cs)
   {
-    skim<true>(col, vs, cs, col.centFT0C(), col.sel8());
+    skim<true>(col, vs, cs, col.centFT0C(), static_cast<int>(col.sel8()));
   }
   PROCESS_SWITCH(HyperonPairSkim, processDerived, "Strangeness derived Run 3", true);
 
@@ -98,7 +107,7 @@ struct HyperonPairSkim {
 
   void processTrain(soa::Join<aod::Collisions, aod::CentFT0Cs, aod::EvSels>::iterator const& col, soa::Join<aod::V0Indices, aod::V0Cores> const& vs, soa::Join<aod::CascIndices, aod::CascCores> const& cs)
   {
-    skim<false>(col, vs, cs, col.centFT0C(), col.sel8());
+    skim<false>(col, vs, cs, col.centFT0C(), static_cast<int>(col.sel8()));
   }
   PROCESS_SWITCH(HyperonPairSkim, processTrain, "Run 3 alongside strangenessbuilder", false);
 };
