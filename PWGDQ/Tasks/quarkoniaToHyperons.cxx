@@ -50,7 +50,6 @@
 #include <DataFormatsParameters/GRPObject.h>
 #include <DetectorsBase/MatLayerCylSet.h>
 #include <DetectorsBase/Propagator.h>
-#include <Framework/ASoAHelpers.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/AnalysisTask.h>
@@ -69,7 +68,6 @@
 #include <Math/Vector3Dfwd.h>
 #include <TAxis.h>
 #include <TH1.h>
-#include <TH3.h>
 #include <TMath.h>
 #include <TPDGCode.h>
 #include <TVector3.h>
@@ -2729,7 +2727,7 @@ struct QuarkoniaToHyperons {
           if (nK0Shorts >= 2) { // consider K0s K0s pairs
             buildHyperonAntiHyperonPairs(collision, fullV0s, selK0ShortIndices, selK0ShortIndices, centrality, selGapSide, 0);
           }
-          mixingCandidates[collision.globalIndex()] = {selK0ShortIndices, {}, centrality, selGapSide};
+          mixingCandidates[collision.globalIndex()] = {.hyperons = selK0ShortIndices, .antiHyperons = {}, .centrality = centrality, .gapSide = selGapSide};
         }
 
         if (buildLaLaBarPairs) {
@@ -2748,7 +2746,7 @@ struct QuarkoniaToHyperons {
           if (buildSameSignPairs && nAntiLambdas > 1) { // consider antiLambda antiLambda pairs
             buildHyperonAntiHyperonPairs(collision, fullV0s, selAntiLambdaIndices, selAntiLambdaIndices, centrality, selGapSide, 1);
           }
-          mixingCandidates[collision.globalIndex()] = {selLambdaIndices, selAntiLambdaIndices, centrality, selGapSide};
+          mixingCandidates[collision.globalIndex()] = {.hyperons = selLambdaIndices, .antiHyperons = selAntiLambdaIndices, .centrality = centrality, .gapSide = selGapSide};
         }
       }
 
@@ -2809,7 +2807,7 @@ struct QuarkoniaToHyperons {
           if (buildSameSignPairs && nAntiXis > 1) {
             buildHyperonAntiHyperonPairs(collision, fullCascades, selAntiXiIndices, selAntiXiIndices, centrality, selGapSide, 2);
           }
-          mixingCandidates[collision.globalIndex()] = {selXiIndices, selAntiXiIndices, centrality, selGapSide};
+          mixingCandidates[collision.globalIndex()] = {.hyperons = selXiIndices, .antiHyperons = selAntiXiIndices, .centrality = centrality, .gapSide = selGapSide};
         }
         if (buildOmOmBarPairs) {
           histos.fill(HIST("OmOmBar/h2dNbrOfOmegaVsCentrality"), centrality, nOmegas);
@@ -2826,7 +2824,7 @@ struct QuarkoniaToHyperons {
           if (buildSameSignPairs && nAntiOmegas > 1) {
             buildHyperonAntiHyperonPairs(collision, fullCascades, selAntiOmIndices, selAntiOmIndices, centrality, selGapSide, 3);
           }
-          mixingCandidates[collision.globalIndex()] = {selOmIndices, selAntiOmIndices, centrality, selGapSide};
+          mixingCandidates[collision.globalIndex()] = {.hyperons = selOmIndices, .antiHyperons = selAntiOmIndices, .centrality = centrality, .gapSide = selGapSide};
         }
       }
     }
@@ -2933,7 +2931,7 @@ struct QuarkoniaToHyperons {
           if (nK0Shorts >= 2) { // consider K0s K0s pairs
             buildHyperonAntiHyperonPairs(collision, fullV0s, selK0ShortIndices, selK0ShortIndices, centrality, selGapSide, 0);
           }
-          mixingCandidates[collision.globalIndex()] = {selK0ShortIndices, {}, centrality, selGapSide};
+          mixingCandidates[collision.globalIndex()] = {.hyperons = selK0ShortIndices, .antiHyperons = {}, .centrality = centrality, .gapSide = selGapSide};
         }
 
         if (buildLaLaBarPairs) {
@@ -2950,7 +2948,7 @@ struct QuarkoniaToHyperons {
           if (buildSameSignPairs && nAntiLambdas > 1) { // consider antiLambda antiLambda pairs
             buildHyperonAntiHyperonPairs(collision, fullV0s, selAntiLambdaIndices, selAntiLambdaIndices, centrality, selGapSide, 1);
           }
-          mixingCandidates[collision.globalIndex()] = {selLambdaIndices, selAntiLambdaIndices, centrality, selGapSide};
+          mixingCandidates[collision.globalIndex()] = {.hyperons = selLambdaIndices, .antiHyperons = selAntiLambdaIndices, .centrality = centrality, .gapSide = selGapSide};
         }
       }
 
@@ -3022,7 +3020,7 @@ struct QuarkoniaToHyperons {
           if (buildSameSignPairs && nAntiXis > 1) {
             buildHyperonAntiHyperonPairs(collision, fullCascades, selAntiXiIndices, selAntiXiIndices, centrality, selGapSide, 2);
           }
-          mixingCandidates[collision.globalIndex()] = {selXiIndices, selAntiXiIndices, centrality, selGapSide};
+          mixingCandidates[collision.globalIndex()] = {.hyperons = selXiIndices, .antiHyperons = selAntiXiIndices, .centrality = centrality, .gapSide = selGapSide};
         }
         if (buildOmOmBarPairs) {
           histos.fill(HIST("OmOmBar/h2dNbrOfOmegaVsCentrality"), centrality, nOmegas);
@@ -3039,7 +3037,7 @@ struct QuarkoniaToHyperons {
           if (buildSameSignPairs && nAntiOmegas > 1) {
             buildHyperonAntiHyperonPairs(collision, fullCascades, selAntiOmIndices, selAntiOmIndices, centrality, selGapSide, 3);
           }
-          mixingCandidates[collision.globalIndex()] = {selOmIndices, selAntiOmIndices, centrality, selGapSide};
+          mixingCandidates[collision.globalIndex()] = {.hyperons = selOmIndices, .antiHyperons = selAntiOmIndices, .centrality = centrality, .gapSide = selGapSide};
         }
       }
     }
