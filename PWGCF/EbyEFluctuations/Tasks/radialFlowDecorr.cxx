@@ -89,9 +89,9 @@ struct RadialFlowDecorr {
   static constexpr int MaxBoot = 60;
   static constexpr int MaxRegistryObjects = 512;
   static constexpr int NBootRegistries = 4;
-  static constexpr int NHarmBoot = 7;                            // bootstrap replicas: momentum-weighted c_n for n = 1 ... NHarmBoot
-  static constexpr uint32_t BootDnMask = (1u << NHarmBoot) - 1u; // bootstrap replicas: pair-density harmonics d_1 ... d_KNHarmBoot (bit n - 1)
-  static constexpr int NDnBoot = NHarmBoot;                      // number of bits in BootDnMask
+  static constexpr int NHarmBoot = 7;                                                   // bootstrap replicas: momentum-weighted c_n for n = 1 ... NHarmBoot
+  static constexpr uint32_t BootDnMask = (1u << static_cast<uint32_t>(NHarmBoot)) - 1u; // bootstrap replicas: pair-density harmonics d_1 ... d_KNHarmBoot (bit n - 1)
+  static constexpr int NDnBoot = NHarmBoot;                                             // number of bits in BootDnMask
   // azimuthal-region pair maps (cfgPairRegions): near (|dphi| < pi/3), transverse (pi/3 <= |dphi| < 2pi/3), away
   static constexpr int NPhiRegMax = 72; // azimuthal bins of the region sums (cfgPairRegions: a multiple of 6, at most this)
   static constexpr int NPhiRegMult = 6; // so that pi/3 and 2pi/3 are whole bin distances
@@ -348,11 +348,12 @@ struct RadialFlowDecorr {
   static constexpr uint32_t AllSystMask = (1u << NSyst) - 1; // 28 bits: fits the int cfgSystMask
   static constexpr int NSystPerRegistry = 6;                 // variations 1..27 over 5 registries (1-6, 7-12, 13-18, 19-24, 25-27)
   // Global-track flags kept by the track filter: all but those of the global-track cuts applied per variation
-  static constexpr o2::aod::track::TrackSelectionFlags::flagtype TrkFlagsFixed =
-    o2::aod::track::TrackSelectionFlags::kGlobalTrack &
-    ~(o2::aod::track::TrackSelectionFlags::kTPCCrossedRows | o2::aod::track::TrackSelectionFlags::kTPCCrossedRowsOverNCls |
-      o2::aod::track::TrackSelectionFlags::kTPCChi2NDF | o2::aod::track::TrackSelectionFlags::kITSChi2NDF |
-      o2::aod::track::TrackSelectionFlags::kDCAxy | o2::aod::track::TrackSelectionFlags::kDCAz);
+  // flagtype (uint16_t) is promoted to int in bitwise expressions: the bits are combined as uint32_t
+  static constexpr o2::aod::track::TrackSelectionFlags::flagtype TrkFlagsFixed = static_cast<o2::aod::track::TrackSelectionFlags::flagtype>(
+    static_cast<uint32_t>(o2::aod::track::TrackSelectionFlags::kGlobalTrack) &
+    ~(static_cast<uint32_t>(o2::aod::track::TrackSelectionFlags::kTPCCrossedRows) | static_cast<uint32_t>(o2::aod::track::TrackSelectionFlags::kTPCCrossedRowsOverNCls) |
+      static_cast<uint32_t>(o2::aod::track::TrackSelectionFlags::kTPCChi2NDF) | static_cast<uint32_t>(o2::aod::track::TrackSelectionFlags::kITSChi2NDF) |
+      static_cast<uint32_t>(o2::aod::track::TrackSelectionFlags::kDCAxy) | static_cast<uint32_t>(o2::aod::track::TrackSelectionFlags::kDCAz)));
   // Global-track values of the varied cuts (Common/Core/TrackSelectionDefaults.cxx, Run 3, dcaSetup = 0)
   static constexpr int GlobalCrossedRows = 70;
   static constexpr float GlobalCrossedRowsFindable = 0.8f;
@@ -2175,7 +2176,7 @@ struct RadialFlowDecorr {
                 nPW = NHarmPWVar;
               }
             }
-            hv[ipt] = declareFluc(reg(v), systPrefix(v) + (isMC ? mcDir[l] : std::string{}), "", ax, ax == XNch ? nchAxisObs : centAxis1Per, allHarm ? NHarm : 1, allHarm ? (1u << NHarm) - 1 : 0u, ipt, hv.data(), pairReg, nPW);
+            hv[ipt] = declareFluc(reg(v), systPrefix(v) + (isMC ? mcDir[l] : std::string{}), "", ax, ax == XNch ? nchAxisObs : centAxis1Per, allHarm ? NHarm : 1, allHarm ? (1u << static_cast<uint32_t>(NHarm)) - 1u : 0u, ipt, hv.data(), pairReg, nPW);
             dropBinSumw2(hv[ipt]);
             dropBinSumw2PW(hv[ipt]);
           }
@@ -2639,7 +2640,7 @@ struct RadialFlowDecorr {
       ptRange.hi[k] = PtRanges[k][1];
     }
     {
-      constexpr uint32_t AllPt = (1u << NPtMax) - 1;
+      constexpr uint32_t AllPt = (1u << static_cast<uint32_t>(NPtMax)) - 1u;
       if (cfgObs.cfgPtRangeMask.value <= 0 || (static_cast<uint32_t>(cfgObs.cfgPtRangeMask.value) & ~AllPt) != 0u) {
         LOGF(fatal, "cfgPtRangeMask = %d: a nonzero combination of bits 0 to %d", cfgObs.cfgPtRangeMask.value, NPtMax - 1);
       }
@@ -3894,14 +3895,14 @@ struct RadialFlowDecorr {
     }
     const float cent = getCentrality(col, cfgEvSel.cfgCentralityChoice);
     fillCutQAEvent(QABefore, col, nCh, cent);
-    const auto ev = isEventSelected(col, tracks, nCh, 1 << SystBase, false);
+    const auto ev = isEventSelected(col, tracks, nCh, 1u << static_cast<uint32_t>(SystBase), false);
     if (!TESTBIT(ev.mask, SystBase)) {
       return;
     }
     fillCutQAEvent(QAAfter, col, nCh, cent);
     for (const auto& trk : tracks) {
       fillCutQATrack(QABefore, trk);
-      if (TESTBIT(isTrackSelected(trk, 1 << SystBase, false), SystBase)) {
+      if (TESTBIT(isTrackSelected(trk, 1u << static_cast<uint32_t>(SystBase), false), SystBase)) {
         fillCutQATrack(QAAfter, trk);
       }
     }
