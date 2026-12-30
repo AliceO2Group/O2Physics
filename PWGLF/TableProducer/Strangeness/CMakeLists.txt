@@ -224,3 +224,9 @@ o2physics_add_dpl_workflow(strangeness-mc-centrality
     REUSE_FROM LfStrangenessPCH
     PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
     COMPONENT_NAME Analysis)
+
+o2physics_add_dpl_workflow(hyperon-pair-skim
+    SOURCES hyperonPairSkim.cxx
+    REUSE_FROM LfStrangenessPCH
+    PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
+    COMPONENT_NAME Analysis)

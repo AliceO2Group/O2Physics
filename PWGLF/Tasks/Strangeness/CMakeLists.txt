@@ -253,3 +253,9 @@ o2physics_add_dpl_workflow(forwardlambdakzeroanalysis
     SOURCES forwardlambdakzeroanalysis.cxx
     PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::AnalysisCCDB O2::GlobalTracking O2::DCAFitter
     COMPONENT_NAME Analysis)
+
+o2physics_add_dpl_workflow(derived-hyperon-pairs
+    SOURCES derivedHyperonPairs.cxx
+    REUSE_FROM LfStrangenessPCH
+    PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore O2Physics::MLCore O2Physics::AnalysisCCDB
+    COMPONENT_NAME Analysis)
