@@ -124,6 +124,7 @@ WarningsAsErrors:
   - -cppcoreguidelines-slicing
   - -cppcoreguidelines-virtual-class-destructor
   - -modernize-*
+  - modernize-avoid-c-style-cast
   - modernize-use-default-member-init
   - modernize-use-designated-initializers
   - modernize-use-equals-default
@@ -143,6 +144,7 @@ WarningsAsErrors:
   # - cppcoreguidelines-pro-type-member-init
   # - cppcoreguidelines-pro-type-reinterpret-cast
   # - cppcoreguidelines-pro-type-static-cast-downcast
+  # - modernize-avoid-c-style-cast
   # - modernize-use-default-member-init
   # - modernize-use-designated-initializers
   # - modernize-use-equals-default

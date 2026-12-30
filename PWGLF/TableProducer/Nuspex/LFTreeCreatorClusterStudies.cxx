@@ -75,7 +75,7 @@ using CollisionsCustomMc = soa::Join<aod::Collisions, aod::EvSels, aod::McCollis
 namespace BetheBloch
 {
 
-constexpr std::array<std::array<double, 6>, 1> defaultParams = {{{-1.e32, -1.e32, -1.e32, -1.e32, -1.e32, -1.e32}}};
+constexpr std::array<std::array<double, 6>, 2> defaultParams = {{{-1.e32, -1.e32, -1.e32, -1.e32, -1.e32, -1.e32}, {-1.e32, -1.e32, -1.e32, -1.e32, -1.e32, -1.e32}}}; // One row per species (De, He3)
 static const std::vector<std::string> parNames{"p0", "p1", "p2", "p3", "p4", "resolution"};
 
 } // namespace BetheBloch

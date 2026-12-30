@@ -433,11 +433,16 @@ if(FastJet_FOUND)
                         REUSE_FROM JetSubstructureHFPCH
                         PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore
                         COMPONENT_NAME Analysis)
-    o2physics_add_dpl_workflow(bjet-tree-creator
-                        SOURCES bjetTreeCreator.cxx
-                        REUSE_FROM JetSubstructureHFPCH
-                        PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore
-                        COMPONENT_NAME Analysis)
+    foreach(variant IN ITEMS "" "-ewcs")
+      o2physics_add_dpl_workflow(bjet-tree-creator${variant}
+                          SOURCES bjetTreeCreator.cxx
+                          REUSE_FROM JetSubstructureHFPCH
+                          PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore
+                          COMPONENT_NAME Analysis TARGETVARNAME bjetWorkflow)
+      if(variant)
+        target_compile_definitions(${bjetWorkflow} PRIVATE PWGJE_BJET_EWCS)
+      endif()
+    endforeach()
     o2physics_add_dpl_workflow(stat-prompt-photon
                         SOURCES statPromptPhoton.cxx
                         REUSE_FROM JetSubstructureHFPCH
@@ -494,11 +499,16 @@ if(FastJet_FOUND)
                         PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore O2Physics::EventFilteringUtils
                         O2Physics::AnalysisCCDB
                         COMPONENT_NAME Analysis)
-    o2physics_add_dpl_workflow(double-b-jet-gnn
-                        SOURCES doubleBJetGnn.cxx
-                        REUSE_FROM JetSubstructureHFPCH
-                        PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore O2Physics::MLCore RapidJSON::RapidJSON OpenSSL::Crypto
-                        COMPONENT_NAME Analysis)
+    foreach(variant IN ITEMS "" "-ewcs")
+      o2physics_add_dpl_workflow(double-b-jet-gnn${variant}
+                          SOURCES doubleBJetGnn.cxx
+                          REUSE_FROM JetSubstructureHFPCH
+                          PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::PWGJECore O2Physics::AnalysisCore O2Physics::MLCore RapidJSON::RapidJSON OpenSSL::Crypto
+                          COMPONENT_NAME Analysis TARGETVARNAME bjetWorkflow)
+      if(variant)
+        target_compile_definitions(${bjetWorkflow} PRIVATE PWGJE_BJET_EWCS)
+      endif()
+    endforeach()
     o2physics_add_dpl_workflow(jet-shape
                         SOURCES jetShape.cxx
                         REUSE_FROM JetSubstructureHFPCH

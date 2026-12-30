@@ -131,19 +131,19 @@ struct ConfK0shortSelection : o2::framework::ConfigurableGroup {
 
 #undef V0_DEFAULT_SELECTIONS
 
-constexpr const char PrefixLambdaSelection1[] = "LambdaSelection1";
-constexpr const char PrefixLambdaSelection2[] = "LambdaSelection2";
+inline constexpr const char PrefixLambdaSelection1[] = "LambdaSelection1";
+inline constexpr const char PrefixLambdaSelection2[] = "LambdaSelection2";
 using ConfLambdaSelection1 = ConfLambdaSelection<PrefixLambdaSelection1>;
 using ConfLambdaSelection2 = ConfLambdaSelection<PrefixLambdaSelection2>;
-constexpr const char PrefixK0shortSelection1[] = "K0shortSelection1";
-constexpr const char PrefixK0shortSelection2[] = "K0shortSelection2";
+inline constexpr const char PrefixK0shortSelection1[] = "K0shortSelection1";
+inline constexpr const char PrefixK0shortSelection2[] = "K0shortSelection2";
 using ConfK0shortSelection1 = ConfK0shortSelection<PrefixK0shortSelection1>;
 using ConfK0shortSelection2 = ConfK0shortSelection<PrefixK0shortSelection2>;
 
 // selections for strangeness yields (e.g. strangeness enhancement in dN/deta tasks), independent of any pair/triplet selection
-constexpr const char PrefixLambdaSelectionStrangeness[] = "LambdaSelectionStrangeness";
+inline constexpr const char PrefixLambdaSelectionStrangeness[] = "LambdaSelectionStrangeness";
 using ConfLambdaSelectionStrangeness = ConfLambdaSelection<PrefixLambdaSelectionStrangeness, 0>; // lambdas and antilambdas by default
-constexpr const char PrefixK0shortSelectionStrangeness[] = "K0shortSelectionStrangeness";
+inline constexpr const char PrefixK0shortSelectionStrangeness[] = "K0shortSelectionStrangeness";
 using ConfK0shortSelectionStrangeness = ConfK0shortSelection<PrefixK0shortSelectionStrangeness>;
 
 /// The different selections for v0s
@@ -175,10 +175,10 @@ enum V0Sels {
   kV0SelsMax
 };
 
-constexpr char LambdaSelHistName[] = "hLambdaSelection";
-constexpr char AntilambdaSelHistName[] = "hAntiLambdaSelection";
-constexpr char K0shortSelHistName[] = "hK0shortSelection";
-constexpr char V0SelsName[] = "V0 selection object";
+inline constexpr char LambdaSelHistName[] = "hLambdaSelection";
+inline constexpr char AntilambdaSelHistName[] = "hAntiLambdaSelection";
+inline constexpr char K0shortSelHistName[] = "hK0shortSelection";
+inline constexpr char V0SelsName[] = "V0 selection object";
 const std::unordered_map<V0Sels, std::string> v0SelectionNames = {
   {kCpaMin, "Min. CPA (cosine pointing angle)"},
   {kDcaDaughMax, "Max. DCA of the daughters at decay vertex"},
@@ -213,9 +213,9 @@ enum V0Filters {
   kV0FiltersMax
 };
 
-constexpr char LambdaFilterHistName[] = "hLambdaFilters";
-constexpr char AntiLambdaFilterHistName[] = "hAntiLambdaFilters";
-constexpr char K0shortFilterHistName[] = "hK0shortFilters";
+inline constexpr char LambdaFilterHistName[] = "hLambdaFilters";
+inline constexpr char AntiLambdaFilterHistName[] = "hAntiLambdaFilters";
+inline constexpr char K0shortFilterHistName[] = "hK0shortFilters";
 const std::unordered_map<V0Filters, std::string> v0FilterNames = {
   {kPtMin, "ptMin"},
   {kPtMax, "ptMax"},

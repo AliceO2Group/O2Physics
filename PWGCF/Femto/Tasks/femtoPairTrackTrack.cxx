@@ -200,7 +200,7 @@ struct FemtoPairTrackTrack {
                    << "device (with processTrackTrack enabled) tagging this device (" << ownDevice.name
                    << ") was found in this workflow.";
       }
-      confTagging.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << bit;
+      confTagging.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << static_cast<unsigned>(bit);
       LOG(info) << "Collision tagger bit for " << ownDevice.name << ": " << bit;
     }
     bool processData = doprocessSameEvent || doprocessMixedEvent || doprocessSameEventWithMass || doprocessMixedEventWithMass || doprocessSameEventWithEventShape || doprocessMixedEventWithEventShape || doprocessMixedEventWithTagging || doprocessMixedEventWithTaggingAndMass || doprocessMixedEventWithTaggingAndEventShape;

@@ -137,14 +137,14 @@ WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
 void PccQa::init(InitContext const&)
 {
 
-  const AxisSpec dcaAxis = {999, -1., 1., "#it{DCA}_{xy}", "dca"};
+  const AxisSpec dcaAxis = {299, -1., 1., "#it{DCA}_{xy}", "dca"};
   // const AxisSpec dcaAxis = {99, -1., 1., "#it{DCA}_{xy}", "dca"};
 
   // std::vector<double> ptBinEdges = {0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.5, 3.0};
 
-  std::vector<double> ptBinEdges = {0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75,
-                                    0.8, 0.85, 0.9, 0.95, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9,
-                                    2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.2, 3.4, 3.6, 3.8, 4.0, 4.5, 5.0, 5.5,
+  std::vector<double> ptBinEdges = {0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 0.6, 0.7,
+                                    0.8, 0.9, 1.0, 1.2, 1.4, 1.6, 1.8,
+                                    2.0, 2.4, 2.8, 3.2, 3.6, 4.0, 4.5, 5.0, 5.5,
                                     6.0, 6.5, 7.0, 8.0, 9.0, 10.0};
 
   const AxisSpec ptAxis{ptBinEdges, "#it{p}_{T} (GeV/#it{c})", "pt"};
@@ -277,6 +277,7 @@ void PccQa::processMeas(const C& collision, const T& tracks)
 
     if constexpr (IS_MC) {
       if (!track.has_mcParticle()) {
+        histos.fill(HIST("DCAxyVsPtVsMult_weighted"), MultCounterMeas, track.pt(), track.dcaXY(), 1.f);
         continue;
       }
 

@@ -32,12 +32,6 @@
 #include <memory>
 #include <vector>
 
-template <typename BC>
-struct SelectionResult {
-  int value;              // The original integer return value
-  std::shared_ptr<BC> bc; // Pointer to the BC object
-};
-
 namespace o2::aod::sgselector
 {
 enum TrueGap : int {
@@ -50,6 +44,12 @@ enum TrueGap : int {
   BadDoubleGap = 5   // unknows status of double gap check with changed thresholds
 };
 } // namespace o2::aod::sgselector
+
+template <typename BC>
+struct SelectionResult {
+  int value = o2::aod::sgselector::NoUpc;
+  std::shared_ptr<BC> bc; // Pointer to the BC object
+};
 
 class SGSelector
 {
@@ -75,12 +75,6 @@ class SGSelector
       return result;
     }
     auto newbc = oldbc;
-    auto newdgabc = oldbc;
-    auto newdgcbc = oldbc;
-    float tempampa = 0;
-    float tempampc = 0;
-    float ampc = 0;
-    float ampa = 0;
     bool gA = true, gC = true;
     for (auto const& bc : bcRange) {
       if (!udhelpers::cleanFITA(bc, diffCuts.maxFITtime(), diffCuts.FITAmpLimits())) {
@@ -104,6 +98,11 @@ class SGSelector
       return result;
     }
 
+    // EK: how these vectors of amplitudes are used?
+    // PWGJE callers use these optional outputs to collect FIT amplitudes.
+    // These amplitude vectors have no bc references, moreover
+    // vector indices are not aligned across detectors
+    // TODO: find better way to store neighbouring activity
     if (amplitudesFV0 && amplitudesFT0A && amplitudesFDDA && gA) {
       for (auto const& bc : bcRange) {
         if (bc.has_foundFV0()) {
@@ -129,27 +128,38 @@ class SGSelector
       }
     }
 
-    if (gA && gC) { // loop once again for so-called DG events to get the most active FT0 BC
-      for (auto const& bc : bcRange) {
-        if (bc.has_foundFT0()) {
-          tempampa = udhelpers::FT0AmplitudeA(bc.foundFT0());
-          tempampc = udhelpers::FT0AmplitudeC(bc.foundFT0());
-          if (tempampa > ampa) {
-            ampa = tempampa;
-            newdgabc = bc;
-          }
-          if (tempampc > ampc) {
-            ampc = tempampc;
-            newdgcbc = bc;
-          }
-        }
-      }
-      if (newdgabc != newdgcbc) {
-        if (ampc / diffCuts.FITAmpLimits()[2] > ampa / diffCuts.FITAmpLimits()[1])
-          newdgabc = newdgcbc;
-      }
-      newbc = newdgabc;
-    }
+    // EK: Why DG event should correspond to the most active FT0 BC?
+    // EK: FT0 activity mainly comes from random EM pileup
+    // EK: So this search for most active FT0 BC doesn't make sense
+    // EK: Temporarily disabling BC reassignment
+    // auto newdgabc = oldbc;
+    // auto newdgcbc = oldbc;
+    // float tempampa = 0;
+    // float tempampc = 0;
+    // float ampc = 0;
+    // float ampa = 0;
+    // if (gA && gC) { // loop once again for so-called DG events to get the most active FT0 BC
+    //   for (auto const& bc : bcRange) {
+    //     if (bc.has_foundFT0()) {
+    //       tempampa = udhelpers::FT0AmplitudeA(bc.foundFT0());
+    //       tempampc = udhelpers::FT0AmplitudeC(bc.foundFT0());
+    //       if (tempampa > ampa) {
+    //         ampa = tempampa;
+    //         newdgabc = bc;
+    //       }
+    //       if (tempampc > ampc) {
+    //         ampc = tempampc;
+    //         newdgcbc = bc;
+    //       }
+    //     }
+    //   }
+    //   if (newdgabc != newdgcbc) {
+    //     if (ampc / diffCuts.FITAmpLimits()[2] > ampa / diffCuts.FITAmpLimits()[1])
+    //       newdgabc = newdgcbc;
+    //   }
+    //   newbc = newdgabc;
+    // }
+
     // LOGF(info, "Old BC: %i, New BC: %i",oldbc.globalBC(), newbc.globalBC());
     result.bc = std::make_shared<BC>(newbc);
     // result.value = gA && gC ? 2 : (gA ? 0 : 1);

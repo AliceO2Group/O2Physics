@@ -157,7 +157,7 @@ struct FemtoTripletTrackTrackTrack {
         LOG(fatal) << "processMixedEventWithTagging is enabled, but no femto-collision-tagger device "
                    << "(with processTripletTrackTrackTrack enabled) tagging this device (" << ownDevice.name << ") was found in this workflow.";
       }
-      confTaggingTriplet.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << bit;
+      confTaggingTriplet.internalTagMask.value = static_cast<datatypes::CollisionTagType>(1) << static_cast<unsigned>(bit);
       LOG(info) << "Collision tagger bit for " << ownDevice.name << ": " << bit;
     }
 

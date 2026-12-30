@@ -49,7 +49,7 @@ inline constexpr auto IsDCAInvalid = [](float value) constexpr -> bool {
 };
 
 inline constexpr auto IsStdDevValid = [](float value) constexpr -> bool {
-  return value < 0.f;
+  return value >= 0.f;
 };
 
 inline constexpr auto IsProcCodeInvalid = [](int procCode) constexpr -> bool {
@@ -63,6 +63,29 @@ inline constexpr auto CheckCalibrationTypeInvalid = [](int type) constexpr -> bo
 inline constexpr auto GetNumDegreesOfFreedom = [](int Ntrk) constexpr -> int {
   return 2 * Ntrk - 3;
 };
+
+template <typename TVarManager>
+inline constexpr bool IsValidMCEventCutVariable(int var)
+{
+  // Check for the following variables as possible MC event variables to
+  // avoid confusion with regular vars in MC event cuts
+  switch (var) {
+    case TVarManager::kMCVtxX:
+    case TVarManager::kMCVtxY:
+    case TVarManager::kMCVtxZ:
+    case TVarManager::kMCEventTime:
+    case TVarManager::kMCEventWeight:
+    case TVarManager::kMCEventImpParam:
+    case TVarManager::kMultMCNParticlesEta05:
+    case TVarManager::kMultMCNParticlesEta08:
+    case TVarManager::kMultMCNParticlesEta10:
+    case TVarManager::kMultMCGlobalParticles:
+      return true;
+
+    default:
+      return false;
+  }
+}
 
 // Shared histogram class names
 namespace histograms
@@ -121,7 +144,6 @@ inline constexpr const char* DummyEnabled = "processDummy is enabled, task will 
 namespace defaults
 {
 // Event selection defaults
-inline constexpr int EventTagStartBit = 56;
 inline constexpr float MaxAbsVertexZCm = 10.f;
 inline constexpr const char* DefaultRCTLabel = "CBT";
 

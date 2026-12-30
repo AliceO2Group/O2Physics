@@ -139,6 +139,7 @@ struct Chargedkstaranalysis {
 
   Configurable<bool> cfgTruthUseInelGt0{"cfgTruthUseInelGt0", true, "Truth denominator: require INEL>0"};
   Configurable<bool> cfgTruthIncludeZvtx{"cfgTruthIncludeZvtx", true, "Truth denominator: also require |vtxz|<cfgEvtZvtx"};
+  Configurable<int> cfgRndSeed{"cfgRndSeed", 0, "Seed for the random axis and rotations (0 = unique seed per job)"};
 
   using EventCandidates = soa::Join<aod::Collisions, aod::EvSels, aod::FT0Mults, aod::FV0Mults, aod::TPCMults, aod::CentFV0As, aod::CentFT0Ms, aod::CentFT0Cs, aod::CentFT0As, aod::Mults>;
   //  using EventCandidates = soa::Join<aod::Collisions, aod::EvSels, aod::FT0Mults, aod::FV0Mults, aod::TPCMults, aod::Mults>;
@@ -330,6 +331,7 @@ struct Chargedkstaranalysis {
   ROOT::Math::PxPyPzEVector beam1{0.0, 0.0, 0.0, 0.0};
   ROOT::Math::PxPyPzEVector beam2{0.0, 0.0, 0.0, 0.0};
   double fMaxPosPV = 1e-2;
+  TRandom3 rndGen; // random axis and rotation angles
   void init(o2::framework::InitContext&)
   {
     centrality = -999;
@@ -356,6 +358,7 @@ struct Chargedkstaranalysis {
     colCuts.setApplyBBT0C(eventCutCfgs.confEvtBBT0C);
 
     rctCut.rctChecker.init(rctCut.cfgEvtRCTFlagCheckerLabel, rctCut.cfgEvtRCTFlagCheckerZDCCheck, rctCut.cfgEvtRCTFlagCheckerLimitAcceptAsBad);
+    rndGen.SetSeed(cfgRndSeed);
 
     AxisSpec centAxis = {axisCfgs.cfgBinsCent, "T0M (%)"};
     AxisSpec vtxzAxis = {axisCfgs.cfgBinsVtxZ, "Z Vertex (cm)"};
@@ -936,11 +939,18 @@ struct Chargedkstaranalysis {
       }
     }
   }
+  // isotropic random axis: cos(theta) uniform in [-1, 1]
+  ROOT::Math::XYZVector getRandom3DAxis()
+  {
+    const double cosTheta = rndGen.Uniform(-1., 1.);
+    const double sinTheta = std::sqrt(1. - cosTheta * cosTheta);
+    const double phi = rndGen.Uniform(0., o2::constants::math::TwoPI);
+    return {sinTheta * std::cos(phi), sinTheta * std::sin(phi), cosTheta};
+  }
+
   template <typename T>
   void fillInvMass(const T& mother, float multiplicity, const T& daughter1, const T& daughter2, bool isMix)
   {
-    auto* rn = new TRandom();
-    rn->SetSeed(0);
     // Variable declarations
     ROOT::Math::PxPyPzMVector fourVecDauCM, daughterRot, motherRot, daughterRotCM;
     ROOT::Math::XYZVectorF beam1CM, beam2CM, zAxisCS, yAxisCS, xAxisCS;
@@ -994,7 +1004,7 @@ struct Chargedkstaranalysis {
         }
         if (doRotation) {
           for (int i = 0; i < helicityCfgs.cRotations; i++) {
-            theta2 = rn->Uniform(o2::constants::math::PI - o2::constants::math::PI / helicityCfgs.rotationalCut, o2::constants::math::PI + o2::constants::math::PI / helicityCfgs.rotationalCut);
+            theta2 = rndGen.Uniform(o2::constants::math::PI - o2::constants::math::PI / helicityCfgs.rotationalCut, o2::constants::math::PI + o2::constants::math::PI / helicityCfgs.rotationalCut);
             if (helicityCfgs.cCosWithKShot) {
               daughterRot = ROOT::Math::PxPyPzMVector(daughter2.Px() * std::cos(theta2) - daughter2.Py() * std::sin(theta2), daughter2.Px() * std::sin(theta2) + daughter2.Py() * std::cos(theta2), daughter2.Pz(), daughter2.M());
 
@@ -1027,7 +1037,7 @@ struct Chargedkstaranalysis {
         }
         if (doRotation) {
           for (int i = 0; i < helicityCfgs.cRotations; i++) {
-            theta2 = rn->Uniform(o2::constants::math::PI - o2::constants::math::PI / helicityCfgs.rotationalCut, o2::constants::math::PI + o2::constants::math::PI / helicityCfgs.rotationalCut);
+            theta2 = rndGen.Uniform(o2::constants::math::PI - o2::constants::math::PI / helicityCfgs.rotationalCut, o2::constants::math::PI + o2::constants::math::PI / helicityCfgs.rotationalCut);
 
             if (helicityCfgs.cCosWithKShot) {
               daughterRot = ROOT::Math::PxPyPzMVector(daughter2.Px() * std::cos(theta2) - daughter2.Py() * std::sin(theta2), daughter2.Px() * std::sin(theta2) + daughter2.Py() * std::cos(theta2), daughter2.Pz(), daughter2.M());
@@ -1061,7 +1071,7 @@ struct Chargedkstaranalysis {
         }
         if (doRotation) {
           for (int i = 0; i < helicityCfgs.cRotations; i++) {
-            theta2 = rn->Uniform(o2::constants::math::PI - o2::constants::math::PI / helicityCfgs.rotationalCut, o2::constants::math::PI + o2::constants::math::PI / helicityCfgs.rotationalCut);
+            theta2 = rndGen.Uniform(o2::constants::math::PI - o2::constants::math::PI / helicityCfgs.rotationalCut, o2::constants::math::PI + o2::constants::math::PI / helicityCfgs.rotationalCut);
 
             if (helicityCfgs.cCosWithKShot) {
               daughterRot = ROOT::Math::PxPyPzMVector(daughter2.Px() * std::cos(theta2) - daughter2.Py() * std::sin(theta2), daughter2.Px() * std::sin(theta2) + daughter2.Py() * std::cos(theta2), daughter2.Pz(), daughter2.M());
@@ -1096,7 +1106,7 @@ struct Chargedkstaranalysis {
         }
         if (doRotation) {
           for (int i = 0; i < helicityCfgs.cRotations; i++) {
-            theta2 = rn->Uniform(o2::constants::math::PI - o2::constants::math::PI / helicityCfgs.rotationalCut, o2::constants::math::PI + o2::constants::math::PI / helicityCfgs.rotationalCut);
+            theta2 = rndGen.Uniform(o2::constants::math::PI - o2::constants::math::PI / helicityCfgs.rotationalCut, o2::constants::math::PI + o2::constants::math::PI / helicityCfgs.rotationalCut);
 
             if (helicityCfgs.cCosWithKShot) {
               daughterRot = ROOT::Math::PxPyPzMVector(daughter2.Px() * std::cos(theta2) - daughter2.Py() * std::sin(theta2), daughter2.Px() * std::sin(theta2) + daughter2.Py() * std::cos(theta2), daughter2.Pz(), daughter2.M());
@@ -1115,10 +1125,7 @@ struct Chargedkstaranalysis {
         }
       }
     } else if (helicityCfgs.activateRandomFrame) {
-      auto phiRandom = gRandom->Uniform(0.f, constants::math::TwoPI);
-      auto thetaRandom = gRandom->Uniform(0.f, constants::math::PI);
-
-      randomVec = ROOT::Math::XYZVector(std::sin(thetaRandom) * std::cos(phiRandom), std::sin(thetaRandom) * std::sin(phiRandom), std::cos(thetaRandom));
+      randomVec = getRandom3DAxis();
       auto cosThetaStarRandom = randomVec.Dot(fourVecDauCM.Vect()) / std::sqrt(fourVecDauCM.Vect().Mag2());
       if (!isMix) {
         if (std::abs(mother.Rapidity()) < helicityCfgs.rapidityMotherData) {
@@ -1126,10 +1133,8 @@ struct Chargedkstaranalysis {
         }
         if (doRotation) {
           for (int i = 0; i < helicityCfgs.cRotations; i++) {
-            auto phiRandomRot = gRandom->Uniform(0.f, constants::math::TwoPI);
-            auto thetaRandomRot = gRandom->Uniform(0.f, constants::math::PI);
-            randomVecRot = ROOT::Math::XYZVector(std::sin(thetaRandomRot) * std::cos(phiRandomRot), std::sin(thetaRandomRot) * std::sin(phiRandomRot), std::cos(thetaRandomRot));
-            theta2 = rn->Uniform(o2::constants::math::PI - o2::constants::math::PI / helicityCfgs.rotationalCut, o2::constants::math::PI + o2::constants::math::PI / helicityCfgs.rotationalCut);
+            randomVecRot = getRandom3DAxis();
+            theta2 = rndGen.Uniform(o2::constants::math::PI - o2::constants::math::PI / helicityCfgs.rotationalCut, o2::constants::math::PI + o2::constants::math::PI / helicityCfgs.rotationalCut);
 
             if (helicityCfgs.cCosWithKShot) {
               daughterRot = ROOT::Math::PxPyPzMVector(daughter2.Px() * std::cos(theta2) - daughter2.Py() * std::sin(theta2), daughter2.Px() * std::sin(theta2) + daughter2.Py() * std::cos(theta2), daughter2.Pz(), daughter2.M());
@@ -1571,7 +1576,6 @@ struct Chargedkstaranalysis {
         continue;
       }
       LorentzVectorSetXYZM lResoSecondary, lDecayDaughter_bach, lResoKstar, lDaughterRot;
-      lResoKstar = LorentzVectorSetXYZM(part.px(), part.py(), part.pz(), MassKPlusStar892);
 
       const int pionWanted = (part.pdgCode() > 0) ? +kPiPlus : -kPiPlus;
       bool hasRightPion = false;
@@ -1626,6 +1630,11 @@ struct Chargedkstaranalysis {
       }
 
       if (!(hasRightPion && hasK0sToPipi)) {
+        continue;
+      }
+      // true K*± four-momentum and rapidity from the daughters
+      lResoKstar = lResoSecondary + lDecayDaughter_bach;
+      if (std::abs(lResoKstar.Rapidity()) > kstarCutCfgs.cKstarMaxRap) {
         continue;
       }
 
@@ -1683,7 +1692,6 @@ struct Chargedkstaranalysis {
       }
       histos.fill(HIST("Correction/sigLoss_den_pri"), part.pt(), lCentrality);
       LorentzVectorSetXYZM lResoSecondary, lDecayDaughter_bach, lResoKstar, lDaughterRot;
-      lResoKstar = LorentzVectorSetXYZM(part.px(), part.py(), part.pz(), MassKPlusStar892);
       const int pionWanted = (part.pdgCode() > 0) ? +kPiPlus : -kPiPlus;
       bool hasRightPion = false;
       bool hasK0sToPipi = false;
@@ -1737,6 +1745,11 @@ struct Chargedkstaranalysis {
       }
 
       if (!(hasRightPion && hasK0sToPipi)) {
+        continue;
+      }
+      // true K*± four-momentum and rapidity from the daughters
+      lResoKstar = lResoSecondary + lDecayDaughter_bach;
+      if (std::abs(lResoKstar.Rapidity()) > kstarCutCfgs.cKstarMaxRap) {
         continue;
       }
       if (helicityCfgs.cCosWithKShot) {

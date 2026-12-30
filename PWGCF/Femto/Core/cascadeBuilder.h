@@ -168,9 +168,9 @@ enum CascadeSels {
   kCascadeSelsMax
 };
 
-constexpr char XiSelHistName[] = "hXiSelection";
-constexpr char OmegaSelHistName[] = "hOmegaSelection";
-constexpr char CascadeSelsName[] = "Cascade Selection Object";
+inline constexpr char XiSelHistName[] = "hXiSelection";
+inline constexpr char OmegaSelHistName[] = "hOmegaSelection";
+inline constexpr char CascadeSelsName[] = "Cascade Selection Object";
 const std::unordered_map<CascadeSels, std::string> cascadeSelectionNames = {
   {kCascadeCpaMin, "Cascade CPA Min"},
   {kCascadePaMax, "Cascade PA Max"},
@@ -215,8 +215,8 @@ enum CascadeFilters {
   kCascadeFiltersMax
 };
 
-constexpr char XiFilterHistName[] = "hXiFilters";
-constexpr char OmegaFilterHistName[] = "hOmegaFilters";
+inline constexpr char XiFilterHistName[] = "hXiFilters";
+inline constexpr char OmegaFilterHistName[] = "hOmegaFilters";
 const std::unordered_map<CascadeFilters, std::string> cascadeFilterNames = {
   {kPtMin, "ptMin"},
   {kPtMax, "ptMax"},

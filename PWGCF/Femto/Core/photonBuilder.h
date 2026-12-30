@@ -106,7 +106,7 @@ struct ConfPhotonSelection : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<datatypes::PhotonMaskType> mask{"mask", 0, "Bitmask for photon selection"};
 };
 
-constexpr const char PrefixPhotonSelection1[] = "PhotonSelection1";
+inline constexpr const char PrefixPhotonSelection1[] = "PhotonSelection1";
 using ConfPhotonSelection1 = ConfPhotonSelection<PrefixPhotonSelection1>;
 
 /// The different selections for photons (PCM)
@@ -128,8 +128,8 @@ enum PhotonSels {
   kPhotonSelsMax
 };
 
-constexpr char PhotonSelHistName[] = "hPhotonSelection";
-constexpr char PhotonSelsName[] = "Photon selection object";
+inline constexpr char PhotonSelHistName[] = "hPhotonSelection";
+inline constexpr char PhotonSelsName[] = "Photon selection object";
 const std::unordered_map<PhotonSels, std::string> photonSelectionNames = {
   {kCosPaMin, "Min. CPA (cosine pointing angle)"},
   {kDcaToPvXYAbsMax, "Max. |DCAxy| to PV"},
@@ -159,7 +159,7 @@ enum PhotonFilters {
   kPhotonFiltersMax
 };
 
-constexpr char PhotonFilterHistName[] = "hPhotonFilters";
+inline constexpr char PhotonFilterHistName[] = "hPhotonFilters";
 const std::unordered_map<PhotonFilters, std::string> photonFilterNames = {
   {kPtMin, "ptMin"},
   {kPtMax, "ptMax"},

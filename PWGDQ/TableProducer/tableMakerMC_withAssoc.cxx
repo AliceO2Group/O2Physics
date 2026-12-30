@@ -42,6 +42,8 @@
 
 #include <CCDB/BasicCCDBManager.h>
 #include <CCDB/CcdbApi.h>
+#include <CommonConstants/LHCConstants.h>
+#include <DataFormatsITSMFT/DPLAlpideParam.h>
 #include <DataFormatsParameters/GRPMagField.h>
 #include <DataFormatsParameters/GRPObject.h>
 #include <DetectorsBase/GeometryManager.h>
@@ -66,12 +68,15 @@
 #include <RtypesCore.h>
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <map>
 #include <memory>
 #include <string>
+#include <tuple>
+#include <type_traits>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -259,6 +264,11 @@ struct TableMakerMC {
     Configurable<std::vector<std::string>> fModelPathsCCDB{"fModelPathsCCDB", std::vector<std::string>{"Users/m/mcoquet/MLTest"}, "Paths of models on CCDB"};
     Configurable<std::vector<std::string>> fInputFeatures{"cfgInputFeatures", std::vector<std::string>{"chi2MCHMFT"}, "Names of ML model input features"};
     Configurable<std::vector<std::string>> fModelNames{"cfgModelNames", std::vector<std::string>{"model.onnx"}, "ONNX file names for each pT bin (if not from CCDB full path)"};
+    Configurable<float> fTPCShortPast{"cfgTPCShortPast", 8.0f, "Time in short past to look for occupancy (micro-seconds)"};
+    Configurable<float> fTPCShortFuture{"cfgTPCShortFuture", 8.0f, "Time in short future to look for occupancy (micro-seconds)"};
+    Configurable<float> fTPCLongPast{"cfgTPCLongPast", 100.0f, "Time in long past to look for occupancy (micro-seconds)"};
+    Configurable<float> fTPCLongFuture{"cfgTPCLongFuture", 100.0f, "Time in long future to look for occupancy (micro-seconds)"};
+    Configurable<bool> fExcludeShort{"cfgTPCExcludeShort", true, "Exclude short term from long term occupancy"};
   } fConfigVariousOptions;
 
   Service<o2::ccdb::BasicCCDBManager> fCCDB{};
@@ -297,35 +307,11 @@ struct TableMakerMC {
   // RCT flag checker
   RCTFlagsChecker rctChecker{"CBT"};
 
+  VarManager::OccupancyEstimators fOccup;
+  std::map<int32_t, uint64_t> fMCITSROFTags;
+
   // variables to store quantities needed for tagging collision merging candidates
-  struct {
-    std::map<int32_t, float> bimodalityCoeffDCAz;               // Bimodality coefficient of the DCAz distribution of tracks associated to a collision
-    std::map<int32_t, float> bimodalityCoeffDCAzBinned;         // Bimodality coefficient of the DCAz distribution of tracks associated to a collision, binned
-    std::map<int32_t, float> bimodalityCoeffDCAzBinnedTrimmed1; // Bimodality coefficient of the DCAz distribution of tracks associated to a collision, binned and trimmed 1
-    std::map<int32_t, float> bimodalityCoeffDCAzBinnedTrimmed2; // Bimodality coefficient of the DCAz distribution of tracks associated to a collision, binned and trimmed 2
-    std::map<int32_t, float> bimodalityCoeffDCAzBinnedTrimmed3; // Bimodality coefficient of the DCAz distribution of tracks associated to a collision, binned and trimmed 3
-    std::map<int32_t, float> meanDCAz;
-    std::map<int32_t, float> meanDCAzBinnedTrimmed1;
-    std::map<int32_t, float> meanDCAzBinnedTrimmed2;
-    std::map<int32_t, float> meanDCAzBinnedTrimmed3;
-    std::map<int32_t, float> rmsDCAz;
-    std::map<int32_t, float> rmsDCAzBinnedTrimmed1;
-    std::map<int32_t, float> rmsDCAzBinnedTrimmed2;
-    std::map<int32_t, float> rmsDCAzBinnedTrimmed3;
-    std::map<int32_t, float> skewnessDCAz;
-    std::map<int32_t, float> kurtosisDCAz;
-    std::map<int32_t, float> fraction100umDCAz; // fraction of tracks with |DCAz|>100um
-    std::map<int32_t, float> fraction200umDCAz; // fraction of tracks with |DCAz|>200um
-    std::map<int32_t, float> fraction500umDCAz; // fraction of tracks with |DCAz|>500um
-    std::map<int32_t, float> fraction1mmDCAz;   // fraction of tracks with |DCAz|>1mm
-    std::map<int32_t, float> fraction2mmDCAz;   // fraction of tracks with |DCAz|>2mm
-    std::map<int32_t, float> fraction5mmDCAz;   // fraction of tracks with |DCAz|>5mm
-    std::map<int32_t, float> fraction10mmDCAz;  // fraction of tracks with |DCAz|>10mm
-    std::map<int32_t, int> nPeaksDCAz;          // number of peaks in the DCAz distribution of tracks associated to a collision
-    std::map<int32_t, int> nPeaksDCAzTrimmed1;  // number of peaks in the binned DCAz distribution (trimmed 1)
-    std::map<int32_t, int> nPeaksDCAzTrimmed2;  // number of peaks in the binned DCAz distribution (trimmed 2)
-    std::map<int32_t, int> nPeaksDCAzTrimmed3;  // number of peaks in the binned DCAz distribution (trimmed 3)
-  } fCollMergingTag;
+  VarManager::CollisionMergingTag fCollMergingTag;
 
   void init(o2::framework::InitContext& context)
   {
@@ -465,7 +451,7 @@ struct TableMakerMC {
       matchingMlResponse.init();
     }
 
-    if (fConfigRCT.fConfigUseRCT.value) {
+    if (fConfigRCT.fConfigUseRCT.value || VarManager::GetUsedVar(VarManager::kIsRCTSelected)) {
       rctChecker.init(fConfigRCT.fConfigRCTLabel, fConfigRCT.fCheckZDC.value);
     }
   }
@@ -526,7 +512,30 @@ struct TableMakerMC {
   Preslice<aod::FwdTrackAssoc> fwdtrackIndicesPerCollision = aod::track_association::collisionId;
   Preslice<aod::MFTTrackAssoc> mfttrackIndicesPerCollision = aod::track_association::collisionId;
 
-  Preslice<MyBarrelTracksWithCov> presliceBarrelTracksWithCov = aod::track_association::collisionId;
+  Preslice<MyBarrelTracksWithCov> presliceBarrelTracksWithCov = aod::track::collisionId;
+  Partition<MyBarrelTracksWithCov> tracksPosWithCov = ((aod::track::flags & static_cast<uint32_t>(o2::aod::track::PVContributor)) == static_cast<uint32_t>(o2::aod::track::PVContributor)) && (aod::track::tgl > 0.05f);
+  Partition<MyBarrelTracksWithCov> tracksNegWithCov = ((aod::track::flags & static_cast<uint32_t>(o2::aod::track::PVContributor)) == static_cast<uint32_t>(o2::aod::track::PVContributor)) && (aod::track::tgl < -0.05f);
+
+  template <typename TBCs>
+  void computeMCITSROFTags(MyEventsMcWithMults const& mcCollisions, TBCs const& bcs)
+  {
+    fMCITSROFTags.clear();
+    if (bcs.size() == 0) {
+      return;
+    }
+    std::vector<VarManager::EstimatorCollision> input;
+    input.reserve(mcCollisions.size());
+    for (const auto& mcCollision : mcCollisions) {
+      const auto bcIndex = mcCollision.bcId() - static_cast<int64_t>(bcs.offset());
+      if (bcIndex >= 0 && bcIndex < bcs.size()) {
+        const auto bc = bcs.rawIteratorAt(bcIndex);
+        // Hadronic classification is unavailable at generator level.
+        input.push_back({static_cast<int32_t>(mcCollision.globalIndex()), static_cast<int64_t>(bc.globalBC()), mcCollision.posZ(), false});
+      }
+    }
+    VarManager::ComputeITSROFTags(input, static_cast<int64_t>(bcs.begin().globalBC()),
+                                  static_cast<int64_t>(bcs.iteratorAt(bcs.size() - 1).globalBC()), fMCITSROFTags);
+  }
 
   template <typename TBCs>
   void skimMCCollisions(MyEventsMcWithMults const& mcCollisions, TBCs const& bcs)
@@ -551,10 +560,13 @@ struct TableMakerMC {
         eventMCBC(0, 0, false); // Preserve row alignment for a missing BC reference.
       }
       // Create the skimmed table entry for this collision
+      const auto tagIt = fMCITSROFTags.find(mcCollision.globalIndex());
+      const uint64_t tag = tagIt != fMCITSROFTags.end() ? tagIt->second : uint64_t{0};
       eventMC(mcCollision.generatorsID(), mcCollision.posX(), mcCollision.posY(), mcCollision.posZ(),
               mcCollision.t(), mcCollision.weight(), mcCollision.impactParameter(), mcCollision.bestCollisionCentFT0C(),
-              mcCollision.multMCNParticlesEta05(), mcCollision.multMCNParticlesEta08(), mcCollision.multMCNParticlesEta10());
+              mcCollision.multMCNParticlesEta05(), mcCollision.multMCNParticlesEta08(), mcCollision.multMCNParticlesEta10(), tag);
     }
+    fMCITSROFTags.clear();
   }
 
   void skimMCParticles(aod::McParticles const& mcTracks, MyEventsMcWithMults const&)
@@ -646,72 +658,6 @@ struct TableMakerMC {
     } // end loop over mc stack
   }
 
-  template <typename TEvents, typename TTracks>
-  void computeCollMergingTag(TEvents const& collisions, TTracks const& tracks, Preslice<TTracks>& preslice)
-  {
-    // this function uses the standard track - collision association to compute several quantities which could be related to collision merging
-    // clear the maps for this time frame
-    fCollMergingTag.bimodalityCoeffDCAz.clear();
-    fCollMergingTag.bimodalityCoeffDCAzBinned.clear();
-    fCollMergingTag.bimodalityCoeffDCAzBinnedTrimmed1.clear();
-    fCollMergingTag.bimodalityCoeffDCAzBinnedTrimmed2.clear();
-    fCollMergingTag.bimodalityCoeffDCAzBinnedTrimmed3.clear();
-    fCollMergingTag.meanDCAz.clear();
-    fCollMergingTag.meanDCAzBinnedTrimmed1.clear();
-    fCollMergingTag.meanDCAzBinnedTrimmed2.clear();
-    fCollMergingTag.meanDCAzBinnedTrimmed3.clear();
-    fCollMergingTag.rmsDCAz.clear();
-    fCollMergingTag.rmsDCAzBinnedTrimmed1.clear();
-    fCollMergingTag.rmsDCAzBinnedTrimmed2.clear();
-    fCollMergingTag.rmsDCAzBinnedTrimmed3.clear();
-    fCollMergingTag.skewnessDCAz.clear();
-    fCollMergingTag.kurtosisDCAz.clear();
-    fCollMergingTag.fraction100umDCAz.clear();
-    fCollMergingTag.fraction200umDCAz.clear();
-    fCollMergingTag.fraction500umDCAz.clear();
-    fCollMergingTag.fraction1mmDCAz.clear();
-    fCollMergingTag.fraction2mmDCAz.clear();
-    fCollMergingTag.fraction5mmDCAz.clear();
-    fCollMergingTag.fraction10mmDCAz.clear();
-    fCollMergingTag.nPeaksDCAz.clear();
-    fCollMergingTag.nPeaksDCAzTrimmed1.clear();
-    fCollMergingTag.nPeaksDCAzTrimmed2.clear();
-    fCollMergingTag.nPeaksDCAzTrimmed3.clear();
-
-    for (const auto& collision : collisions) {
-      // make a slice for this collision and compute the DCAz based event quantities
-      auto thisCollTracks = tracks.sliceBy(preslice, collision.globalIndex());
-      VarManager::FillEventTracks(thisCollTracks); // fill the VarManager arrays with the information of the tracks associated to this collision, needed for the cuts and histograms
-      // add the computed variables to the maps with the collision index as key
-      fCollMergingTag.bimodalityCoeffDCAz[collision.globalIndex()] = VarManager::fgValues[VarManager::kDCAzBimodalityCoefficient];
-      fCollMergingTag.bimodalityCoeffDCAzBinned[collision.globalIndex()] = VarManager::fgValues[VarManager::kDCAzBimodalityCoefficientBinned];
-      fCollMergingTag.bimodalityCoeffDCAzBinnedTrimmed1[collision.globalIndex()] = VarManager::fgValues[VarManager::kDCAzBimodalityCoefficientBinnedTrimmed1];
-      fCollMergingTag.bimodalityCoeffDCAzBinnedTrimmed2[collision.globalIndex()] = VarManager::fgValues[VarManager::kDCAzBimodalityCoefficientBinnedTrimmed2];
-      fCollMergingTag.bimodalityCoeffDCAzBinnedTrimmed3[collision.globalIndex()] = VarManager::fgValues[VarManager::kDCAzBimodalityCoefficientBinnedTrimmed3];
-      fCollMergingTag.meanDCAz[collision.globalIndex()] = VarManager::fgValues[VarManager::kDCAzMean];
-      fCollMergingTag.meanDCAzBinnedTrimmed1[collision.globalIndex()] = VarManager::fgValues[VarManager::kDCAzMeanBinnedTrimmed1];
-      fCollMergingTag.meanDCAzBinnedTrimmed2[collision.globalIndex()] = VarManager::fgValues[VarManager::kDCAzMeanBinnedTrimmed2];
-      fCollMergingTag.meanDCAzBinnedTrimmed3[collision.globalIndex()] = VarManager::fgValues[VarManager::kDCAzMeanBinnedTrimmed3];
-      fCollMergingTag.rmsDCAz[collision.globalIndex()] = VarManager::fgValues[VarManager::kDCAzRMS];
-      fCollMergingTag.rmsDCAzBinnedTrimmed1[collision.globalIndex()] = VarManager::fgValues[VarManager::kDCAzRMSBinnedTrimmed1];
-      fCollMergingTag.rmsDCAzBinnedTrimmed2[collision.globalIndex()] = VarManager::fgValues[VarManager::kDCAzRMSBinnedTrimmed2];
-      fCollMergingTag.rmsDCAzBinnedTrimmed3[collision.globalIndex()] = VarManager::fgValues[VarManager::kDCAzRMSBinnedTrimmed3];
-      fCollMergingTag.skewnessDCAz[collision.globalIndex()] = VarManager::fgValues[VarManager::kDCAzSkewness];
-      fCollMergingTag.kurtosisDCAz[collision.globalIndex()] = VarManager::fgValues[VarManager::kDCAzKurtosis];
-      fCollMergingTag.fraction100umDCAz[collision.globalIndex()] = VarManager::fgValues[VarManager::kDCAzFracAbove100um];
-      fCollMergingTag.fraction200umDCAz[collision.globalIndex()] = VarManager::fgValues[VarManager::kDCAzFracAbove200um];
-      fCollMergingTag.fraction500umDCAz[collision.globalIndex()] = VarManager::fgValues[VarManager::kDCAzFracAbove500um];
-      fCollMergingTag.fraction1mmDCAz[collision.globalIndex()] = VarManager::fgValues[VarManager::kDCAzFracAbove1mm];
-      fCollMergingTag.fraction2mmDCAz[collision.globalIndex()] = VarManager::fgValues[VarManager::kDCAzFracAbove2mm];
-      fCollMergingTag.fraction5mmDCAz[collision.globalIndex()] = VarManager::fgValues[VarManager::kDCAzFracAbove5mm];
-      fCollMergingTag.fraction10mmDCAz[collision.globalIndex()] = VarManager::fgValues[VarManager::kDCAzFracAbove10mm];
-      fCollMergingTag.nPeaksDCAz[collision.globalIndex()] = static_cast<int>(VarManager::fgValues[VarManager::kDCAzNPeaks]);
-      fCollMergingTag.nPeaksDCAzTrimmed1[collision.globalIndex()] = static_cast<int>(VarManager::fgValues[VarManager::kDCAzNPeaksTrimmed1]);
-      fCollMergingTag.nPeaksDCAzTrimmed2[collision.globalIndex()] = static_cast<int>(VarManager::fgValues[VarManager::kDCAzNPeaksTrimmed2]);
-      fCollMergingTag.nPeaksDCAzTrimmed3[collision.globalIndex()] = static_cast<int>(VarManager::fgValues[VarManager::kDCAzNPeaksTrimmed3]);
-    }
-  }
-
   template <uint32_t TEventFillMap, typename TEvents, typename TBCs,
             typename TFt0s, typename TFv0as, typename TFdds>
   void skimCollisions(TEvents const& collisions, TBCs const& bcs,
@@ -736,6 +682,7 @@ struct TableMakerMC {
     float centFT0A = -1.0;
     float centFT0M = -1.0;
 
+    const bool evaluateRCT = fConfigRCT.fConfigUseRCT.value || VarManager::GetUsedVar(VarManager::kIsRCTSelected);
     // Loop over collisions
     for (const auto& collision : collisions) {
 
@@ -754,17 +701,26 @@ struct TableMakerMC {
       // if the BC found by event selection does not coincide with the collision.bc(), toggle the first bit
       auto bcEvSel = collision.template foundBC_as<TBCs>();
       if (bcEvSel.globalIndex() != bc.globalIndex()) {
-        tag |= (static_cast<uint64_t>(1) << 0);
+        tag |= (static_cast<uint64_t>(1) << VarManager::EventTagBits::kDifferentBCFound);
       }
       // Put the 8 first bits of the event filter in the last 8 bits of the tag
       if constexpr ((TEventFillMap & VarManager::ObjTypes::RapidityGapFilter) > 0) {
-        tag |= (collision.eventFilter() << 56);
+        tag |= (collision.eventFilter() << VarManager::EventTagBits::kUPCDoubleGap);
+      }
+      auto occIt = fOccup.oITSROFinTF.find(collision.globalIndex());
+      if (occIt != fOccup.oITSROFinTF.end()) {
+        tag |= occIt->second;
       }
 
       // Compute BC and event quantities and fill histograms
       VarManager::ResetValues(0, VarManager::kNEventWiseVariables);
       VarManager::FillBC(bc);
       VarManager::FillEvent<TEventFillMap>(collision); // extract event information and place it in the fValues array
+      bool rctSelected = false;
+      if (evaluateRCT) {
+        rctSelected = rctChecker(collision);
+        VarManager::fgValues[VarManager::kIsRCTSelected] = static_cast<float>(rctSelected);
+      }
       if (collision.has_mcCollision()) {
         auto mcCollision = collision.template mcCollision_as<MyEventsMcWithMults>();
         VarManager::FillEvent<gkEventMcFillMapWithCent>(mcCollision);
@@ -782,6 +738,28 @@ struct TableMakerMC {
           }
         }
       }
+      // Exceptionally fill the TPC occupancy quantities here
+      if constexpr ((TEventFillMap & VarManager::ObjTypes::CollisionMultExtra) > 0) {
+        VarManager::fgValues[VarManager::kNTPCcontribLongA] = fOccup.oContribLongA[collision.globalIndex()];
+        VarManager::fgValues[VarManager::kNTPCcontribLongC] = fOccup.oContribLongC[collision.globalIndex()];
+        VarManager::fgValues[VarManager::kNTPCmeanTimeLongA] = fOccup.oMeanTimeLongA[collision.globalIndex()];
+        VarManager::fgValues[VarManager::kNTPCmeanTimeLongC] = fOccup.oMeanTimeLongC[collision.globalIndex()];
+        VarManager::fgValues[VarManager::kNTPCmedianTimeLongA] = fOccup.oMedianTimeLongA[collision.globalIndex()];
+        VarManager::fgValues[VarManager::kNTPCmedianTimeLongC] = fOccup.oMedianTimeLongC[collision.globalIndex()];
+        VarManager::fgValues[VarManager::kNTPCcontribShortA] = fOccup.oContribShortA[collision.globalIndex()];
+        VarManager::fgValues[VarManager::kNTPCcontribShortC] = fOccup.oContribShortC[collision.globalIndex()];
+        VarManager::fgValues[VarManager::kNTPCmeanTimeShortA] = fOccup.oMeanTimeShortA[collision.globalIndex()];
+        VarManager::fgValues[VarManager::kNTPCmeanTimeShortC] = fOccup.oMeanTimeShortC[collision.globalIndex()];
+        VarManager::fgValues[VarManager::kNTPCmedianTimeShortA] = fOccup.oMedianTimeShortA[collision.globalIndex()];
+        VarManager::fgValues[VarManager::kNTPCmedianTimeShortC] = fOccup.oMedianTimeShortC[collision.globalIndex()];
+      }
+      VarManager::fgValues[VarManager::kTagHasCollisionInITSROF] = static_cast<float>((tag & (uint64_t{1} << VarManager::EventTagBits::kHasCollisionInITSROF)) != 0);
+      VarManager::fgValues[VarManager::kTagHasCollisionInPreviousITSROF] = static_cast<float>((tag & (uint64_t{1} << VarManager::EventTagBits::kHasCollisionInPreviousITSROF)) != 0);
+      VarManager::fgValues[VarManager::kTagHasCollisionInNextITSROF] = static_cast<float>((tag & (uint64_t{1} << VarManager::EventTagBits::kHasCollisionInNextITSROF)) != 0);
+      VarManager::fgValues[VarManager::kTagHasHadronicCollisionInITSROF] = static_cast<float>((tag & (uint64_t{1} << VarManager::EventTagBits::kHasHadronicCollisionInITSROF)) != 0);
+      VarManager::fgValues[VarManager::kTagHasHadronicCollisionInPreviousITSROF] = static_cast<float>((tag & (uint64_t{1} << VarManager::EventTagBits::kHasHadronicCollisionInPreviousITSROF)) != 0);
+      VarManager::fgValues[VarManager::kTagHasHadronicCollisionInNextITSROF] = static_cast<float>((tag & (uint64_t{1} << VarManager::EventTagBits::kHasHadronicCollisionInNextITSROF)) != 0);
+
       if (fDoDetailedQA) {
         fHistMan->FillHistClass("Event_BeforeCuts", dqtablemakermc_helpers::varValues());
       }
@@ -795,7 +773,7 @@ struct TableMakerMC {
       (dynamic_cast<TH2I*>(fStatsList->At(0)))->Fill(2.0, static_cast<float>(o2::aod::evsel::kNsel));
 
       // Apply the user specified event selection
-      if (!fEventCut->isSelected(dqtablemakermc_helpers::varValues()) || (fConfigRCT.fConfigUseRCT.value && !(rctChecker(collision)))) {
+      if (!fEventCut->isSelected(dqtablemakermc_helpers::varValues()) || (fConfigRCT.fConfigUseRCT.value && !rctSelected)) {
         continue;
       }
 
@@ -864,7 +842,12 @@ struct TableMakerMC {
                collision.multNTracksITSOnly(), collision.multNTracksTPCOnly(), collision.multNTracksITSTPC(),
                collision.multNTracksPVeta1(), collision.multNTracksPVetaHalf(), collision.trackOccupancyInTimeRange(), collision.ft0cOccupancyInTimeRange());
         multAll(collision.multAllTracksTPCOnly(), collision.multAllTracksITSTPC(),
-                0, 0, 0.0, 0.0, 0.0, 0.0, 0, 0, 0.0, 0.0, 0.0, 0.0);
+                fOccup.oContribLongA[collision.globalIndex()], fOccup.oContribLongC[collision.globalIndex()],
+                fOccup.oMeanTimeLongA[collision.globalIndex()], fOccup.oMeanTimeLongC[collision.globalIndex()],
+                fOccup.oMedianTimeLongA[collision.globalIndex()], fOccup.oMedianTimeLongC[collision.globalIndex()],
+                fOccup.oContribShortA[collision.globalIndex()], fOccup.oContribShortC[collision.globalIndex()],
+                fOccup.oMeanTimeShortA[collision.globalIndex()], fOccup.oMeanTimeShortC[collision.globalIndex()],
+                fOccup.oMedianTimeShortA[collision.globalIndex()], fOccup.oMedianTimeShortC[collision.globalIndex()]);
       }
 
       mergingTable(fCollMergingTag.bimodalityCoeffDCAz[collision.globalIndex()], fCollMergingTag.bimodalityCoeffDCAzBinned[collision.globalIndex()],
@@ -1369,13 +1352,8 @@ struct TableMakerMC {
     } // end loop over selected muons
   } // end skimMuons
 
-  template <uint32_t TEventFillMap, uint32_t TTrackFillMap, uint32_t TMuonFillMap, uint32_t TMFTFillMap, uint32_t TEventMcFillMap, typename TEvents, typename TBCs, typename TTracks,
-            typename TMuons, typename TMFTTracks, typename TTrackAssoc, typename TFwdTrackAssoc, typename TMFTTrackAssoc, typename TMFTCov, typename MyEventsMcWithMults, typename TFt0s, typename TFv0as, typename TFdds>
-  void fullSkimming(TEvents const& collisions, TBCs const& bcs,
-                    TTracks const& tracksBarrel, TMuons const& muons, TMFTTracks const& mftTracks,
-                    TTrackAssoc const& trackAssocs, TFwdTrackAssoc const& fwdTrackAssocs, TMFTTrackAssoc const& mftAssocs,
-                    MyEventsMcWithMults const& mcCollisions, aod::McParticles const& mcParticles, TMFTCov const& mftCovs,
-                    TFt0s const& ft0s, TFv0as const& fv0as, TFdds const& fdds)
+  template <typename TBCs>
+  void updateCCDB(TBCs const& bcs)
   {
     // Check whether the run changed and update CCDB if it did
     if (bcs.size() > 0 && fCurrentRun != bcs.begin().runNumber()) {
@@ -1393,6 +1371,13 @@ struct TableMakerMC {
         if (fConfigVariousOptions.fPropMuon) {
           VarManager::SetupMuonMagField();
         }
+        auto alppar = fCCDB->getForTimeStamp<o2::itsmft::DPLAlpideParam<0>>("ITS/Config/AlpideParam", bcs.begin().timestamp());
+        auto par = fCCDB->getForTimeStamp<EventSelectionParams>("EventSelection/EventSelectionParams", bcs.begin().timestamp());
+        if (!alppar || !par || alppar->roFrameLengthInBC <= 0) {
+          LOG(fatal) << "Missing or invalid ITS ROF configuration in CCDB";
+          return;
+        }
+        VarManager::SetITSROFBorderselection(alppar->roFrameBiasInBC, alppar->roFrameLengthInBC, par->fITSROFrameStartBorderMargin, par->fITSROFrameEndBorderMargin);
       }
       std::map<std::string, std::string> metadataRCT, header;
       header = fCCDBApi.retrieveHeaders(Form("RCT/Info/RunInformation/%i", bcs.begin().runNumber()), metadataRCT, -1);
@@ -1402,7 +1387,16 @@ struct TableMakerMC {
 
       fCurrentRun = bcs.begin().runNumber();
     }
+  }
 
+  template <uint32_t TEventFillMap, uint32_t TTrackFillMap, uint32_t TMuonFillMap, uint32_t TMFTFillMap, uint32_t TEventMcFillMap, typename TEvents, typename TBCs, typename TTracks,
+            typename TMuons, typename TMFTTracks, typename TTrackAssoc, typename TFwdTrackAssoc, typename TMFTTrackAssoc, typename TMFTCov, typename MyEventsMcWithMults, typename TFt0s, typename TFv0as, typename TFdds>
+  void fullSkimming(TEvents const& collisions, TBCs const& bcs,
+                    TTracks const& tracksBarrel, TMuons const& muons, TMFTTracks const& mftTracks,
+                    TTrackAssoc const& trackAssocs, TFwdTrackAssoc const& fwdTrackAssocs, TMFTTrackAssoc const& mftAssocs,
+                    MyEventsMcWithMults const& mcCollisions, aod::McParticles const& mcParticles, TMFTCov const& mftCovs,
+                    TFt0s const& ft0s, TFv0as const& fv0as, TFdds const& fdds)
+  {
     // skim MC Collisions
     eventMC.reserve(mcCollisions.size());
     skimMCCollisions(mcCollisions, bcs);
@@ -1414,6 +1408,8 @@ struct TableMakerMC {
     eventMClabels.reserve(collisions.size());
     eventInfo.reserve(collisions.size());
     skimCollisions<TEventFillMap>(collisions, bcs, ft0s, fv0as, fdds);
+    fOccup = {};
+    fCollMergingTag = {};
     if (fCollIndexMap.empty()) {
       return;
     }
@@ -1650,6 +1646,7 @@ struct TableMakerMC {
                  aod::TrackAssoc const& trackAssocs, aod::FwdTrackAssoc const& fwdTrackAssocs, aod::MFTTrackAssoc const& mftAssocs,
                  MyEventsMcWithMults const& mcCollisions, aod::McParticles const& mcParticles)
   {
+    updateCCDB(bcs);
     fullSkimming<gkEventFillMapWithMults, gkTrackFillMapWithCov, gkMuonFillMapWithCov, gkMFTFillMap, gkEventMcFillMap>(collisions, bcs, tracksBarrel, tracksMuon, mftTracks, trackAssocs, fwdTrackAssocs, mftAssocs, mcCollisions, mcParticles, nullptr, nullptr, nullptr, nullptr);
   }
 
@@ -1657,6 +1654,7 @@ struct TableMakerMC {
                            MyBarrelTracksWithCov const& tracksBarrel, aod::TrackAssoc const& trackAssocs,
                            MyEventsMcWithMults const& mcCollisions, aod::McParticles const& mcParticles)
   {
+    updateCCDB(bcs);
     fullSkimming<gkEventFillMapWithMults, gkTrackFillMapWithCov, 0u, 0u, gkEventMcFillMap>(collisions, bcs, tracksBarrel, nullptr, nullptr, trackAssocs, nullptr, nullptr, mcCollisions, mcParticles, nullptr, nullptr, nullptr, nullptr);
   }
 
@@ -1665,6 +1663,7 @@ struct TableMakerMC {
                               aod::FwdTrackAssoc const& fwdTrackAssocs, aod::MFTTrackAssoc const& mftAssocs,
                               MyEventsMcWithMults const& mcCollisions, aod::McParticles const& mcParticles)
   {
+    updateCCDB(bcs);
     fullSkimming<gkEventFillMap, 0u, gkMuonFillMapWithCov, gkMFTFillMap, gkEventMcFillMap>(collisions, bcs, nullptr, tracksMuon, mftTracks, nullptr, fwdTrackAssocs, mftAssocs, mcCollisions, mcParticles, nullptr, nullptr, nullptr, nullptr);
   }
 
@@ -1673,6 +1672,7 @@ struct TableMakerMC {
                          aod::FwdTrackAssoc const& fwdTrackAssocs, aod::MFTTrackAssoc const& mftAssocs,
                          MyEventsMcWithMults const& mcCollisions, aod::McParticles const& mcParticles)
   {
+    updateCCDB(bcs);
     fullSkimming<gkEventFillMapWithMults, 0u, gkMuonFillMapWithCov, gkMFTFillMap, gkEventMcFillMap>(collisions, bcs, nullptr, tracksMuon, mftTracks, nullptr, fwdTrackAssocs, mftAssocs, mcCollisions, mcParticles, nullptr, nullptr, nullptr, nullptr);
   }
 
@@ -1681,6 +1681,7 @@ struct TableMakerMC {
                           aod::FwdTrackAssoc const& fwdTrackAssocs, aod::MFTTrackAssoc const& mftAssocs,
                           MyEventsMcWithMults const& mcCollisions, aod::McParticles const& mcParticles, aod::MFTTracksCov const& mftCovs)
   {
+    updateCCDB(bcs);
     fullSkimming<gkEventFillMapWithMults, 0u, gkMuonFillMapWithCov, gkMFTCovFillMap, gkEventMcFillMap>(collisions, bcs, nullptr, tracksMuon, mftTracks, nullptr, fwdTrackAssocs, mftAssocs, mcCollisions, mcParticles, mftCovs, nullptr, nullptr, nullptr);
   }
 
@@ -1689,6 +1690,7 @@ struct TableMakerMC {
                                   aod::FwdTrackAssoc const& fwdTrackAssocs, aod::MFTTrackAssoc const& mftAssocs,
                                   MyEventsMcWithMults const& mcCollisions, aod::McParticles const& mcParticles)
   {
+    updateCCDB(bcs);
     fullSkimming<gkEventFillMapWithMults, 0u, gkMuonRealignFillMapWithCov, gkMFTFillMap, gkEventMcFillMap>(collisions, bcs, nullptr, tracksMuon, mftTracks, nullptr, fwdTrackAssocs, mftAssocs, mcCollisions, mcParticles, nullptr, nullptr, nullptr, nullptr);
   }
 
@@ -1697,6 +1699,11 @@ struct TableMakerMC {
                    aod::TrackAssoc const& trackAssocs, aod::FwdTrackAssoc const& fwdTrackAssocs, aod::MFTTrackAssoc const& mftAssocs,
                    MyEventsMcWithMults const& mcCollisions, aod::McParticles const& mcParticles)
   {
+    updateCCDB(bcs);
+    VarManager::ComputeITSROFTags(collisions, bcs, fOccup.oITSROFinTF);
+    computeMCITSROFTags(mcCollisions, bcs);
+    VarManager::ComputeOccupancyEstimators(collisions, tracksPosWithCov, tracksNegWithCov, presliceBarrelTracksWithCov, bcs, fConfigVariousOptions.fTPCShortPast, fConfigVariousOptions.fTPCShortFuture, fConfigVariousOptions.fTPCLongPast, fConfigVariousOptions.fTPCLongFuture, fConfigVariousOptions.fExcludeShort, fOccup);
+    VarManager::ComputeCollMergingTag(collisions, tracksBarrel, presliceBarrelTracksWithCov, fCollMergingTag);
     fullSkimming<gkEventFillMapWithCentAndMults, gkTrackFillMapWithCov, gkMuonFillMapWithCov, gkMFTFillMap, gkEventMcFillMapWithCent>(collisions, bcs, tracksBarrel, tracksMuon, mftTracks, trackAssocs, fwdTrackAssocs, mftAssocs, mcCollisions, mcParticles, nullptr, nullptr, nullptr, nullptr);
   }
 
@@ -1704,7 +1711,11 @@ struct TableMakerMC {
                              MyBarrelTracksWithCov const& tracksBarrel, aod::TrackAssoc const& trackAssocs,
                              MyEventsMcWithMults const& mcCollisions, aod::McParticles const& mcParticles)
   {
-    computeCollMergingTag(collisions, tracksBarrel, presliceBarrelTracksWithCov);
+    updateCCDB(bcs);
+    VarManager::ComputeITSROFTags(collisions, bcs, fOccup.oITSROFinTF);
+    computeMCITSROFTags(mcCollisions, bcs);
+    VarManager::ComputeOccupancyEstimators(collisions, tracksPosWithCov, tracksNegWithCov, presliceBarrelTracksWithCov, bcs, fConfigVariousOptions.fTPCShortPast, fConfigVariousOptions.fTPCShortFuture, fConfigVariousOptions.fTPCLongPast, fConfigVariousOptions.fTPCLongFuture, fConfigVariousOptions.fExcludeShort, fOccup);
+    VarManager::ComputeCollMergingTag(collisions, tracksBarrel, presliceBarrelTracksWithCov, fCollMergingTag);
     fullSkimming<gkEventFillMapWithCentAndMults, gkTrackFillMapWithCov, 0u, 0u, gkEventMcFillMapWithCent>(collisions, bcs, tracksBarrel, nullptr, nullptr, trackAssocs, nullptr, nullptr, mcCollisions, mcParticles, nullptr, nullptr, nullptr, nullptr);
   }
 
@@ -1713,7 +1724,11 @@ struct TableMakerMC {
                                        aod::FT0s& ft0s, aod::FV0As& fv0as, aod::FDDs& fdds,
                                        MyEventsMcWithMults const& mcCollisions, aod::McParticles const& mcParticles)
   {
-    computeCollMergingTag(collisions, tracksBarrel, presliceBarrelTracksWithCov);
+    updateCCDB(bcs);
+    VarManager::ComputeITSROFTags(collisions, bcs, fOccup.oITSROFinTF);
+    computeMCITSROFTags(mcCollisions, bcs);
+    VarManager::ComputeOccupancyEstimators(collisions, tracksPosWithCov, tracksNegWithCov, presliceBarrelTracksWithCov, bcs, fConfigVariousOptions.fTPCShortPast, fConfigVariousOptions.fTPCShortFuture, fConfigVariousOptions.fTPCLongPast, fConfigVariousOptions.fTPCLongFuture, fConfigVariousOptions.fExcludeShort, fOccup);
+    VarManager::ComputeCollMergingTag(collisions, tracksBarrel, presliceBarrelTracksWithCov, fCollMergingTag);
     fullSkimming<gkEventFillMapWithMultsRapidityGapFilterFit, gkTrackFillMapWithCov, 0u, 0u, gkEventMcFillMapWithCent>(collisions, bcs, tracksBarrel, nullptr, nullptr, trackAssocs, nullptr, nullptr, mcCollisions, mcParticles, nullptr, ft0s, fv0as, fdds);
   }
 
@@ -1722,6 +1737,9 @@ struct TableMakerMC {
                            aod::FwdTrackAssoc const& fwdTrackAssocs, aod::MFTTrackAssoc const& mftAssocs,
                            MyEventsMcWithMults const& mcCollisions, aod::McParticles const& mcParticles)
   {
+    updateCCDB(bcs);
+    VarManager::ComputeITSROFTags(collisions, bcs, fOccup.oITSROFinTF);
+    computeMCITSROFTags(mcCollisions, bcs);
     fullSkimming<gkEventFillMapWithCentAndMults, 0u, gkMuonFillMapWithCov, gkMFTFillMap, gkEventMcFillMapWithCent>(collisions, bcs, nullptr, tracksMuon, mftTracks, nullptr, fwdTrackAssocs, mftAssocs, mcCollisions, mcParticles, nullptr, nullptr, nullptr, nullptr);
     /*LOGP(info, "---------------------------");
     for (const auto& mcCollision : mcCollisions) {
@@ -1746,6 +1764,9 @@ struct TableMakerMC {
                                     aod::FwdTrackAssoc const& fwdTrackAssocs, aod::MFTTrackAssoc const& mftAssocs,
                                     MyEventsMcWithMults const& mcCollisions, aod::McParticles const& mcParticles)
   {
+    updateCCDB(bcs);
+    VarManager::ComputeITSROFTags(collisions, bcs, fOccup.oITSROFinTF);
+    computeMCITSROFTags(mcCollisions, bcs);
     fullSkimming<gkEventFillMapWithCentAndMults, 0u, gkMuonRealignFillMapWithCov, gkMFTFillMap, gkEventMcFillMapWithCent>(collisions, bcs, nullptr, tracksMuon, mftTracks, nullptr, fwdTrackAssocs, mftAssocs, mcCollisions, mcParticles, nullptr, nullptr, nullptr, nullptr);
   }
 

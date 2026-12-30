@@ -44,6 +44,7 @@
 
 #include <Rtypes.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory> // std::shared_ptr
@@ -156,27 +157,31 @@ int getUpcZdcNeutronClass(TBc const& bc, const float zdcTimeMin, const float zdc
 template <typename Histo>
 void setEventRejectionLabels(Histo& hRejection, std::string const& softwareTriggerLabel = "")
 {
-  // Puts labels on the collision monitoring histogram.
-  hRejection->GetXaxis()->SetBinLabel(EventRejection::None + 1, "All");
-  hRejection->GetXaxis()->SetBinLabel(EventRejection::Rct + 1, "RCT");
-  hRejection->GetXaxis()->SetBinLabel(EventRejection::SoftwareTrigger + 1, softwareTriggerLabel.data());
-  hRejection->GetXaxis()->SetBinLabel(EventRejection::Centrality + 1, "Centrality");
-  hRejection->GetXaxis()->SetBinLabel(EventRejection::Trigger + 1, "Trigger");
-  hRejection->GetXaxis()->SetBinLabel(EventRejection::TvxTrigger + 1, "TVX Trigger");
-  hRejection->GetXaxis()->SetBinLabel(EventRejection::TimeFrameBorderCut + 1, "TF border");
-  hRejection->GetXaxis()->SetBinLabel(EventRejection::ItsRofBorderCut + 1, "ITS ROF border");
-  hRejection->GetXaxis()->SetBinLabel(EventRejection::UpcEventCut + 1, "UPC event");
-  hRejection->GetXaxis()->SetBinLabel(EventRejection::UpcZdcNeutronClass + 1, "UPC ZDC 0nXn/Xn0n");
-  hRejection->GetXaxis()->SetBinLabel(EventRejection::IsGoodZvtxFT0vsPV + 1, "PV #it{z} consistency FT0 timing");
-  hRejection->GetXaxis()->SetBinLabel(EventRejection::NoSameBunchPileup + 1, "No same-bunch pile-up"); // POTENTIALLY BAD FOR BEAUTY ANALYSES
-  hRejection->GetXaxis()->SetBinLabel(EventRejection::Occupancy + 1, "Occupancy");
-  hRejection->GetXaxis()->SetBinLabel(EventRejection::Inel0 + 1, "INEL > 0");
-  hRejection->GetXaxis()->SetBinLabel(EventRejection::NContrib + 1, "# of PV contributors");
-  hRejection->GetXaxis()->SetBinLabel(EventRejection::Chi2 + 1, "PV #it{#chi}^{2}");
-  hRejection->GetXaxis()->SetBinLabel(EventRejection::PositionZ + 1, "PV #it{z}");
-  hRejection->GetXaxis()->SetBinLabel(EventRejection::NoCollInTimeRangeNarrow + 1, "No coll timerange narrow");
-  hRejection->GetXaxis()->SetBinLabel(EventRejection::NoCollInTimeRangeStandard + 1, "No coll timerange strict");
-  hRejection->GetXaxis()->SetBinLabel(EventRejection::NoCollInRofStandard + 1, "No coll in ROF std");
+  std::array<std::string, EventRejection::NEventRejection> eventRejectionLabels;
+  eventRejectionLabels[EventRejection::None] = "All";
+  eventRejectionLabels[EventRejection::Rct] = "RCT";
+  eventRejectionLabels[EventRejection::SoftwareTrigger] = softwareTriggerLabel;
+  eventRejectionLabels[EventRejection::Centrality] = "Centrality";
+  eventRejectionLabels[EventRejection::Trigger] = "Trigger";
+  eventRejectionLabels[EventRejection::TvxTrigger] = "TVX Trigger";
+  eventRejectionLabels[EventRejection::TimeFrameBorderCut] = "TF border";
+  eventRejectionLabels[EventRejection::ItsRofBorderCut] = "ITS ROF border";
+  eventRejectionLabels[EventRejection::IsGoodZvtxFT0vsPV] = "PV #it{z} consistency FT0 timing";
+  eventRejectionLabels[EventRejection::NoSameBunchPileup] = "No same-bunch pile-up";
+  eventRejectionLabels[EventRejection::Occupancy] = "Occupancy";
+  eventRejectionLabels[EventRejection::Inel0] = "INEL > 0";
+  eventRejectionLabels[EventRejection::NContrib] = "# of PV contributors";
+  eventRejectionLabels[EventRejection::NoCollInTimeRangeNarrow] = "No coll timerange narrow";
+  eventRejectionLabels[EventRejection::NoCollInTimeRangeStandard] = "No coll timerange strict";
+  eventRejectionLabels[EventRejection::NoCollInRofStandard] = "No coll in ROF std";
+  eventRejectionLabels[EventRejection::UpcEventCut] = "UPC event";
+  eventRejectionLabels[EventRejection::UpcZdcNeutronClass] = "UPC ZDC 0nXn/Xn0n";
+  eventRejectionLabels[EventRejection::Chi2] = "PV #it{#chi}^{2}";
+  eventRejectionLabels[EventRejection::PositionZ] = "PV #it{z}";
+
+  for (int i = 0; i < EventRejection::NEventRejection; ++i) {
+    hRejection->GetXaxis()->SetBinLabel(i + 1, eventRejectionLabels[i].data());
+  }
 }
 
 struct HfEventSelection : o2::framework::ConfigurableGroup {

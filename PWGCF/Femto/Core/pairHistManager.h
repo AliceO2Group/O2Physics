@@ -317,46 +317,46 @@ auto makePairMcTruthHistSpecMap(T1 const& /*confPairBinning*/, T2 const& confMix
 
 #undef PAIR_HIST_MIXING_QA_MAP
 
-constexpr char PrefixTrackTrackSe[] = "TrackTrack/SE/";
-constexpr char PrefixTrackTrackMe[] = "TrackTrack/ME/";
+inline constexpr char PrefixTrackTrackSe[] = "TrackTrack/SE/";
+inline constexpr char PrefixTrackTrackMe[] = "TrackTrack/ME/";
 
-constexpr char PrefixTrackV0Se[] = "TrackV0/SE/";
-constexpr char PrefixTrackV0Me[] = "TrackV0/ME/";
-constexpr char PrefixTrackSigma0Se[] = "TrackSigma0/SE/";
-constexpr char PrefixTrackSigma0Me[] = "TrackSigma0/ME/";
+inline constexpr char PrefixTrackV0Se[] = "TrackV0/SE/";
+inline constexpr char PrefixTrackV0Me[] = "TrackV0/ME/";
+inline constexpr char PrefixTrackSigma0Se[] = "TrackSigma0/SE/";
+inline constexpr char PrefixTrackSigma0Me[] = "TrackSigma0/ME/";
 
-constexpr char PrefixTrackD0Se[] = "TrackD0/SE/";
-constexpr char PrefixTrackD0Me[] = "TrackD0/ME/";
-constexpr char PrefixTrackLcSe[] = "TrackLc/SE/";
-constexpr char PrefixTrackLcMe[] = "TrackLc/ME/";
-constexpr char PrefixD0D0Se[] = "D0D0/SE/";
-constexpr char PrefixD0D0Me[] = "D0D0/ME/";
+inline constexpr char PrefixTrackD0Se[] = "TrackD0/SE/";
+inline constexpr char PrefixTrackD0Me[] = "TrackD0/ME/";
+inline constexpr char PrefixTrackLcSe[] = "TrackLc/SE/";
+inline constexpr char PrefixTrackLcMe[] = "TrackLc/ME/";
+inline constexpr char PrefixD0D0Se[] = "D0D0/SE/";
+inline constexpr char PrefixD0D0Me[] = "D0D0/ME/";
 
-constexpr char PrefixV0V0Se[] = "V0V0/SE/";
-constexpr char PrefixV0V0Me[] = "V0V0/ME/";
+inline constexpr char PrefixV0V0Se[] = "V0V0/SE/";
+inline constexpr char PrefixV0V0Me[] = "V0V0/ME/";
 
-constexpr char PrefixTrackResonanceSe[] = "TrackResonance/SE/";
-constexpr char PrefixTrackResonanceMe[] = "TrackResonance/ME/";
+inline constexpr char PrefixTrackResonanceSe[] = "TrackResonance/SE/";
+inline constexpr char PrefixTrackResonanceMe[] = "TrackResonance/ME/";
 
-constexpr char PrefixTrackPi0Se[] = "TrackPi0/SE/";
-constexpr char PrefixTrackPi0Me[] = "TrackPi0/ME/";
-constexpr char PrefixTrackEtaSe[] = "TrackEta/SE/";
-constexpr char PrefixTrackEtaMe[] = "TrackEta/ME/";
+inline constexpr char PrefixTrackPi0Se[] = "TrackPi0/SE/";
+inline constexpr char PrefixTrackPi0Me[] = "TrackPi0/ME/";
+inline constexpr char PrefixTrackEtaSe[] = "TrackEta/SE/";
+inline constexpr char PrefixTrackEtaMe[] = "TrackEta/ME/";
 
-constexpr char PrefixV0ResonanceSe[] = "V0Resonance/SE/";
-constexpr char PrefixV0ResonanceMe[] = "V0Resonance/ME/";
+inline constexpr char PrefixV0ResonanceSe[] = "V0Resonance/SE/";
+inline constexpr char PrefixV0ResonanceMe[] = "V0Resonance/ME/";
 
-constexpr char PrefixTrackCascadeSe[] = "TrackCascade/SE/";
-constexpr char PrefixTrackCascadeMe[] = "TrackCascade/ME/";
+inline constexpr char PrefixTrackCascadeSe[] = "TrackCascade/SE/";
+inline constexpr char PrefixTrackCascadeMe[] = "TrackCascade/ME/";
 
-constexpr char PrefixTrackKinkSe[] = "TrackKink/SE/";
-constexpr char PrefixTrackKinkMe[] = "TrackKink/ME/";
+inline constexpr char PrefixTrackKinkSe[] = "TrackKink/SE/";
+inline constexpr char PrefixTrackKinkMe[] = "TrackKink/ME/";
 
-constexpr char PrefixMcParticleMcParticleSe[] = "McParticleMcParticle/SE/";
-constexpr char PrefixMcParticleMcParticleMe[] = "McParticleMcParticle/ME/";
+inline constexpr char PrefixMcParticleMcParticleSe[] = "McParticleMcParticle/SE/";
+inline constexpr char PrefixMcParticleMcParticleMe[] = "McParticleMcParticle/ME/";
 
-constexpr char PrefixTrackOmegaMesonSe[] = "TrackOmegaMeson/SE/";
-constexpr char PrefixTrackOmegaMesonMe[] = "TrackOmegaMeson/ME/";
+inline constexpr char PrefixTrackOmegaMesonSe[] = "TrackOmegaMeson/SE/";
+inline constexpr char PrefixTrackOmegaMesonMe[] = "TrackOmegaMeson/ME/";
 
 } // namespace o2::analysis::femto::pairhistmanager
 

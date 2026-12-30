@@ -484,7 +484,7 @@ struct AnalysisEventSelection {
     fCCDB->setCreatedNotAfter(fConfigNoLaterThan.value);
     fCCDBApi.init(fConfigCcdbUrl.value);
 
-    if (cfgUseRCT.value) {
+    if (cfgUseRCT.value || VarManager::GetUsedVar(VarManager::kIsRCTSelected)) {
       if (cfgRCTLabel.value != "CBT" && cfgRCTLabel.value != "CBT_hadronPID" && cfgRCTLabel.value != "CBT_electronPID" && cfgRCTLabel.value != "CBT_calo" && cfgRCTLabel.value != "CBT_muon" && cfgRCTLabel.value != "CBT_muon_glo") {
         LOGF(fatal, "RCT Label \"%s\" is unknown.", cfgRCTLabel.value.c_str());
       }
@@ -523,10 +523,6 @@ struct AnalysisEventSelection {
 
   bool passesRCT(int run, uint64_t timestamp)
   {
-    if (!cfgUseRCT.value) {
-      return true;
-    }
-
     if (run != rctRun) {
       loadRCT(run, timestamp);
     }
@@ -561,10 +557,16 @@ struct AnalysisEventSelection {
     fSelMap.clear();
     fBCCollMap.clear();
 
+    const bool evaluateRCT = cfgUseRCT.value || VarManager::GetUsedVar(VarManager::kIsRCTSelected);
     for (auto const& event : events) {
       // Reset the fValues array and fill event observables
       VarManager::ResetValues(0, VarManager::kNEventWiseVariables);
       VarManager::FillEvent<TEventFillMap>(event);
+      bool rctSelected = false;
+      if (evaluateRCT) {
+        rctSelected = passesRCT(event.runNumber(), event.timestamp());
+        VarManager::fgValues[VarManager::kIsRCTSelected] = static_cast<float>(rctSelected);
+      }
       // Get the instantaneous IR from the CCDB
       if (fConfigFetchInteractionRate.value) {
         VarManager::fgValues[VarManager::kInteractionRate] = rateFetcher.fetch(fCCDB.service, event.timestamp(), fCurrentRun, fConfigIRSource.value, true) / 1000.; // kHz
@@ -583,9 +585,9 @@ struct AnalysisEventSelection {
       }
 
       // Apply event cuts and fill histograms after selection
-      if (fEventCut->isSelected(dqtablereader_helpers::varValues()) && passesRCT(event.runNumber(), event.timestamp())) {
+      if (fEventCut->isSelected(dqtablereader_helpers::varValues()) && (!cfgUseRCT.value || rctSelected)) {
         if (fConfigRunZorro) {
-          if (event.tag_bit(56)) { // This is the bit used for the software trigger event selections [TO BE DONE: find a more clear way to use it]
+          if (event.tag_bit(VarManager::EventTagBits::kZorroSelected)) {
             if (fConfigQA) {
               fHistMan->FillHistClass("Event_AfterCuts", dqtablereader_helpers::varValues());
             }
@@ -3115,7 +3117,7 @@ struct AnalysisSameEventPairing {
       }
       // same sliding window as selfCombinations, with the mixing depth counted for each track cut
       for (auto const& [key, poolEvents] : nSelPools) {
-        auto& poolMasks = nSelPoolMasks[key];
+        const auto& poolMasks = nSelPoolMasks[key];
         for (size_t i = 0; i < poolEvents.size(); i++) {
           uint32_t trackFilter1 = poolMasks[i];
           std::map<int, int> nMixedPerCut;
@@ -3174,13 +3176,11 @@ struct AnalysisSameEventPairing {
       }
       VarManager::fgValues[VarManager::kNSelTracksForPairing] = nSel1;
     }
-    float nSelEvent = VarManager::fgValues[VarManager::kNSelTracksForPairing]; // value for the per-event QA histograms
     if (fConfigOptions.useFlowReso) {
       VarManager::FillTwoMixEventsFlowResoFactor(ResoFlowSP, ResoFlowEP);
     }
     runMixedPairing<TPairType, TEventFillMap>(assocs1, assocs2, tracks, tracks, trackFilterForMixing);
     VarManager::fgValues[VarManager::kNPairsPerEvent] = fNPairPerEvent;
-    VarManager::fgValues[VarManager::kNSelTracksForPairing] = nSelEvent;
     if (fEnableBarrelMixingHistos && fConfigQA) {
       fHistMan->FillHistClass("PairingMEQA", dqtablereader_helpers::varValues());
     }

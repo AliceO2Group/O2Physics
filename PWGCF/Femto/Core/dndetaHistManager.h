@@ -308,12 +308,12 @@ auto makeDndetaHistSpecMap(T const& conf)
 
 /// blocks of histograms, enabled at runtime depending on the active process functions
 enum Block : uint32_t {
-  kBlockEvent = 1u << 0,
-  kBlockData = 1u << 1,
-  kBlockMcEfficiency = 1u << 2,
-  kBlockLoss = 1u << 3,
-  kBlockCorrelation = 1u << 4,
-  kBlockStrangeness = 1u << 5,
+  kBlockEvent = 1u << 0u,
+  kBlockData = 1u << 1u,
+  kBlockMcEfficiency = 1u << 2u,
+  kBlockLoss = 1u << 3u,
+  kBlockCorrelation = 1u << 4u,
+  kBlockStrangeness = 1u << 5u,
 };
 
 class DndetaHistManager

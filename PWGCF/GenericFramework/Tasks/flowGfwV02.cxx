@@ -873,21 +873,22 @@ struct FlowGfwV02 {
       cfg.mAcceptance = ccdb->getForTimeStamp<GFWWeights>(cfgAcceptance.value, timestamp);
     }
     if (!cfgEfficiency.value.empty()) {
-      cfg.mEfficiency[PidCharged] = ccdb->getForTimeStamp<TH1D>(cfgEfficiency, timestamp);
-      if (cfg.mEfficiency[PidCharged] == nullptr) {
-        LOGF(fatal, "Could not load efficiency histogram from %s", cfgEfficiency.value.c_str());
-      }
-      LOGF(info, "Loaded efficiency histogram from %s (%p)", cfgEfficiency.value.c_str(), static_cast<void*>(cfg.mEfficiency[PidCharged]));
-    }
-    if (cfgPIDEfficiency) {
-      const std::array<std::string, 4> pidStrings = {"ch", "pi", "ka", "pr"};
-      for (int i = 1; i < PidTotal; i++) {
+      if (cfgPIDEfficiency) {
+        const std::array<std::string, 4> pidStrings = {"ch", "pi", "ka", "pr"};
+        for (int i = 0; i < PidTotal; i++) {
 
-        cfg.mEfficiency[i] = ccdb->getForTimeStamp<TH1D>(cfgEfficiency.value + pidStrings[i], timestamp);
-        if (cfg.mEfficiency[i] == nullptr) {
-          LOGF(fatal, "Could not load PID efficiency histogram from %s", (cfgEfficiency.value + pidStrings[i]).c_str());
+          cfg.mEfficiency[i] = ccdb->getForTimeStamp<TH1D>(cfgEfficiency.value + pidStrings[i], timestamp);
+          if (cfg.mEfficiency[i] == nullptr) {
+            LOGF(fatal, "Could not load PID efficiency histogram from %s", (cfgEfficiency.value + pidStrings[i]).c_str());
+          }
+          LOGF(info, "Loaded PID efficiency histogram from %s (%p)", (cfgEfficiency.value + pidStrings[i]).c_str(), static_cast<void*>(cfg.mEfficiency[i]));
         }
-        LOGF(info, "Loaded PID efficiency histogram from %s (%p)", (cfgEfficiency.value + pidStrings[i]).c_str(), static_cast<void*>(cfg.mEfficiency[i]));
+      } else {
+        cfg.mEfficiency[PidCharged] = ccdb->getForTimeStamp<TH1D>(cfgEfficiency.value, timestamp);
+        if (cfg.mEfficiency[PidCharged] == nullptr) {
+          LOGF(fatal, "Could not load efficiency histogram from %s", cfgEfficiency.value.c_str());
+        }
+        LOGF(info, "Loaded efficiency histogram from %s (%p)", cfgEfficiency.value.c_str(), static_cast<void*>(cfg.mEfficiency[PidCharged]));
       }
     }
     cfg.correctionsLoaded = true;
@@ -902,7 +903,22 @@ struct FlowGfwV02 {
       cfg.mAcceptance = ccdb->getForRun<GFWWeights>(cfgAcceptance.value, runnumber);
     }
     if (!cfgEfficiency.value.empty()) {
-      cfg.mEfficiency[PidCharged] = ccdb->getForRun<TH1D>(cfgEfficiency.value, runnumber);
+      if (cfgPIDEfficiency) {
+        const std::array<std::string, 4> pidStrings = {"ch", "pi", "ka", "pr"};
+        for (int i = 0; i < PidTotal; i++) {
+          cfg.mEfficiency[i] = ccdb->getForRun<TH1D>(cfgEfficiency.value + pidStrings[i], runnumber);
+          if (cfg.mEfficiency[i] == nullptr) {
+            LOGF(fatal, "Could not load PID efficiency histogram from %s", (cfgEfficiency.value + pidStrings[i]).c_str());
+          }
+          LOGF(info, "Loaded PID efficiency histogram from %s (%p)", (cfgEfficiency.value + pidStrings[i]).c_str(), static_cast<void*>(cfg.mEfficiency[i]));
+        }
+      } else {
+        cfg.mEfficiency[PidCharged] = ccdb->getForRun<TH1D>(cfgEfficiency.value, runnumber);
+        if (cfg.mEfficiency[PidCharged] == nullptr) {
+          LOGF(fatal, "Could not load efficiency histogram from %s", cfgEfficiency.value.c_str());
+        }
+        LOGF(info, "Loaded efficiency histogram from %s (%p)", cfgEfficiency.value.c_str(), static_cast<void*>(cfg.mEfficiency[PidCharged]));
+      }
     }
     cfg.correctionsLoaded = true;
   }
@@ -1324,38 +1340,6 @@ struct FlowGfwV02 {
     AcceptedTracks acceptedTracks{.nPos = 0, .nNeg = 0, .nFull = 0, .nMid = 0};
     for (const auto& track : tracks) {
       processTrack(track, vtxz, xaxis.multiplicity, acceptedTracks);
-      if (track.eta() > cfgSubeventCuts.cfgEtaSubCMin && track.eta() < cfgSubeventCuts.cfgEtaSubCMax) {
-        pidStates.hPtMid[PidCharged]->Fill(track.pt(), getEfficiency(track, PidCharged));
-      }
-      if (track.eta() > cfgSubeventCuts.cfgEtaSubAMin && track.eta() < cfgSubeventCuts.cfgEtaSubAMax) { // add mean pT
-        pidStates.hPtBackward[PidCharged]->Fill(track.pt(), getEfficiency(track, PidCharged));
-      }
-      if (track.eta() > cfgSubeventCuts.cfgEtaSubBMin && track.eta() < cfgSubeventCuts.cfgEtaSubBMax) { // add mean pT
-        pidStates.hPtForward[PidCharged]->Fill(track.pt(), getEfficiency(track, PidCharged));
-      }
-      // If PID is identified, fill pt spectrum for the corresponding particle
-      int pidInd = getNsigmaPID(track);
-      if (pidInd != -1 && track.eta() > cfgSubeventCuts.cfgEtaSubCMin && track.eta() < cfgSubeventCuts.cfgEtaSubCMax) {
-        if (cfgPIDEfficiency) {
-          pidStates.hPtMid[pidInd]->Fill(track.pt(), getEfficiency(track, pidInd));
-        } else {
-          pidStates.hPtMid[pidInd]->Fill(track.pt(), getEfficiency(track, PidCharged)); // Default to charged particles if PID efficiency is not used
-        }
-      }
-      if (pidInd != -1 && track.eta() > cfgSubeventCuts.cfgEtaSubAMin && track.eta() < cfgSubeventCuts.cfgEtaSubAMax) {
-        if (cfgPIDEfficiency) {
-          pidStates.hPtBackward[pidInd]->Fill(track.pt(), getEfficiency(track, pidInd));
-        } else {
-          pidStates.hPtBackward[pidInd]->Fill(track.pt(), getEfficiency(track, PidCharged)); // Default to charged particles if PID efficiency is not used
-        }
-      }
-      if (pidInd != -1 && track.eta() > cfgSubeventCuts.cfgEtaSubBMin && track.eta() < cfgSubeventCuts.cfgEtaSubBMax) {
-        if (cfgPIDEfficiency) {
-          pidStates.hPtForward[pidInd]->Fill(track.pt(), getEfficiency(track, pidInd));
-        } else {
-          pidStates.hPtForward[pidInd]->Fill(track.pt(), getEfficiency(track, PidCharged)); // Default to charged particles if PID efficiency is not used
-        }
-      }
     }
     const auto consistentEventFlag = static_cast<unsigned int>(cfgConsistentEventFlag);
     if ((consistentEventFlag & 1u) != 0u) {
@@ -1468,6 +1452,37 @@ struct FlowGfwV02 {
     if (cfgGetNsigmaQA) {
       fillPidQA<kAfter>(track, getNsigmaPID(track));
     }
+
+    const double weffCh = getEfficiency(track, PidCharged);
+    if (weffCh > 0) {
+      if (track.eta() > cfgSubeventCuts.cfgEtaSubCMin && track.eta() < cfgSubeventCuts.cfgEtaSubCMax) {
+        pidStates.hPtMid[PidCharged]->Fill(track.pt(), weffCh);
+      }
+      if (track.eta() > cfgSubeventCuts.cfgEtaSubAMin && track.eta() < cfgSubeventCuts.cfgEtaSubAMax) { // add mean pT
+        pidStates.hPtBackward[PidCharged]->Fill(track.pt(), weffCh);
+      }
+      if (track.eta() > cfgSubeventCuts.cfgEtaSubBMin && track.eta() < cfgSubeventCuts.cfgEtaSubBMax) { // add mean pT
+        pidStates.hPtForward[PidCharged]->Fill(track.pt(), weffCh);
+      }
+    }
+    // If PID is identified, fill pt spectrum for the corresponding particle
+    const int pidInd = getNsigmaPID(track);
+    if (pidInd == -1) {
+      return;
+    }
+    const double weffPid = cfgPIDEfficiency ? getEfficiency(track, pidInd) : weffCh;
+    if (weffPid <= 0) {
+      return;
+    }
+    if (track.eta() > cfgSubeventCuts.cfgEtaSubCMin && track.eta() < cfgSubeventCuts.cfgEtaSubCMax) {
+      pidStates.hPtMid[pidInd]->Fill(track.pt(), weffPid);
+    }
+    if (track.eta() > cfgSubeventCuts.cfgEtaSubAMin && track.eta() < cfgSubeventCuts.cfgEtaSubAMax) {
+      pidStates.hPtBackward[pidInd]->Fill(track.pt(), weffPid);
+    }
+    if (track.eta() > cfgSubeventCuts.cfgEtaSubBMin && track.eta() < cfgSubeventCuts.cfgEtaSubBMax) {
+      pidStates.hPtForward[pidInd]->Fill(track.pt(), weffPid);
+    }
   }
 
   template <DataType dt, typename TTrack>
@@ -1488,19 +1503,28 @@ struct FlowGfwV02 {
 
     double wacc = getAcceptance(track, vtxz);
 
-    // Fill cumulants for different particles
-    // ***Need to add proper weights for each particle!***
     if (withinPtRef) {
       fGFW->Fill(track.eta(), fSecondAxis->FindBin(track.pt()) - 1, track.phi(), weff * wacc, 1);
     }
-    if (withinPtPOI && pidInd == PidPions) {
-      fGFW->Fill(track.eta(), fSecondAxis->FindBin(track.pt()) - 1, track.phi(), weff * wacc, PidPions + 1);
+    if (!withinPtPOI || pidInd == -1) {
+      return;
     }
-    if (withinPtPOI && pidInd == PidKaons) {
-      fGFW->Fill(track.eta(), fSecondAxis->FindBin(track.pt()) - 1, track.phi(), weff * wacc, PidKaons + 1);
+
+    double weffPid = weff;
+    if (cfgPIDEfficiency) {
+      weffPid = getEfficiency(track, pidInd);
+      if (weffPid < 0) {
+        return;
+      }
     }
-    if (withinPtPOI && pidInd == PidProtons) {
-      fGFW->Fill(track.eta(), fSecondAxis->FindBin(track.pt()) - 1, track.phi(), weff * wacc, PidProtons + 1);
+    if (pidInd == PidPions) {
+      fGFW->Fill(track.eta(), fSecondAxis->FindBin(track.pt()) - 1, track.phi(), weffPid * wacc, PidPions + 1);
+    }
+    if (pidInd == PidKaons) {
+      fGFW->Fill(track.eta(), fSecondAxis->FindBin(track.pt()) - 1, track.phi(), weffPid * wacc, PidKaons + 1);
+    }
+    if (pidInd == PidProtons) {
+      fGFW->Fill(track.eta(), fSecondAxis->FindBin(track.pt()) - 1, track.phi(), weffPid * wacc, PidProtons + 1);
     }
   }
 

@@ -270,7 +270,7 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
   Configurable<std::vector<float>> cfTpcNClsCrossedRowsBins{"cfTpcNClsCrossedRowsBins", {160, 0., 160.}, "nTpcNClsCrossedRowsBins, TpcNClsCrossedRowsMin, TpcNClsCrossedRowsMax"};
 
   Configurable<std::vector<std::string>> cfQaSelTrackBins{"cfQaSelTrackBins", {"500,0.,20000.", "500,0.,1000."}, "bins for hist of selected tracks of QA: {nQASelTrackBinsBefore, minBefore, MaxBefore, nQASelTrackBinsAfter, minAfter, MaxAfter}"};
-  Configurable<std::vector<std::string>> cfObsSelTrackBins{"cfObsSelTrackBins", {"500,0.,20000.", "20,0.,3000."}, "Seleted track bins for obs prof: nObsSelTrackBinsBefore, ObsSelTrackMinBefore, ObsSelTrackMaxBefore, nObsSelTrackBinsAfter, ObsSelTrackMinAfter, ObsSelTrackMaxAfter, before is only used for QA, and after is used for obs and QA"};
+  Configurable<std::vector<std::string>> cfObsSelTrackBins{"cfObsSelTrackBins", {"500,0.,20000.", "40,0.,3000."}, "Seleted track bins for obs prof: nObsSelTrackBinsBefore, ObsSelTrackMinBefore, ObsSelTrackMaxBefore, nObsSelTrackBinsAfter, ObsSelTrackMinAfter, ObsSelTrackMaxAfter, before is only used for QA, and after is used for obs and QA"};
 
   // *) Cuts
   Configurable<bool> cfMasterCutSwitch{"cfMasterCutSwitch", true, "switch on or off all cuts"};
@@ -1061,8 +1061,24 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
   template <typename T>
   void obsSafeFill(TProfile* profile, T const& xValue, std::vector<TComplex> const& result)
   {
-    if (result[1].Re() != 0) {
-      profile->Fill(xValue, (result[0] / result[1].Re()).Re());
+    const auto denominator = result[1].Re();
+    if (denominator > 0.) {
+      const auto fillValue = (result[0] / denominator).Re();
+      if (std::abs(fillValue) <= 1.) {
+        profile->Fill(xValue, fillValue, denominator);
+      }
+    }
+  }
+
+  template <typename T>
+  void obsGapSafeFill(TProfile* profile, T const& xValue, std::vector<float> const& result)
+  {
+    const auto denominator = result[1];
+    if (denominator > 0.) {
+      const auto fillValue = result[0] / denominator;
+      if (std::abs(fillValue) <= 1.) {
+        profile->Fill(xValue, fillValue, denominator);
+      }
     }
   }
 
@@ -1118,7 +1134,7 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
     if (tc.fDryRun) {
       return;
     }
-    auto thisCollCentReal = chooseCent(collision, tc.fCentralityEstimator);
+    const auto thisCollCentReal = chooseCent(collision, tc.fCentralityEstimator);
 
     if (rti.isFirstCollision) {
       rti.thisRunNumber = collision.bc().runNumber();
@@ -1178,16 +1194,16 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
     int nPassedTrackReal = 0;
     int nPassedTrackMC = 0;
     for (auto const& track : tracks) {
-      float thisPhiRec = track.phi();
-      float thisPt = track.pt();
+      const float thisPhiRec = track.phi();
+      const float thisPt = track.pt();
 
       if (tc.fInternalValidationSwitch && passEventCutsReal) {
         const float thisPhiIV = intval.fIntValFun->GetRandom();
         updateQVectorsTable(qVecTableIV, thisPhiIV, 1.f);
       }
 
-      std::array<float, 3> thisPhiAndPt = {thisPhiRec, 0.f, thisPt};         // {thisPhiRec, thisPhiSim, thisPt}
-      std::array<float, eWeightsHistograms_N> thisWeights = {1.f, 1.f, 1.f}; // {wPhiRec, wPhiSim, wPt}
+      std::array<float, eWeightsHistograms_N> thisPhiAndPt = {thisPhiRec, 0.f, thisPt}; // {thisPhiRec, thisPhiSim, thisPt}
+      std::array<float, eWeightsHistograms_N> thisWeights = {1.f, 1.f, 1.f};            // {wPhiRec, wPhiSim, wPt}
 
       bool passesParticleCutsReal = particleCuts<rs, eReal>(track);
       particleHistFill<rs, eReal, eBefore>(track);
@@ -1208,9 +1224,9 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
           }
         }
 
-        float thisWeightReal = thisWeights[eWPhiRec] * thisWeights[eWPt];
+        const float thisWeightReal = thisWeights[eWPhiRec] * thisWeights[eWPt];
         updateQVectorsTable(qVecTableReal, thisPhiRec, thisWeightReal);
-        auto thisEtaRec = track.eta();
+        const auto thisEtaRec = track.eta();
         for (int iCentGap = 0; iCentGap < tc.nObsHarmGapCent; ++iCentGap) {
           updateVecForGap(tc.fObsHarmGapCentVec[iCentGap], qVecABReal[iCentGap], weightABReal[iCentGap], thisPhiRec, thisEtaRec, thisWeightReal);
         }
@@ -1223,14 +1239,14 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
           particleHistFill<rs, eMC, eAfter>(track);
           ++nPassedTrackMC;
 
-          auto thisPhiSim = track.mcParticle().phi();
-          auto thisEtaSim = track.mcParticle().eta();
+          const auto thisPhiSim = track.mcParticle().phi();
+          const auto thisEtaSim = track.mcParticle().eta();
           thisPhiAndPt[eWPhiSim] = thisPhiSim;
           if (tc.fExternalFileSwitch && ex.fWeights[eWPhiSim]) {
             thisWeights[eWPhiSim] = ex.fWeights[eWPhiSim]->GetBinContent(ex.fWeights[eWPhiSim]->FindBin(thisPhiSim));
           }
 
-          float thisWeightSim = thisWeights[eWPhiSim] * thisWeights[eWPt];
+          const float thisWeightSim = thisWeights[eWPhiSim] * thisWeights[eWPt];
           updateQVectorsTable(qVecTableMC, thisPhiSim, thisWeightSim);
           for (int iCentGap = 0; iCentGap < tc.nObsHarmGapCent; ++iCentGap) {
             updateVecForGap(tc.fObsHarmGapCentVec[iCentGap], qVecABMC[iCentGap], weightABMC[iCentGap], thisPhiSim, thisEtaSim, thisWeightSim);
@@ -1253,39 +1269,53 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
 
       if constexpr (rs == eRec || rs == eRecAndSim) {
         for (int i = 0; i < tc.nObsHarmCent; ++i) {
-          result = recursion(static_cast<int>(tc.fObsHarmCentVec[i].size()), qVecTableReal, tc.fObsHarmCentVec[i]);
-          obsSafeFill(obs.fCent[i][eRec], thisCollCentReal, result);
+          const int nCorr = static_cast<int>(tc.fObsHarmCentVec[i].size());
+          if (nPassedTrackReal >= nCorr) {
+            result = recursion(nCorr, qVecTableReal, tc.fObsHarmCentVec[i]);
+            obsSafeFill(obs.fCent[i][eRec], thisCollCentReal, result);
+          }
         }
         for (int iCentGap = 0; iCentGap < tc.nObsHarmGapCent; ++iCentGap) {
-          resultGap = {static_cast<float>((qVecABReal[iCentGap][0] * qVecABReal[iCentGap][1]).Re()), weightABReal[iCentGap][0] * weightABReal[iCentGap][1]};
-          if (resultGap[1] != 0) {
-            obs.fCentGap[iCentGap][eRec]->Fill(thisCollCentReal, resultGap[0] / resultGap[1]);
+          const int nCorr = 2;
+          if (nPassedTrackReal >= nCorr) {
+            resultGap = {static_cast<float>((qVecABReal[iCentGap][0] * qVecABReal[iCentGap][1]).Re()), weightABReal[iCentGap][0] * weightABReal[iCentGap][1]};
+            obsGapSafeFill(obs.fCentGap[iCentGap][eRec], thisCollCentReal, resultGap);
           }
         }
         if constexpr (rs == eRecAndSim) {
           for (int i = 0; i < tc.nObsHarmMult; ++i) {
-            result = recursion(static_cast<int>(tc.fObsHarmMultVec[i].size()), qVecTableReal, tc.fObsHarmMultVec[i]);
-            obsSafeFill(obs.fMult[i][eRec], nPassedTrackReal, result);
+            const int nCorr = static_cast<int>(tc.fObsHarmMultVec[i].size());
+            if (nPassedTrackReal >= nCorr) {
+              result = recursion(nCorr, qVecTableReal, tc.fObsHarmMultVec[i]);
+              obsSafeFill(obs.fMult[i][eRec], nPassedTrackReal, result);
+            }
           }
-        }
-      }
+        } // end of if constexpr (rs == eRecAndSim) {
+      } // end of if constexpr (rs == eRec || rs == eRecAndSim) {
 
       if constexpr (rs == eSim || rs == eRecAndSim) {
-        auto impactParam = collision.mcCollision().impactParameter();
-        auto thisCollCentMC = math::PI * impactParam * impactParam / tc.fSigmaInel;
+        const auto impactParam = collision.mcCollision().impactParameter();
+        const auto thisCollCentMC = math::PI * impactParam * impactParam / tc.fSigmaInel;
 
         for (int i = 0; i < tc.nObsHarmCent; ++i) {
-          result = recursion(static_cast<int>(tc.fObsHarmCentVec[i].size()), qVecTableMC, tc.fObsHarmCentVec[i]);
-          obsSafeFill(obs.fCent[i][eSim], thisCollCentMC, result);
+          const int nCorr = static_cast<int>(tc.fObsHarmCentVec[i].size());
+          if (nPassedTrackMC >= nCorr) {
+            result = recursion(nCorr, qVecTableMC, tc.fObsHarmCentVec[i]);
+            obsSafeFill(obs.fCent[i][eSim], thisCollCentMC, result);
+          }
         }
         for (int i = 0; i < tc.nObsHarmMult; ++i) {
-          result = recursion(static_cast<int>(tc.fObsHarmMultVec[i].size()), qVecTableMC, tc.fObsHarmMultVec[i]);
-          obsSafeFill(obs.fMult[i][eSim], nPassedTrackMC, result);
+          const int nCorr = static_cast<int>(tc.fObsHarmMultVec[i].size());
+          if (nPassedTrackMC >= nCorr) {
+            result = recursion(nCorr, qVecTableMC, tc.fObsHarmMultVec[i]);
+            obsSafeFill(obs.fMult[i][eSim], nPassedTrackMC, result);
+          }
         }
         for (int iCentGap = 0; iCentGap < tc.nObsHarmGapCent; ++iCentGap) {
-          resultGap = {static_cast<float>((qVecABMC[iCentGap][0] * qVecABMC[iCentGap][1]).Re()), weightABMC[iCentGap][0] * weightABMC[iCentGap][1]};
-          if (resultGap[1] != 0) {
-            obs.fCentGap[iCentGap][eSim]->Fill(thisCollCentMC, resultGap[0] / resultGap[1]);
+          const int nCorr = 2;
+          if (nPassedTrackMC >= nCorr) {
+            resultGap = {static_cast<float>((qVecABMC[iCentGap][0] * qVecABMC[iCentGap][1]).Re()), weightABMC[iCentGap][0] * weightABMC[iCentGap][1]};
+            obsGapSafeFill(obs.fCentGap[iCentGap][eSim], thisCollCentMC, resultGap);
           }
         }
       } // end of if constexpr (rs == eSim || rs == eRecAndSim) {
@@ -1653,6 +1683,7 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
         obs.fCent[i][eRec]->GetXaxis()->SetTitle(Form("Centrality (%s)", CentralityEstimatorNames[tc.fCentralityEstimator]));
         obs.fCent[i][eRec]->GetYaxis()->SetTitle(Form("#LT#LT%d#GT#GT_{%s}", static_cast<int>(tc.fObsHarmCentVec[i].size()), tc.fObsHarmCentStr[i].c_str()));
         obs.fCent[i][eRec]->SetStats(false);
+        obs.fCent[i][eRec]->Sumw2();
         obs.fObservablesCentList->Add(obs.fCent[i][eRec]);
       }
       for (int i = 0; i < tc.nObsHarmGapCent; ++i) {
@@ -1660,6 +1691,7 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
         obs.fCentGap[i][eRec]->GetXaxis()->SetTitle(Form("Centrality (%s)", CentralityEstimatorNames[tc.fCentralityEstimator]));
         obs.fCentGap[i][eRec]->GetYaxis()->SetTitle(Form("#LT#LT2#GT#GT_{%s}", tc.fObsHarmGapCentStr[i].c_str()));
         obs.fCentGap[i][eRec]->SetStats(false);
+        obs.fCentGap[i][eRec]->Sumw2();
         obs.fObservablesCentList->Add(obs.fCentGap[i][eRec]);
       }
     }
@@ -1674,6 +1706,7 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
         obs.fCent[i][eSim]->GetXaxis()->SetTitle(Form("Centrality (calculated from I.P.)"));
         obs.fCent[i][eSim]->GetYaxis()->SetTitle(Form("#LT#LT%d#GT#GT_{%s}", static_cast<int>(tc.fObsHarmCentVec[i].size()), tc.fObsHarmCentStr[i].c_str()));
         obs.fCent[i][eSim]->SetStats(false);
+        obs.fCent[i][eSim]->Sumw2();
         obs.fObservablesCentList->Add(obs.fCent[i][eSim]);
       }
       for (int i = 0; i < tc.nObsHarmGapCent; ++i) {
@@ -1681,6 +1714,7 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
         obs.fCentGap[i][eSim]->GetXaxis()->SetTitle("Centrality (calculated from I.P.)");
         obs.fCentGap[i][eSim]->GetYaxis()->SetTitle(Form("#LT#LT2#GT#GT_{%s}", tc.fObsHarmGapCentStr[i].c_str()));
         obs.fCentGap[i][eSim]->SetStats(false);
+        obs.fCentGap[i][eSim]->Sumw2();
         obs.fObservablesCentList->Add(obs.fCentGap[i][eSim]);
       }
       for (int i = 0; i < tc.nObsHarmMult; ++i) {
@@ -1693,6 +1727,7 @@ struct MultiparticleCorrelationsMei // this name is used in lower-case format to
           obs.fMult[i][eRec] = new TProfile(Form("fMult[%s][eRec]", tc.fObsHarmMultStr[i].c_str()), Form("#LT#LT%d#GT#GT_{%s} for Reconstructed Data after Cuts", static_cast<int>(tc.fObsHarmMultVec[i].size()), tc.fObsHarmMultStr[i].c_str()), static_cast<int>(tc.fObsSelTrackBins[1][0]), tc.fObsSelTrackBins[1][1], tc.fObsSelTrackBins[1][2]);
           obs.fMult[i][eRec]->GetXaxis()->SetTitle("Number of selected tracks");
           obs.fMult[i][eRec]->SetStats(false);
+          obs.fMult[i][eRec]->Sumw2();
           obs.fMult[i][eRec]->GetYaxis()->SetTitle(Form("#LT#LT%d#GT#GT_{%s}", static_cast<int>(tc.fObsHarmMultVec[i].size()), tc.fObsHarmMultStr[i].c_str()));
           obs.fObservablesMultList->Add(obs.fMult[i][eRec]);
         }

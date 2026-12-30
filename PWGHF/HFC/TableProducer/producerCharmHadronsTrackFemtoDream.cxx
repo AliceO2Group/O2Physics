@@ -188,6 +188,7 @@ struct HfProducerCharmHadronsTrackFemtoDream {
 
   struct : ConfigurableGroup {
     Configurable<int> trkPDGCode{"trkPDGCode", 2212, "PDG code of the selected track for Monte Carlo truth"};
+    Configurable<bool> trkPionsFromHf{"trkPionsFromHf", false, "MC, pions only: true to label physical-primary pions from heavy-flavour decays as kSecondaryFromHF, false to keep them as kPrimary"};
     Configurable<std::vector<float>> trkCharge{FemtoDreamTrackSelection::getSelectionName(femtoDreamTrackSelection::kSign, "trk"), std::vector<float>{-1, 1}, FemtoDreamTrackSelection::getSelectionHelper(femtoDreamTrackSelection::kSign, "Track selection: ")};
     Configurable<std::vector<float>> trkDCAxyMax{FemtoDreamTrackSelection::getSelectionName(femtoDreamTrackSelection::kDCAxyMax, "trk"), std::vector<float>{0.1f, 3.5f}, FemtoDreamTrackSelection::getSelectionHelper(femtoDreamTrackSelection::kDCAxyMax, "Track selection: ")};
     Configurable<std::vector<float>> trkDCAzMax{FemtoDreamTrackSelection::getSelectionName(femtoDreamTrackSelection::kDCAzMax, "trk"), std::vector<float>{0.2f, 3.5f}, FemtoDreamTrackSelection::getSelectionHelper(femtoDreamTrackSelection::kDCAzMax, "Track selection: ")};
@@ -514,6 +515,45 @@ struct HfProducerCharmHadronsTrackFemtoDream {
                             -999., -999., -999.);
   }
 
+  // Ds1(2536) and Ds2*(2573) are injected excited charm-strange mesons in the
+  // resonance-enhanced MC; check whether a particle comes from their decay chain.
+  template <typename T>
+  static bool hasDsResonanceAncestor(T const& particles, typename T::iterator const& particle)
+  {
+    constexpr int MaxElementaryPdg{100};
+    std::vector<int64_t> pending;
+    std::vector<int64_t> visited{particle.globalIndex()};
+    if (particle.has_mothers()) {
+      for (const auto& id : particle.mothersIds()) {
+        pending.push_back(id);
+      }
+    }
+    while (!pending.empty()) {
+      const auto id = pending.back();
+      pending.pop_back();
+      if (id < static_cast<int64_t>(particles.offset()) ||
+          id - static_cast<int64_t>(particles.offset()) >= static_cast<int64_t>(particles.size()) ||
+          std::find(visited.begin(), visited.end(), id) != visited.end()) {
+        continue;
+      }
+      visited.push_back(id);
+      const auto mother = particles.rawIteratorAt(id - particles.offset());
+      const int absPdg = std::abs(mother.pdgCode());
+      if (absPdg == o2::constants::physics::Pdg::kDS1 || absPdg == o2::constants::physics::Pdg::kDS2Star) {
+        return true;
+      }
+      if (absPdg <= MaxElementaryPdg || RecoDecay::isDiquark(absPdg)) {
+        continue;
+      }
+      if (mother.has_mothers()) {
+        for (const auto& parentId : mother.mothersIds()) {
+          pending.push_back(parentId);
+        }
+      }
+    }
+    return false;
+  }
+
   // Strong-decay kaons may be physical primaries, so inspect phi ancestry first.
   template <typename T>
   static bool hasPhiAncestor(T const& particles, typename T::iterator const& particle)
@@ -553,6 +593,20 @@ struct HfProducerCharmHadronsTrackFemtoDream {
     return false;
   }
 
+  /// Check whether a particle comes from a heavy-flavour decay chain
+  /// \param bHadronAncestorId global index of the beauty-hadron ancestor for a beauty-hadron decay chain, -1 otherwise
+  template <typename T>
+  static bool isFromHeavyFlavour(T const& particles, typename T::iterator const& particle, int64_t& bHadronAncestorId)
+  {
+    bHadronAncestorId = -1;
+    std::vector<int> idxBhadMothers{};
+    const auto hfOrigin = RecoDecay::getParticleOrigin(particles, particle, false, &idxBhadMothers);
+    if (hfOrigin == RecoDecay::OriginType::NonPrompt && !idxBhadMothers.empty()) {
+      bHadronAncestorId = idxBhadMothers.front();
+    }
+    return hfOrigin != RecoDecay::OriginType::None;
+  }
+
   /// Classify true kaons from the correct collision for the DCA templates.
   /// \param bHadronAncestorId for kaons from a beauty-hadron decay chain, global index of the beauty-hadron ancestor, -1 otherwise
   template <typename T>
@@ -565,12 +619,7 @@ struct HfProducerCharmHadronsTrackFemtoDream {
       return kMaterial;
     }
     // HF decay products can be physical primaries. Check their ancestry first.
-    std::vector<int> idxBhadMothers{};
-    const auto hfOrigin = RecoDecay::getParticleOrigin(particles, particle, false, &idxBhadMothers);
-    if (hfOrigin != RecoDecay::OriginType::None) {
-      if (hfOrigin == RecoDecay::OriginType::NonPrompt && !idxBhadMothers.empty()) {
-        bHadronAncestorId = idxBhadMothers.front();
-      }
+    if (isFromHeavyFlavour(particles, particle, bHadronAncestorId)) {
       return kSecondaryFromHF;
     }
     // Keep HF -> phi -> K in HF
@@ -596,6 +645,7 @@ struct HfProducerCharmHadronsTrackFemtoDream {
       int particleOrigin = 99;
       int pdgCodeMother = -1;
       constexpr int GenFromTransport = -1; // -1 if a particle produced during transport
+      int64_t bHadronAncestorId = -1;
       // get list of mothers, but it could be empty (for example in case of injected light nuclei)
       auto motherparticlesMc = particleMc.template mothers_as<aod::McParticles>();
       // check pdg code
@@ -606,11 +656,20 @@ struct HfProducerCharmHadronsTrackFemtoDream {
         if ((col.has_mcCollision() && (particleMc.mcCollisionId() != col.mcCollisionId())) || !col.has_mcCollision()) {
           particleOrigin = aod::femtodreamMCparticle::ParticleOriginMCTruth::kWrongCollision;
         } else if (std::abs(pdgCode) == kKPlus) {
-          int64_t bHadronAncestorId = -1;
           particleOrigin = getKaonOrigin(mcParticles, particleMc, bHadronAncestorId);
           if (bHadronAncestorId >= 0) {
             // For kaons from beauty-hadron decays store the PDG code of the beauty-hadron ancestor instead of the direct mother.
             // The task uses it to split the HF DCA template into charm and beauty origin.
+            pdgCodeMother = mcParticles.rawIteratorAt(bHadronAncestorId - mcParticles.offset()).pdgCode();
+          } else if (!motherparticlesMc.empty()) {
+            pdgCodeMother = motherparticlesMc.front().pdgCode();
+          }
+          // pions from heavy-flavour decays are physical primaries, so check their ancestry before the primary flag
+          // (pions from weak decays of strange hadrons stay secondaries, also if the strange hadron comes from a heavy-flavour decay)
+        } else if (trackCfg.trkPionsFromHf && std::abs(pdgCode) == kPiPlus && particleMc.isPhysicalPrimary() && isFromHeavyFlavour(mcParticles, particleMc, bHadronAncestorId)) {
+          particleOrigin = aod::femtodreamMCparticle::ParticleOriginMCTruth::kSecondaryFromHF;
+          // as for kaons: PDG code of the beauty-hadron ancestor for beauty-hadron decays, of the direct mother otherwise
+          if (bHadronAncestorId >= 0) {
             pdgCodeMother = mcParticles.rawIteratorAt(bHadronAncestorId - mcParticles.offset()).pdgCode();
           } else if (!motherparticlesMc.empty()) {
             pdgCodeMother = motherparticlesMc.front().pdgCode();
@@ -893,7 +952,9 @@ struct HfProducerCharmHadronsTrackFemtoDream {
                 origin = 0;
               }
             }
-            tables.rowCandMcCharmHad(flag, origin);
+            const bool fromDsResonance = (trackPos1.has_mcParticle() && hasDsResonanceAncestor(*mcParticles, trackPos1.mcParticle())) ||
+                                         (trackNeg.has_mcParticle() && hasDsResonanceAncestor(*mcParticles, trackNeg.mcParticle()));
+            tables.rowCandMcCharmHad(flag, origin, fromDsResonance);
           }
         }
       };
@@ -1204,7 +1265,8 @@ struct HfProducerCharmHadronsTrackFemtoDream {
       if constexpr (IsMc) {
         tables.rowCandMcCharmHad(
           candidate.flagMcMatchRec(),
-          candidate.originMcRec());
+          candidate.originMcRec(),
+          0); // Ds1(2536) and Ds2*(2573) do not decay into Xi_c
       }
     }
 
@@ -1736,7 +1798,7 @@ struct HfProducerCharmHadronsTrackFemtoDream {
             flag = 0;
             origin = 0;
           }
-          tables.rowCandMcCharmHad(flag, origin);
+          tables.rowCandMcCharmHad(flag, origin, 0); // Ds1(2536) and Ds2*(2573) do not decay into Sigma_c
         }
         ++nSelectedSc;
         qaRegistry.fill(HIST("Sigmac/hPtVsDeltaMass"), sc.pt(), deltaMass);

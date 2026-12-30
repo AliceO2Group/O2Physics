@@ -162,14 +162,14 @@ struct ConfTrackSelection : public o2::framework::ConfigurableGroup {
 };
 
 // Define unique prefixes as constexpr string literals
-constexpr const char PrefixTrackSelection1[] = "TrackSelection1";
-constexpr const char PrefixTrackSelection2[] = "TrackSelection2";
-constexpr const char PrefixTrackSelection3[] = "TrackSelection3";
+inline constexpr const char PrefixTrackSelection1[] = "TrackSelection1";
+inline constexpr const char PrefixTrackSelection2[] = "TrackSelection2";
+inline constexpr const char PrefixTrackSelection3[] = "TrackSelection3";
 
 // for dN/deta: tracks with TPC (ITS + TPC quality bits) and tracks without TPC (ITS quality bits only)
 // set maskLowMomentum = maskHighMomentum (quality bits only), chargeSign = 0 and the eta/pT range of the measurement
-constexpr const char PrefixTrackSelectionDndetaGlobal[] = "TrackSelectionDndetaGlobal";   // Global = ITS + TPC
-constexpr const char PrefixTrackSelectionDndetaItsOnly[] = "TrackSelectionDndetaItsOnly"; // ITS only
+inline constexpr const char PrefixTrackSelectionDndetaGlobal[] = "TrackSelectionDndetaGlobal";   // Global = ITS + TPC
+inline constexpr const char PrefixTrackSelectionDndetaItsOnly[] = "TrackSelectionDndetaItsOnly"; // ITS only
 
 // Instantiate different instances with unique prefixes
 using ConfTrackSelection1 = ConfTrackSelection<PrefixTrackSelection1>;
@@ -206,10 +206,10 @@ struct ConfResonanceDaughterSelection : public o2::framework::ConfigurableGroup 
   o2::framework::Configurable<float> pidThres{"pidThres", PidThresDefault, "Momentum threshold for using TPCTOF/TOF pid for tracks with large momentum (GeV/c)"};
 };
 
-constexpr const char PrefixPionPlus[] = "PionPlusSelection";
-constexpr const char PrefixPionMinus[] = "PionMinusSelection";
-constexpr const char PrefixKaonPlus[] = "KaonPlusSelection";
-constexpr const char PrefixKaonMinus[] = "KaonMinusSelection";
+inline constexpr const char PrefixPionPlus[] = "PionPlusSelection";
+inline constexpr const char PrefixPionMinus[] = "PionMinusSelection";
+inline constexpr const char PrefixKaonPlus[] = "KaonPlusSelection";
+inline constexpr const char PrefixKaonMinus[] = "KaonMinusSelection";
 
 using ConfPionPlusSelection = ConfResonanceDaughterSelection<PrefixPionPlus, 1, 0.5f>;
 using ConfPionMinusSelection = ConfResonanceDaughterSelection<PrefixPionMinus, -1, 0.5f>;
@@ -275,8 +275,8 @@ enum TrackSels {
   kTrackSelsMax
 };
 
-constexpr char TrackSelHistName[] = "hTrackSelection";
-constexpr char TrackSelsName[] = "Track Selection Object";
+inline constexpr char TrackSelHistName[] = "hTrackSelection";
+inline constexpr char TrackSelsName[] = "Track Selection Object";
 const std::unordered_map<TrackSels, std::string> trackSelectionNames = {
   {kTPCnClsMin, "Min. number of TPC clusters"},
   {kTPCcRowsMin, "Min. number of crossed TPC rows"},
@@ -342,7 +342,7 @@ enum TrackFilters {
   kTrackFiltersMax
 };
 
-constexpr char TrackFilterHistName[] = "hTrackFilters";
+inline constexpr char TrackFilterHistName[] = "hTrackFilters";
 const std::unordered_map<TrackFilters, std::string> trackFilterNames = {
   {kPtMin, "ptMin"},
   {kPtMax, "ptMax"},

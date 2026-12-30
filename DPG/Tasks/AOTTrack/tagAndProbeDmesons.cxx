@@ -1282,7 +1282,7 @@ struct ProbeThirdTrack {
           axisTitles.append("; #it{M}(tag) (GeV/#it{c}^{2}); #it{p}_{T}(D) (GeV/#it{c}); #it{p}_{T}(tag) (GeV/#it{c}); #it{p}_{T}^{TPC in}(probe) (GeV/#it{c}); #it{#eta}(probe); #it{N}_{cross rows}^{TPC}(probe); #chi^{2}/#it{N}_{clusters}^{TPC}(probe); #it{N}_{clusters}^{ITS}(probe); radius(tag) (cm)");
         }
         histos[iChannel][iTrackType] = registry.add<THnSparse>(Form("h%sVsPtProbeTag_%s", tagChannels[iChannel].data(), trackTypes[iTrackType].data()), axisTitles.data(), HistType::kTHnSparseF, axes);
-        auto invMassBins = axisMass[iChannel].binEdges;
+        const auto& invMassBins = axisMass[iChannel].binEdges;
         minInvMass[iChannel] = invMassBins.front();
         maxInvMass[iChannel] = invMassBins.back();
       }

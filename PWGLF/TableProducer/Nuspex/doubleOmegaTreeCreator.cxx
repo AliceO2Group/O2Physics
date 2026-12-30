@@ -496,7 +496,7 @@ struct doubleOmegaTreeCreator {
     skimHelper.selections = selections;
     if (!skimOpts.applyTrackSelections) {
       auto& skimSelections = skimHelper.selections;
-      skimSelections.trackTypes = (1u << kNTrackTypes) - 1u; // As selected by the skim (its trackTypes)
+      skimSelections.trackTypes = (1u << static_cast<uint32_t>(kNTrackTypes)) - 1u; // As selected by the skim (its trackTypes)
       skimSelections.minNITSClus = 0.f;
       skimSelections.minNTPCClus = 0.f;
       skimSelections.minNCrossedRows = 0.f;
@@ -539,7 +539,7 @@ struct doubleOmegaTreeCreator {
                                                {{kNFindableDaughters, -0.5f, static_cast<float>(kNFindableDaughters) - 0.5f}, categoryAxis, doubleOmegaPtAxis});
       // Composition: one entry per double Omega (per filled category bin), x = bitmask of the daughters (bit i: FindableDaughter i)
       // in the lowest category, i.e. those that set the category of the candidate
-      constexpr int kNMasks = 1 << kNFindableDaughters;
+      constexpr int kNMasks = static_cast<int>(1u << static_cast<uint32_t>(kNFindableDaughters));
       auto hCandidateComposition = histos.add<TH3>("MC/hFindableCandidateComposition", ";Daughters in the lowest category (bitmask);Lowest daughter track category;#it{p}_{T}^{gen}(#Omega#Omega) (GeV/#it{c})", HistType::kTH3F,
                                                    {{kNMasks, -0.5f, static_cast<float>(kNMasks) - 0.5f}, categoryAxis, doubleOmegaPtAxis});
       for (int iCategory = 0; iCategory < kNFindableTrackCategories; ++iCategory) {
@@ -554,7 +554,7 @@ struct doubleOmegaTreeCreator {
       for (int mask = 1; mask < kNMasks; ++mask) {
         std::string label;
         for (int iDaughter = 0; iDaughter < kNFindableDaughters; ++iDaughter) {
-          if ((mask & (1 << iDaughter)) != 0) {
+          if (((static_cast<uint32_t>(mask) >> static_cast<uint32_t>(iDaughter)) & 1u) != 0u) {
             label += (label.empty() ? "" : " + ") + std::string(FindableDaughterLabels[iDaughter]);
           }
         }
@@ -1041,8 +1041,8 @@ struct doubleOmegaTreeCreator {
           index = static_cast<uint32_t>(found - doubleOmegaIds.begin()) + 1;
         }
       }
-      origins |= static_cast<uint32_t>(origin) << (4 * slot);
-      doubleOmegas |= index << (4 * slot);
+      origins |= static_cast<uint32_t>(origin) << (4u * static_cast<uint32_t>(slot));
+      doubleOmegas |= index << (4u * static_cast<uint32_t>(slot));
     }
     return {origins, doubleOmegas};
   }
@@ -1052,7 +1052,7 @@ struct doubleOmegaTreeCreator {
   {
     int nDoubleOmegas = 0;
     for (int slot = 0; slot < kNFindableDaughters; ++slot) {
-      nDoubleOmegas = std::max(nDoubleOmegas, static_cast<int>((daughterDoubleOmegas >> (4 * slot)) & 0xFu));
+      nDoubleOmegas = std::max(nDoubleOmegas, static_cast<int>((daughterDoubleOmegas >> (4u * static_cast<uint32_t>(slot))) & 0xFu));
     }
     return nDoubleOmegas;
   }
@@ -1186,7 +1186,7 @@ struct doubleOmegaTreeCreator {
         }
 
         auto kaon = lambdaKaonSource.template bachelor_as<T>();
-        if (!helper.isSelectedKaon(kaon, omega.sign)) {
+        if (!helper.isSelectedKaon(collision, kaon, omega.sign)) {
           continue;
         }
         BuiltLambdaCandidate lambda;
@@ -1237,6 +1237,9 @@ struct doubleOmegaTreeCreator {
     const auto collision = collisions.rawIteratorAt(collisionId);
     const auto bc = collision.template bc_as<aod::BCsWithTimestamps>();
     initCCDB(bc);
+    if (!helper.isSelectedKaon(collision, kaon, charge)) {
+      return false;
+    }
 
     BuiltOmegaCandidate omega;
     if (!helper.buildOmega(collision, omegaPosTrack, omegaNegTrack, bachelor, omega)) {
@@ -1280,7 +1283,7 @@ struct doubleOmegaTreeCreator {
   void mix(CollisionCandidates const& reference, CollisionCandidates const& omegaSource,
            CollisionCandidates const& lambdaSource, CollisionCandidates const& kaonSource, MixingType mixingType)
   {
-    if ((mixingOpts.mixingTypes & (1 << (mixingType - 1))) == 0) {
+    if (!isMixingTypeEnabled(mixingType)) {
       return;
     }
     helper.combine(reference, omegaSource, lambdaSource, kaonSource, [&](DoubleOmegaCandidate const& cand, auto const&...) {
@@ -1446,7 +1449,7 @@ struct doubleOmegaTreeCreator {
     }
     for (const int8_t charge : {int8_t{-1}, int8_t{1}}) {
       for (const auto& track : tracks) {
-        if (helper.isSelectedKaon(track, charge)) {
+        if (helper.isSelectedKaon(collision, track, charge)) {
           candidates.kaons[DoubleOmegaBuilderHelper::chargeIndex(charge)].push_back(DoubleOmegaBuilderHelper::buildKaon(track));
         }
       }
@@ -1892,10 +1895,10 @@ struct doubleOmegaTreeCreator {
     }
 
     // Daughters that set the category of the candidate (bit i: FindableDaughter i), 0 if no daughter has a category
-    int lowestMask = 0;
+    uint32_t lowestMask = 0u;
     for (int iDaughter = 0; iDaughter < kNFindableDaughters; ++iDaughter) {
       if (categories[iDaughter] == candidateCategory) {
-        lowestMask |= 1 << iDaughter;
+        lowestMask |= 1u << static_cast<uint32_t>(iDaughter);
       }
     }
     histos.fill(HIST("MC/hFindableCandidateCategories"), doubleOmegaPt, kCatAll);
@@ -2122,7 +2125,13 @@ struct doubleOmegaTreeCreator {
   // Indices are only unique within a dataframe: the dataframe counter goes in the upper bits.
   int64_t uniqueIndex(int64_t index) const
   {
-    return index < 0 ? index : (mDataframeCounter << 32) | index;
+    return index < 0 ? index : dataframeKey(mDataframeCounter, index);
+  }
+
+  // Bit (type - 1) of mixingOpts.mixingTypes
+  bool isMixingTypeEnabled(int type) const
+  {
+    return ((static_cast<uint32_t>(mixingOpts.mixingTypes.value) >> static_cast<uint32_t>(type - 1)) & 1u) != 0u;
   }
 
   // The track identifiers read from the derived tables (see trackFingerprint) already identify a track
@@ -2177,7 +2186,7 @@ struct doubleOmegaTreeCreator {
   void mixSeedDaughters(MixingSeed const& reference, BuiltOmegaCandidate const& omega, BuiltLambdaCandidate const& lambda,
                         BuiltKaonCandidate const& kaon, MixingType mixingType, std::set<MixedCombination>& written)
   {
-    if ((mixingOpts.mixingTypes & (1 << (mixingType - 1))) == 0) {
+    if (!isMixingTypeEnabled(mixingType)) {
       return;
     }
     const MixedCombination combination{omega.posTrackId, omega.negTrackId, omega.bachelorId, lambda.posTrackId, lambda.negTrackId, kaon.trackId};
@@ -2254,7 +2263,7 @@ struct doubleOmegaTreeCreator {
       partners.push_back(&*partner);
       mixSeedPair(seed, *partner, written);
     }
-    if ((mixingOpts.mixingTypes & (1 << (kMixedAll - 1))) == 0) {
+    if (!isMixingTypeEnabled(kMixedAll)) {
       return;
     }
     for (std::size_t j = 0; j < partners.size(); ++j) {
@@ -2335,7 +2344,7 @@ struct doubleOmegaTreeCreator {
   {
     std::size_t hash = 0;
     for (const float value : {row.x(), row.alpha(), row.y(), row.z(), row.snp(), row.tgl(), row.signed1Pt()}) {
-      hash ^= std::hash<float>{}(value) + 0x9e3779b97f4a7c15ULL + (hash << 6) + (hash >> 2);
+      hash ^= std::hash<float>{}(value) + 0x9e3779b97f4a7c15ULL + (hash << 6u) + (hash >> 2u);
     }
     return static_cast<int64_t>(hash);
   }
@@ -2492,7 +2501,7 @@ struct doubleOmegaTreeCreator {
       addPairJobs(jobs, collision0.globalIndex(), collision1.globalIndex(), relation);
     }
 
-    if ((mixingOpts.mixingTypes & (1 << (kMixedAll - 1))) != 0) {
+    if (isMixingTypeEnabled(kMixedAll)) {
       for (const auto& [collision0, collision1, collision2] : selfTripleCombinations(binning, mixingOpts.nMixingCollisions, -1, collisions)) {
         histos.fill(HIST("Mixing/hMixedCollisions"), 2);
         const auto [minPVz, maxPVz] = std::minmax({collision0.posZ(), collision1.posZ(), collision2.posZ()});

@@ -117,13 +117,15 @@ enum {
   kRecTrkTypeend
 };
 
+// combine the uint16_t flags in unsigned arithmetic (a | b of two uint16_t is promoted to signed int)
 static constexpr TrackSelectionFlags::flagtype TrackSelectionIts =
-  TrackSelectionFlags::kITSNCls | TrackSelectionFlags::kITSChi2NDF |
-  TrackSelectionFlags::kITSHits;
+  static_cast<TrackSelectionFlags::flagtype>(static_cast<unsigned>(TrackSelectionFlags::kITSNCls) |
+                                             TrackSelectionFlags::kITSChi2NDF |
+                                             TrackSelectionFlags::kITSHits);
 static constexpr TrackSelectionFlags::flagtype TrackSelectionTpc =
-  TrackSelectionFlags::kTPCNCls |
-  TrackSelectionFlags::kTPCCrossedRowsOverNCls |
-  TrackSelectionFlags::kTPCChi2NDF;
+  static_cast<TrackSelectionFlags::flagtype>(static_cast<unsigned>(TrackSelectionFlags::kTPCNCls) |
+                                             TrackSelectionFlags::kTPCCrossedRowsOverNCls |
+                                             TrackSelectionFlags::kTPCChi2NDF);
 static constexpr TrackSelectionFlags::flagtype TrackSelectionDca =
   TrackSelectionFlags::kDCAz | TrackSelectionFlags::kDCAxy;
 static constexpr TrackSelectionFlags::flagtype TrackSelectionDcaxyOnly =
@@ -323,10 +325,10 @@ struct FemtoPairEfficiency {
 
     if (doprocessEvtLossSigLossMC) {
       histos.add("MCEventHist", "MCEventHist", kTH1F, {axisEvent}, false);
-      auto hstat = histos.get<TH1>(HIST("MCEventHist"));
-      auto* x = hstat->GetXaxis();
-      x->SetBinLabel(1, "All MC events");
-      x->SetBinLabel(2, "MC events with reco event after event selection");
+      auto hstatMc = histos.get<TH1>(HIST("MCEventHist"));
+      auto* xMc = hstatMc->GetXaxis();
+      xMc->SetBinLabel(1, "All MC events");
+      xMc->SetBinLabel(2, "MC events with reco event after event selection");
       histos.add("hMultEta05Gen", "multiplicity in eta<0.5 of generated MC events", kTH1F, {multAxis});
       histos.add("hMultEta05GenAssoRec", "multiplicity in eta<0.5 of selected MC events", kTH1F, {multAxis});
       histos.add("hgendndetaVsMultEta05BeforeEvtSel", "hgendndetaBeforeEvtSel vs multiplicity in eta<0.5", kTH2F, {axisEta, multAxis});
@@ -691,7 +693,7 @@ struct FemtoPairEfficiency {
 
   void processMCeff(soa::Join<aod::McCollisions, aod::McCollsExtra>::iterator const& mcCollision, CollisionMCRecTable const& RecCols, TrackMCTrueTable const& GenParticles, FilTrackMCRecTable const& RecTracks)
   {
-    auto gencent = -999;
+    float gencent = -999.f;
     bool atLeastOne = false;
 
     for (const auto& RecCol : RecCols) {
