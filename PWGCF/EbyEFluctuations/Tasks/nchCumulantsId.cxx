@@ -50,6 +50,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <unordered_map>
 #include <vector>
 
 using namespace o2;
@@ -72,12 +73,12 @@ constexpr int McBitDE = 4;
 
 constexpr void BITSET(int& mask, int ithBit)
 {
-  mask = static_cast<int>(static_cast<unsigned int>(mask) | (1u << static_cast<unsigned int>(ithBit)));
+  mask |= (1 << ithBit);
 }
 
 constexpr bool BITCHECK(int mask, int ithBit)
 {
-  return (static_cast<unsigned int>(mask) & (1u << static_cast<unsigned int>(ithBit))) != 0u;
+  return (mask & (1 << ithBit)) != 0;
 }
 
 enum PidEnum {
@@ -650,6 +651,8 @@ struct NchCumulantsId {
     Configurable<bool> cfgEvSel05doNoCollInRofStandard{"cfgEvSel05doNoCollInRofStandard", false, "apply kNoCollInRofStandard (same ITS ROF pileup rejection)"};
     Configurable<bool> cfgEvSel06doIsVertexITSTPC{"cfgEvSel06doIsVertexITSTPC", false, "apply kIsVertexITSTPC (reject vertices built from ITS-only tracks)"};
     Configurable<float> cfgMaxOccupancy{"cfgMaxOccupancy", -1.f, "max trackOccupancyInTimeRange, negative = no cut"};
+    Configurable<bool> cfgOneRecoPerMcColl{"cfgOneRecoPerMcColl", false, "closure fix (MC only): if one MC collision is reconstructed as several reco collisions (split vertices), use only the one with the most contributors, so Gen is not counted once per fragment"};
+    Configurable<int> cfgMinNContrib{"cfgMinNContrib", 0, "minimum number of primary-vertex contributors (numContrib), 0 = no cut; also usable on data"};
     Configurable<bool> cfgTruthMatchId{"cfgTruthMatchId", false, "closure diagnostic (MC only): count a reco track as pi/K/p only if its MC pdg matches; the map must be rebuilt with this flag on"};
     Configurable<bool> cfgFillEffDiagnostics{"cfgFillEffDiagnostics", false, "MC only: fill Nrec-vs-Ngen and efficiency-vs-vz/occupancy diagnostics under CountCheck/Pos"};
     Configurable<bool> cfgDoSubsampling{"cfgDoSubsampling", true, "do subsampling for error estimation"};
@@ -660,9 +663,9 @@ struct NchCumulantsId {
     Configurable<float> cfgCutPtMaxKa{"cfgCutPtMaxKa", 1.20, "max pT for kaon eff-correction inclusion (purity cutoff)"};
     Configurable<float> cfgCutPtMinPr{"cfgCutPtMinPr", 0.40, "min pT for proton eff-correction inclusion"};
     Configurable<float> cfgCutPtMaxPr{"cfgCutPtMaxPr", 1.50, "max pT for proton eff-correction inclusion (purity cutoff)"};
-    Configurable<float> cfgMaxWeight{"cfgMaxWeight", 10000.0f, "max reco weights, use high values to disable the cap"};
-    Configurable<bool> cfgGateGenByWeight{"cfgGateGenByWeight", true, "count a gen particle iff that is counted by reco looking at pt eta"};
-    Configurable<bool> cfgRequireSameMcColl{"cfgRequireSameMcColl", true, "ignore reco track that belongs to a diff collision"};
+    Configurable<float> cfgMaxWeight{"cfgMaxWeight", 10.0f, "max reco weight (1/eff); tracks above it are dropped, use a large value to disable the cap"};
+    Configurable<bool> cfgGateGenByWeight{"cfgGateGenByWeight", false, "count a gen particle iff that is counted by reco looking at pt eta"};
+    Configurable<bool> cfgRequireSameMcColl{"cfgRequireSameMcColl", false, "ignore reco track that belongs to a diff collision"};
   } cfgEventSelection;
 
   // PID selection: same defaults and configurables as hParticleCorrelation.cxx.
@@ -1287,6 +1290,8 @@ struct NchCumulantsId {
       registry.add("CountCheck/Pos/pRatioVsVz", "Q1/N_{gen} vs vz;vz (cm);<Q1/N_{gen}>", kTProfile, {{28, -7, 7}});
       registry.add("CountCheck/Pos/pRatioVsNgen", "Q1/N_{gen} vs N_{gen};N_{gen};<Q1/N_{gen}>", kTProfile, {{125, 0, 250}});
       registry.add("CountCheck/Pos/pRatioVsOcc", "Q1/N_{gen} vs track occupancy;occupancy;<Q1/N_{gen}>", kTProfile, {{50, 0, 10000}});
+      registry.add("CountCheck/hNRecoPerMcColl", "number of reco collisions per MC collision (>1 = split);N_{reco coll};MC collisions", kTH1D, {{10, 0.5, 10.5}});
+      registry.add("CountCheck/Pos/hRatioVsNContrib", "N_{rec}/N_{gen} vs PV contributors;numContrib;N_{rec}/N_{gen}", kTH2D, {{250, 0, 500}, {75, 0, 1.5}});
       registry.add("CountCheck/Pos/pRatioVsOcc_c0", "Q1/N_{gen} vs track occupancy, cent 0-10;occupancy;<Q1/N_{gen}>", kTProfile, {{50, 0, 10000}});
     }
   } // init ends
@@ -1911,6 +1916,9 @@ struct NchCumulantsId {
         !coll.selection_bit(aod::evsel::kIsVertexITSTPC)) {
       return false;
     }
+    if (cfgEventSelection.cfgMinNContrib > 0 && coll.numContrib() < cfgEventSelection.cfgMinNContrib) {
+      return false;
+    }
     if (cfgEventSelection.cfgMaxOccupancy >= 0.f) {
       const auto occupancy = coll.trackOccupancyInTimeRange();
       // negative occupancy means "not available": reject, as partNumFluc.cxx does
@@ -2137,10 +2145,15 @@ struct NchCumulantsId {
       } // collision loop ends
     } else if constexpr (analysisType == doRecoProcessing || analysisType == doPurityProcessing) {
 
+      findBestRecoPerMcColl(collisions);
+
       for (const auto& col : collisions) {
 
         if (!col.has_mcCollision()) {
           LOG(warning) << "No MC collision for this collision, skip...";
+          continue;
+        }
+        if (isSplitFragment(col)) {
           continue;
         }
         if (!isEventSelected(col)) {
@@ -2285,11 +2298,57 @@ struct NchCumulantsId {
 
   using MyMcCollisions = aod::McCollisions;
 
+  // MC collision id -> global index of the reco collision with the most contributors
+  std::unordered_map<int64_t, int64_t> bestRecoCollOfMc;
+
+  template <typename C>
+  void findBestRecoPerMcColl(C const& collisions)
+  {
+    bestRecoCollOfMc.clear();
+    if (!cfgEventSelection.cfgOneRecoPerMcColl && !cfgEventSelection.cfgFillEffDiagnostics) {
+      return;
+    }
+    std::unordered_map<int64_t, int> bestNContrib;
+    std::unordered_map<int64_t, int> nRecoOfMc;
+    for (auto const& c : collisions) {
+      if (!c.has_mcCollision()) {
+        continue;
+      }
+      const int64_t mcId = c.mcCollisionId();
+      const int nContrib = c.numContrib();
+      nRecoOfMc[mcId]++;
+      const auto it = bestNContrib.find(mcId);
+      if (it == bestNContrib.end() || nContrib > it->second) {
+        bestNContrib[mcId] = nContrib;
+        bestRecoCollOfMc[mcId] = c.globalIndex();
+      }
+    }
+    if (cfgEventSelection.cfgFillEffDiagnostics) {
+      for (auto const& kv : nRecoOfMc) {
+        registry.fill(HIST("CountCheck/hNRecoPerMcColl"), kv.second);
+      }
+    }
+  }
+
+  template <typename C>
+  bool isSplitFragment(C const& col)
+  {
+    if (!cfgEventSelection.cfgOneRecoPerMcColl) {
+      return false;
+    }
+    const auto it = bestRecoCollOfMc.find(col.mcCollisionId());
+    return it != bestRecoCollOfMc.end() && it->second != col.globalIndex();
+  }
+
   void processGen(MyMcCollisions const&, MyFilteredColsWithMcLabels const& collisions, aod::McParticles const& mcParticles)
   {
+    findBestRecoPerMcColl(collisions);
     for (const auto& col : collisions) {
       if (!col.has_mcCollision()) {
         LOG(warning) << "No MC collision for this event, skip...";
+        continue;
+      }
+      if (isSplitFragment(col)) {
         continue;
       }
       if (!isEventSelected(col)) {
@@ -2401,10 +2460,15 @@ struct NchCumulantsId {
 
     int ptEtaBin = -1;
 
+    findBestRecoPerMcColl(collisions);
+
     for (auto const& col : collisions) {
 
       if (!col.has_mcCollision()) {
         LOG(warning) << "No MC collision for this collision, skip...";
+        continue;
+      }
+      if (isSplitFragment(col)) {
         continue;
       }
       if (!isEventSelected(col)) {
@@ -2861,27 +2925,23 @@ struct NchCumulantsId {
       fillCountCheck<FCPrefixEnum::Pos>(genAll[6], nPGen, posPow, cent, registry);
       fillCountCheck<FCPrefixEnum::Neg>(genAll[7], nMGen, negPow, cent, registry);
 
-      constexpr float CentClass0Max = 10.f;
-      constexpr float CentClass4Min = 40.f;
-      constexpr float CentClass4Max = 50.f;
-
       if (cfgEventSelection.cfgFillEffDiagnostics) {
+        constexpr float CentC0Max = 10.f; // diagnostic centrality classes: 0-10% and 40-50%
+        constexpr float CentC4Min = 40.f;
+        constexpr float CentC4Max = 50.f;
         const float nRecUsed = posPow.n - posPow.nDrop;
-
-        if (cent < CentClass0Max) {
+        if (cent < CentC0Max) {
           registry.fill(HIST("CountCheck/Pos/hNrecVsNgen_c0"), nPGen, nRecUsed);
-        } else if (cent >= CentClass4Min && cent < CentClass4Max) {
+        } else if (cent >= CentC4Min && cent < CentC4Max) {
           registry.fill(HIST("CountCheck/Pos/hNrecVsNgen_c4"), nPGen, nRecUsed);
         }
-
         if (nPGen > 0) {
           const float ratio = posPow.q1 / nPGen;
-
+          registry.fill(HIST("CountCheck/Pos/hRatioVsNContrib"), col.numContrib(), nRecUsed / nPGen);
           registry.fill(HIST("CountCheck/Pos/pRatioVsVz"), col.posZ(), ratio);
           registry.fill(HIST("CountCheck/Pos/pRatioVsNgen"), nPGen, ratio);
           registry.fill(HIST("CountCheck/Pos/pRatioVsOcc"), col.trackOccupancyInTimeRange(), ratio);
-
-          if (cent < CentClass0Max) {
+          if (cent < CentC0Max) {
             registry.fill(HIST("CountCheck/Pos/pRatioVsOcc_c0"), col.trackOccupancyInTimeRange(), ratio);
           }
         }
