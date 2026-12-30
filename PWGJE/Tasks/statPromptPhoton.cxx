@@ -138,11 +138,11 @@ struct StatPromptPhoton {
   Configurable<bool> cfgJETracks{"cfgJETracks", false, "Use JE track-selection bits instead of original track quality cuts"};
   Configurable<bool> cfgUseEmcalResiduals{"cfgUseEmcalResiduals", false, "cluster-track residuals from JEMCTracks etaDiff/phiDiff (computed by the EMCal matcher w.r.t. the vertex-corrected cluster); false: extrapolated track eta/phi minus cluster eta/phi, as in promptphotonQA (track position measured from (0,0,0), cluster from the primary vertex)"};
   Configurable<bool> cfgReqRecPsRec{"cfgReqRecPsRec", true, "Apply EMCal/DCal fiducial acceptance to reconstructed clusters in both modes"};
-  Configurable<float> cfgEMClowPSphi{"cfgEMClowPSphi", static_cast<float>(80.f * o2::constants::math::Deg2Rad), "lower limit of the EMC acceptance if Rec PS is required"};
-  Configurable<float> cfgEMChighPSphi{"cfgEMChighPSphi", static_cast<float>(187.f * o2::constants::math::Deg2Rad), "higher limit of the EMC acceptance if Rec PS is required"};
+  Configurable<float> cfgEMClowPSphi{"cfgEMClowPSphi", 80.f * o2::constants::math::Deg2Rad, "lower limit of the EMC acceptance if Rec PS is required"};
+  Configurable<float> cfgEMChighPSphi{"cfgEMChighPSphi", 187.f * o2::constants::math::Deg2Rad, "higher limit of the EMC acceptance if Rec PS is required"};
   Configurable<float> cfgEMChighPSeta{"cfgEMChighPSeta", 0.7, "symmetric eta cut if Rec PS is required"};
-  Configurable<float> cfgDClowPSphi{"cfgDClowPSphi", static_cast<float>(260.f * o2::constants::math::Deg2Rad), "lower limit of the DCal acceptance if Rec PS is required"};
-  Configurable<float> cfgDChighPSphi{"cfgDChighPSphi", static_cast<float>(327.f * o2::constants::math::Deg2Rad), "higher limit of the DCal acceptance if Rec PS is required"};
+  Configurable<float> cfgDClowPSphi{"cfgDClowPSphi", 260.f * o2::constants::math::Deg2Rad, "lower limit of the DCal acceptance if Rec PS is required"};
+  Configurable<float> cfgDChighPSphi{"cfgDChighPSphi", 327.f * o2::constants::math::Deg2Rad, "higher limit of the DCal acceptance if Rec PS is required"};
   Configurable<float> cfgDCGapEndPhi{"cfgDCGapEndPhi", static_cast<float>(320. * o2::constants::math::Deg2Rad), "End of full-size DCal modules (rad)"};
   Configurable<float> cfgDCGapEta{"cfgDCGapEta", 0.22f, "Minimum |eta| in full-size DCal modules"};
   Configurable<std::string> cfgTriggerMasks{"cfgTriggerMasks", "", "possible JE Trigger masks: fJetChLowPt,fJetChHighPt,fTrackLowPt,fTrackHighPt,fJetD0ChLowPt,fJetD0ChHighPt,fJetLcChLowPt,fJetLcChHighPt,fEMCALReadout,fJetFullHighPt,fJetFullLowPt,fJetNeutralHighPt,fJetNeutralLowPt,fGammaVeryHighPtEMCAL,fGammaVeryHighPtDCAL,fGammaHighPtEMCAL,fGammaHighPtDCAL,fGammaLowPtEMCAL,fGammaLowPtDCAL,fGammaVeryLowPtEMCAL,fGammaVeryLowPtDCAL"};
@@ -445,7 +445,7 @@ struct StatPromptPhoton {
       throw std::runtime_error("Invalid Sternheimer parent selection");
     }
 
-    if (cfgPtHatFromWeight && !(cfgPtHatRef > 0.f && cfgPtHatExponent > 0.f)) {
+    if (cfgPtHatFromWeight && (cfgPtHatRef <= 0.f || cfgPtHatExponent <= 0.f)) {
       throw std::runtime_error("cfgPtHatRef and cfgPtHatExponent must be positive");
     }
 
@@ -1030,7 +1030,7 @@ struct StatPromptPhoton {
   // photon bin [lo, hi) receives 2 * (min(hi, x) - lo) / x. Parts below/above the axis go to the
   // under/overflow, so every parent contributes exactly 2 photons (times scale) in total.
   template <typename FillFraction>
-  static void distributeSternheimer(TAxis const* axis, double parentPt, FillFraction&& fill)
+  static void distributeSternheimer(TAxis const* axis, double parentPt, FillFraction const& fill)
   {
     if (!std::isfinite(parentPt) || !(parentPt > 0.)) {
       return;
@@ -1166,7 +1166,7 @@ struct StatPromptPhoton {
     }
     int64_t local = ids[lead] - particles.offset();
     for (int depth = 0; depth < MaxConversionDepth; ++depth) {
-      if (local < 0 || local >= static_cast<int64_t>(particles.size())) {
+      if (local < 0 || local >= particles.size()) {
         return false;
       }
       const auto p = particles.rawIteratorAt(local);
@@ -1208,7 +1208,7 @@ struct StatPromptPhoton {
       }
     }
     const int64_t local = ids[lead] - particles.offset();
-    if (local < 0 || local >= static_cast<int64_t>(particles.size())) {
+    if (local < 0 || local >= particles.size()) {
       return -1;
     }
     const auto particle = particles.rawIteratorAt(local);
@@ -1264,7 +1264,7 @@ struct StatPromptPhoton {
       if (!selectedTrack(track)) {
         continue;
       }
-      constituents.push_back({track.pt(), track.eta(), track.phi(), track.globalIndex()});
+      constituents.push_back({.pt = track.pt(), .eta = track.eta(), .phi = track.phi(), .trackId = track.globalIndex()});
     }
 
     // Sternheimer estimate from every selected track (all charged particles in the tracking
@@ -1426,7 +1426,7 @@ struct StatPromptPhoton {
       if (!species || species->Charge() == 0.) {
         continue;
       }
-      constituents.push_back({particle.pt(), particle.eta(), particle.phi(), particle.globalIndex()});
+      constituents.push_back({.pt = particle.pt(), .eta = particle.eta(), .phi = particle.phi(), .trackId = particle.globalIndex()});
     }
 
     if (sample == GenSample) {
@@ -1482,7 +1482,7 @@ struct StatPromptPhoton {
     // chargedPion x 0.5 vs pi0 the isospin proxy; chargedHadron vs chargedPion the K/p admixture.
     for (auto const id : pi0Parents) {
       const int64_t local = id - allParticles.offset();
-      if (local < 0 || local >= static_cast<int64_t>(allParticles.size())) {
+      if (local < 0 || local >= allParticles.size()) {
         continue;
       }
       const auto pi0 = allParticles.rawIteratorAt(local);
