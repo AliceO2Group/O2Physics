@@ -851,7 +851,7 @@ class PairHistManager
         ROOT::Math::PtEtaPhiMVector daughterOfInterest = posIsHeavier
                                                            ? ROOT::Math::PtEtaPhiMVector(posDaughter.pt(), posDaughter.eta(), posDaughter.phi(), mPdgMassPosDau2)
                                                            : ROOT::Math::PtEtaPhiMVector(negDaughter.pt(), negDaughter.eta(), negDaughter.phi(), mPdgMassNegDau2);
-        // mParticle2 is the mother's own already-reconstructed 4-vector (set just above) -- reuse
+        // mParticle2 is the mother's own already-reconstructed 4-vector (set right above) -- reuse
         // it directly for both the boost and the lab-frame projection, rather than re-deriving the
         // mother momentum from the daughter sum (see femtomath::boostDaughterToRestFrame())
         auto daughterRestFrame = femtomath::boostDaughterToRestFrame(daughterOfInterest, mParticle2);
@@ -980,7 +980,7 @@ class PairHistManager
     mThreeDHistManager.fill(mMt, mCent, mQout, mQside, mQlong, mQxEp, mQyEp, mQvector, mPairPhiFromEventPlaneAngle);
     mShHistManager.fill(mKstar, mKt, mMult, mCent, mShKv, mShOut, mShSide, mShLong);
     mResonanceHistManager.fill(mKstar, mMt, mMult, mCent, mParticle1.Pt(), mParticle2.Pt(), mMassInv, mMass12, mMass13, mMassTot2, mPairPt, mPairEta, mPairPhi);
-    mHelicityHistManager.fill(mCosTheta, mKstar, mKt, mMt, mMassInv, mParticle2.P(), mMult, mCent, mParticle1.Pt(), mParticle2.Pt(), mRecoMass1, mRecoMass2);
+    mHelicityHistManager.fill(mCosTheta, mKstar, mKt, mMt, mMassInv, mMult, mCent, mParticle1.Pt(), mParticle2.Pt(), mParticle2.P(), mRecoMass1, mRecoMass2);
   }
 
   // reco-vs-truth correlation fill (kReco and kMc both set)
