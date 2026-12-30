@@ -51,6 +51,7 @@
 #include <sys/types.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <ios>
@@ -310,78 +311,155 @@ bool o2::common::core::getTaskOptionValue(o2::framework::InitContext& initContex
 // Multiplicity in principle for on the fly generated events
 //////////////////////////////////////////////////////////////////////////////
 
+/// \brief The generator level multiplicity of a collision, for the on the fly MC productions
+/// Each estimator counts the charged particles in the pseudorapidity acceptance of a detector. A first pass fills, for
+/// every estimator, its distribution versus dNch/deta in |eta| < 0.5; the percentile histograms built from them are
+/// stored in the CCDB, and a second pass assigns the multiplicity class with the percentile histogram of its class estimator
 struct Multiplicity {
+  /// \brief The generator level multiplicity estimators
   enum MultEst {
-    kV0M,
-    kCL1,
-    kCL1GAP
+    kV0M = 0, ///< Run 2 V0A plus V0C
+    kCL1,     ///< |eta| < 1.4
+    kCL1GAP,  ///< 0.8 < |eta| < 1.4
+    kFT0M,    ///< FT0A plus FT0C
+    kFT0A,    ///< FT0A
+    kFT0C,    ///< FT0C
+    kFV0A,    ///< FV0A
+    kNoOfEstimators
   };
 
-  float getMultiplicityClass() { return multiplicityClass; }
-  float getMultiplicity() { return multiplicity; }
+  /// \brief A pseudorapidity range: min < eta < max
+  struct EtaRange {
+    float min;
+    float max;
+  };
 
-  MultEst classestimator = kV0M;
+  /// \brief The definition of a generator level multiplicity estimator
+  struct EstimatorDefinition {
+    const char* name;                 ///< the estimator name
+    std::vector<EtaRange> acceptance; ///< the pseudorapidity ranges where the charged particles are counted
+    const char* multiplicityName;     ///< the name of the estimator versus dNch/deta histogram, first pass
+    const char* percentileName;       ///< the name of the percentile histogram in the OTF CCDB list, second pass
+  };
+
+  /// \brief The estimator definitions, in estimator order. The names of the Run 2 estimators histograms are kept
+  static inline const std::array<EstimatorDefinition, kNoOfEstimators> estimators = {{
+    {"V0M", {{2.8f, 5.1f}, {-3.7f, -1.7f}}, "V0Multiplicity", "V0MCentMult"},
+    {"CL1", {{-1.4f, 1.4f}}, "CL1Multiplicity", "CL1MCentMult"},
+    {"CL1GAP", {{-1.4f, -0.8f}, {0.8f, 1.4f}}, "CL1EtaGapMultiplicity", "CL1EtaGapMCentMult"},
+    {"FT0M", {{3.5f, 4.9f}, {-3.3f, -2.1f}}, "FT0MMultiplicity", "FT0MCentMult"},
+    {"FT0A", {{3.5f, 4.9f}}, "FT0AMultiplicity", "FT0ACentMult"},
+    {"FT0C", {{-3.3f, -2.1f}}, "FT0CMultiplicity", "FT0CCentMult"},
+    {"FV0A", {{2.2f, 5.0f}}, "FV0AMultiplicity", "FV0ACentMult"},
+  }};
+
+  /// \brief The multiplicity class assigned when there is no class estimator or no percentile histogram for it
+  static constexpr float MultiplicityClassWithoutPercentiles = 50.0f;
+  /// \brief The multiplicity class of collisions which are not INEL > 0: outside every class
+  static constexpr float MultiplicityClassNotInelGt0 = 105.0f;
 
   static constexpr float KForMultiplicityPtLowLimit = 0.001f;
   static constexpr float KForMultiplicityPtHighLimit = 50.0f;
-  float multiplicityClass = -1.0;
-  float multiplicity = 0.0;
-  bool inelgth0 = false;
-  int v0am = 0;
-  int v0cm = 0;
-  int cl1m = 0;
-  int cl1EtaGapM = 0;
-  int dNchdEta = 0;
-  int nPart = 0;
-  TH1F* fhNPartTot = nullptr;             ///< total number of particles analyzed
-  TH1F* fhMultiplicity{};                 ///< the multiplicity distribution
-  TH2F* fhV0Multiplicity{};               ///< the V0M multiplicity histogram
-  TH2F* fhCL1Multiplicity{};              ///< the CL1 multiplicity histogram
-  TH2F* fhCL1EtaGapMultiplicity{};        ///< the CL1 with an eta gap multiplicity histogram
-  const TH1* fhV0MMultPercentile{};       ///< the V0M Centrality / Multiplicity percentile estimation histogram
-  const TH1* fhCL1MultPercentile{};       ///< the CL1 Centrality / Multiplicity percentile estimation histogram
-  const TH1* fhCL1EtaGapMultPercentile{}; ///< the CL1 with an eta gap Centrality / Multiplicity percentile estimation histogram
 
-  void init(TList* hlist)
+  /// \brief The generator level estimator for a centrality/multiplicity estimator: false if there is none
+  static bool getEstimatorFor(CentMultEstimatorType centMultEstimator, MultEst& estimator)
+  {
+    switch (centMultEstimator) {
+      case CentMultV0M:
+        estimator = kV0M;
+        return true;
+      case CentMultCL1:
+        estimator = kCL1;
+        return true;
+      case CentMultFT0M:
+        estimator = kFT0M;
+        return true;
+      case CentMultFT0A:
+        estimator = kFT0A;
+        return true;
+      case CentMultFT0C:
+        estimator = kFT0C;
+        return true;
+      case CentMultFV0A:
+        estimator = kFV0A;
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /// \brief Sets the class estimator from the centrality/multiplicity estimator. With no estimator (NOCM) every
+  /// INEL > 0 collision gets the multiplicity class MultiplicityClassWithoutPercentiles. Other estimators are not available at generator level
+  void setClassEstimator(CentMultEstimatorType centMultEstimator)
+  {
+    hasClassEstimator = getEstimatorFor(centMultEstimator, classEstimator);
+    if (!hasClassEstimator && centMultEstimator != CentMultNOCM) {
+      LOGF(fatal, "Centrality/multiplicity estimator %s is not available at generator level. Use V0M, CL1, FT0M, FT0A, FT0C, FV0A or NOCM", getCentMultEstimatorName(centMultEstimator).data());
+    }
+    LOGF(info, "Generator level multiplicity classes from %s", hasClassEstimator ? estimators[classEstimator].name : "none: every INEL > 0 collision in the 50% class");
+  }
+
+  float getMultiplicityClass() const { return multiplicityClass; }
+  float getMultiplicity() const { return multiplicity; }
+
+  bool hasClassEstimator = false;                               ///< whether there is a class estimator
+  MultEst classEstimator = kV0M;                                ///< the class estimator, if there is one
+  float multiplicityClass = -1.0f;                              ///< the multiplicity class of the current collision
+  float multiplicity = 0.0f;                                    ///< the class estimator multiplicity of the current collision
+  bool inelgth0 = false;                                        ///< whether the current collision is INEL > 0
+  bool fillEstimatorDistributions = false;                      ///< whether the estimator distributions are allocated and filled: first pass only
+  std::array<int, kNoOfEstimators> estimatorCounts{};           ///< the charged particles counted by each estimator
+  int dNchdEta = 0;                                             ///< the charged particles in |eta| < 0.5
+  int nPart = 0;                                                ///< the charged particles analyzed
+  TH1F* fhNPartTot = nullptr;                                   ///< total number of particles analyzed
+  TH1F* fhMultiplicity = nullptr;                               ///< the multiplicity class distribution
+  std::array<TH2F*, kNoOfEstimators> fhEstimatorMultiplicity{}; ///< each estimator versus dNch/deta, first pass only
+  const TH1* fhClassPercentile = nullptr;                       ///< the percentile histogram of the class estimator, second pass
+
+  /// \brief Allocates the histograms
+  /// \param withEstimatorDistributions whether to allocate and fill the estimator distributions: the first pass, which
+  /// produces them, does; the second pass, which takes the percentiles from the CCDB, does not need their memory
+  void init(TList* hlist, bool withEstimatorDistributions)
   {
     fhNPartTot = new TH1F("CollisionNpart", "Collision analyzed particles;number of particles;counts", 8000, -0.5, 8000 - 0.5);
     fhMultiplicity = new TH1F("CollisionMultiplicity", "Event multiplicity;multiplicity (%);counts", 101, -0.5, 101 - 0.5);
-    fhV0Multiplicity = new TH2F("V0Multiplicity", "V0M;V0M;d#it{N}/d#eta;counts", 3000, -9.5, 3000 - 9.5, 2500, -9.5, 2500 - 9.5);
-    fhCL1Multiplicity = new TH2F("CL1Multiplicity", "CL1M;CL1M;d#it{N}/d#eta;counts", 3000, -9.5, 3000 - 9.5, 2500, -9.5, 2500 - 9.5);
-    fhCL1EtaGapMultiplicity = new TH2F("CL1EtaGapMultiplicity", "CL1M (excl |#eta|<0.8);CL1M;d#it{N}/d#eta;counts", 3000, -9.5, 3000 - 9.5, 2500, -9.5, 2500 - 9.5);
-
     hlist->Add(fhNPartTot);
     hlist->Add(fhMultiplicity);
-    hlist->Add(fhV0Multiplicity);
-    hlist->Add(fhCL1Multiplicity);
-    hlist->Add(fhCL1EtaGapMultiplicity);
+    fillEstimatorDistributions = withEstimatorDistributions;
+    if (!fillEstimatorDistributions) {
+      LOGF(info, "Generator level multiplicity: estimator distributions not produced, the percentiles come from the CCDB");
+      return;
+    }
+    for (int est = 0; est < kNoOfEstimators; ++est) {
+      const char* name = estimators[est].name;
+      fhEstimatorMultiplicity[est] = new TH2F(estimators[est].multiplicityName, TString::Format("%s;%s;d#it{N}/d#eta;counts", name, name), 3000, -9.5, 3000 - 9.5, 2500, -9.5, 2500 - 9.5);
+      hlist->Add(fhEstimatorMultiplicity[est]);
+    }
   }
 
+  /// \brief Takes the percentile histogram of the class estimator from the OTF CCDB list
   void setMultiplicityPercentiles(TList* list)
   {
     LOGF(info, "setMultiplicityPercentiles(). From list %s", list->GetName());
-    fhV0MMultPercentile = dynamic_cast<TH1*>(list->FindObject("V0MCentMult"));
-    fhCL1MultPercentile = dynamic_cast<TH1*>(list->FindObject("CL1MCentMult"));
-    fhCL1EtaGapMultPercentile = dynamic_cast<TH1*>(list->FindObject("CL1EtaGapMCentMult"));
-
-    if (fhV0MMultPercentile == nullptr || fhCL1MultPercentile == nullptr || fhCL1EtaGapMultPercentile == nullptr) {
-      LOGF(fatal, "setMultiplicityPercentiles()", "Percentiles histograms not correctly loaded. ABORTING!!!");
+    if (!hasClassEstimator) {
+      LOGF(info, "No class estimator: percentiles not used");
       return;
+    }
+    fhClassPercentile = dynamic_cast<TH1*>(list->FindObject(estimators[classEstimator].percentileName));
+    if (fhClassPercentile == nullptr) {
+      LOGF(fatal, "setMultiplicityPercentiles(). Percentile histogram %s for the %s estimator not found in the OTF list", estimators[classEstimator].percentileName, estimators[classEstimator].name);
     }
   }
 
   template <typename Particle>
   bool addParticleToMultiplicity(const Particle& p)
   {
-    /* on the fly MC production */
-    /* get event multiplicity according to the passed eta range  */
+    /* on the fly MC production                                  */
     /* event multiplicity as number of primary charged particles */
     /* based on AliAnalysisTaskPhiCorrelations implementation    */
     int pdgcode = std::abs(p.pdgCode());
-    auto addTo = [](const Particle& p, int& est, float etamin, float etamax) {
-      if (p.eta() < etamax && etamin < p.eta()) {
-        est = est + 1;
-      }
+    auto isIn = [](const Particle& p, EtaRange const& range) {
+      return (range.min < p.eta() && p.eta() < range.max);
     };
 
     /* pdg checks */
@@ -390,17 +468,20 @@ struct Multiplicity {
       case kKPlus:
       case kProton:
         /* not clear if we should use IsPhysicalPrimary here */
-        /* TODO: adapt to FT0M Run 3 and other estimators */
         if (KForMultiplicityPtLowLimit < p.pt() && p.pt() < KForMultiplicityPtHighLimit) {
           if (p.eta() < 1.0f && -1.0f < p.eta()) {
             inelgth0 = true;
           }
-          addTo(p, v0am, 2.8f, 5.1f);
-          addTo(p, v0cm, -3.7f, -1.7f);
-          addTo(p, cl1m, -1.4f, 1.4f);
-          addTo(p, cl1EtaGapM, -1.4f, -0.8f);
-          addTo(p, cl1EtaGapM, 0.8f, 1.4f);
-          addTo(p, dNchdEta, -0.5f, 0.5f);
+          for (int est = 0; est < kNoOfEstimators; ++est) {
+            for (auto const& range : estimators[est].acceptance) {
+              if (isIn(p, range)) {
+                estimatorCounts[est]++;
+              }
+            }
+          }
+          if (isIn(p, {-0.5f, 0.5f})) {
+            dNchdEta++;
+          }
           nPart++;
         }
         break;
@@ -413,14 +494,11 @@ struct Multiplicity {
   template <typename CollisionParticles>
   void extractMultiplicity(const CollisionParticles& particles)
   {
-    multiplicityClass = 105;
+    multiplicityClass = MultiplicityClassNotInelGt0;
     multiplicity = 0;
     inelgth0 = false;
     nPart = 0;
-    v0am = 0;
-    v0cm = 0;
-    cl1m = 0;
-    cl1EtaGapM = 0;
+    estimatorCounts.fill(0);
     dNchdEta = 0;
 
     for (auto const& particle : particles) {
@@ -428,43 +506,17 @@ struct Multiplicity {
     }
 
     if (inelgth0) {
-      if (fhNPartTot != nullptr) {
-        fhNPartTot->Fill(nPart);
+      fhNPartTot->Fill(nPart);
+      if (fillEstimatorDistributions) {
+        for (int est = 0; est < kNoOfEstimators; ++est) {
+          fhEstimatorMultiplicity[est]->Fill(estimatorCounts[est], dNchdEta);
+        }
       }
-      if (fhV0Multiplicity != nullptr) {
-        fhV0Multiplicity->Fill(v0am + v0cm, dNchdEta);
-      }
-      if (fhCL1Multiplicity != nullptr) {
-        fhCL1Multiplicity->Fill(cl1m, dNchdEta);
-      }
-      if (fhCL1EtaGapMultiplicity != nullptr) {
-        fhCL1EtaGapMultiplicity->Fill(cl1EtaGapM, dNchdEta);
-      }
-      /* if there is not calibration assign 50% mutltiplicity */
-      if (fhV0MMultPercentile == nullptr && fhCL1MultPercentile == nullptr && fhCL1EtaGapMultPercentile == nullptr) {
-        multiplicityClass = 50;
-      }
-      switch (classestimator) {
-        case kV0M:
-          if (fhV0MMultPercentile != nullptr) {
-            multiplicityClass = fhV0MMultPercentile->GetBinContent(fhV0MMultPercentile->FindFixBin(v0am + v0cm));
-          }
-          multiplicity = v0am + v0cm;
-          break;
-        case kCL1:
-          if (fhCL1MultPercentile != nullptr) {
-            multiplicityClass = fhCL1MultPercentile->GetBinContent(fhCL1MultPercentile->FindFixBin(cl1m));
-          }
-          multiplicity = cl1m;
-          break;
-        case kCL1GAP:
-          if (fhCL1EtaGapMultPercentile != nullptr) {
-            multiplicityClass = fhCL1EtaGapMultPercentile->GetBinContent(fhCL1EtaGapMultPercentile->FindFixBin(cl1EtaGapM));
-          }
-          multiplicity = cl1EtaGapM;
-          break;
-        default:
-          break;
+      if (hasClassEstimator) {
+        multiplicity = estimatorCounts[classEstimator];
+        multiplicityClass = (fhClassPercentile != nullptr) ? fhClassPercentile->GetBinContent(fhClassPercentile->FindFixBin(multiplicity)) : MultiplicityClassWithoutPercentiles;
+      } else {
+        multiplicityClass = MultiplicityClassWithoutPercentiles;
       }
       fhMultiplicity->Fill(multiplicityClass);
     }
@@ -631,8 +683,6 @@ struct DptDptFilter {
     /* the centrality/multiplicity estimation */
     if (doprocessWithoutCent || doprocessWithoutCentDetectorLevel || doprocessWithoutCentGeneratorLevel) {
       fCentMultEstimator = CentMultNOCM;
-    } else if (doprocessOnTheFlyGeneratorLevel) {
-      fCentMultEstimator = CentMultFV0A;
     } else {
       fCentMultEstimator = getCentMultEstimator(cfgCentMultEstimator.value.c_str());
     }
@@ -787,7 +837,8 @@ struct DptDptFilter {
       fOutputList->Add(fhTrueVertexZB);
       fOutputList->Add(fhTrueVertexZA);
       if (doprocessOnTheFlyGeneratorLevel) {
-        multiplicity.init(fOutputList);
+        multiplicity.setClassEstimator(fCentMultEstimator);
+        multiplicity.init(fOutputList, !isOtfConfigurationFromCCDB());
       } else {
         fOutputList->Add(fhTrueVertexZAA);
       }
@@ -798,15 +849,23 @@ struct DptDptFilter {
     ccdb->setLocalObjectValidityChecking();
   }
 
+  /// \brief Whether the OTF configuration, the generator level multiplicity percentiles, comes from the CCDB: second pass
+  bool isOtfConfigurationFromCCDB() const
+  {
+    return (cfginputfile.dateOTF.value.length() > 0) && (cfginputfile.pathNameOTF.value.length() > 0);
+  }
+
   void getCCDBInformation()
   {
     /* let's get a potential OTF configuration */
-    if ((cfginputfile.dateOTF.value.length() > 0) && (cfginputfile.pathNameOTF.value.length() > 0) && !storedCcdbInfo) {
+    if (isOtfConfigurationFromCCDB() && !storedCcdbInfo) {
       LOGF(info, "Getting information for OTF configuration from %s, at %s", cfginputfile.pathNameOTF.value.c_str(), cfginputfile.dateOTF.value.c_str());
       TList* otfinfo = getCCDBInput(ccdb, cfginputfile.pathNameOTF.value.c_str(), cfginputfile.dateOTF.value.c_str(), true, otfGenerator);
-      if (otfinfo != nullptr) {
-        multiplicity.setMultiplicityPercentiles(otfinfo);
+      if (otfinfo == nullptr) {
+        /* the estimator distributions were not produced: without the percentiles the pass has no use */
+        LOGF(fatal, "The OTF configuration could not be loaded from %s, at %s, for %s", cfginputfile.pathNameOTF.value.c_str(), cfginputfile.dateOTF.value.c_str(), otfGenerator.c_str());
       }
+      multiplicity.setMultiplicityPercentiles(otfinfo);
       storedCcdbInfo = true;
     }
   }
