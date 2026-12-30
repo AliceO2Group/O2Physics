@@ -27,8 +27,7 @@
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/TrackSelectionTables.h"
 
-#include "CommonConstants/MathConstants.h"
-#include "Framework/O2DatabasePDGPlugin.h"
+#include <CommonConstants/MathConstants.h>
 #include <Framework/ASoA.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisHelpers.h>
@@ -37,6 +36,7 @@
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
 #include <Framework/InitContext.h>
+#include <Framework/O2DatabasePDGPlugin.h>
 #include <Framework/OutputObjHeader.h>
 #include <Framework/runDataProcessing.h>
 
@@ -322,11 +322,11 @@ struct StatPromptPhoton {
     "parentPi0", "parentChargedPion", "parentChargedHadron"};
 
   struct QAState {
-    std::array<std::array<std::shared_ptr<QA1>, NSternQASpectra>, 2> sternQA; // [pT, E]
-    std::array<RecoStatQA, 2> reco; // 0 = REC, 1 = DATA
-    std::array<std::shared_ptr<QA1>, 2> outliers;   // [GEN, REC]: kept / rejected MC events
+    std::array<std::array<std::shared_ptr<QA1>, NSternQASpectra>, 2> sternQA;           // [pT, E]
+    std::array<RecoStatQA, 2> reco;                                                     // 0 = REC, 1 = DATA
+    std::array<std::shared_ptr<QA1>, 2> outliers;                                       // [GEN, REC]: kept / rejected MC events
     std::shared_ptr<QA1> clustersOwnCollision, clustersOtherCollision, clustersNoLabel; // REC, by cluster E
-    std::array<std::shared_ptr<QA1>, 2> leadOverPtHat; // [GEN, REC]: leading pi0/photon pT / pT-hat
+    std::array<std::shared_ptr<QA1>, 2> leadOverPtHat;                                  // [GEN, REC]: leading pi0/photon pT / pT-hat
     // REC only: candidates split by the dominant-contributor truth category.
     std::array<std::shared_ptr<QA2>, NClusterOrigins> candidatesByOrigin;
     std::shared_ptr<QA2> promptCandidates;
@@ -1352,9 +1352,10 @@ struct StatPromptPhoton {
     // 999 is the JE placeholder written when HepMCXSections is not read: a configuration error.
     // A pT-hat of 0 is legitimate (e.g. Pythia diffractive events have no hard scattering).
     if (ptHard >= PtHardPlaceholder) {
-      throw std::runtime_error("Outlier rejection needs pT-hat, but JMcCollisions::ptHard() is the JE placeholder 999: "
-                               "enable jet-deriveddata-producer:processMcCollisionsWithoutCentralityAndMultiplicity "
-                               "(reads HepMCXSections), or set cfgPtHatFromWeight, or cfgOutlierPtHatFactor <= 0.");
+      throw std::runtime_error(
+        "Outlier rejection needs pT-hat, but JMcCollisions::ptHard() is the JE placeholder 999: "
+        "enable jet-deriveddata-producer:processMcCollisionsWithoutCentralityAndMultiplicity "
+        "(reads HepMCXSections), or set cfgPtHatFromWeight, or cfgOutlierPtHatFactor <= 0.");
     }
     return ptHard;
   }
@@ -1531,11 +1532,7 @@ struct StatPromptPhoton {
       auto rawEventClusters = rawClusters.sliceBy(clustersPerCollision, collision.globalIndex());
       auto eventTracks = tracks.sliceBy(tracksPerCollision, collision.globalIndex());
       const int64_t ownMc = mcCollision.globalIndex();
-      processReco(collision, eventClusters, rawEventClusters, eventTracks, emctracks, 0, weight,
-                  [&](auto const& c) {
-                    return tagCluster(c, particles, weight);
-                  },
-                  [&](auto const& c) {
+      processReco(collision, eventClusters, rawEventClusters, eventTracks, emctracks, 0, weight, [&](auto const& c) { return tagCluster(c, particles, weight); }, [&](auto const& c) {
                     const int64_t origin = leadingContributorMcCollision(c, particles);
                     if (origin < 0) {
                       qaState.clustersNoLabel->fill(c.energy(), weight);
@@ -1546,11 +1543,7 @@ struct StatPromptPhoton {
                       return !cfgMcSameCollisionClusters;
                     }
                     qaState.clustersOwnCollision->fill(c.energy(), weight);
-                    return true;
-                  },
-                  [&](auto const& c) {
-                    return leadingTracesToPrompt(c, particles);
-                  });
+                    return true; }, [&](auto const& c) { return leadingTracesToPrompt(c, particles); });
       if (qaState.recoEventAccepted) {
         acceptedMC.emplace(mcCollision.globalIndex(), weight);
       }
@@ -1579,8 +1572,7 @@ struct StatPromptPhoton {
                    RecoTracks const& tracks, TrackCandidates const&, BcCandidates const&,
                    aod::JEMCTracks const& emctracks)
   {
-    processReco(collision, clusters, rawClusters, tracks, emctracks, 1, 1., [](auto const&) { return TruthTag{}; },
-                [](auto const&) { return true; }, [](auto const&) { return false; });
+    processReco(collision, clusters, rawClusters, tracks, emctracks, 1, 1., [](auto const&) { return TruthTag{}; }, [](auto const&) { return true; }, [](auto const&) { return false; });
   }
   PROCESS_SWITCH(StatPromptPhoton, processData, "Real-data candidates and track Sternheimer", false);
 
