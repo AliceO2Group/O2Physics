@@ -34,6 +34,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <utility>
 #include <vector>
 
 using namespace o2;
@@ -62,8 +63,8 @@ struct DerivedHyperonPairs {
 
   struct Candidate {
     Vector p;
-    std::array<int, 3> ids;
-    int sign;
+    std::array<int, 3> ids{-1, -1, -1};
+    int sign = 0;
   };
 
   // Charge class is +1 for matter, -1 for antimatter and 0 for opposite signs.
