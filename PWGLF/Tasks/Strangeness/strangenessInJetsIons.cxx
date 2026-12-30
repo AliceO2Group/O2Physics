@@ -50,8 +50,6 @@
 #include <Framework/OutputObjHeader.h>
 #include <Framework/runDataProcessing.h>
 
-#include <Math/Vector4D.h> // IWYU pragma: keep (do not replace with Math/Vector4Dfwd.h)
-#include <Math/Vector4Dfwd.h>
 #include <TF1.h>
 #include <TH1.h>
 #include <TMath.h>
@@ -1255,12 +1253,7 @@ struct StrangenessInJetsIons {
       }
 
       // Require that V0 is compatible with Lambda
-      ROOT::Math::PxPyPzMVector pProton;
-      ROOT::Math::PxPyPzMVector pPion;
-      pProton.SetCoordinates(ntrack.px(), ntrack.py(), ntrack.pz(), o2::constants::physics::MassProton);
-      pPion.SetCoordinates(ptrack.px(), ptrack.py(), ptrack.pz(), o2::constants::physics::MassPionCharged);
-      double mLambda = (pProton + pPion).M();
-      if (std::fabs(mLambda - o2::constants::physics::MassLambda0) > configCasc.deltaMassLambda)
+      if (std::fabs(casc.mLambda() - o2::constants::physics::MassLambda0) > configCasc.deltaMassLambda)
         return false;
     }
 
@@ -1286,12 +1279,7 @@ struct StrangenessInJetsIons {
       }
 
       // Require that V0 is compatible with Lambda
-      ROOT::Math::PxPyPzMVector pProton;
-      ROOT::Math::PxPyPzMVector pPion;
-      pProton.SetCoordinates(ptrack.px(), ptrack.py(), ptrack.pz(), o2::constants::physics::MassProton);
-      pPion.SetCoordinates(ntrack.px(), ntrack.py(), ntrack.pz(), o2::constants::physics::MassPionCharged);
-      const double mLambda = (pProton + pPion).M();
-      if (std::fabs(mLambda - o2::constants::physics::MassLambda0) > configCasc.deltaMassLambda)
+      if (std::fabs(casc.mLambda() - o2::constants::physics::MassLambda0) > configCasc.deltaMassLambda)
         return false;
     }
 
@@ -1385,12 +1373,7 @@ struct StrangenessInJetsIons {
       }
 
       // Require that V0 is compatible with Lambda
-      ROOT::Math::PxPyPzMVector pProton;
-      ROOT::Math::PxPyPzMVector pPion;
-      pProton.SetCoordinates(ntrack.px(), ntrack.py(), ntrack.pz(), o2::constants::physics::MassProton);
-      pPion.SetCoordinates(ptrack.px(), ptrack.py(), ptrack.pz(), o2::constants::physics::MassPionCharged);
-      double mLambda = (pProton + pPion).M();
-      if (std::fabs(mLambda - o2::constants::physics::MassLambda0) > configCasc.deltaMassLambda)
+      if (std::fabs(casc.mLambda() - o2::constants::physics::MassLambda0) > configCasc.deltaMassLambda)
         return false;
     }
 
@@ -1416,12 +1399,7 @@ struct StrangenessInJetsIons {
       }
 
       // Require that V0 is compatible with Lambda
-      ROOT::Math::PxPyPzMVector pProton;
-      ROOT::Math::PxPyPzMVector pPion;
-      pProton.SetCoordinates(ptrack.px(), ptrack.py(), ptrack.pz(), o2::constants::physics::MassProton);
-      pPion.SetCoordinates(ntrack.px(), ntrack.py(), ntrack.pz(), o2::constants::physics::MassPionCharged);
-      double mLambda = (pProton + pPion).M();
-      if (std::fabs(mLambda - o2::constants::physics::MassLambda0) > configCasc.deltaMassLambda)
+      if (std::fabs(casc.mLambda() - o2::constants::physics::MassLambda0) > configCasc.deltaMassLambda)
         return false;
     }
 
