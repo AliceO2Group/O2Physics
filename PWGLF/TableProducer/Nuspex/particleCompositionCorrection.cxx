@@ -115,9 +115,9 @@ struct ParticleCompositionCorrection {
   Configurable<bool> enableQAHistos{"enableQAHistos", true, "enable qa histograms showing the effect of the PCC"};
 
   Configurable<std::string> ccdbBasePath{"ccdbBasePath", "/Users/m/mcalmonb/", "ccdb directory containing the DNN weight histograms"};
-  Configurable<std::string> weightGridPath{"weightGridPath", "jointFTNets_log1pNch/pp/grid", "path to the TList containing the DNN weight histograms for the different mother particles"};
+  Configurable<std::string> weightGridPath{"weightGridPath", "jointFTNets_log1pNch/pp/gridSum", "path to the TList containing the DNN weight histograms for the different mother particles (reference: sum of pi/K/p/Sigma)"};
 
-  // weight grid: [PID 1..3][nominal, up, down] and the X/pi ratios for the QA [PID][data, mc] (may be missing)
+  // weight grid: [PID 1..3][nominal, up, down] and the ratios for the QA [PID][data, mc] (may be missing)
   TList* weightGrid = nullptr;
   std::array<std::array<const TH2*, 3>, 4> hWeight{};
 
@@ -161,17 +161,24 @@ void ParticleCompositionCorrection::init(InitContext const&)
   if (!weightGrid) {
     LOGP(fatal, "Could not retrieve the PCC weight grid from {}", path);
   }
-  const std::array<std::string, 4> names = {"", "kaon", "proton", "sigma"};
+  const std::array<std::string, 4> names = {"pion", "kaon", "proton", "sigma"};
   const std::array<std::string, 3> suffix = {"", "_up", "_down"};
-  for (int pid = 1; pid < 4; ++pid) {
+  for (int pid = 0; pid < 4; ++pid) {
     for (int v = 0; v < 3; ++v) {
       const std::string name = "weight_" + names[pid] + suffix[v];
       hWeight[pid][v] = dynamic_cast<const TH2*>(weightGrid->FindObject(name.c_str()));
       if (!hWeight[pid][v]) {
-        LOGP(fatal, "Weight grid: histogram {} missing", name);
+        if (pid == 0) { // grids made before weight_pion was added: pion weight 1 (as before)
+          if (v == 0) {
+            LOGP(warning, "Weight grid: no weight_pion, pions get weight 1");
+          }
+        } else {
+          LOGP(fatal, "Weight grid: histogram {} missing", name);
+        }
       }
     }
   }
+
   LOGP(info, "PCC weight grid loaded: Nch {}-{}, pT {}-{} GeV/c", hWeight[1][0]->GetXaxis()->GetXmin(),
        hWeight[1][0]->GetXaxis()->GetXmax(), hWeight[1][0]->GetYaxis()->GetXmin(), hWeight[1][0]->GetYaxis()->GetXmax());
 
@@ -198,6 +205,7 @@ void ParticleCompositionCorrection::init(InitContext const&)
     histos.add("secVsPrimMother/proton", "", kTH2D, {ptAxisPrim, ptAxisSec});
     histos.add("secVsPrimMother/sigma", "", kTH2D, {ptAxisPrim, ptAxisSec});
 
+    histos.add("weight/pion", "", kTProfile, {ptAxis});
     histos.add("weight/kaon", "", kTProfile, {ptAxis});
     histos.add("weight/proton", "", kTProfile, {ptAxis});
     histos.add("weight/sigma", "", kTProfile, {ptAxis});
@@ -207,14 +215,14 @@ void ParticleCompositionCorrection::init(InitContext const&)
     histos.add("weight/secMat", "", kTProfile, {ptAxis});
 
     for (const auto& dir : {std::string("weightSysUp/"), std::string("weightSysDown/")}) {
-      for (const auto& sp : {"kaon", "proton", "sigma", "prim", "secDec", "secMat"}) {
+      for (const auto& sp : {"pion", "kaon", "proton", "sigma", "prim", "secDec", "secMat"}) {
         histos.add((dir + sp).c_str(), "", kTProfile, {ptAxis});
       }
     }
 
     // weights vs (pt, Nch): x = pt, y = Nch (|eta| < 0.5, as used for the weights); Nch above maxMult -> overflow
     for (const auto& dir : {std::string("weightVsNch/"), std::string("weightSysUpVsNch/"), std::string("weightSysDownVsNch/")}) {
-      for (const auto& sp : {"kaon", "proton", "sigma", "prim", "secDec", "secMat"}) {
+      for (const auto& sp : {"pion", "kaon", "proton", "sigma", "prim", "secDec", "secMat"}) {
         histos.add((dir + sp).c_str(), "", kTProfile2D, {ptAxis, multAxis});
       }
     }
@@ -228,7 +236,7 @@ std::tuple<float, float, float> ParticleCompositionCorrection::getWeights(aod::M
   auto calculateDNNWeight = [this](int absPDGCode, float pt, float dNdEta)
     -> std::tuple<float, float, float, bool> {
     const float particleID = getPID(absPDGCode);
-    if (particleID <= 0.f) {
+    if (particleID < 0.f) {
       return {1.f, 1.f, 1.f, false};
     }
 
@@ -268,6 +276,15 @@ std::tuple<float, float, float> ParticleCompositionCorrection::getWeights(aod::M
     }
 
     if (enableQAHistos && particle.isPhysicalPrimary() && std::abs(particle.eta()) < etaCut) {
+
+      if (absPDGCode == PDG_t::kPiPlus) {
+        histos.fill(HIST("weight/pion"), particle.pt(), weight);
+        histos.fill(HIST("weightSysUp/pion"), particle.pt(), weightSysUp);
+        histos.fill(HIST("weightSysDown/pion"), particle.pt(), weightSysDown);
+        histos.fill(HIST("weightVsNch/pion"), particle.pt(), dNdEta, weight);
+        histos.fill(HIST("weightSysUpVsNch/pion"), particle.pt(), dNdEta, weightSysUp);
+        histos.fill(HIST("weightSysDownVsNch/pion"), particle.pt(), dNdEta, weightSysDown);
+      }
 
       if (absPDGCode == PDG_t::kKPlus) {
         histos.fill(HIST("weight/kaon"), particle.pt(), weight);
