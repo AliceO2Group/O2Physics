@@ -216,8 +216,8 @@ struct LumiTask {
     std::vector<int64_t> vNContribInROF(nRofsPerTF);
     std::vector<float> vOccupancy(bcsPerTF);
     struct DetectorVeto {
-      int64_t range;
-      float threshold;
+      int64_t range = -1;
+      float threshold = 0.f;
       std::vector<uint32_t> hits{};
       std::size_t next = 0;
 
