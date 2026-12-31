@@ -181,8 +181,8 @@ struct ConfResonanceActivation : o2::framework::ConfigurableGroup {
 // doesn't apply, so no nullable/optional special-casing is needed anywhere downstream.
 struct ConfHelicityActivation : o2::framework::ConfigurableGroup {
   std::string prefix = std::string("HelicityPlots");
-  o2::framework::Configurable<bool> useHeavierDaughter{"useHeavierDaughter", true, "Boost whichever daughter is heavier (e.g. the (anti)proton in a Lambda/AntiLambda decay) into the mother's rest frame for cos(helicity angle); if false, always use the positive daughter"};
-  o2::framework::Configurable<bool> plotHelicity{"plotHelicity", false, "(Reco) Plot cos(helicity angle) vs kstar/kt/mt/minv"};
+  o2::framework::Configurable<bool> useHeavierDaughter{"useHeavierDaughter", true, "cos(helicity angle) of the heavier daughter (e.g. the (anti)proton in a Lambda/AntiLambda decay). If false, use the lighter daughter. Equal masses: positive daughter"};
+  o2::framework::Configurable<bool> plotHelicity{"plotHelicity", false, "(Reco) Plot cos(helicity angle) vs kstar/kt/mt/minv/p2"};
   // n-D: each gets its own flag, same convention as ConfKstarActivation's plotKstarVsMtVs...
   o2::framework::Configurable<bool> plotHelicityVsKstarVsMultVsCent{"plotHelicityVsKstarVsMultVsCent", false, "(Reco) Enable 4D histogram (cos(helicity angle) Vs Kstar Vs Mult Vs Cent)"};
   o2::framework::Configurable<bool> plotHelicityVsKstarVsPt1VsPt2{"plotHelicityVsKstarVsPt1VsPt2", false, "(Reco) Enable 4D histogram (cos(helicity angle) Vs Kstar Vs Pt1 Vs Pt2)"};
@@ -441,6 +441,13 @@ class PairHistManager
       mResonanceHistManager.init(registry, ConfPairBinning, ConfPairBinning.resonanceActivation);
       mHelicityHistManager.init(registry, ConfPairBinning, ConfPairBinning.helicityActivation);
       mUseHeavierHelicityDaughter = ConfPairBinning.helicityActivation.useHeavierDaughter.value;
+      // cos(helicity angle) is only computed for track + two-body particle pairs (see
+      // setPairKinematics()); fail early instead of silently filling a constant value
+      if constexpr (!IsTrackTwoBody) {
+        if (mHelicityHistManager.needsCosTheta()) {
+          LOG(fatal) << "Helicity histograms are enabled, but cos(helicity angle) is only supported for track + V0/two-track resonance/D0 pairs. Breaking...";
+        }
+      }
     }
 
     // reco-vs-truth correlation: requires BOTH a reco pair and matched mc info
@@ -448,6 +455,7 @@ class PairHistManager
       mKstarHistManager.initMc(ConfPairBinning);
       mThreeDHistManager.initMc(ConfPairBinning);
       mResonanceHistManager.initMc(ConfPairBinning);
+      mHelicityHistManager.initMc(ConfPairBinning);
     }
 
     // pure mc-truth pair: requires mc info WITHOUT a reco pair
@@ -489,9 +497,10 @@ class PairHistManager
     mAbsCharge2 = std::abs(chargeAbsParticle2);
   }
 
-  // tableExtra: empty for pairs that have no track table to give (e.g. Track-Kink,
-  // Track-Cascade, Track-TwoPhotonResonance), or std::tie(trackTable) for pairs that do (e.g.
-  // Track-V0, Track-Cascade, Track-TwoTrackResonance) -- see setPairKinematics() above. Naming
+  // tableExtra: empty for pairs whose particle 2 has no daughters to resolve (e.g. Track-Kink,
+  // Track-Cascade, Track-TwoPhotonResonance), or std::tie(table) with the table the daughter
+  // indices of particle 2 point into: the daughter table for Track-V0, the track table for
+  // Track-TwoTrackResonance -- see setPairKinematics() above. Naming
   // same-event/mixed-event explicitly (rather than overloading on collision count) means there
   // is never a same-arity collision to disambiguate between the two.
   template <typename T1, typename T2, typename T3, typename TTableExtra = std::tuple<>>
@@ -545,6 +554,7 @@ class PairHistManager
   {
     setPairSameEvent(particle1, particle2, col, tableExtra);
     setPairMc(particle1, particle2, mcParticles);
+    std::apply([&](auto const&... table) { setPairMcHelicity(particle2, mcParticles, table...); }, tableExtra);
     if (!col.has_fMcCol()) {
       mHasMcCol = false;
       return;
@@ -561,6 +571,7 @@ class PairHistManager
   {
     setPairMixedEvent(particle1, particle2, col1, col2, tableExtra);
     setPairMc(particle1, particle2, mcParticles);
+    std::apply([&](auto const&... table) { setPairMcHelicity(particle2, mcParticles, table...); }, tableExtra);
     if (!col1.has_fMcCol() || !col2.has_fMcCol()) {
       mHasMcCol = false;
       return;
@@ -570,6 +581,61 @@ class PairHistManager
     auto mcCol2 = col2.template fMcCol_as<T6>();
     mTrueMult = 0.5f * (mcCol1.mult() + mcCol2.mult());
     mTrueCent = 0.5f * (mcCol1.cent() + mcCol2.cent());
+  }
+
+  // true cos(helicity angle) for the reco-vs-truth comparison, same definition and daughter
+  // choice as the reco value (see setPairKinematics()), computed from the generated momenta of the
+  // two daughters. daughterTable is the table the daughter indices of particle 2 point into (the
+  // daughter table for V0s, the track table for two-track resonances), joined with its mc labels.
+  // Only true decays get a value: both daughters must be generated daughters of the mc particle
+  // particle 2 is matched to, otherwise (combinatorial background, missing labels) there is no
+  // true helicity angle and the pair is not filled into the reco-vs-truth histograms.
+  template <typename T1, typename T2, typename T3>
+  void setPairMcHelicity(T1 const& particle2, T2 const& /*mcParticles*/, T3 const& daughterTable)
+  {
+    mHasTrueCosTheta = false;
+    if (!mHelicityHistManager.needsCosTheta() || !mHasMcPair) {
+      return;
+    }
+    if constexpr (IsTrackTwoBody && (utils::HasTwoBodyDecay<T1> || utils::HasDaughterTracks<T1>)) {
+      using DaughterRow = typename T3::iterator;
+      if constexpr (utils::HasMcLabel<DaughterRow>) {
+        const auto [posDaughter, negDaughter] = utils::twoBodyDaughters(particle2, daughterTable);
+        if (!posDaughter.has_fMcParticle() || !negDaughter.has_fMcParticle()) {
+          return;
+        }
+        auto mcPos = posDaughter.template fMcParticle_as<T2>();
+        auto mcNeg = negDaughter.template fMcParticle_as<T2>();
+        if (mcPos.fMcMotherId() != particle2.fMcParticleId() || mcNeg.fMcMotherId() != particle2.fMcParticleId()) {
+          return;
+        }
+        // generated daughters; the generated mother momentum is their sum
+        const ROOT::Math::PtEtaPhiMVector posDau4v(mcPos.pt(), mcPos.eta(), mcPos.phi(), mPdgMassPosDau2);
+        const ROOT::Math::PtEtaPhiMVector negDau4v(mcNeg.pt(), mcNeg.eta(), mcNeg.phi(), mPdgMassNegDau2);
+        if (const auto cosTheta = femtomath::getCosHelicityAngle(posDau4v, negDau4v)) {
+          mTrueCosTheta = helicityFlipSign() ? -*cosTheta : *cosTheta;
+          mHasTrueCosTheta = true;
+        }
+      } else {
+        LOG(fatal) << "Helicity histograms in mc processing need the daughter table of particle 2 joined with its mc labels. Breaking...";
+      }
+    }
+  }
+
+  // no daughter table forwarded: no true helicity angle (setPairKinematics() already stops the
+  // task if helicity histograms are enabled for such a pair)
+  template <typename T1, typename T2>
+  void setPairMcHelicity(T1 const& /*particle2*/, T2 const& /*mcParticles*/)
+  {
+    mHasTrueCosTheta = false;
+  }
+
+  // the reco and true helicity angle use the same daughter: the positive one, or the negative one
+  // (back to back in the rest frame, so cos flips sign) if ConfHelicityActivation.useHeavierDaughter
+  // asks for the heavier/lighter daughter and that is the negative one. Equal masses: positive.
+  [[nodiscard]] bool helicityFlipSign() const
+  {
+    return mUseHeavierHelicityDaughter ? (mPdgMassNegDau2 > mPdgMassPosDau2) : (mPdgMassPosDau2 > mPdgMassNegDau2);
   }
 
   // pure mc-truth pair: particles ARE the truth, no reco track/trackTable exists.
@@ -799,15 +865,14 @@ class PairHistManager
   // time (so callers that genuinely have no track table, like Track-Kink/Track-Cascade/
   // Track-TwoPhotonResonance pairs, are not forced to supply one).
   template <typename T1, typename T2, typename T3, typename T4>
-  void setPairKinematics(T1 const& particle1, T2 const& particle2, T3 const& trackTable, T4 const& col)
+  void setPairKinematics(T1 const& particle1, T2 const& particle2, T3 const& daughterTable, T4 const& col)
   {
     setPairKinematicsCommon(particle1, particle2, col);
 
-    // particle2 with a decay table (daughters at the decay vertex) or with daughters in the track table (decays at the primary vertex)
-    // two-body decay table (V0s, D0s); the three-body decay table of the Lc has no positive/negative daughter
-    constexpr bool HasDecayTable = requires(T2 p) { p.thetaStar(); p.posDaughterId(); };
-    constexpr bool HasDaughterTracks = requires(T2 p) { p.posDauId(); p.negDauId(); };
-    constexpr bool IsTrackTwoBody = modes::isEqual(particleType1, modes::Particle::kTrack) && (modes::isEqual(particleType2, modes::Particle::kV0) || modes::isEqual(particleType2, modes::Particle::kTwoTrackResonance) || modes::isEqual(particleType2, modes::Particle::kCharmHadron));
+    // particle2 with a two-body decay table (V0s, D0s: daughters at the decay vertex) or with
+    // daughter tracks (two-track resonances: decays at the primary vertex), see femtoUtils.h
+    constexpr bool HasDecayTable = utils::HasTwoBodyDecay<T2>;
+    constexpr bool HasDaughterTracks = utils::HasDaughterTracks<T2>;
 
     if (mResonanceHistManager.plotDalitz()) {
       if constexpr (IsTrackTwoBody && HasDecayTable) {
@@ -823,8 +888,7 @@ class PairHistManager
         mMass13 = (mParticle1 + negDau4v).M2();
       } else if constexpr (IsTrackTwoBody && HasDaughterTracks) {
         // particles decaying (close to) the primary vertex: the daughters are tracks
-        auto posDaughter = trackTable.rawIteratorAt(particle2.posDauId() - trackTable.offset());
-        auto negDaughter = trackTable.rawIteratorAt(particle2.negDauId() - trackTable.offset());
+        const auto [posDaughter, negDaughter] = utils::twoBodyDaughters(particle2, daughterTable);
         ROOT::Math::PtEtaPhiMVector posDau4v = ROOT::Math::PtEtaPhiMVector(posDaughter.pt(), posDaughter.eta(), posDaughter.phi(), mPdgMassPosDau2);
         ROOT::Math::PtEtaPhiMVector negDau4v = ROOT::Math::PtEtaPhiMVector(negDaughter.pt(), negDaughter.eta(), negDaughter.phi(), mPdgMassNegDau2);
         mMassTot2 = (mParticle1 + posDau4v + negDau4v).M2();
@@ -834,32 +898,32 @@ class PairHistManager
     }
 
     if (mHelicityHistManager.needsCosTheta()) {
+      // reset per pair, so a pair where the angle cannot be computed never reuses the previous
+      // pair's value (lands in the underflow bin instead)
+      mCosTheta = CosThetaInvalid;
+      // Definition (same as FemtoUniverse, femtoUniversePairTaskTrackV0Helicity): cos of the angle
+      // between a daughter, boosted into the rest frame of the daughter pair (pos + neg, PDG
+      // daughter masses), and the mother momentum in the lab frame.
+      // ConfHelicityActivation.useHeavierDaughter (default true) uses the heavier daughter (e.g.
+      // the (anti)proton for a Lambda/AntiLambda); if false, the lighter one (e.g. the pion).
+      // Daughters of equal mass (K0short, phi, rho) always use the positive daughter. In the rest
+      // frame the daughters are back to back, so using the negative daughter only flips the sign.
+      const bool flipSign = helicityFlipSign();
       if constexpr (IsTrackTwoBody && HasDecayTable) {
-        // the decay table stores the helicity angle of the positive daughter directly (polar angle in the V0 rest frame
-        // w.r.t. the V0 direction); the negative daughter is back-to-back in the rest frame
-        bool posIsHeavier = !mUseHeavierHelicityDaughter || mPdgMassPosDau2 >= mPdgMassNegDau2;
-        mCosTheta = posIsHeavier ? std::cos(particle2.thetaStar()) : -std::cos(particle2.thetaStar());
+        // the decay table stores the rest frame polar angle of the positive daughter w.r.t. the
+        // direction of the daughter pair, i.e. exactly the angle defined above
+        mCosTheta = flipSign ? -std::cos(particle2.thetaStar()) : std::cos(particle2.thetaStar());
       } else if constexpr (IsTrackTwoBody && HasDaughterTracks) {
-        auto posDaughter = trackTable.rawIteratorAt(particle2.posDauId() - trackTable.offset());
-        auto negDaughter = trackTable.rawIteratorAt(particle2.negDauId() - trackTable.offset());
-        // use whichever daughter is heavier (e.g. the (anti)proton in a Lambda/AntiLambda decay)
-        // -- generic by mass rather than hardcoded by charge, so Lambda and AntiLambda (where the
-        // physically relevant daughter is on opposite charges) are handled symmetrically, and the
-        // same code covers other two-body V0-like decays. ConfHelicityActivation.useHeavierDaughter
-        // (default true) opts out of this and always uses the positive daughter instead.
-        bool posIsHeavier = !mUseHeavierHelicityDaughter || mPdgMassPosDau2 >= mPdgMassNegDau2;
-        ROOT::Math::PtEtaPhiMVector daughterOfInterest = posIsHeavier
-                                                           ? ROOT::Math::PtEtaPhiMVector(posDaughter.pt(), posDaughter.eta(), posDaughter.phi(), mPdgMassPosDau2)
-                                                           : ROOT::Math::PtEtaPhiMVector(negDaughter.pt(), negDaughter.eta(), negDaughter.phi(), mPdgMassNegDau2);
-        // mParticle2 is the mother's own already-reconstructed 4-vector (set right above) -- reuse
-        // it directly for both the boost and the lab-frame projection, rather than re-deriving the
-        // mother momentum from the daughter sum (see femtomath::boostDaughterToRestFrame())
-        auto daughterRestFrame = femtomath::boostDaughterToRestFrame(daughterOfInterest, mParticle2);
-        double pRestFrame = daughterRestFrame.P();
-        double pMother = mParticle2.P();
-        if (pRestFrame > 0. && pMother > 0.) {
-          mCosTheta = (daughterRestFrame.Px() * mParticle2.Px() + daughterRestFrame.Py() * mParticle2.Py() + daughterRestFrame.Pz() * mParticle2.Pz()) / (pRestFrame * pMother);
+        const auto [posDaughter, negDaughter] = utils::twoBodyDaughters(particle2, daughterTable);
+        const ROOT::Math::PtEtaPhiMVector posDau4v(posDaughter.pt(), posDaughter.eta(), posDaughter.phi(), mPdgMassPosDau2);
+        const ROOT::Math::PtEtaPhiMVector negDau4v(negDaughter.pt(), negDaughter.eta(), negDaughter.phi(), mPdgMassNegDau2);
+        // projected onto the reconstructed mother momentum
+        if (const auto cosTheta = femtomath::getCosHelicityAngle(posDau4v, negDau4v, mParticle2)) {
+          mCosTheta = flipSign ? -*cosTheta : *cosTheta;
         }
+      } else {
+        // e.g. Lc (three-body decay table, no positive/negative daughter)
+        LOG(fatal) << "Helicity histograms are enabled, but particle 2 has neither a two-body decay table nor daughter tracks. Breaking...";
       }
     }
   }
@@ -871,6 +935,9 @@ class PairHistManager
   void setPairKinematics(T1 const& particle1, T2 const& particle2, T3 const& col)
   {
     setPairKinematicsCommon(particle1, particle2, col);
+    if (mHelicityHistManager.needsCosTheta()) {
+      LOG(fatal) << "Helicity histograms are enabled, but no track table was passed to resolve the daughters of particle 2. Breaking...";
+    }
   }
 
   template <typename T1, typename T2, typename T3>
@@ -989,6 +1056,7 @@ class PairHistManager
     mKstarHistManager.fillMc(mHasMcPair, mHasMcCol, mTrueKstar, mKstar, mTrueKt, mKt, mTrueMt, mMt, mTrueMult, mMult, mTrueCent, mCent);
     mThreeDHistManager.fillMc(mHasMcPair, mTrueQout, mQout, mTrueQside, mQside, mTrueQlong, mQlong);
     mResonanceHistManager.fillMc(mHasMcPair, mTrueMinv, mMassInv);
+    mHelicityHistManager.fillMc(mHasTrueCosTheta, mTrueCosTheta, mCosTheta, mTrueKstar);
   }
 
   // pure mc-truth pair fill (kMc without kReco) — uses the same mTrue* members
@@ -1035,7 +1103,12 @@ class PairHistManager
   double mMassTot2 = 0.;
 
   // cos(helicity angle); gated by mHelicityHistManager; see setPairKinematics() above
-  double mCosTheta = 0.;
+  // only track + two-body particle pairs can resolve the daughters needed for it
+  static constexpr bool IsTrackTwoBody = modes::isEqual(particleType1, modes::Particle::kTrack) && (modes::isEqual(particleType2, modes::Particle::kV0) || modes::isEqual(particleType2, modes::Particle::kTwoTrackResonance) || modes::isEqual(particleType2, modes::Particle::kCharmHadron));
+  static constexpr double CosThetaInvalid = -999.; // outside [-1, 1] -> underflow bin
+  double mCosTheta = CosThetaInvalid;
+  double mTrueCosTheta = CosThetaInvalid;
+  bool mHasTrueCosTheta = false; // true helicity angle available (true decay with labelled daughters)
   bool mUseHeavierHelicityDaughter = true;
 
   // derived kinematics specific to each histogram group, computed in setPairKinematicsCommon()

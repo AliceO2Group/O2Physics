@@ -45,6 +45,9 @@ enum HelicityHist {
   kHelicityVsKstarVsPt1VsPt2,
   kHelicityVsKstarVsMass1VsMass2,
   kHelicityVsMtVsMultVsCent,
+  // mc: reco vs truth (true decays only)
+  kTrueCosThetaVsCosTheta,
+  kTrueHelicityVsTrueKstar,
   kHelicityHistogramLast
 };
 
@@ -59,7 +62,9 @@ constexpr std::array<histmanager::HistInfo<HelicityHist>, kHelicityHistogramLast
      {kHelicityVsKstarVsMultVsCent, o2::framework::HistType::kCompactTHnSparseF, "hHelicityVsKstarVsMultVsCent", "cos(helicity angle) vs k* vs multiplicity vs centrality; cos(#theta*); k* (GeV/#it{c}); Multiplicity; Centrality (%);"},
      {kHelicityVsKstarVsPt1VsPt2, o2::framework::HistType::kCompactTHnSparseF, "hHelicityVsKstarVsPt1VsPt2", "cos(helicity angle) vs k* vs p_{T,1} vs p_{T,2}; cos(#theta*); k* (GeV/#it{c}); p_{T,1} (GeV/#it{c}); p_{T,2} (GeV/#it{c});"},
      {kHelicityVsKstarVsMass1VsMass2, o2::framework::HistType::kCompactTHnSparseF, "hHelicityVsKstarVsMass1VsMass2", "cos(helicity angle) vs k* vs mass_{1} vs mass_{2}; cos(#theta*); k* (GeV/#it{c}); mass_{1} (GeV/#it{c}^{2}); mass_{2} (GeV/#it{c}^{2});"},
-     {kHelicityVsMtVsMultVsCent, o2::framework::HistType::kCompactTHnSparseF, "hHelicityVsMtVsMultVsCent", "cos(helicity angle) vs m_{T} vs multiplicity vs centrality; cos(#theta*); m_{T} (GeV/#it{c}^{2}); Multiplicity; Centrality (%);"}}};
+     {kHelicityVsMtVsMultVsCent, o2::framework::HistType::kCompactTHnSparseF, "hHelicityVsMtVsMultVsCent", "cos(helicity angle) vs m_{T} vs multiplicity vs centrality; cos(#theta*); m_{T} (GeV/#it{c}^{2}); Multiplicity; Centrality (%);"},
+     {kTrueCosThetaVsCosTheta, o2::framework::HistType::kTH2F, "hTrueCosThetaVsCosTheta", "true vs reconstructed cos(helicity angle); cos(#theta*)_{true}; cos(#theta*)_{reco}"},
+     {kTrueHelicityVsTrueKstar, o2::framework::HistType::kTH2F, "hTrueHelicityVsTrueKstar", "true cos(helicity angle) vs true k*; cos(#theta*)_{true}; k*_{true} (GeV/#it{c})"}}};
 
 /// Helicity-angle-resolved pair histograms: cos(helicity angle) is handed to fill() (computed by
 /// the parent PairHistManager, see femtomath::boostDaughterToRestFrame()) and used directly as an
@@ -116,6 +121,21 @@ class PairHelicityHistManager
     }
   }
 
+  // reco-vs-truth (kReco and kMc both set), booked whenever any helicity histogram is enabled
+  template <typename T1>
+  void initMc(T1 const& ConfPairBinning)
+  {
+    if (!needsCosTheta()) {
+      return;
+    }
+    std::string mcDir = std::string(prefix) + std::string(McDir);
+    o2::framework::AxisSpec cosThetaAxis = {ConfPairBinning.cosThetaBins};
+    o2::framework::AxisSpec cosThetaAxisCont = {ConfPairBinning.cosThetaBinsCont};
+    mHistogramRegistry->add(mcDir + getHistNameV2(kTrueCosThetaVsCosTheta, HelicityHistTable), getHistDesc(kTrueCosThetaVsCosTheta, HelicityHistTable), getHistType(kTrueCosThetaVsCosTheta, HelicityHistTable), {cosThetaAxisCont, cosThetaAxisCont});
+    mHistogramRegistry->add(mcDir + getHistNameV2(kTrueHelicityVsTrueKstar, HelicityHistTable), getHistDesc(kTrueHelicityVsTrueKstar, HelicityHistTable), getHistType(kTrueHelicityVsTrueKstar, HelicityHistTable), {cosThetaAxis, ConfPairBinning.kstar});
+    mPlotMc = true;
+  }
+
   /// whether the parent needs to compute cos(helicity angle) for this pair at all
   [[nodiscard]] bool needsCosTheta() const
   {
@@ -147,8 +167,19 @@ class PairHelicityHistManager
     }
   }
 
+  // reco-vs-truth fill: hasTrueCosTheta is only set for true decays with labelled daughters
+  void fillMc(bool hasTrueCosTheta, double trueCosTheta, double cosTheta, float trueKstar) const
+  {
+    if (!mPlotMc || !hasTrueCosTheta) {
+      return;
+    }
+    mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueCosThetaVsCosTheta, HelicityHistTable)), trueCosTheta, cosTheta);
+    mHistogramRegistry->fill(HIST(prefix) + HIST(McDir) + HIST(getHistName(kTrueHelicityVsTrueKstar, HelicityHistTable)), trueCosTheta, trueKstar);
+  }
+
  private:
   o2::framework::HistogramRegistry* mHistogramRegistry = nullptr;
+  bool mPlotMc = false;
   bool mPlotHelicity = false;
   bool mPlotHelicityVsKstarVsMultVsCent = false;
   bool mPlotHelicityVsKstarVsPt1VsPt2 = false;

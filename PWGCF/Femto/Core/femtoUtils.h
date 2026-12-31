@@ -37,6 +37,7 @@
 #include <tuple>
 #include <type_traits>
 #include <unordered_map>
+#include <utility>
 
 namespace o2::analysis::femto
 {
@@ -94,6 +95,37 @@ int64_t daughterRow(int64_t daughterId, T const& trackTable)
                << trackTable.offset() << ", size " << trackTable.size() << "). Breaking...";
   }
   return row;
+}
+
+/// require a two-body particle joined with its decay table (V0s, D0s): rest frame angles of the
+/// positive daughter and the indices of both daughters in the daughter table. The three-body decay
+/// table of the Lc has no positive/negative daughter and does not qualify
+template <typename T>
+concept HasTwoBodyDecay = requires(T t) { t.thetaStar(); t.posDaughterId(); t.negDaughterId(); };
+
+/// require a two-body particle with its daughters stored as tracks (two-track resonances): indices
+/// of both daughters in the track table
+template <typename T>
+concept HasDaughterTracks = requires(T t) { t.posDauId(); t.negDauId(); };
+
+/// require a row joined with its mc label
+template <typename T>
+concept HasMcLabel = requires(T t) { t.has_fMcParticle(); t.fMcParticleId(); };
+
+/// positive and negative daughter rows of a two-body particle, looked up in daughterTable: the
+/// daughter table for particles with a decay table (HasTwoBodyDecay), the track table for particles
+/// with daughter tracks (HasDaughterTracks)
+template <typename T1, typename T2>
+  requires(HasTwoBodyDecay<T1> || HasDaughterTracks<T1>)
+auto twoBodyDaughters(T1 const& particle, T2 const& daughterTable)
+{
+  if constexpr (HasTwoBodyDecay<T1>) {
+    return std::pair{daughterTable.rawIteratorAt(daughterRow(particle.posDaughterId(), daughterTable)),
+                     daughterTable.rawIteratorAt(daughterRow(particle.negDaughterId(), daughterTable))};
+  } else {
+    return std::pair{daughterTable.rawIteratorAt(daughterRow(particle.posDauId(), daughterTable)),
+                     daughterTable.rawIteratorAt(daughterRow(particle.negDauId(), daughterTable))};
+  }
 }
 
 template <typename T>
