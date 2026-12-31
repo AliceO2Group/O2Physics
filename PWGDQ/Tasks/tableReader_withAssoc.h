@@ -27,6 +27,7 @@
 #include "PWGDQ/Core/MixingHandler.h"
 #include "PWGDQ/Core/MixingLibrary.h"
 #include "PWGDQ/Core/VarManager.h"
+#include "PWGDQ/DataModel/ReducedAnalysisTables.h"
 #include "PWGDQ/DataModel/ReducedInfoTables.h"
 
 #include "Common/CCDB/EventSelectionParams.h"
@@ -85,169 +86,6 @@
 #include <variant>
 #include <vector>
 
-// Some definitions
-namespace o2::aod
-{
-namespace dqanalysisflags
-{
-DECLARE_SOA_COLUMN(MixingHash, mixingHash, int);                                     //! Hash used in event mixing
-DECLARE_SOA_BITMAP_COLUMN(IsEventSelected, isEventSelected, 8);                      //! Event decision
-DECLARE_SOA_BITMAP_COLUMN(IsBarrelSelected, isBarrelSelected, 32);                   //! Barrel track decisions
-DECLARE_SOA_COLUMN(BarrelAmbiguityInBunch, barrelAmbiguityInBunch, int8_t);          //! Barrel track in-bunch ambiguity
-DECLARE_SOA_COLUMN(BarrelAmbiguityOutOfBunch, barrelAmbiguityOutOfBunch, int8_t);    //! Barrel track out of bunch ambiguity
-DECLARE_SOA_BITMAP_COLUMN(IsMuonSelected, isMuonSelected, 32);                       //! Muon track decisions (joinable to o2::aod::ReducedMuonsAssoc)
-DECLARE_SOA_COLUMN(MuonAmbiguityInBunch, muonAmbiguityInBunch, int8_t);              //! Muon track in-bunch ambiguity
-DECLARE_SOA_COLUMN(MuonAmbiguityOutOfBunch, muonAmbiguityOutOfBunch, int8_t);        //! Muon track out of bunch ambiguity
-DECLARE_SOA_BITMAP_COLUMN(IsBarrelSelectedPrefilter, isBarrelSelectedPrefilter, 32); //! Barrel prefilter decisions (joinable to o2::aod::ReducedTracksAssoc)
-// Bcandidate columns for ML analysis of B->Jpsi+K
-DECLARE_SOA_COLUMN(RunNumber, runNumber, uint64_t);
-DECLARE_SOA_COLUMN(EventIdx, eventIdx, uint64_t);
-DECLARE_SOA_COLUMN(EventTimestamp, eventTimestamp, uint64_t);
-DECLARE_SOA_COLUMN(massBcandidate, MBcandidate, float);
-DECLARE_SOA_COLUMN(MassDileptonCandidate, massDileptonCandidate, float);
-DECLARE_SOA_COLUMN(deltamassBcandidate, deltaMBcandidate, float);
-DECLARE_SOA_COLUMN(pTBcandidate, PtBcandidate, float);
-DECLARE_SOA_COLUMN(EtaBcandidate, etaBcandidate, float);
-DECLARE_SOA_COLUMN(PhiBcandidate, phiBcandidate, float);
-DECLARE_SOA_COLUMN(RapBcandidate, rapBcandidate, float);
-DECLARE_SOA_COLUMN(LxyBcandidate, lxyBcandidate, float);
-DECLARE_SOA_COLUMN(LxyzBcandidate, lxyzBcandidate, float);
-DECLARE_SOA_COLUMN(LzBcandidate, lzBcandidate, float);
-DECLARE_SOA_COLUMN(TauxyBcandidate, tauxyBcandidate, float);
-DECLARE_SOA_COLUMN(TauzBcandidate, tauzBcandidate, float);
-DECLARE_SOA_COLUMN(CosPBcandidate, cosPBcandidate, float);
-DECLARE_SOA_COLUMN(Chi2Bcandidate, chi2Bcandidate, float);
-DECLARE_SOA_COLUMN(GlobalIndexassoc, globalIndexassoc, uint64_t);
-DECLARE_SOA_COLUMN(GlobalIndexleg1, globalIndexleg1, uint64_t);
-DECLARE_SOA_COLUMN(GlobalIndexleg2, globalIndexleg2, uint64_t);
-DECLARE_SOA_COLUMN(Ptassoc, ptassoc, float);
-DECLARE_SOA_COLUMN(PINassoc, pINassoc, float);
-DECLARE_SOA_COLUMN(Etaassoc, etaassoc, float);
-DECLARE_SOA_COLUMN(Phiassoc, phiassoc, float);
-DECLARE_SOA_COLUMN(Ptpair, ptpair, float);
-DECLARE_SOA_COLUMN(Etapair, etapair, float);
-DECLARE_SOA_COLUMN(Ptleg1, ptleg1, float);
-DECLARE_SOA_COLUMN(PINleg1, pINleg1, float);
-DECLARE_SOA_COLUMN(Etaleg1, etaleg1, float);
-DECLARE_SOA_COLUMN(Phileg1, phileg1, float);
-DECLARE_SOA_COLUMN(Ptleg2, ptleg2, float);
-DECLARE_SOA_COLUMN(PINleg2, pINleg2, float);
-DECLARE_SOA_COLUMN(Etaleg2, etaleg2, float);
-DECLARE_SOA_COLUMN(Phileg2, phileg2, float);
-DECLARE_SOA_COLUMN(TPCnsigmaKaassoc, tpcnsigmaKaassoc, float);
-DECLARE_SOA_COLUMN(TPCnsigmaPiassoc, tpcnsigmaPiassoc, float);
-DECLARE_SOA_COLUMN(TPCnsigmaPrassoc, tpcnsigmaPrassoc, float);
-DECLARE_SOA_COLUMN(TOFnsigmaKaassoc, tofnsigmaKaassoc, float);
-DECLARE_SOA_COLUMN(TPCnsigmaElleg1, tpcnsigmaElleg1, float);
-DECLARE_SOA_COLUMN(TPCnsigmaPileg1, tpcnsigmaPileg1, float);
-DECLARE_SOA_COLUMN(TPCnsigmaPrleg1, tpcnsigmaPrleg1, float);
-DECLARE_SOA_COLUMN(TPCnsigmaElleg2, tpcnsigmaElleg2, float);
-DECLARE_SOA_COLUMN(TPCnsigmaPileg2, tpcnsigmaPileg2, float);
-DECLARE_SOA_COLUMN(TPCnsigmaPrleg2, tpcnsigmaPrleg2, float);
-DECLARE_SOA_COLUMN(ITSClusterMapassoc, itsClusterMapassoc, uint8_t);
-DECLARE_SOA_COLUMN(ITSClusterMapleg1, itsClusterMapleg1, uint8_t);
-DECLARE_SOA_COLUMN(ITSClusterMapleg2, itsClusterMapleg2, uint8_t);
-DECLARE_SOA_COLUMN(ITSChi2assoc, itsChi2assoc, float);
-DECLARE_SOA_COLUMN(ITSChi2leg1, itsChi2leg1, float);
-DECLARE_SOA_COLUMN(ITSChi2leg2, itsChi2leg2, float);
-DECLARE_SOA_COLUMN(TPCNclsassoc, tpcNclsassoc, float);
-DECLARE_SOA_COLUMN(TPCNclsleg1, tpcNclsleg1, float);
-DECLARE_SOA_COLUMN(TPCNclsleg2, tpcNclsleg2, float);
-DECLARE_SOA_COLUMN(TPCChi2assoc, tpcChi2assoc, float);
-DECLARE_SOA_COLUMN(TPCChi2leg1, tpcChi2leg1, float);
-DECLARE_SOA_COLUMN(TPCChi2leg2, tpcChi2leg2, float);
-DECLARE_SOA_BITMAP_COLUMN(IsJpsiFromBSelected, isJpsiFromBSelected, 32);
-// Candidate columns for prompt-non-prompt JPsi separation
-DECLARE_SOA_COLUMN(Massee, massee, float);
-DECLARE_SOA_COLUMN(Etaee, etaee, float);
-DECLARE_SOA_COLUMN(Rapee, rapee, float);
-DECLARE_SOA_COLUMN(Phiee, phiee, float);
-DECLARE_SOA_COLUMN(Ptee, ptee, float);
-DECLARE_SOA_COLUMN(Lxyee, lxyJPsi2ee, float);
-DECLARE_SOA_COLUMN(LxyeePoleMass, lxyJPsi2eePoleMass, float);
-DECLARE_SOA_COLUMN(LRecalxyeePoleMass, lRecalxyeePoleMass, float);
-DECLARE_SOA_COLUMN(Lzee, lzee, float);
-DECLARE_SOA_COLUMN(LxyeePoleMassPVrecomputed, lxyeePoleMassPVrecomputed, float);
-DECLARE_SOA_COLUMN(Vx, vx, float);
-DECLARE_SOA_COLUMN(Vy, vy, float);
-DECLARE_SOA_COLUMN(Vz, vz, float);
-DECLARE_SOA_COLUMN(DcaXY1, dcaXY1, float);
-DECLARE_SOA_COLUMN(DcaZ1, dcaZ1, float);
-DECLARE_SOA_COLUMN(DcaXY2, dcaXY2, float);
-DECLARE_SOA_COLUMN(DcaZ2, dcaZ2, float);
-DECLARE_SOA_COLUMN(AmbiguousInBunchPairs, AmbiguousJpsiPairsInBunch, bool);
-DECLARE_SOA_COLUMN(AmbiguousOutOfBunchPairs, AmbiguousJpsiPairsOutOfBunch, bool);
-DECLARE_SOA_COLUMN(MultiplicityFT0A, multiplicityFT0AJPsi2ee, float);
-DECLARE_SOA_COLUMN(MultiplicityFT0C, multiplicityFT0CJPsi2ee, float);
-DECLARE_SOA_COLUMN(PercentileFT0M, percentileFT0MJPsi2ee, float);
-DECLARE_SOA_COLUMN(PercentileFT0C, percentileFT0CJPsi2ee, float);
-DECLARE_SOA_COLUMN(MultiplicityNContrib, multiplicityNContribJPsi2ee, float);
-
-// Additional columns for prompt-non-prompt JPsi separation (BDT training)
-DECLARE_SOA_COLUMN(PairSign, pairSign, int8_t);            //! t1.sign() + t2.sign()
-DECLARE_SOA_COLUMN(PairFilter, pairFilter, uint32_t);      //! twoTrackFilter (cut bits + ambiguity bits 28-31)
-DECLARE_SOA_COLUMN(McDecision, mcDecision, uint32_t);      //! MC signal bits, 0 in data
-DECLARE_SOA_COLUMN(Corrassoc, corrassoc, bool);            //! correct collision association (MC only, true in data)
-DECLARE_SOA_COLUMN(TauxyeeErr, tauxyeeErr, float);         //! kVertexingTauxyErr: in ns (not cm) and with the reconstructed mass
-DECLARE_SOA_COLUMN(TauzeeErr, tauzeeErr, float);           //! kVertexingTauzErr: in ns (not cm) and with the reconstructed mass
-DECLARE_SOA_COLUMN(LxyeeProjected, lxyeeProjected, float); //! kVertexingLxyProjected
-DECLARE_SOA_COLUMN(LxyeeOverErr, lxyeeOverErr, float);     //! kVertexingLxyOverErr
-DECLARE_SOA_COLUMN(Lxyzee, lxyzee, float);                 //! kVertexingLxyz
-DECLARE_SOA_COLUMN(LxyzeeOverErr, lxyzeeOverErr, float);   //! kVertexingLxyzOverErr
-DECLARE_SOA_COLUMN(Chi2PCAee, chi2PCAee, float);           //! kVertexingChi2PCA
-DECLARE_SOA_COLUMN(CosPAee, cosPAee, float);               //! kCosPointingAngle
-DECLARE_SOA_COLUMN(DcaXYOverSig1, dcaXYOverSig1, float);
-DECLARE_SOA_COLUMN(DcaZOverSig1, dcaZOverSig1, float);
-DECLARE_SOA_COLUMN(DcaXYOverSig2, dcaXYOverSig2, float);
-DECLARE_SOA_COLUMN(DcaZOverSig2, dcaZOverSig2, float);
-
-// Candidate columns for JPsi/muon correlations
-DECLARE_SOA_COLUMN(DeltaEta, deltaEta, float);
-DECLARE_SOA_COLUMN(DeltaPhi, deltaPhi, float);
-} // namespace dqanalysisflags
-
-DECLARE_SOA_TABLE(EventCuts, "AOD", "DQANAEVCUTSA", dqanalysisflags::IsEventSelected);                                                            //!  joinable to ReducedEvents
-DECLARE_SOA_TABLE(MixingHashes, "AOD", "DQANAMIXHASHA", dqanalysisflags::MixingHash);                                                             //!  joinable to ReducedEvents
-DECLARE_SOA_TABLE(BarrelTrackCuts, "AOD", "DQANATRKCUTSA", dqanalysisflags::IsBarrelSelected);                                                    //!  joinable to o2::aod::ReducedTracksAssoc
-DECLARE_SOA_TABLE(BarrelAmbiguities, "AOD", "DQBARRELAMBA", dqanalysisflags::BarrelAmbiguityInBunch, dqanalysisflags::BarrelAmbiguityOutOfBunch); //!  joinable to ReducedBarrelTracks
-DECLARE_SOA_TABLE(MuonTrackCuts, "AOD", "DQANAMUONCUTSA", dqanalysisflags::IsMuonSelected);                                                       //!  joinable to o2::aod::ReducedMuonsAssoc
-DECLARE_SOA_TABLE(MuonAmbiguities, "AOD", "DQMUONAMBA", dqanalysisflags::MuonAmbiguityInBunch, dqanalysisflags::MuonAmbiguityOutOfBunch);         //!  joinable to ReducedMuonTracks
-DECLARE_SOA_TABLE(Prefilter, "AOD", "DQPREFILTERA", dqanalysisflags::IsBarrelSelectedPrefilter);                                                  //!  joinable to o2::aod::ReducedTracksAssoc
-DECLARE_SOA_TABLE(BmesonCandidates, "AOD", "DQBMESONSA",
-                  dqanalysisflags::RunNumber, dqanalysisflags::EventIdx, dqanalysisflags::EventTimestamp,
-                  dqanalysisflags::massBcandidate, dqanalysisflags::MassDileptonCandidate, dqanalysisflags::deltamassBcandidate, dqanalysisflags::pTBcandidate, dqanalysisflags::EtaBcandidate, dqanalysisflags::PhiBcandidate, dqanalysisflags::RapBcandidate,
-                  dqanalysisflags::LxyBcandidate, dqanalysisflags::LxyzBcandidate, dqanalysisflags::LzBcandidate,
-                  dqanalysisflags::TauxyBcandidate, dqanalysisflags::TauzBcandidate, dqanalysisflags::CosPBcandidate, dqanalysisflags::Chi2Bcandidate,
-                  dqanalysisflags::GlobalIndexassoc, dqanalysisflags::GlobalIndexleg1, dqanalysisflags::GlobalIndexleg2,
-                  dqanalysisflags::PINassoc, dqanalysisflags::Etaassoc, dqanalysisflags::Ptpair, dqanalysisflags::Etapair,
-                  dqanalysisflags::PINleg1, dqanalysisflags::Etaleg1, dqanalysisflags::PINleg2, dqanalysisflags::Etaleg2,
-                  dqanalysisflags::TPCnsigmaKaassoc, dqanalysisflags::TPCnsigmaPiassoc, dqanalysisflags::TPCnsigmaPrassoc, dqanalysisflags::TOFnsigmaKaassoc,
-                  dqanalysisflags::TPCnsigmaElleg1, dqanalysisflags::TPCnsigmaPileg1, dqanalysisflags::TPCnsigmaPrleg1,
-                  dqanalysisflags::TPCnsigmaElleg2, dqanalysisflags::TPCnsigmaPileg2, dqanalysisflags::TPCnsigmaPrleg2,
-                  dqanalysisflags::ITSClusterMapassoc, dqanalysisflags::ITSClusterMapleg1, dqanalysisflags::ITSClusterMapleg2,
-                  dqanalysisflags::ITSChi2assoc, dqanalysisflags::ITSChi2leg1, dqanalysisflags::ITSChi2leg2,
-                  dqanalysisflags::TPCNclsassoc, dqanalysisflags::TPCNclsleg1, dqanalysisflags::TPCNclsleg2,
-                  dqanalysisflags::TPCChi2assoc, dqanalysisflags::TPCChi2leg1, dqanalysisflags::TPCChi2leg2,
-                  dqanalysisflags::IsJpsiFromBSelected, dqanalysisflags::IsBarrelSelected);
-DECLARE_SOA_TABLE(JPsiMuonCandidates, "AOD", "DQJPSIMUONA",
-                  dqanalysisflags::DeltaEta, dqanalysisflags::DeltaPhi,
-                  dqanalysisflags::MassDileptonCandidate, dqanalysisflags::Ptpair, dqanalysisflags::Etapair, dqanalysisflags::Ptassoc, dqanalysisflags::Etaassoc, dqanalysisflags::Phiassoc,
-                  dqanalysisflags::Ptleg1, dqanalysisflags::Etaleg1, dqanalysisflags::Phileg1, dqanalysisflags::Ptleg2, dqanalysisflags::Etaleg2, dqanalysisflags::Phileg2);
-DECLARE_SOA_TABLE(JPsieeCandidates, "AOD", "DQPSEUDOPROPER",
-                  dqanalysisflags::PairFilter, dqanalysisflags::McDecision,
-                  dqanalysisflags::Massee, dqanalysisflags::Ptee, dqanalysisflags::Etaee, dqanalysisflags::Rapee, dqanalysisflags::Phiee,
-                  dqanalysisflags::Lxyee, dqanalysisflags::LxyeePoleMass, dqanalysisflags::Lzee, dqanalysisflags::LxyeePoleMassPVrecomputed,
-                  dqanalysisflags::TauxyeeErr, dqanalysisflags::TauzeeErr,
-                  dqanalysisflags::LxyeeProjected, dqanalysisflags::LxyeeOverErr, dqanalysisflags::Lxyzee, dqanalysisflags::LxyzeeOverErr,
-                  dqanalysisflags::Chi2PCAee, dqanalysisflags::CosPAee,
-                  dqanalysisflags::Vx, dqanalysisflags::Vy, dqanalysisflags::Vz,
-                  dqanalysisflags::Ptleg1, dqanalysisflags::Etaleg1, dqanalysisflags::DcaXY1, dqanalysisflags::DcaZ1, dqanalysisflags::DcaXYOverSig1, dqanalysisflags::DcaZOverSig1,
-                  dqanalysisflags::ITSClusterMapleg1, dqanalysisflags::ITSChi2leg1,
-                  dqanalysisflags::Ptleg2, dqanalysisflags::Etaleg2, dqanalysisflags::DcaXY2, dqanalysisflags::DcaZ2, dqanalysisflags::DcaXYOverSig2, dqanalysisflags::DcaZOverSig2,
-                  dqanalysisflags::ITSClusterMapleg2, dqanalysisflags::ITSChi2leg2,
-                  dqanalysisflags::AmbiguousInBunchPairs, dqanalysisflags::AmbiguousOutOfBunchPairs, dqanalysisflags::Corrassoc,
-                  dqanalysisflags::MultiplicityFT0C, dqanalysisflags::PercentileFT0C, dqanalysisflags::MultiplicityNContrib);
-} // namespace o2::aod
 // Declarations of various short names
 using MyEvents = o2::soa::Join<o2::aod::ReducedEvents, o2::aod::ReducedEventsExtended, o2::aod::ReducedEventsMultPV, o2::aod::ReducedEventsMultAll>;
 using MyEventsBasic = o2::soa::Join<o2::aod::ReducedEvents, o2::aod::ReducedEventsExtended>;
@@ -689,18 +527,18 @@ struct AnalysisEventSelection {
     }
 
     // publish the table
-    auto evSel = static_cast<uint8_t>(0);
+    auto evSel = static_cast<uint32_t>(0);
     for (auto const& event : events) {
       evSel = 0;
       if (fSelMap[event.globalIndex()]) { // event passed the user cuts
-        evSel |= (static_cast<uint8_t>(1) << 0);
+        evSel |= (static_cast<uint32_t>(1) << 0);
       }
       std::vector<int64_t> sameBunchEvents = fBCCollMap[event.globalBC()];
       if (sameBunchEvents.size() > 1) { // event with in-bunch pileup
-        evSel |= (static_cast<uint8_t>(1) << 1);
+        evSel |= (static_cast<uint32_t>(1) << 1);
       }
       if (collisionSplittingMap.find(event.globalIndex()) != collisionSplittingMap.end()) { // event with possible fake in-bunch pileup (collision splitting)
-        evSel |= (static_cast<uint8_t>(1) << 2);
+        evSel |= (static_cast<uint32_t>(1) << 2);
       }
       eventSel(evSel);
     }
@@ -1592,7 +1430,7 @@ struct AnalysisSameEventPairing {
   o2::framework::Service<o2::ccdb::BasicCCDBManager> fCCDB{};
   o2::ccdb::CcdbApi fCCDBApi;
 
-  o2::framework::expressions::Filter filterEventSelected = o2::aod::dqanalysisflags::isEventSelected > static_cast<uint8_t>(0);
+  o2::framework::expressions::Filter filterEventSelected = o2::aod::dqanalysisflags::isEventSelected > static_cast<uint32_t>(0);
 
   HistogramManager* fHistMan = nullptr;
   MixingHandler fMixingHandler;
@@ -2183,7 +2021,7 @@ struct AnalysisSameEventPairing {
       if (fConfigCuts.event && event.isEventSelected_bit(2)) {
         continue;
       }
-      uint8_t evSel = event.isEventSelected_raw();
+      uint32_t evSel = event.isEventSelected_raw();
       // Reset the fValues array
       VarManager::ResetValues(0, VarManager::kNVars);
       // VarManager::FillEvent<gkEventFillMap>(event, dqtablereader_helpers::varValues());
@@ -2397,19 +2235,16 @@ struct AnalysisSameEventPairing {
               // kVertexingProcCode == 0: the fit failed; FillPairVertexing then returns early without updating the
               // projected / pseudo-proper / pointing-angle variables, so they would be stale -> skip the pair
               if (t1.sign() * t2.sign() < 0) {
-                PromptNonPromptSepTable(twoTrackFilter, dileptonMcDecision,
-                                        VarManager::fgValues[VarManager::kMass], VarManager::fgValues[VarManager::kPt], VarManager::fgValues[VarManager::kEta], VarManager::fgValues[VarManager::kRap], VarManager::fgValues[VarManager::kPhi],
-                                        VarManager::fgValues[VarManager::kVertexingTauxyProjected], VarManager::fgValues[VarManager::kVertexingTauxyProjectedPoleJPsiMass], VarManager::fgValues[VarManager::kVertexingTauzProjected], VarManager::fgValues[VarManager::kVertexingTauxyProjectedPoleJPsiMassRecalculatePV],
-                                        VarManager::fgValues[VarManager::kVertexingTauxyErr], VarManager::fgValues[VarManager::kVertexingTauzErr],
-                                        VarManager::fgValues[VarManager::kVertexingLxyProjected], VarManager::fgValues[VarManager::kVertexingLxyOverErr], VarManager::fgValues[VarManager::kVertexingLxyz], VarManager::fgValues[VarManager::kVertexingLxyzOverErr],
-                                        VarManager::fgValues[VarManager::kVertexingChi2PCA], VarManager::fgValues[VarManager::kCosPointingAngle],
-                                        VarManager::fgValues[VarManager::kVtxX], VarManager::fgValues[VarManager::kVtxY], VarManager::fgValues[VarManager::kVtxZ],
-                                        t1.pt(), t1.eta(), VarManager::fgValues[VarManager::kDCAxy1], VarManager::fgValues[VarManager::kDCAz1], VarManager::fgValues[VarManager::kDCAxyOverSig1], VarManager::fgValues[VarManager::kDCAzOverSig1],
-                                        VarManager::fgValues[VarManager::kITSclusterMap1], t1.itsChi2NCl(),
-                                        t2.pt(), t2.eta(), VarManager::fgValues[VarManager::kDCAxy2], VarManager::fgValues[VarManager::kDCAz2], VarManager::fgValues[VarManager::kDCAxyOverSig2], VarManager::fgValues[VarManager::kDCAzOverSig2],
-                                        VarManager::fgValues[VarManager::kITSclusterMap2], t2.itsChi2NCl(),
-                                        ambiInBunch, ambiOutOfBunch, true,
-                                        VarManager::fgValues[VarManager::kMultFT0C], VarManager::fgValues[VarManager::kCentFT0C], VarManager::fgValues[VarManager::kVtxNcontribReal]);
+                PromptNonPromptSepTable(
+                  twoTrackFilter, dileptonMcDecision,
+                  VarManager::fgValues[VarManager::kMass], VarManager::fgValues[VarManager::kPt], VarManager::fgValues[VarManager::kEta], VarManager::fgValues[VarManager::kRap], VarManager::fgValues[VarManager::kPhi],
+                  VarManager::fgValues[VarManager::kVertexingTauxyProjected], VarManager::fgValues[VarManager::kVertexingTauxyProjectedPoleJPsiMass], VarManager::fgValues[VarManager::kVertexingTauzProjected], VarManager::fgValues[VarManager::kVertexingTauxyProjectedPoleJPsiMassRecalculatePV], VarManager::fgValues[VarManager::kVertexingTauxyErr], VarManager::fgValues[VarManager::kVertexingTauzErr],
+                  VarManager::fgValues[VarManager::kVertexingLxyProjected], VarManager::fgValues[VarManager::kVertexingLxyOverErr], VarManager::fgValues[VarManager::kVertexingLxyz], VarManager::fgValues[VarManager::kVertexingLxyzOverErr], VarManager::fgValues[VarManager::kVertexingChi2PCA], VarManager::fgValues[VarManager::kCosPointingAngle],
+                  VarManager::fgValues[VarManager::kVtxX], VarManager::fgValues[VarManager::kVtxY], VarManager::fgValues[VarManager::kVtxZ],
+                  t1.pt(), t1.eta(), VarManager::fgValues[VarManager::kDCAxy1], VarManager::fgValues[VarManager::kDCAz1], VarManager::fgValues[VarManager::kDCAxyOverSig1], VarManager::fgValues[VarManager::kDCAzOverSig1], t1.itsClusterMap(), t1.itsChi2NCl(),
+                  t2.pt(), t2.eta(), VarManager::fgValues[VarManager::kDCAxy2], VarManager::fgValues[VarManager::kDCAz2], VarManager::fgValues[VarManager::kDCAxyOverSig2], VarManager::fgValues[VarManager::kDCAzOverSig2], t2.itsClusterMap(), t2.itsChi2NCl(),
+                  ambiInBunch, ambiOutOfBunch, true,
+                  VarManager::fgValues[VarManager::kMultFT0C], VarManager::fgValues[VarManager::kCentFT0C], VarManager::fgValues[VarManager::kVtxNcontribReal], t1.tpcNSigmaEl(), t2.tpcNSigmaEl(), VarManager::fgValues[VarManager::kMultFT0A], VarManager::fgValues[VarManager::kCentFT0M]);
               }
             }
           }
@@ -4436,7 +4271,7 @@ struct AnalysisDileptonTrack {
   o2::framework::Service<o2::ccdb::BasicCCDBManager> fCCDB{};
 
   // TODO: The filter expressions seem to always use the default value of configurables, not the values from the actual configuration file
-  o2::framework::expressions::Filter eventFilter = o2::aod::dqanalysisflags::isEventSelected > static_cast<uint8_t>(0);
+  o2::framework::expressions::Filter eventFilter = o2::aod::dqanalysisflags::isEventSelected > static_cast<uint32_t>(0);
   o2::framework::expressions::Filter dileptonFilter = o2::aod::reducedpair::pt > fConfigDileptonLowpTCut&& o2::aod::reducedpair::pt<fConfigDileptonHighpTCut && o2::aod::reducedpair::mass> fConfigDileptonLowMass&& o2::aod::reducedpair::mass<fConfigDileptonHighMass && o2::aod::reducedpair::sign == 0 && o2::aod::reducedpair::lxy> fConfigDileptonLxyCut&& o2::aod::reducedpair::tauxy > fConfigDileptonTauxyCut;
   o2::framework::expressions::Filter filterBarrel = o2::aod::dqanalysisflags::isBarrelSelected > static_cast<uint32_t>(0);
   o2::framework::expressions::Filter filterMuon = o2::aod::dqanalysisflags::isMuonSelected > static_cast<uint32_t>(0);
@@ -4837,20 +4672,16 @@ struct AnalysisDileptonTrack {
 
           // table to be written out for ML analysis
           if (fConfigBMesonsTable) {
-            BmesonsTable(event.runNumber(), event.globalIndex(), event.timestamp(), fValuesHadron[VarManager::kPairMass], dilepton.mass(), fValuesHadron[VarManager::kDeltaMass], fValuesHadron[VarManager::kPairPt], fValuesHadron[VarManager::kPairEta], fValuesHadron[VarManager::kPairPhi], fValuesHadron[VarManager::kPairRap],
-                         fValuesHadron[VarManager::kVertexingLxy], fValuesHadron[VarManager::kVertexingLxyz], fValuesHadron[VarManager::kVertexingLz],
-                         fValuesHadron[VarManager::kVertexingTauxy], fValuesHadron[VarManager::kVertexingTauz], fValuesHadron[VarManager::kCosPointingAngle],
-                         fValuesHadron[VarManager::kVertexingChi2PCA],
-                         track.globalIndex(), lepton1.globalIndex(), lepton2.globalIndex(),
-                         track.tpcInnerParam(), track.eta(), dilepton.pt(), dilepton.eta(), lepton1.tpcInnerParam(), lepton1.eta(), lepton2.tpcInnerParam(), lepton2.eta(),
-                         track.tpcNSigmaKa(), track.tpcNSigmaPi(), track.tpcNSigmaPr(), track.tofNSigmaKa(),
-                         lepton1.tpcNSigmaEl(), lepton1.tpcNSigmaPi(), lepton1.tpcNSigmaPr(),
-                         lepton2.tpcNSigmaEl(), lepton2.tpcNSigmaPi(), lepton2.tpcNSigmaPr(),
-                         track.itsClusterMap(), lepton1.itsClusterMap(), lepton2.itsClusterMap(),
-                         track.itsChi2NCl(), lepton1.itsChi2NCl(), lepton2.itsChi2NCl(),
-                         track.tpcNClsFound(), lepton1.tpcNClsFound(), lepton2.tpcNClsFound(),
-                         track.tpcChi2NCl(), lepton1.tpcChi2NCl(), lepton2.tpcChi2NCl(),
-                         dilepton.filterMap_raw(), trackSelection);
+            BmesonsTable(
+              event.runNumber(), event.globalIndex(), event.timestamp(),
+              fValuesHadron[VarManager::kPairMass], dilepton.mass(),
+              fValuesHadron[VarManager::kDeltaMass], fValuesHadron[VarManager::kPairPt], fValuesHadron[VarManager::kPairEta], fValuesHadron[VarManager::kPairPhi], fValuesHadron[VarManager::kPairRap],
+              fValuesHadron[VarManager::kVertexingLxy], fValuesHadron[VarManager::kVertexingLxyErr], fValuesHadron[VarManager::kVertexingLxyz], fValuesHadron[VarManager::kVertexingLxyzErr], fValuesHadron[VarManager::kVertexingLz], fValuesHadron[VarManager::kVertexingLzErr], fValuesHadron[VarManager::kVertexingTauxy], fValuesHadron[VarManager::kVertexingTauxyErr], fValuesHadron[VarManager::kVertexingTauz], fValuesHadron[VarManager::kVertexingTauzErr], fValuesHadron[VarManager::kCosPointingAngle], fValuesHadron[VarManager::kVertexingChi2PCA],
+              track.globalIndex(), lepton1.globalIndex(), lepton2.globalIndex(),
+              track.tpcInnerParam(), track.eta(), dilepton.pt(), dilepton.eta(), lepton1.tpcInnerParam(), lepton1.eta(), lepton2.tpcInnerParam(), lepton2.eta(),
+              track.tpcNSigmaKa(), track.tpcNSigmaPi(), track.tpcNSigmaPr(), track.tofNSigmaKa(), lepton1.tpcNSigmaEl(), lepton1.tpcNSigmaPi(), lepton1.tpcNSigmaPr(), lepton2.tpcNSigmaEl(), lepton2.tpcNSigmaPi(), lepton2.tpcNSigmaPr(),
+              track.itsClusterMap(), lepton1.itsClusterMap(), lepton2.itsClusterMap(), track.itsChi2NCl(), lepton1.itsChi2NCl(), lepton2.itsChi2NCl(), track.tpcNClsFound(), lepton1.tpcNClsFound(), lepton2.tpcNClsFound(), track.tpcChi2NCl(), lepton1.tpcChi2NCl(), lepton2.tpcChi2NCl(),
+              dilepton.filterMap_raw(), trackSelection);
           }
         }
         if constexpr (TCandidateType == VarManager::kDstarToD0KPiPi) {
@@ -5210,7 +5041,7 @@ struct AnalysisDileptonTrackTrack {
 
   o2::framework::Service<o2::ccdb::BasicCCDBManager> fCCDB{};
 
-  o2::framework::expressions::Filter eventFilter = o2::aod::dqanalysisflags::isEventSelected > static_cast<uint8_t>(0);
+  o2::framework::expressions::Filter eventFilter = o2::aod::dqanalysisflags::isEventSelected > static_cast<uint32_t>(0);
   o2::framework::expressions::Filter dileptonFilter = o2::aod::reducedpair::sign == 0;
   o2::framework::expressions::Filter filterBarrelTrackSelected = o2::aod::dqanalysisflags::isBarrelSelected > static_cast<uint32_t>(0);
 
