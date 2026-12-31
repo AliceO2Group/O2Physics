@@ -95,8 +95,8 @@ struct NetchargeFluctuations {
   // Track and event selection cuts
   Configurable<float> vertexZcut{"vertexZcut", 10.f, "Vertex Z"};
   Configurable<float> etaCut{"etaCut", 0.8f, "Eta cut"};
-  Configurable<float> ptMinCut{"ptMinCut", 0.5, "Pt min cut"};
-  Configurable<float> ptMaxCut{"ptMaxCut", 3.0, "Pt max cut"};
+  Configurable<float> ptMinCut{"ptMinCut", 0.2, "Pt min cut"};
+  Configurable<float> ptMaxCut{"ptMaxCut", 5.0, "Pt max cut"};
   Configurable<float> dcaXYCut{"dcaXYCut", 0.5, "DCA XY cut"};
   Configurable<float> dcaZCut{"dcaZCut", 2.0, "DCA Z cut"};
   Configurable<float> tpcCrossCut{"tpcCrossCut", 70., "TPC crossrows cut"};
@@ -111,6 +111,8 @@ struct NetchargeFluctuations {
   Configurable<float> ft0Cmax{"ft0Cmax", -2.1, "FT0C max"};
   Configurable<float> ft0Amin{"ft0Amin", 3.5, "FT0A min"};
   Configurable<float> ft0Amax{"ft0Amax", 4.9, "FT0A max"};
+  Configurable<float> nchMin{"nchMin", 0.0f, "min cut for Nch"};
+  Configurable<float> nchMax{"nchMax", 100.0f, "max cut for Nch"};
 
   // Event selections
   Configurable<bool> cSel8Trig{"cSel8Trig", true, "Sel8 (T0A + T0C) Selection Run3"}; // sel8
@@ -229,6 +231,7 @@ struct NetchargeFluctuations {
     const AxisSpec nch1Axis = {1500, 0, 1500, "Nch"};
     const AxisSpec nchpAxis = {50000, 0, 50000, "Nch"};
     const AxisSpec cent1Axis{{0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100}, "Multiplicity percentile from FT0M (%)"};
+    const AxisSpec nchClassAxis{{0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100}, "N_{ch}"};
 
     // Subsample axis (used for error estimation from subsamples)
     auto noSubsample = static_cast<int>(cfgNSubsample);
@@ -315,6 +318,14 @@ struct NetchargeFluctuations {
     histogramRegistry.add("data/cent_pos_sq", "cent vs sqfpos", kTProfile, {cent1Axis});
     histogramRegistry.add("data/cent_neg_sq", "cent vs sqfneg", kTProfile, {cent1Axis});
     histogramRegistry.add("data/cent_posneg", "cent vs fpos*fneg", kTProfile, {cent1Axis});
+
+    histogramRegistry.add("data/Nch/meanNch", "", kTProfile, {nchClassAxis});
+    histogramRegistry.add("data/Nch/pos", "", kTProfile, {nchClassAxis});
+    histogramRegistry.add("data/Nch/neg", "", kTProfile, {nchClassAxis});
+    histogramRegistry.add("data/Nch/termp", "", kTProfile, {nchClassAxis});
+    histogramRegistry.add("data/Nch/termn", "", kTProfile, {nchClassAxis});
+    histogramRegistry.add("data/Nch/posneg", "", kTProfile, {nchClassAxis});
+
     histogramRegistry.add("data/hPt_cor", "", kTH1F, {ptAxis});
     histogramRegistry.add("data/hEta_cor", "", kTH1F, {etaAxis});
     histogramRegistry.add("data/nch_nchCor", "", kTProfile, {nchAxis});
@@ -674,6 +685,20 @@ struct NetchargeFluctuations {
     histogramRegistry.fill(HIST("subsample/posneg"), cent, sampleIndex, posneg);
   }
 
+  void fillHistogramsVsNch(float nchCor, float fpos, float fneg, float termp, float termn, float posneg)
+  {
+    if (nchCor < nchMin || nchCor >= nchMax) {
+      return;
+    }
+    histogramRegistry.fill(HIST("data/Nch/meanNch"), nchCor, nchCor);
+    histogramRegistry.fill(HIST("data/Nch/pos"), nchCor, fpos);
+    histogramRegistry.fill(HIST("data/Nch/neg"), nchCor, fneg);
+    histogramRegistry.fill(HIST("data/Nch/termp"), nchCor, termp);
+    histogramRegistry.fill(HIST("data/Nch/termn"), nchCor, termn);
+    histogramRegistry.fill(HIST("data/Nch/posneg"), nchCor, posneg);
+
+  } // void
+
   template <RunType run, typename C, typename T>
   void calculationData(C const& coll, T const& tracks)
   {
@@ -774,8 +799,11 @@ struct NetchargeFluctuations {
 
     if (cfgEffNue) {
       fillHistograms(nchCor, cent, fposW, fnegW, posnegW, termpW, termnW);
+      fillHistogramsVsNch(nchCor, fposW, fnegW, termpW, termnW, posnegW);
+
     } else {
       fillHistograms(nch, cent, fpos, fneg, posneg, termp, termn);
+      fillHistogramsVsNch(nchCor, fpos, fneg, termp, termn, posneg);
     }
   }
 
