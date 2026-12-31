@@ -1407,7 +1407,7 @@ class PairTrackV0Builder
       return false;
     }
     mCprSe.setMagField(col.magField());
-    return pairprocesshelpers::processSameEvent<mode>(trackSlice, v0Slice, col, mTrackHistManagerSe, mV0HistManagerSe, mPairHistManagerSe, mCprSe, mPcSe, mColHistManagerSe, std::tie(trackTable), std::tie(daughterTable), std::tie(trackTable), std::tuple<>{}, std::tie(daughterTable));
+    return pairprocesshelpers::processSameEvent<mode>(trackSlice, v0Slice, col, mTrackHistManagerSe, mV0HistManagerSe, mPairHistManagerSe, mCprSe, mPcSe, mColHistManagerSe, std::tie(daughterTable), std::tie(daughterTable), std::tie(trackTable), std::tuple<>{}, std::tie(daughterTable));
   }
 
   /// \return true if at least one pair passed all pair selections (usable as pair trigger)
@@ -1420,7 +1420,7 @@ class PairTrackV0Builder
       return false;
     }
     mCprSe.setMagField(col.magField());
-    return pairprocesshelpers::processSameEvent<mode>(trackSlice, v0Slice, mcParticles, col, mcCols, mTrackHistManagerSe, mV0HistManagerSe, mPairHistManagerSe, mTrackCleaner, mV0Cleaner, mCprSe, mPcSe, mColHistManagerSe, std::tie(trackTable), std::tie(daughterTable), std::tie(trackTable), std::tuple<>{}, std::tie(daughterTable));
+    return pairprocesshelpers::processSameEvent<mode>(trackSlice, v0Slice, mcParticles, col, mcCols, mTrackHistManagerSe, mV0HistManagerSe, mPairHistManagerSe, mTrackCleaner, mV0Cleaner, mCprSe, mPcSe, mColHistManagerSe, std::tie(daughterTable), std::tie(daughterTable), std::tie(trackTable), std::tuple<>{}, std::tie(daughterTable));
   }
 
   template <modes::Mode mode, typename T1, typename T2, typename T3, typename T4, typename T5, typename T6, typename T7, typename T8, typename T9>
@@ -1428,13 +1428,13 @@ class PairTrackV0Builder
   {
     switch (mMixingPolicy) {
       case static_cast<int>(pairhistmanager::kVtxMult):
-        pairprocesshelpers::processMixedEvent<mode>(cols, trackPartition, v0Partition, cache, binsVtxMult, mMixingDepth, mPairHistManagerMe, mCprMe, mPcMe, mEventStride, mTrackHistManagerMe, mV0HistManagerMe, mColHistManagerMe, std::tie(trackTable), std::tie(daughterTable), std::tie(trackTable), std::tuple<>{}, std::tie(daughterTable));
+        pairprocesshelpers::processMixedEvent<mode>(cols, trackPartition, v0Partition, cache, binsVtxMult, mMixingDepth, mPairHistManagerMe, mCprMe, mPcMe, mEventStride, mTrackHistManagerMe, mV0HistManagerMe, mColHistManagerMe, std::tie(daughterTable), std::tie(daughterTable), std::tie(trackTable), std::tuple<>{}, std::tie(daughterTable));
         break;
       case static_cast<int>(pairhistmanager::kVtxCent):
-        pairprocesshelpers::processMixedEvent<mode>(cols, trackPartition, v0Partition, cache, binsVtxCent, mMixingDepth, mPairHistManagerMe, mCprMe, mPcMe, mEventStride, mTrackHistManagerMe, mV0HistManagerMe, mColHistManagerMe, std::tie(trackTable), std::tie(daughterTable), std::tie(trackTable), std::tuple<>{}, std::tie(daughterTable));
+        pairprocesshelpers::processMixedEvent<mode>(cols, trackPartition, v0Partition, cache, binsVtxCent, mMixingDepth, mPairHistManagerMe, mCprMe, mPcMe, mEventStride, mTrackHistManagerMe, mV0HistManagerMe, mColHistManagerMe, std::tie(daughterTable), std::tie(daughterTable), std::tie(trackTable), std::tuple<>{}, std::tie(daughterTable));
         break;
       case static_cast<int>(pairhistmanager::kVtxMultCent):
-        pairprocesshelpers::processMixedEvent<mode>(cols, trackPartition, v0Partition, cache, binsVtxMultCent, mMixingDepth, mPairHistManagerMe, mCprMe, mPcMe, mEventStride, mTrackHistManagerMe, mV0HistManagerMe, mColHistManagerMe, std::tie(trackTable), std::tie(daughterTable), std::tie(trackTable), std::tuple<>{}, std::tie(daughterTable));
+        pairprocesshelpers::processMixedEvent<mode>(cols, trackPartition, v0Partition, cache, binsVtxMultCent, mMixingDepth, mPairHistManagerMe, mCprMe, mPcMe, mEventStride, mTrackHistManagerMe, mV0HistManagerMe, mColHistManagerMe, std::tie(daughterTable), std::tie(daughterTable), std::tie(trackTable), std::tuple<>{}, std::tie(daughterTable));
         break;
       default:
         LOG(fatal) << "Invalid binning policiy specifed. Breaking...";
@@ -1446,13 +1446,13 @@ class PairTrackV0Builder
   {
     switch (mMixingPolicy) {
       case static_cast<int>(pairhistmanager::kVtxMult):
-        pairprocesshelpers::processMixedEvent<mode>(cols, mcCols, trackPartition, v0Partition, mcParticles, cache, binsVtxMult, mMixingDepth, mPairHistManagerMe, mTrackCleaner, mV0Cleaner, mCprMe, mPcMe, mEventStride, mTrackHistManagerMe, mV0HistManagerMe, mColHistManagerMe, std::tie(trackTable), std::tie(daughterTable), std::tie(trackTable), std::tuple<>{}, std::tie(daughterTable));
+        pairprocesshelpers::processMixedEvent<mode>(cols, mcCols, trackPartition, v0Partition, mcParticles, cache, binsVtxMult, mMixingDepth, mPairHistManagerMe, mTrackCleaner, mV0Cleaner, mCprMe, mPcMe, mEventStride, mTrackHistManagerMe, mV0HistManagerMe, mColHistManagerMe, std::tie(daughterTable), std::tie(daughterTable), std::tie(trackTable), std::tuple<>{}, std::tie(daughterTable));
         break;
       case static_cast<int>(pairhistmanager::kVtxCent):
-        pairprocesshelpers::processMixedEvent<mode>(cols, mcCols, trackPartition, v0Partition, mcParticles, cache, binsVtxCent, mMixingDepth, mPairHistManagerMe, mTrackCleaner, mV0Cleaner, mCprMe, mPcMe, mEventStride, mTrackHistManagerMe, mV0HistManagerMe, mColHistManagerMe, std::tie(trackTable), std::tie(daughterTable), std::tie(trackTable), std::tuple<>{}, std::tie(daughterTable));
+        pairprocesshelpers::processMixedEvent<mode>(cols, mcCols, trackPartition, v0Partition, mcParticles, cache, binsVtxCent, mMixingDepth, mPairHistManagerMe, mTrackCleaner, mV0Cleaner, mCprMe, mPcMe, mEventStride, mTrackHistManagerMe, mV0HistManagerMe, mColHistManagerMe, std::tie(daughterTable), std::tie(daughterTable), std::tie(trackTable), std::tuple<>{}, std::tie(daughterTable));
         break;
       case static_cast<int>(pairhistmanager::kVtxMultCent):
-        pairprocesshelpers::processMixedEvent<mode>(cols, mcCols, trackPartition, v0Partition, mcParticles, cache, binsVtxMultCent, mMixingDepth, mPairHistManagerMe, mTrackCleaner, mV0Cleaner, mCprMe, mPcMe, mEventStride, mTrackHistManagerMe, mV0HistManagerMe, mColHistManagerMe, std::tie(trackTable), std::tie(daughterTable), std::tie(trackTable), std::tuple<>{}, std::tie(daughterTable));
+        pairprocesshelpers::processMixedEvent<mode>(cols, mcCols, trackPartition, v0Partition, mcParticles, cache, binsVtxMultCent, mMixingDepth, mPairHistManagerMe, mTrackCleaner, mV0Cleaner, mCprMe, mPcMe, mEventStride, mTrackHistManagerMe, mV0HistManagerMe, mColHistManagerMe, std::tie(daughterTable), std::tie(daughterTable), std::tie(trackTable), std::tuple<>{}, std::tie(daughterTable));
         break;
       default:
         LOG(fatal) << "Invalid binning policiy specifed. Breaking...";
@@ -2070,13 +2070,32 @@ class PairTrackTwoTrackResonanceBuilder
     mTrackHistManagerMe.template init<modeMe>(registry, trackHistSpec, confTrackSelection);
     mResonanceHistManagerMe.template init<modeMe>(registry, resonanceHistSpec, confResonanceSelection, posDauHistSpec, negDauHistSpec);
 
+    // daughter PDG codes (same convention as the twoTrackResonanceBuilder), needed for the
+    // daughter 4-vectors of the helicity angle and the Dalitz plot
+    //   rho0 -> pi+ pi-, phi -> K+ K-, K*0 -> K+ pi-, K*0bar -> pi+ K-
+    int posDauPdg = 0;
+    int negDauPdg = 0;
+    if constexpr (modes::isEqual(resonanceType, modes::TwoTrackResonance::kRho0)) {
+      posDauPdg = PDG_t::kPiPlus;
+      negDauPdg = PDG_t::kPiMinus;
+    } else if constexpr (modes::isEqual(resonanceType, modes::TwoTrackResonance::kPhi)) {
+      posDauPdg = PDG_t::kKPlus;
+      negDauPdg = PDG_t::kKMinus;
+    } else if constexpr (modes::isEqual(resonanceType, modes::TwoTrackResonance::kKstar0)) {
+      posDauPdg = PDG_t::kKPlus;
+      negDauPdg = PDG_t::kPiMinus;
+    } else if constexpr (modes::isEqual(resonanceType, modes::TwoTrackResonance::kKstar0Bar)) {
+      posDauPdg = PDG_t::kPiPlus;
+      negDauPdg = PDG_t::kKMinus;
+    }
+
     mPairHistManagerSe.template init<modeSe>(registry, pairHistSpec, confPairBinning, confPairCuts, confMixing);
-    mPairHistManagerSe.setMass(confTrackSelection.pdgCodeAbs.value, confResonanceSelection.pdgCodeAbs.value);
+    mPairHistManagerSe.setMass(confTrackSelection.pdgCodeAbs.value, 0, 0, confResonanceSelection.pdgCodeAbs.value, posDauPdg, negDauPdg);
     mPairHistManagerSe.setCharge(confTrackSelection.chargeAbs.value, 1);
     mCprSe.init(registry, cprHistSpec, confCpr, confTrackSelection.chargeAbs.value);
 
     mPairHistManagerMe.template init<modeMe>(registry, pairHistSpec, confPairBinning, confPairCuts, confMixing);
-    mPairHistManagerMe.setMass(confTrackSelection.pdgCodeAbs.value, confResonanceSelection.pdgCodeAbs.value);
+    mPairHistManagerMe.setMass(confTrackSelection.pdgCodeAbs.value, 0, 0, confResonanceSelection.pdgCodeAbs.value, posDauPdg, negDauPdg);
     mPairHistManagerMe.setCharge(confTrackSelection.chargeAbs.value, 1);
     mCprMe.init(registry, cprHistSpec, confCpr, confTrackSelection.chargeAbs.value);
     mPcSe.template init<modeSe>(registry, pairCleanerHistSpec, confPairCuts);

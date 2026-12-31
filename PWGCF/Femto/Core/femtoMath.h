@@ -33,6 +33,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <tuple>
 #include <vector>
 
@@ -317,6 +318,29 @@ inline ROOT::Math::PxPyPzMVector boostDaughterToRestFrame(ROOT::Math::PtEtaPhiMV
   const ROOT::Math::Boost boost(mother.BoostToCM());
   daughterRestFrame = boost(daughterRestFrame);
   return daughterRestFrame;
+}
+
+/// cos of the helicity angle of a daughter of a two-body decay: the angle between the daughter,
+/// boosted into the rest frame of the daughter pair (daughter + partner), and the lab momentum of
+/// the mother (same definition as FemtoUniverse). Boosting into the rest frame of the daughter
+/// pair (not of the mother, whose mass can be e.g. the PDG mass) keeps the boosted daughter exactly
+/// back to back with its partner, so cos for the partner is minus cos for the daughter.
+/// Returns std::nullopt if the angle is undefined (vanishing momentum).
+inline std::optional<double> getCosHelicityAngle(ROOT::Math::PtEtaPhiMVector const& daughter, ROOT::Math::PtEtaPhiMVector const& partner, ROOT::Math::PtEtaPhiMVector const& mother)
+{
+  const auto daughterRestFrame = boostDaughterToRestFrame(daughter, daughter + partner);
+  const double pRestFrame = daughterRestFrame.P();
+  const double pMother = mother.P();
+  if (pRestFrame <= 0. || pMother <= 0.) {
+    return std::nullopt;
+  }
+  return (daughterRestFrame.Px() * mother.Px() + daughterRestFrame.Py() * mother.Py() + daughterRestFrame.Pz() * mother.Pz()) / (pRestFrame * pMother);
+}
+
+/// same, with the mother momentum given by the daughter pair itself (e.g. generated daughters)
+inline std::optional<double> getCosHelicityAngle(ROOT::Math::PtEtaPhiMVector const& daughter, ROOT::Math::PtEtaPhiMVector const& partner)
+{
+  return getCosHelicityAngle(daughter, partner, daughter + partner);
 }
 
 } // namespace o2::analysis::femto::femtomath
