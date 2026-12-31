@@ -426,7 +426,7 @@ struct PhiStrangeCorrelation {
     AxisSpec nSigmaPiAxis = {100, -10.0f, 10.0f, "N#sigma #pi"};
     AxisSpec binnedpTPiAxis{std::vector<double>(binspTPi), "#it{p}_{T} (GeV/#it{c})"};
     AxisSpec binnedpTPiAxisExt{std::vector<double>(binspTPiExt), "#it{p}_{T} (GeV/#it{c})"};
-    AxisSpec pTBeyondMapAxis = {100, 0.0f, 50.0f, "#it{p}_{T} (GeV/#it{c})"}; // the binned pT axes end where these candidates begin
+    AxisSpec pTBeyondBinsAxis = {100, 0.0f, 50.0f, "#it{p}_{T} (GeV/#it{c})"}; // the binned pT axes end where these candidates begin
 
     // The candidates selected in the task, in h3<X>CandidatesMass, in the Lambda feed-down numerators and in the pions'
     // nSigma and DCA histograms: the axes of the producers' histograms
@@ -450,9 +450,9 @@ struct PhiStrangeCorrelation {
     // associated efficiency, ME the pairs lost to the associated efficiency (its phi are those of SE)
     histos.add("zeroEfficiency/SE/h3Phi", "Phi candidates dropped for zero Phi efficiency, SE", kTH3F, {binnedmultAxis, binnedpTPhiAxis, yAxis});
 
-    // Entries dropped because the particle is at or beyond the last pT bin of its efficiency map (isPhiBeyondMap,
-    // isAssocBeyondMap), counted as zeroEfficiency/ is
-    histos.add("outOfMap/SE/h3Phi", "Phi candidates dropped beyond the Phi efficiency map, SE", kTH3F, {binnedmultAxis, pTBeyondMapAxis, yAxis});
+    // Entries dropped because the particle is at or beyond the last of its pT bins (isPhiBeyondPtBins,
+    // isAssocBeyondPtBins), which its efficiency map shares, counted as zeroEfficiency/ is
+    histos.add("outOfMap/SE/h3Phi", "Phi candidates dropped beyond the last Phi pT bin, SE", kTH3F, {binnedmultAxis, pTBeyondBinsAxis, yAxis});
 
     histos.add("phi/h4PhiMCReco", "Phi in MC Reco", kTHnSparseF, {vertexZAxis, binnedmultAxis, binnedpTPhiAxis, yAxis});
     histos.add("phi/h3PhiMCGen", "Phi in MC Gen", kTH3F, {binnedmultAxis, binnedpTPhiAxis, yAxis});
@@ -486,8 +486,8 @@ struct PhiStrangeCorrelation {
 
       histos.add(fmt::format("zeroEfficiency/SE/h3{}", pName).c_str(), fmt::format("Phi-{} pairs dropped for zero {} efficiency, SE", pTitle, pTitle).c_str(), kTH3F, {binnedmultAxis, binnedpTAxes[i], yAxis});
       histos.add(fmt::format("zeroEfficiency/ME/h3{}", pName).c_str(), fmt::format("Phi-{} pairs dropped for zero {} efficiency, ME", pTitle, pTitle).c_str(), kTH3F, {binnedmultAxis, binnedpTAxes[i], yAxis});
-      histos.add(fmt::format("outOfMap/SE/h3{}", pName).c_str(), fmt::format("Phi-{} pairs dropped beyond the {} efficiency map, SE", pTitle, pTitle).c_str(), kTH3F, {binnedmultAxis, pTBeyondMapAxis, yAxis});
-      histos.add(fmt::format("outOfMap/ME/h3{}", pName).c_str(), fmt::format("Phi-{} pairs dropped beyond the {} efficiency map, ME", pTitle, pTitle).c_str(), kTH3F, {binnedmultAxis, pTBeyondMapAxis, yAxis});
+      histos.add(fmt::format("outOfMap/SE/h3{}", pName).c_str(), fmt::format("Phi-{} pairs dropped beyond the last {} pT bin, SE", pTitle, pTitle).c_str(), kTH3F, {binnedmultAxis, pTBeyondBinsAxis, yAxis});
+      histos.add(fmt::format("outOfMap/ME/h3{}", pName).c_str(), fmt::format("Phi-{} pairs dropped beyond the last {} pT bin, ME", pTitle, pTitle).c_str(), kTH3F, {binnedmultAxis, pTBeyondBinsAxis, yAxis});
 
       // h4<X>MCReco is cut in the signal region (mass window, pion nSigma window) only if select<X>InSigRegion is on,
       // as the pairs are (isAssocValid). With selectPionInSigRegion off, the pions' is the efficiency without the
@@ -702,7 +702,7 @@ struct PhiStrangeCorrelation {
   //
   // Empty when an efficiency cannot be computed: a map bin without reconstructed MC, or a candidate outside the map,
   // reads 0, and interpolation near such bins can give a non-positive or non-finite value. Such an entry is dropped and
-  // counted (zeroEfficiency/), as the candidates beyond the last pT bin of the maps are (outOfMap/): a weight of 1
+  // counted (zeroEfficiency/), as the candidates beyond the last pT bin are (outOfMap/): a weight of 1
   // instead would mix corrected and uncorrected entries in one bin
   template <typename... BoundEffMaps>
   std::optional<float> computeWeight(const BoundEffMaps&... boundEffMaps)
@@ -795,19 +795,16 @@ struct PhiStrangeCorrelation {
     }
   }
 
-  // A candidate at or beyond the last pT bin of its efficiency map has no efficiency to read: with the efficiencies
-  // applied it is dropped, and counted in outOfMap/
-  bool isPhiBeyondMap(float pt)
+  // A candidate at or beyond the last of its pT bins is dropped, and counted in outOfMap/: its pairs would end in the
+  // overflow, which the analysis does not read, and its efficiency map ends there too
+  bool isPhiBeyondPtBins(float pt)
   {
-    return efficiencyConfigs.applyEfficiency && efficiencyConfigs.applyPhiEfficiency && pt >= binspTPhi.value.back();
+    return pt >= binspTPhi.value.back();
   }
 
   template <AssocPartType PartType>
-  bool isAssocBeyondMap(float pt)
+  bool isAssocBeyondPtBins(float pt)
   {
-    if (!efficiencyConfigs.applyEfficiency) {
-      return false;
-    }
     if constexpr (PartType == kK0S) {
       return pt >= binspTK0S.value.back();
     } else if constexpr (PartType == kLambda || PartType == kAntiLambda) {
@@ -817,14 +814,13 @@ struct PhiStrangeCorrelation {
     } else if constexpr (PartType == kOmega) {
       return pt >= binspTOmega.value.back();
     } else {
-      static_assert(PartType == kPion, "Unsupported particle type in isAssocBeyondMap");
+      static_assert(PartType == kPion, "Unsupported particle type in isAssocBeyondPtBins");
       return pt >= binspTPi.value.back();
     }
   }
 
   // The signal-region selection (mass or nSigma window) of an associated candidate, for the pairs and for the MC
-  // reconstructed of the efficiency alike; the pT range of the efficiency maps is checked apart (isAssocBeyondMap), only
-  // where an efficiency is applied
+  // reconstructed of the efficiency alike; the last pT bin is checked apart (isAssocBeyondPtBins), for the pairs only
   template <AssocPartType PartType, typename TAssoc>
   bool isAssocValid(TAssoc const& assoc)
   {
@@ -1051,7 +1047,7 @@ struct PhiStrangeCorrelation {
   template <AssocPartType PartType, bool IsME, typename TPhiCand, typename TAssoc>
   void processOneAssocPair(TPhiCand const& phiCand, TAssoc const& assoc, float multiplicity)
   {
-    if (isAssocBeyondMap<PartType>(assoc.pt())) {
+    if (isAssocBeyondPtBins<PartType>(assoc.pt())) {
       if constexpr (IsME) {
         histos.fill(HIST("outOfMap/ME/h3") + HIST(AssocParticleLabels[PartType]), multiplicity, assoc.pt(), assoc.y());
       } else {
@@ -1114,7 +1110,7 @@ struct PhiStrangeCorrelation {
     }
 
     for (const auto& phiCand : phiCandidates) {
-      if (isPhiBeyondMap(phiCand.pt())) {
+      if (isPhiBeyondPtBins(phiCand.pt())) {
         if constexpr (!IsME) {
           histos.fill(HIST("outOfMap/SE/h3Phi"), multiplicity, phiCand.pt(), phiCand.y());
         }
