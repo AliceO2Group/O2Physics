@@ -21,6 +21,7 @@
 
 #include <CCDB/BasicCCDBManager.h>
 #include <CommonConstants/LHCConstants.h>
+#include <CommonConstants/PhysicsConstants.h>
 #include <CommonDataFormat/TimeStamp.h>
 #include <DataFormatsParameters/AggregatedRunInfo.h>
 #include <DataFormatsParameters/GRPLHCIFData.h>
@@ -50,7 +51,7 @@
 using namespace o2;
 using namespace o2::framework;
 
-struct UDTutorial09 {
+struct UDTutorial09 { // o2-linter: disable=name/workflow-file (numbered tutorial filename convention)
   using Collisions = soa::Join<aod::UDCollisions, aod::SGCollisions, aod::UDCollisionSelExtras>;
   using Tracks = soa::Join<aod::UDTracks, aod::UDTracksPID, aod::UDTracksFlags, aod::UDTracksExtra>;
   Preslice<Tracks> tracksPerCollision = aod::udtrack::udCollisionId;
@@ -73,6 +74,13 @@ struct UDTutorial09 {
   Configurable<bool> requireGoodITSLayer0123{"requireGoodITSLayer0123", false, "Require good ITS layers 0-3 for selected collisions"};
   Configurable<bool> requireGoodITSLayersAll{"requireGoodITSLayersAll", false, "Require all ITS layers to be good for selected collisions"};
   Configurable<bool> requireTOF{"requireTOF", true, "Require at least one TOF-matched vertex contributor"};
+  Configurable<int> nPVContributors{"nPVContributors", 2, "Required number of primary vertex contributors"};
+  Configurable<float> maxTPCNSigmaPi{"maxTPCNSigmaPi", 3.f, "Maximum absolute TPC pion n-sigma"};
+  Configurable<float> maxITSChi2NCl{"maxITSChi2NCl", 36.f, "Maximum ITS chi-squared per cluster"};
+  Configurable<float> maxTPCChi2NCl{"maxTPCChi2NCl", 4.f, "Maximum TPC chi-squared per cluster"};
+  Configurable<int> minTPCNClsFound{"minTPCNClsFound", 70, "Minimum number of found TPC clusters"};
+  Configurable<int> minTPCNClsCrossedRows{"minTPCNClsCrossedRows", 80, "Minimum number of crossed TPC rows"};
+  Configurable<double> maxPairPt{"maxPairPt", 0.1, "Maximum pion-pair transverse momentum (GeV/c)"};
   Configurable<float> minMass{"minMass", 0.4f, "Minimum pion-pair invariant mass for yield histograms (GeV/c^2)"};
   Configurable<float> maxMass{"maxMass", 4.0f, "Maximum pion-pair invariant mass for yield histograms (GeV/c^2)"};
   Configurable<int> nBinsTF{"nBinsTF", 130, "Number of TF bins"};
@@ -175,7 +183,6 @@ struct UDTutorial09 {
     const auto maxVetoRange = std::max({vetoRangeFV0A.value, vetoRangeFT0A.value, vetoRangeFT0C.value});
 
     LOGP(debug, "Loop over double gap UD collisions");
-    constexpr int doubleGap = 2; // Gap-side convention in UDTables.h.
     for (const auto& collision : collisions) {
       LOGP(debug, "Applying RCT, TF border, ROF border and good ITS layer selections");
       bool passesRCT = true;
@@ -189,40 +196,40 @@ struct UDTutorial09 {
         continue;
       }
 
-      LOGP(debug, "Selecting double gap two-contributor collisions");
-      if (!(collision.gapSide() == doubleGap &&
-            collision.numContrib() == 2 &&
+      LOGP(debug, "Selecting double gap collisions with the required number of contributors");
+      constexpr int DoubleGap = 2; // Gap-side convention in UDTables.h.
+      if (!(collision.gapSide() == DoubleGap &&
+            collision.numContrib() == nPVContributors &&
             (!requireTOF || collision.selFlags_bit(aod::evsel::kIsVertexTOFmatched)))) {
         continue;
       }
 
       LOGP(debug, "Loop over tracks");
-      constexpr double pionMass = 0.13957039;
       std::vector<ROOT::Math::PxPyPzMVector> pions;
       int chargeSum = 0;
       for (const auto& track : tracks.sliceBy(tracksPerCollision, collision.globalIndex())) {
         LOGP(debug, "Select tracks");
         if (!(track.isPVContributor() &&
-              std::abs(track.tpcNSigmaPi()) < 3.f &&
+              std::abs(track.tpcNSigmaPi()) < maxTPCNSigmaPi &&
               track.sign() != 0 &&
-              track.itsChi2NCl() < 36.f &&
-              track.tpcChi2NCl() < 4.f &&
-              track.tpcNClsFound() >= 70 &&
-              track.tpcNClsCrossedRows() >= 80)) {
+              track.itsChi2NCl() < maxITSChi2NCl &&
+              track.tpcChi2NCl() < maxTPCChi2NCl &&
+              track.tpcNClsFound() >= minTPCNClsFound &&
+              track.tpcNClsCrossedRows() >= minTPCNClsCrossedRows)) {
           continue;
         }
-        pions.emplace_back(track.px(), track.py(), track.pz(), pionMass);
+        pions.emplace_back(track.px(), track.py(), track.pz(), o2::constants::physics::MassPionCharged);
         chargeSum += track.sign();
       }
 
       LOGP(debug, "Select unlike-sign pairs");
-      if (pions.size() != 2 || chargeSum != 0) {
+      if (pions.size() != 2 || chargeSum != 0) { // o2-linter: disable=magic-number (two pions)
         continue;
       }
 
       LOGP(debug, "Select coherent candidates");
       const auto pair = pions[0] + pions[1];
-      if (!(pair.Pt() < 0.1)) {
+      if (!(pair.Pt() < maxPairPt)) {
         continue;
       }
 
@@ -305,5 +312,5 @@ struct UDTutorial09 {
 
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
 {
-  return WorkflowSpec{adaptAnalysisTask<UDTutorial09>(cfgc, TaskName{"udtutorial09"})};
+  return WorkflowSpec{adaptAnalysisTask<UDTutorial09>(cfgc, TaskName{"udtutorial09"})}; // o2-linter: disable=name/o2-task (preserve the device name used by existing configs)
 }
