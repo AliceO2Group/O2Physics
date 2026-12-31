@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <vector>
 
 using namespace o2;
 using namespace o2::framework;
@@ -40,6 +41,57 @@ struct HyperonPairSkim {
                                  }};
   Produces<aod::HypCandidates> candidates;
   Configurable<float> skimWindow{"skimWindow", 0.015f, "Lambda mass half width (GeV)"};
+
+  Configurable<bool> pairsOnly{"pairsOnly", false, "Keep only candidates with a disjoint partner of either sign"};
+  Configurable<float> maxLambdaPairMass{"maxLambdaPairMass", 2.30f, "Upper Lambda pair mass for same event or pi rotation (GeV)"};
+  Configurable<float> maxLambdaPairY{"maxLambdaPairY", 0.55f, "Maximum absolute Lambda pair rapidity"};
+
+  struct Row {
+    std::array<int, 3> keys{-1, -1, -1};
+    int sign = 0;
+    float mass = 0.f;
+    float proxy = 0.f;
+    float px = 0.f;
+    float py = 0.f;
+    float pz = 0.f;
+    float radius = 0.f;
+    float cosine = 0.f;
+    float v0Dca = 0.f;
+    float cascDca = 0.f;
+    bool keep = false;
+
+    double energy() const
+    {
+      return std::hypot(std::hypot(static_cast<double>(px), py), std::hypot(static_cast<double>(pz), constants::physics::MassLambda));
+    }
+  };
+
+  bool acceptPair(Row const& a, Row const& b) const
+  {
+    if ((a.keys[2] < 0) != (b.keys[2] < 0)) {
+      return false;
+    }
+    for (int key : a.keys) {
+      if (key >= 0 && std::find(b.keys.begin(), b.keys.end(), key) != b.keys.end()) {
+        return false;
+      }
+    }
+    if (a.keys[2] >= 0) {
+      return true; // Do not constrain the Lambda-pion proxy or the Xi tag.
+    }
+    const double energy = a.energy() + b.energy();
+    const double pz = static_cast<double>(a.pz) + b.pz;
+    if (std::abs(pz) >= energy * std::tanh(maxLambdaPairY.value)) {
+      return false;
+    }
+    // pi rotation changes only the sign of the transverse dot product.
+    const double ax = a.px;
+    const double ay = a.py;
+    const double bx = b.px;
+    const double by = b.py;
+    const double maxPt2 = ax * ax + ay * ay + bx * bx + by * by + 2. * std::abs(ax * bx + ay * by);
+    return energy * energy - pz * pz - maxPt2 < static_cast<double>(maxLambdaPairMass.value) * maxLambdaPairMass.value;
+  }
 
   void init(InitContext const&)
   {
@@ -53,7 +105,13 @@ struct HyperonPairSkim {
   void skim(Collision const& col, V0s const& v0s, Cascades const& cascades, float cent, int sel)
   {
     hist.fill(HIST("events"), cent, col.posZ(), sel);
+    std::vector<Row> rows;
     bool first = true;
+    auto write = [&](Row const& r) {
+      candidates(first, col.posZ(), cent, sel, r.sign, r.mass, r.proxy, r.px, r.py, r.pz,
+                 r.keys[0], r.keys[1], r.keys[2], r.radius, r.cosine, r.v0Dca, r.cascDca);
+      first = false;
+    };
     auto store = [&](auto const& c, int sign, float mass, float proxy, int bach, float cosine, float dca) {
       if (std::abs(mass - constants::physics::MassLambda) >= skimWindow) {
         return;
@@ -68,9 +126,18 @@ struct HyperonPairSkim {
         neg = c.negTrackId();
       }
       if (pos >= 0 && neg >= 0) {
-        candidates(first, col.posZ(), cent, sel, sign, mass, proxy, c.px(), c.py(), c.pz(), pos, neg, bach,
-                   std::hypot(c.x(), c.y()), cosine, c.dcaV0daughters(), dca);
-        first = false;
+        Row row{.keys = {pos, neg, bach}, .sign = sign, .mass = mass, .proxy = proxy, .px = c.px(), .py = c.py(), .pz = c.pz(), .radius = std::hypot(c.x(), c.y()), .cosine = cosine, .v0Dca = c.dcaV0daughters(), .cascDca = dca};
+        if (!pairsOnly) {
+          write(row);
+          return;
+        }
+        for (auto& previous : rows) {
+          if (acceptPair(previous, row)) {
+            previous.keep = true;
+            row.keep = true;
+          }
+        }
+        rows.push_back(row);
       }
     };
     for (auto const& v : v0s) {
@@ -86,6 +153,11 @@ struct HyperonPairSkim {
       }
       if (bach >= 0) {
         store(c, -c.sign(), c.mLambda(), c.mXi(), bach, c.casccosPA(col.posX(), col.posY(), col.posZ()), c.dcacascdaughters());
+      }
+    }
+    for (auto const& row : rows) {
+      if (row.keep) {
+        write(row);
       }
     }
   }
