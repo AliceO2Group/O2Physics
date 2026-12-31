@@ -388,10 +388,12 @@ class TrackPropagationModule
               } // MC and fillCovMat block ends
             }
 
+            // Pre-propagated tracks are at the PCA to the mean vertex, not to the PV itself:
+            // the analytic propagation in constant Bz (no material, no field map) is enough. The step cannot be skipped, otherwise DCAz would be biased
             if (fillTracksCov) {
-              calculateDCA(mTrackParCov, mVtx, o2::base::Propagator::Instance()->getNominalBz(), &mDcaInfoCov, 999.f);
+              isPropagationOK = mTrackParCov.propagateToDCA(mVtx, o2::base::Propagator::Instance()->getNominalBz(), &mDcaInfoCov);
             } else {
-              calculateDCA(mTrackPar, mVtx, o2::base::Propagator::Instance()->getNominalBz(), &mDcaInfo, 999.f);
+              isPropagationOK = mTrackPar.propagateToDCA(mVtx.getXYZ(), o2::base::Propagator::Instance()->getNominalBz(), &mDcaInfo);
             }
           }
         }
