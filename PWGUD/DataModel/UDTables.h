@@ -421,6 +421,7 @@ DECLARE_SOA_TABLE(UDTracksExtra, "AOD", "UDTRACKEXTRA",
                   track::HasTOF<udtrack::DetectorMap>,
                   track::v001::ITSNCls<track::ITSClusterSizes>,
                   track::v001::ITSClusterMap<track::ITSClusterSizes>,
+                  track::TPCNClsFound<track::TPCNClsFindable, track::TPCNClsFindableMinusFound>,
                   track::TPCNClsCrossedRows<track::TPCNClsFindable, track::TPCNClsFindableMinusCrossedRows>);
 
 DECLARE_SOA_TABLE(UDTracksDCA, "AOD", "UDTRACKDCA",
