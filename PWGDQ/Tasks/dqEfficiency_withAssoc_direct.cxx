@@ -1798,10 +1798,7 @@ struct AnalysisSameEventPairing {
             isCorrectAssoc_leg2 = (t2.mcParticle().mcCollisionId() == eventMcCollisionId);
           }
 
-          bool isCorrectPair = false;
-          if (isCorrectAssoc_leg1 && isCorrectAssoc_leg2) {
-            isCorrectPair = true;
-          }
+          bool isCorrectPair = isCorrectAssoc_leg1 && isCorrectAssoc_leg2;
 
           VarManager::FillPair<TPairType, TTrackFillMap>(t1, t2);
           if (fConfigOptions.fPropTrack) {

@@ -189,7 +189,6 @@ DECLARE_SOA_TABLE(MixingHashes, "AOD", "DQANAMIXHASHA", dqanalysisflags::MixingH
 
 // Candidate tables
 
-// Direct data: original 57-column layout, including vertexing uncertainties.
 DECLARE_SOA_TABLE(BmesonCandidates, "AOD", "DQBMESONS",
                   dqanalysisflags::RunNumber, dqanalysisflags::EventIdx, dqanalysisflags::EventTimestamp,
                   dqanalysisflags::MassBcandidate, dqanalysisflags::MassDileptonCandidate, dqanalysisflags::DeltaMassBcandidate,
@@ -211,7 +210,6 @@ DECLARE_SOA_TABLE(BmesonCandidates, "AOD", "DQBMESONS",
                   dqanalysisflags::TpcChi2Assoc, dqanalysisflags::TpcChi2Leg1, dqanalysisflags::TpcChi2Leg2,
                   dqanalysisflags::IsJpsiFromBSelected, dqanalysisflags::IsBarrelSelected);
 
-// Skimmed and direct MC: original 64-column layout. New description avoids collision with the 57-column data table.
 DECLARE_SOA_TABLE(BmesonCandidatesMC, "AOD", "DQBMESONSMC",
                   dqanalysisflags::RunNumber, dqanalysisflags::EventIdx, dqanalysisflags::EventTimestamp,
                   dqanalysisflags::MassBcandidate, dqanalysisflags::MassDileptonCandidate, dqanalysisflags::DeltaMassBcandidate,
@@ -235,7 +233,6 @@ DECLARE_SOA_TABLE(BmesonCandidatesMC, "AOD", "DQBMESONSMC",
                   dqanalysisflags::McLxyBCandidate, dqanalysisflags::McLxyzBCandidate, dqanalysisflags::McLzBCandidate,
                   dqanalysisflags::McTauxyBCandidate, dqanalysisflags::McTauzBCandidate, dqanalysisflags::McCosPBCandidate, dqanalysisflags::McFlag);
 
-// Skimmed data: extended 44-column prompt/non-prompt separation table. Can also be used for MC after adapting the filling.
 DECLARE_SOA_TABLE(JPsieeCandidates, "AOD", "DQPSEUDOPROPER",
                   dqanalysisflags::PairFilter, dqanalysisflags::McDecision,
                   dqanalysisflags::Massee, dqanalysisflags::Ptee, dqanalysisflags::Etaee, dqanalysisflags::Rapee, dqanalysisflags::Phiee,
@@ -254,7 +251,6 @@ DECLARE_SOA_TABLE(JPsieeCandidates, "AOD", "DQPSEUDOPROPER",
                   dqanalysisflags::MultiplicityFT0C, dqanalysisflags::PercentileFT0C, dqanalysisflags::MultiplicityNContrib,
                   dqanalysisflags::TpcNSigmaElLeg1, dqanalysisflags::TpcNSigmaElLeg2, dqanalysisflags::MultiplicityFT0A, dqanalysisflags::PercentileFT0M);
 
-// Skimmed data: J/psi-muon correlation table, 14 columns.
 DECLARE_SOA_TABLE(JPsiMuonCandidates, "AOD", "DQJPSIMUONA",
                   dqanalysisflags::DeltaEta, dqanalysisflags::DeltaPhi,
                   dqanalysisflags::MassDileptonCandidate, dqanalysisflags::Ptpair, dqanalysisflags::Etapair, dqanalysisflags::Ptassoc,
@@ -262,7 +258,6 @@ DECLARE_SOA_TABLE(JPsiMuonCandidates, "AOD", "DQJPSIMUONA",
                   dqanalysisflags::Ptleg1, dqanalysisflags::Etaleg1, dqanalysisflags::Phileg1, dqanalysisflags::Ptleg2, dqanalysisflags::Etaleg2,
                   dqanalysisflags::Phileg2);
 
-// Skimmed MC: J/psi-muon correlation table, 15 columns; separate description.
 DECLARE_SOA_TABLE(JPsiMuonCandidatesMC, "AOD", "DQJPSIMUONMC",
                   dqanalysisflags::DeltaEta, dqanalysisflags::DeltaPhi,
                   dqanalysisflags::MassDileptonCandidate, dqanalysisflags::Ptpair, dqanalysisflags::Etapair, dqanalysisflags::Ptassoc,
@@ -271,7 +266,6 @@ DECLARE_SOA_TABLE(JPsiMuonCandidatesMC, "AOD", "DQJPSIMUONMC",
                   dqanalysisflags::Phileg2,
                   dqanalysisflags::McFlag);
 
-// Generated onia: shared by both MC efficiency readers.
 DECLARE_SOA_TABLE(OniaMCTruth, "AOD", "MCTRUTHONIA",
                   dqanalysisflags::OniaPt, dqanalysisflags::OniaEta, dqanalysisflags::OniaY, dqanalysisflags::OniaPhi, dqanalysisflags::OniaVz,
                   dqanalysisflags::OniaVtxZ,
