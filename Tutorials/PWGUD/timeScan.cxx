@@ -11,7 +11,7 @@
 
 /// \file timeScan.cxx
 /// \brief Example task to scan data vs time TF-by-TF in single AO2D.root
-/// Run as: o2-analysis-ud-time-structure --aod-file AO2D.root
+/// Run as: o2-analysis-ud-time-scan --aod-file AO2D.root
 /// Filling 1D histos (fill1D=1) might require large shm size: --shm-segment-size 14000000000
 /// \author Evgeny Kryshen
 
