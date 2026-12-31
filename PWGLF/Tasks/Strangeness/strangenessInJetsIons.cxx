@@ -425,6 +425,8 @@ struct StrangenessInJetsIons {
 
       // Add histogram to store multiplicity of the event
       registryMC.add("number_of_events_vsmultiplicity_gen", "number of events vs multiplicity", HistType::kTH1D, {{101, 0, 101, "Multiplicity percentile"}});
+      // Old counter, filled once per selected jet and not once per event: it is NOT the number of events. Kept only as a fallback
+      registryMC.add("number_of_events_vsmultiplicity_gen_filledPerJet", "OLD counter, filled once per jet (not number of events)", HistType::kTH1D, {{101, 0, 101, "Multiplicity percentile"}});
       registryMC.add("number_of_events_vsmultiplicity_gen_w_reco", "number of events vs multiplicity (gen with reco)", HistType::kTH1D, {{101, 0, 101, "Multiplicity percentile"}});
 
       // For MB
@@ -3000,10 +3002,9 @@ struct StrangenessInJetsIons {
         if (jetMinusBkg.pt() < minJetPt)
           continue;
         countSelJet++;
-        registryMC.fill(HIST("number_of_events_mc_gen"), 3.5);
-        registryMC.fill(HIST("number_of_events_vsmultiplicity_gen"), genMultiplicity);
-        if (hasReco)
-          registryMC.fill(HIST("number_of_events_vsmultiplicity_gen_w_reco"), genMultiplicity);
+
+        // Old event counter, filled once per jet (fallback only, see number_of_events_vsmultiplicity_gen for the number of events)
+        registryMC.fill(HIST("number_of_events_vsmultiplicity_gen_filledPerJet"), genMultiplicity);
 
         // Fill jet counter
         registryMC.fill(HIST("n_jets_vs_mult_pT_mc_gen"), genMultiplicity, jetMinusBkg.pt());
@@ -3235,6 +3236,12 @@ struct StrangenessInJetsIons {
             }
           }
         }
+      }
+      if (countSelJet > 0) {
+        registryMC.fill(HIST("number_of_events_mc_gen"), 3.5);
+        registryMC.fill(HIST("number_of_events_vsmultiplicity_gen"), genMultiplicity);
+        if (hasReco)
+          registryMC.fill(HIST("number_of_events_vsmultiplicity_gen_w_reco"), genMultiplicity);
       }
       // Fill jet counter
       registryMC.fill(HIST("n_jets_vs_mult_mc_gen"), genMultiplicity, countSelJet);
@@ -4057,8 +4064,9 @@ struct StrangenessInJetsIons {
         if (jetMinusBkg.pt() < minJetPt)
           continue;
         countSelJet++;
-        registryMC.fill(HIST("number_of_events_mc_gen"), 3.5);
-        registryMC.fill(HIST("number_of_events_vsmultiplicity_gen"), genMultiplicity);
+
+        // Old event counter, filled once per jet (fallback only, see number_of_events_vsmultiplicity_gen for the number of events)
+        registryMC.fill(HIST("number_of_events_vsmultiplicity_gen_filledPerJet"), genMultiplicity);
 
         // Fill jet counter
         registryMC.fill(HIST("n_jets_vs_mult_pT_mc_gen"), genMultiplicity, jetMinusBkg.pt());
@@ -4235,6 +4243,10 @@ struct StrangenessInJetsIons {
             }
           }
         }
+      }
+      if (countSelJet > 0) {
+        registryMC.fill(HIST("number_of_events_mc_gen"), 3.5);
+        registryMC.fill(HIST("number_of_events_vsmultiplicity_gen"), genMultiplicity);
       }
       // Fill jet counter
       registryMC.fill(HIST("n_jets_vs_mult_mc_gen"), genMultiplicity, countSelJet);
