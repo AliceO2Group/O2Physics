@@ -45,6 +45,7 @@
 #include <TH2.h>
 #include <TH3.h>
 #include <TPDGCode.h>
+#include <TProfile.h>
 
 #include <fmt/format.h>
 
@@ -56,6 +57,7 @@
 #include <deque>
 #include <functional>
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -192,6 +194,13 @@ struct PhiStrangeCorrelation {
     Configurable<bool> selectOmegaInSigRegion{"selectOmegaInSigRegion", true, "Select Omega candidates in signal region"};
     Configurable<std::pair<float, float>> rangeMOmegaSignal{"rangeMOmegaSignal", {1.655f, 1.685f}, "Omega mass range for signal extraction"};
   } omegaConfigs;
+
+  // Configurables on the mass window of the strange species, applied where select<X>InSigRegion is on: the fixed ranges
+  // above, or a number of effective widths around the peak, which gets wider with pT
+  struct : ConfigurableGroup {
+    Configurable<int> nMassWidths{"nMassWidths", 0, "Mass window of K0S, Lambda, AntiLambda, Xi and Omega: 0 - the fixed rangeM<X>Signal, n > 0 - centre +- n effective widths of the peak, per pT bin, from the maps in ccdbMassPeakPath"};
+    Configurable<std::string> ccdbMassPeakPath{"ccdbMassPeakPath", "", "CCDB path of the maps of the mass peaks (pT bins of binspT<X> x {centre, effective width}), completed with the name of the species; read with nMassWidths > 0 only"};
+  } massWindowConfigs;
 
   // Configurables for Pions selection
   struct : ConfigurableGroup {
@@ -340,6 +349,18 @@ struct PhiStrangeCorrelation {
   std::array<EffMapPtr, kAssocPartSize> effMapsAssoc{};
   std::array<bool, kAssocPartSize> isCorrelationTypeActive{}; // from activeCorrelationTypes, in init
 
+  // The mass window of a strange species in each of its pT bins (binspT<X>); without windows every mass is kept
+  struct MassWindows {
+    std::vector<double> ptEdges;
+    // The window the candidates are cut in, per pT bin: that of the current run
+    std::vector<std::pair<float, float>> windows;
+    // Its edges in the output, for the purity to be taken in the same window. Not used for the cut: they are profiles,
+    // averaged over the runs and over the merged jobs
+    std::shared_ptr<TProfile> low;
+    std::shared_ptr<TProfile> high;
+  };
+  std::array<MassWindows, kPion> massWindows{};
+
   // Binning policy and axes for mixed event
   ConfigurableAxis axisVertexMixing{"axisVertexMixing", {10, -10.0f, 10.0f}, "Z vertex axis binning for mixing"};
   ConfigurableAxis axisCentralityMixing{"axisCentralityMixing", {VARIABLE_WIDTH, 0.0f, 1.0f, 5.0f, 10.0f, 15.0f, 20.0f, 30.0f, 40.0f, 50.0f, 70.0f, 100.0f}, "Multiplicity percentage binning for mixing"};
@@ -405,7 +426,7 @@ struct PhiStrangeCorrelation {
     AxisSpec nSigmaPiAxis = {100, -10.0f, 10.0f, "N#sigma #pi"};
     AxisSpec binnedpTPiAxis{std::vector<double>(binspTPi), "#it{p}_{T} (GeV/#it{c})"};
     AxisSpec binnedpTPiAxisExt{std::vector<double>(binspTPiExt), "#it{p}_{T} (GeV/#it{c})"};
-    AxisSpec pTBeyondMapAxis = {100, 0.0f, 50.0f, "#it{p}_{T} (GeV/#it{c})"}; // the binned pT axes end where these candidates begin
+    AxisSpec pTBeyondBinsAxis = {100, 0.0f, 50.0f, "#it{p}_{T} (GeV/#it{c})"}; // the binned pT axes end where these candidates begin
 
     // The candidates selected in the task, in h3<X>CandidatesMass, in the Lambda feed-down numerators and in the pions'
     // nSigma and DCA histograms: the axes of the producers' histograms
@@ -429,9 +450,9 @@ struct PhiStrangeCorrelation {
     // associated efficiency, ME the pairs lost to the associated efficiency (its phi are those of SE)
     histos.add("zeroEfficiency/SE/h3Phi", "Phi candidates dropped for zero Phi efficiency, SE", kTH3F, {binnedmultAxis, binnedpTPhiAxis, yAxis});
 
-    // Entries dropped because the particle is at or beyond the last pT bin of its efficiency map (isPhiBeyondMap,
-    // isAssocBeyondMap), counted as zeroEfficiency/ is
-    histos.add("outOfMap/SE/h3Phi", "Phi candidates dropped beyond the Phi efficiency map, SE", kTH3F, {binnedmultAxis, pTBeyondMapAxis, yAxis});
+    // Entries dropped because the particle is at or beyond the last of its pT bins (isPhiBeyondPtBins,
+    // isAssocBeyondPtBins), which its efficiency map shares, counted as zeroEfficiency/ is
+    histos.add("outOfMap/SE/h3Phi", "Phi candidates dropped beyond the last Phi pT bin, SE", kTH3F, {binnedmultAxis, pTBeyondBinsAxis, yAxis});
 
     histos.add("phi/h4PhiMCReco", "Phi in MC Reco", kTHnSparseF, {vertexZAxis, binnedmultAxis, binnedpTPhiAxis, yAxis});
     histos.add("phi/h3PhiMCGen", "Phi in MC Gen", kTH3F, {binnedmultAxis, binnedpTPhiAxis, yAxis});
@@ -452,6 +473,10 @@ struct PhiStrangeCorrelation {
       } else {
         histos.add(fmt::format("phi{}/h6Phi{}Data", pName, pName).c_str(), fmt::format("Invariant mass of Phi vs Invariant mass of {} in Data", pTitle).c_str(), kTHnSparseF, {binnedmultAxis, binnedpTPhiAxis, binnedpTAxes[i], deltayAxis, massPhiAxis, massAxes[i]}, true);
         histos.add(fmt::format("phi{}/h6Phi{}DataME", pName, pName).c_str(), fmt::format("Invariant mass of Phi vs Invariant mass of {} in Data ME", pTitle).c_str(), kTHnSparseF, {binnedmultAxis, binnedpTPhiAxis, binnedpTAxes[i], deltayAxis, massPhiAxis, massAxes[i]}, true);
+
+        // The edges of the mass window the pairs are counted in, filled by setMassWindows; empty without the cut
+        massWindows[i].low = histos.add<TProfile>(fmt::format("phi{}/p{}MassWindowLow", pName, pName).c_str(), fmt::format("Low edge of the mass window of {}", pTitle).c_str(), kTProfile, {binnedpTAxes[i]});
+        massWindows[i].high = histos.add<TProfile>(fmt::format("phi{}/p{}MassWindowHigh", pName, pName).c_str(), fmt::format("High edge of the mass window of {}", pTitle).c_str(), kTProfile, {binnedpTAxes[i]});
       }
 
       for (const auto& label : PhiMassRegionLabels) {
@@ -461,8 +486,8 @@ struct PhiStrangeCorrelation {
 
       histos.add(fmt::format("zeroEfficiency/SE/h3{}", pName).c_str(), fmt::format("Phi-{} pairs dropped for zero {} efficiency, SE", pTitle, pTitle).c_str(), kTH3F, {binnedmultAxis, binnedpTAxes[i], yAxis});
       histos.add(fmt::format("zeroEfficiency/ME/h3{}", pName).c_str(), fmt::format("Phi-{} pairs dropped for zero {} efficiency, ME", pTitle, pTitle).c_str(), kTH3F, {binnedmultAxis, binnedpTAxes[i], yAxis});
-      histos.add(fmt::format("outOfMap/SE/h3{}", pName).c_str(), fmt::format("Phi-{} pairs dropped beyond the {} efficiency map, SE", pTitle, pTitle).c_str(), kTH3F, {binnedmultAxis, pTBeyondMapAxis, yAxis});
-      histos.add(fmt::format("outOfMap/ME/h3{}", pName).c_str(), fmt::format("Phi-{} pairs dropped beyond the {} efficiency map, ME", pTitle, pTitle).c_str(), kTH3F, {binnedmultAxis, pTBeyondMapAxis, yAxis});
+      histos.add(fmt::format("outOfMap/SE/h3{}", pName).c_str(), fmt::format("Phi-{} pairs dropped beyond the last {} pT bin, SE", pTitle, pTitle).c_str(), kTH3F, {binnedmultAxis, pTBeyondBinsAxis, yAxis});
+      histos.add(fmt::format("outOfMap/ME/h3{}", pName).c_str(), fmt::format("Phi-{} pairs dropped beyond the last {} pT bin, ME", pTitle, pTitle).c_str(), kTH3F, {binnedmultAxis, pTBeyondBinsAxis, yAxis});
 
       // h4<X>MCReco is cut in the signal region (mass window, pion nSigma window) only if select<X>InSigRegion is on,
       // as the pairs are (isAssocValid). With selectPionInSigRegion off, the pions' is the efficiency without the
@@ -514,19 +539,114 @@ struct PhiStrangeCorrelation {
     histos.add("event/hGenMCAssocRecoMultiplicityPercent", "Generated MC associated Multiplicity Percentile", kTH1F, {binnedmultAxis});
     histos.add("event/h2GenMCAssocRecoVertexZvsMult", "Generated MC associated reco Vertex Z vs multiplicity", kTH2F, {vertexZAxis, binnedmultAxis});
 
-    // Load efficiency maps from CCDB
-    if (efficiencyConfigs.applyEfficiency) {
+    const bool massWindowsFromPeak = massWindowConfigs.nMassWidths > 0;
+
+    if (efficiencyConfigs.applyEfficiency || massWindowsFromPeak) {
       ccdb->setURL(ccdbUrl);
       ccdb->setCaching(true);
       ccdb->setLocalObjectValidityChecking();
       ccdb->setFatalWhenNull(false);
-
-      if (!efficiencyConfigs.perPeriodEfficiency) {
-        loadEfficiencyMaps();
-      }
     }
 
+    // Load efficiency maps from CCDB
+    if (efficiencyConfigs.applyEfficiency && !efficiencyConfigs.perPeriodEfficiency) {
+      loadEfficiencyMaps();
+    }
+
+    initMassWindows(massWindowsFromPeak);
+
     eventBuffer.resize(binsMult->size() - 1);
+  }
+
+  // The fixed windows are set here, those around the peak by loadPeakMassWindows, which needs a run: only for the
+  // active species, so that the map of one that is off is not asked for
+  void initMassWindows(bool fromPeak)
+  {
+    if (massWindowConfigs.nMassWidths < 0) {
+      LOG(fatal) << "nMassWidths is " << massWindowConfigs.nMassWidths.value << ": set 0 for the fixed mass windows, or a positive number of widths";
+    }
+    if (fromPeak && massWindowConfigs.ccdbMassPeakPath.value.empty()) {
+      LOG(fatal) << "nMassWidths is " << massWindowConfigs.nMassWidths.value << " and ccdbMassPeakPath is empty: set the CCDB path of the mass peak maps";
+    }
+
+    const std::array<bool, kPion> selectInSigRegion = {k0sConfigs.selectK0sInSigRegion, lambdaConfigs.selectLambdaInSigRegion, lambdaConfigs.selectLambdaInSigRegion, xiConfigs.selectXiInSigRegion, omegaConfigs.selectOmegaInSigRegion};
+    const std::array<std::pair<float, float>, kPion> fixedWindows = {k0sConfigs.rangeMK0sSignal, lambdaConfigs.rangeMLambdaSignal, lambdaConfigs.rangeMLambdaSignal, xiConfigs.rangeMXiSignal, omegaConfigs.rangeMOmegaSignal};
+    const std::array<std::vector<double>, kPion> ptEdges = {binspTK0S, binspTLambda, binspTLambda, binspTXi, binspTOmega};
+
+    for (size_t i = 0; i < kPion; ++i) {
+      if (analysisMode != kDeltaYvsDeltaPhi || !selectInSigRegion[i] || (fromPeak && !isCorrelationTypeActive[i])) {
+        continue;
+      }
+      // The width of the map is that of the peak in data, and the efficiency is defined without a mass window
+      if (fromPeak && (doprocessParticleEfficiencyFromProducer || doprocessParticleEfficiencyInTask)) {
+        LOG(fatal) << "nMassWidths > 0 with the efficiency process on: the " << AssocParticleLabels[i] << " of the efficiency are not cut in mass, switch its select<X>InSigRegion off";
+      }
+
+      MassWindows& species = massWindows[i];
+      species.ptEdges = ptEdges[i];
+      if (!fromPeak) {
+        // The same window in every pT bin: isAssocValid always takes that of the bin, whether fixed or around the peak
+        setMassWindows(species, std::vector(species.ptEdges.size() - 1, fixedWindows[i]));
+      }
+    }
+  }
+
+  // The windows of a species from now on, their edges written in the output
+  void setMassWindows(MassWindows& species, std::vector<std::pair<float, float>> windows)
+  {
+    for (size_t ptBin = 0; ptBin < windows.size(); ++ptBin) {
+      const double pt = 0.5 * (species.ptEdges[ptBin] + species.ptEdges[ptBin + 1]);
+      species.low->Fill(pt, windows[ptBin].first);
+      species.high->Fill(pt, windows[ptBin].second);
+    }
+    species.windows = std::move(windows);
+  }
+
+  // The windows of a species around its peak, in the pT bins of the task, from the map valid for the run. A map that is
+  // missing, in other pT bins or with a bin without a peak stops the run: with a default in its place the pairs would be
+  // counted in a window nobody chose
+  std::vector<std::pair<float, float>> fetchPeakMassWindowsFromCCDB(const std::vector<double>& ptEdges, std::string_view particleName, int runNumber)
+  {
+    constexpr int CentreBin = 1; // on the y axis of the map
+    constexpr int WidthBin = 2;
+    constexpr double EdgeTolerance = 1e-6;
+
+    const std::string path = fmt::format("{}{}", massWindowConfigs.ccdbMassPeakPath.value, particleName);
+    const auto* map = dynamic_cast<const TH2*>(ccdb->getForRun<TH1>(path, runNumber));
+    if (!map) {
+      LOG(fatal) << "Could not load the mass peak map '" << path << "' (a TH2) from CCDB for run " << runNumber;
+    }
+
+    const int nPtBins = static_cast<int>(ptEdges.size()) - 1;
+    bool sameBinning = map->GetNbinsX() == nPtBins && map->GetNbinsY() == WidthBin;
+    for (int edge = 0; sameBinning && edge <= nPtBins; ++edge) {
+      sameBinning = std::abs(map->GetXaxis()->GetBinUpEdge(edge) - ptEdges[edge]) < EdgeTolerance;
+    }
+    if (!sameBinning) {
+      LOG(fatal) << "The mass peak map '" << path << "' for run " << runNumber << " is not in the pT bins of " << particleName << " in this task x {centre, width}";
+    }
+
+    std::vector<std::pair<float, float>> windows;
+    for (int bin = 1; bin <= nPtBins; ++bin) {
+      const double centre = map->GetBinContent(bin, CentreBin);
+      const double width = map->GetBinContent(bin, WidthBin);
+      if (!(centre > 0.0) || !(width > 0.0) || !std::isfinite(centre) || !std::isfinite(width)) {
+        LOG(fatal) << "The mass peak map '" << path << "' for run " << runNumber << " has no peak in pT bin " << bin << ": centre " << centre << ", width " << width;
+      }
+      const double halfWindow = massWindowConfigs.nMassWidths * width;
+      windows.emplace_back(centre - halfWindow, centre + halfWindow);
+    }
+    return windows;
+  }
+
+  void loadPeakMassWindows(int runNumber)
+  {
+    for (size_t i = 0; i < kPion; ++i) {
+      if (!massWindows[i].ptEdges.empty()) { // cut in mass
+        setMassWindows(massWindows[i], fetchPeakMassWindowsFromCCDB(massWindows[i].ptEdges, AssocParticleLabels[i], runNumber));
+      }
+    }
+    LOG(info) << "Mass windows of " << massWindowConfigs.nMassWidths.value << " widths loaded from CCDB for run " << runNumber;
   }
 
   void fetchSingleEfficiencyMapFromCCDB(EffMapPtr& effMap, std::string_view particleName, std::optional<int> runNumber = std::nullopt)
@@ -556,13 +676,6 @@ struct PhiStrangeCorrelation {
 
   void loadEfficiencyMaps(std::optional<int> runNumber = std::nullopt)
   {
-    if (runNumber) {
-      if (*runNumber == mLastRunNumber) {
-        return;
-      }
-      mLastRunNumber = *runNumber;
-    }
-
     // Load the Trigger (Phi) map if requested by analysis method
     if (efficiencyConfigs.applyPhiEfficiency) {
       fetchSingleEfficiencyMapFromCCDB(effMapPhi, "Phi", runNumber);
@@ -589,7 +702,7 @@ struct PhiStrangeCorrelation {
   //
   // Empty when an efficiency cannot be computed: a map bin without reconstructed MC, or a candidate outside the map,
   // reads 0, and interpolation near such bins can give a non-positive or non-finite value. Such an entry is dropped and
-  // counted (zeroEfficiency/), as the candidates beyond the last pT bin of the maps are (outOfMap/): a weight of 1
+  // counted (zeroEfficiency/), as the candidates beyond the last pT bin are (outOfMap/): a weight of 1
   // instead would mix corrected and uncorrected entries in one bin
   template <typename... BoundEffMaps>
   std::optional<float> computeWeight(const BoundEffMaps&... boundEffMaps)
@@ -682,19 +795,16 @@ struct PhiStrangeCorrelation {
     }
   }
 
-  // A candidate at or beyond the last pT bin of its efficiency map has no efficiency to read: with the efficiencies
-  // applied it is dropped, and counted in outOfMap/
-  bool isPhiBeyondMap(float pt)
+  // A candidate at or beyond the last of its pT bins is dropped, and counted in outOfMap/: its pairs would end in the
+  // overflow, which the analysis does not read, and its efficiency map ends there too
+  bool isPhiBeyondPtBins(float pt)
   {
-    return efficiencyConfigs.applyEfficiency && efficiencyConfigs.applyPhiEfficiency && pt >= binspTPhi.value.back();
+    return pt >= binspTPhi.value.back();
   }
 
   template <AssocPartType PartType>
-  bool isAssocBeyondMap(float pt)
+  bool isAssocBeyondPtBins(float pt)
   {
-    if (!efficiencyConfigs.applyEfficiency) {
-      return false;
-    }
     if constexpr (PartType == kK0S) {
       return pt >= binspTK0S.value.back();
     } else if constexpr (PartType == kLambda || PartType == kAntiLambda) {
@@ -704,41 +814,31 @@ struct PhiStrangeCorrelation {
     } else if constexpr (PartType == kOmega) {
       return pt >= binspTOmega.value.back();
     } else {
-      static_assert(PartType == kPion, "Unsupported particle type in isAssocBeyondMap");
+      static_assert(PartType == kPion, "Unsupported particle type in isAssocBeyondPtBins");
       return pt >= binspTPi.value.back();
     }
   }
 
   // The signal-region selection (mass or nSigma window) of an associated candidate, for the pairs and for the MC
-  // reconstructed of the efficiency alike; the pT range of the efficiency maps is checked apart (isAssocBeyondMap), only
-  // where an efficiency is applied
+  // reconstructed of the efficiency alike; the last pT bin is checked apart (isAssocBeyondPtBins), for the pairs only
   template <AssocPartType PartType, typename TAssoc>
   bool isAssocValid(TAssoc const& assoc)
   {
-    if constexpr (PartType == kK0S) {
-      const bool applyMassCut = (analysisMode == kDeltaYvsDeltaPhi) && k0sConfigs.selectK0sInSigRegion;
-      const auto& [minMass, maxMass] = k0sConfigs.rangeMK0sSignal.value;
-      return !applyMassCut || assoc.inMassRegion(minMass, maxMass);
-    } else if constexpr (PartType == kLambda || PartType == kAntiLambda) {
-      const bool applyMassCut = (analysisMode == kDeltaYvsDeltaPhi) && lambdaConfigs.selectLambdaInSigRegion;
-      const auto& [minMass, maxMass] = lambdaConfigs.rangeMLambdaSignal.value;
-      return !applyMassCut || assoc.inMassRegion(minMass, maxMass);
-    } else if constexpr (PartType == kXi) {
-      const bool applyMassCut = (analysisMode == kDeltaYvsDeltaPhi) && xiConfigs.selectXiInSigRegion;
-      const auto& [minMass, maxMass] = xiConfigs.rangeMXiSignal.value;
-      return !applyMassCut || assoc.inMassRegion(minMass, maxMass);
-    } else if constexpr (PartType == kOmega) {
-      const bool applyMassCut = (analysisMode == kDeltaYvsDeltaPhi) && omegaConfigs.selectOmegaInSigRegion;
-      const auto& [minMass, maxMass] = omegaConfigs.rangeMOmegaSignal.value;
-      return !applyMassCut || assoc.inMassRegion(minMass, maxMass);
-    } else if constexpr (PartType == kPion) {
+    if constexpr (PartType == kPion) {
       const bool applyNSigmaCut = (analysisMode == kDeltaYvsDeltaPhi) && pionConfigs.selectPionInSigRegion;
       return !applyNSigmaCut || assoc.inNSigmaRegion(pionConfigs.pidTPCMax, pionConfigs.pidTOFMax);
     } else {
-      static_assert(PartType == kK0S || PartType == kLambda || PartType == kAntiLambda ||
-                      PartType == kXi || PartType == kOmega || PartType == kPion,
-                    "Unsupported particle type in isAssocValid");
-      return false;
+      static_assert(PartType < kPion, "Unsupported particle type in isAssocValid");
+      const MassWindows& species = massWindows[PartType];
+      if (species.windows.empty()) {
+        return true;
+      }
+      // Searched among the inner edges only, so that a pT outside the bins takes the window of the nearest one
+      const auto firstInnerEdge = species.ptEdges.begin() + 1;
+      const auto lastEdge = species.ptEdges.end() - 1; // the end of the search, not in it
+      const auto ptBin = std::distance(firstInnerEdge, std::upper_bound(firstInnerEdge, lastEdge, assoc.pt()));
+      const auto& [minMass, maxMass] = species.windows[ptBin];
+      return assoc.inMassRegion(minMass, maxMass);
     }
   }
 
@@ -947,7 +1047,7 @@ struct PhiStrangeCorrelation {
   template <AssocPartType PartType, bool IsME, typename TPhiCand, typename TAssoc>
   void processOneAssocPair(TPhiCand const& phiCand, TAssoc const& assoc, float multiplicity)
   {
-    if (isAssocBeyondMap<PartType>(assoc.pt())) {
+    if (isAssocBeyondPtBins<PartType>(assoc.pt())) {
       if constexpr (IsME) {
         histos.fill(HIST("outOfMap/ME/h3") + HIST(AssocParticleLabels[PartType]), multiplicity, assoc.pt(), assoc.y());
       } else {
@@ -998,13 +1098,19 @@ struct PhiStrangeCorrelation {
   {
     float multiplicity = collision.centFT0M();
 
-    if (efficiencyConfigs.applyEfficiency && efficiencyConfigs.perPeriodEfficiency) {
-      auto bc = collision.template bc_as<aod::BCs>();
-      loadEfficiencyMaps(bc.runNumber());
+    const int runNumber = collision.template bc_as<aod::BCs>().runNumber();
+    if (runNumber != mLastRunNumber) {
+      mLastRunNumber = runNumber;
+      if (efficiencyConfigs.applyEfficiency && efficiencyConfigs.perPeriodEfficiency) {
+        loadEfficiencyMaps(runNumber);
+      }
+      if (massWindowConfigs.nMassWidths > 0) {
+        loadPeakMassWindows(runNumber);
+      }
     }
 
     for (const auto& phiCand : phiCandidates) {
-      if (isPhiBeyondMap(phiCand.pt())) {
+      if (isPhiBeyondPtBins(phiCand.pt())) {
         if constexpr (!IsME) {
           histos.fill(HIST("outOfMap/SE/h3Phi"), multiplicity, phiCand.pt(), phiCand.y());
         }
