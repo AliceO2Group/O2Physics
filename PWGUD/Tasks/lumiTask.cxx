@@ -67,12 +67,12 @@ struct LumiTask {
   Configurable<float> minAmpFT0C{"minAmpFT0C", 50.f, "Minimum in-time FT0C amplitude for the veto"};
   Configurable<float> maxOccupancy{"maxOccupancy", 1000.f, "Maximum weighted proxy-track occupancy for veto trials, negative disables"};
   Configurable<std::string> rctList{"rctList", "CBT_hadronPID", "Named RCT selection, for example CBT_hadronPID. Empty disables list selection"};
-  Configurable<bool> requireGoodZDC{"requireGoodZDC", false, "Reject TFs flagged with bad ZDC quality in the RCT"};
+  Configurable<bool> requireGoodZDC{"requireGoodZDC", true, "Reject TFs flagged with bad ZDC quality in the RCT"};
   Configurable<bool> requireNoTimeFrameBorder{"requireNoTimeFrameBorder", true, "Apply the configured TF border margins"};
   Configurable<bool> requireNoITSROFrameBorder{"requireNoITSROFrameBorder", true, "Apply the configured ITS ROF border margins"};
   Configurable<int> maxContribInROF{"maxContribInROF", 2, "Alternative ROF pileup pass based on the sum of proxy tracks, negative disables"};
-  Configurable<bool> requireNoCollInRofStrict{"requireNoCollInRofStrict", true, "Include the strict flag in the unbiased ROF pileup flag check"};
-  Configurable<bool> requireNoCollInRofStandard{"requireNoCollInRofStandard", true, "Include the standard flag in the unbiased ROF pileup flag check"};
+  Configurable<bool> requireNoCollInRofStrict{"requireNoCollInRofStrict", false, "Include the strict flag in the unbiased ROF pileup flag check"};
+  Configurable<bool> requireNoCollInRofStandard{"requireNoCollInRofStandard", false, "Include the standard flag in the unbiased ROF pileup flag check"};
   Configurable<bool> requireGoodITSLayer3{"requireGoodITSLayer3", false, "Require good ITS layer 3 for luminosity counts and veto trials"};
   Configurable<bool> requireGoodITSLayer0123{"requireGoodITSLayer0123", false, "Require good ITS layers 0-3 for luminosity counts and veto trials"};
   Configurable<bool> requireGoodITSLayersAll{"requireGoodITSLayersAll", false, "Require all ITS layers to be good for luminosity counts and veto trials"};
@@ -179,8 +179,6 @@ struct LumiTask {
     }
     updateRun(udtfs.begin().runNumber());
 
-    const std::array<int, 3> ranges{vetoRangeFV0A, vetoRangeFT0A, vetoRangeFT0C};
-    const std::array<float, 3> thresholds{minAmpFV0A, minAmpFT0A, minAmpFT0C};
     const std::array hModeBCs{registry.get<TH3>(HIST("hStdBCs")), registry.get<TH3>(HIST("hUpcBCs"))};
     const std::array hModeTVX{registry.get<TH3>(HIST("hStdTVX")), registry.get<TH3>(HIST("hUpcTVX"))};
     const std::array hModeTCE{registry.get<TH3>(HIST("hStdTCE")), registry.get<TH3>(HIST("hUpcTCE"))};
@@ -217,7 +215,44 @@ struct LumiTask {
     std::vector<bool> vNoROFpileup(nRofsPerTF);
     std::vector<int64_t> vNContribInROF(nRofsPerTF);
     std::vector<float> vOccupancy(bcsPerTF);
-    std::array<std::vector<uint32_t>, 3> vetoHits;
+    struct DetectorVeto {
+      int64_t range;
+      float threshold;
+      std::vector<uint32_t> hits{};
+      std::size_t next = 0;
+
+      void reset()
+      {
+        hits.clear();
+        next = 0;
+      }
+
+      void addHit(uint32_t bcInTF, float amplitude)
+      {
+        if (range >= 0 && amplitude >= threshold) {
+          hits.push_back(bcInTF);
+        }
+      }
+
+      void sortHits()
+      {
+        if (!std::is_sorted(hits.begin(), hits.end())) {
+          std::sort(hits.begin(), hits.end());
+        }
+      }
+
+      bool vetoes(int64_t bcInTF)
+      {
+        while (next < hits.size() && hits[next] + range < bcInTF) {
+          ++next;
+        }
+        return next < hits.size() && hits[next] <= bcInTF + range;
+      }
+    };
+
+    DetectorVeto fv0aVeto{vetoRangeFV0A.value, minAmpFV0A.value};
+    DetectorVeto ft0aVeto{vetoRangeFT0A.value, minAmpFT0A.value};
+    DetectorVeto ft0cVeto{vetoRangeFT0C.value, minAmpFT0C.value};
 
     LOGP(debug, "Loop over TFs");
     for (const auto& tf : udtfs) {
@@ -225,9 +260,9 @@ struct LumiTask {
       const auto tfId = tf.tfId();
       const auto firstBC = tf.firstBC();
       const auto tfBCs = udbcs.sliceBy(bcsPerUDTF, tf.globalIndex());
-      for (auto& hits : vetoHits) {
-        hits.clear();
-      }
+      fv0aVeto.reset();
+      ft0aVeto.reset();
+      ft0cVeto.reset();
 
       vGoodITS.assign(nRofsPerTF, true);
       vUpcMode.assign(nRofsPerTF, true);
@@ -266,7 +301,7 @@ struct LumiTask {
         const bool tce = collidingBC && TESTBIT(flags, aod::udbc::TVX) && TESTBIT(flags, aod::udbc::TCE);
         const bool vch = collidingBC && TESTBIT(flags, aod::udbc::TVX) && TESTBIT(flags, aod::udbc::VCH);
         const bool znc = collidingBC && TESTBIT(flags, aod::udbc::ZNC);
-        const bool zed = collidingBC && TESTBIT(flags, aod::udbc::ZNA) && TESTBIT(flags, aod::udbc::ZNC);
+        const bool zed = collidingBC && (TESTBIT(flags, aod::udbc::ZNA) || TESTBIT(flags, aod::udbc::ZNC));
 
         LOGP(debug, "Filling reference trigger counts before selections");
         if (tvx) {
@@ -308,13 +343,10 @@ struct LumiTask {
           }
         }
 
-        LOGP(debug, "Filling FIT hits above configurated thresholds");
-        const std::array<float, 3> amplitudes{bc.sumAmpFV0A(), bc.sumAmpFT0A(), bc.sumAmpFT0C()};
-        for (std::size_t detector = 0; detector < ranges.size(); ++detector) {
-          if (ranges[detector] >= 0 && amplitudes[detector] >= thresholds[detector]) {
-            vetoHits[detector].push_back(bcInTF);
-          }
-        }
+        LOGP(debug, "Filling FIT hits above configured thresholds");
+        fv0aVeto.addHit(bcInTF, bc.sumAmpFV0A());
+        ft0aVeto.addHit(bcInTF, bc.sumAmpFT0A());
+        ft0cVeto.addHit(bcInTF, bc.sumAmpFT0C());
 
         LOGP(debug, "Filling occupancy for each bc in TF");
         const auto nProxyTracks = bc.nProxyTracks();
@@ -328,12 +360,9 @@ struct LumiTask {
       }
 
       LOGP(debug, "Sorting FIT hits above configured thresholds"); // TODO check if this sorting is needed
-      for (auto& hits : vetoHits) {
-        if (!std::is_sorted(hits.begin(), hits.end())) {
-          std::sort(hits.begin(), hits.end());
-        }
-      }
-      std::array<std::size_t, 3> nextHit{};
+      fv0aVeto.sortHits();
+      ft0aVeto.sortHits();
+      ft0cVeto.sortHits();
 
       LOGP(debug, "Counting colliding BCs after various selections");
       for (int64_t bcInTF = 0; bcInTF < bcsPerTF; ++bcInTF) {
@@ -367,18 +396,9 @@ struct LumiTask {
 
         LOGP(debug, "Count unbiased BCs after FIT-veto cuts");
         bool passesVeto = true;
-        for (std::size_t detector = 0; detector < ranges.size(); ++detector) {
-          const auto& hits = vetoHits[detector];
-          auto& next = nextHit[detector];
-          const auto range = static_cast<int64_t>(std::max(0, ranges[detector]));
-          while (next < hits.size() && hits[next] + range < bcInTF) {
-            ++next;
-          }
-          if (next < hits.size() && hits[next] <= bcInTF + range) {
-            passesVeto = false;
-            break;
-          }
-        }
+        passesVeto &= !fv0aVeto.vetoes(bcInTF);
+        passesVeto &= !ft0aVeto.vetoes(bcInTF);
+        passesVeto &= !ft0cVeto.vetoes(bcInTF);
         if (passesVeto) {
           hModeBCsPassedFITvetoes[upcMode]->Fill(runCoordinate, tfId, bcInOrbit);
         }
