@@ -60,7 +60,7 @@ using ColsMC = soa::Join<aod::Collisions, aod::EvSels, aod::McCollisionLabels>;
 using TracksMC = soa::Join<aod::TracksIU, aod::TracksExtra, aod::McTrackLabels>;
 
 struct McEventValidationTask {
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
   Preslice<TracksMC> perCollision = aod::track::collisionId;
 
   // event selection (as in the Nch_gen vs FT0C studies: sel8, |vZ| < 10 cm, kNoSameBunchPileup)

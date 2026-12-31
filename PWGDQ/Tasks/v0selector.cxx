@@ -580,7 +580,7 @@ struct trackPIDQA {
 
   HistogramRegistry registry{"registry"};
   OutputObj<THashList> fOutputList{"output"}; //! the histogram manager output list
-  HistogramManager* fHistMan;
+  HistogramManager* fHistMan{};
   void init(o2::framework::InitContext& context)
   {
     bool enableBarrelHistos = context.mOptions.get<bool>("processQA");

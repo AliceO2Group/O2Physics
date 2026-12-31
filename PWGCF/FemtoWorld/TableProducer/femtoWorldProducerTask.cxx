@@ -122,7 +122,7 @@ struct femtoWorldProducerTask {
   FemtoWorldCollisionSelection colCuts;
   FemtoWorldTrackSelection trackCuts;
   FemtoWorldV0Selection v0Cuts;
-  TrackSelection* o2PhysicsTrackSelection;
+  TrackSelection* o2PhysicsTrackSelection{};
 
   struct : ConfigurableGroup {
     // Configurables for D0/D0bar mesons
@@ -237,9 +237,9 @@ struct femtoWorldProducerTask {
 
   HistogramRegistry qaRegistry{"QAHistos", {}, OutputObjHandlingPolicy::QAObject};
 
-  int mRunNumber;
-  float mMagField;
-  Service<o2::ccdb::BasicCCDBManager> ccdb; /// Accessing the CCDB
+  int mRunNumber{};
+  float mMagField{};
+  Service<o2::ccdb::BasicCCDBManager> ccdb{}; /// Accessing the CCDB
 
   void init(InitContext&)
   {

@@ -197,7 +197,7 @@ struct TOFResponseImpl {
 };
 
 struct TOFResponse : o2::framework::LoadableServicePlugin<TOFResponseImpl> {
-  TOFResponse() : LoadableServicePlugin{"O2PhysicsAnalysisCore:TOFSupport"}
+  TOFResponse() : LoadableServicePlugin{.loadSpec = "O2PhysicsAnalysisCore:TOFSupport"}
   {
   }
 };

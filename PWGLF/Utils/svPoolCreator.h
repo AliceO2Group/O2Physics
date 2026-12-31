@@ -39,21 +39,21 @@ constexpr uint64_t bOffsetMax = 241; // track compatibility can never go beyond 
 constexpr int NChargeSigns = 2;
 
 struct TrackCand {
-  int Idxtr;
-  CollBracket collBracket{};
+  int Idxtr{};
+  CollBracket collBracket;
 };
 
 struct SVCand {
   int tr0Idx;
   int tr1Idx;
-  CollBracket collBracket{};
+  CollBracket collBracket;
 };
 
 struct SVCand3 {
   int tr0Idx;
   int tr1Idx;
   int tr2Idx;
-  CollBracket collBracket{};
+  CollBracket collBracket;
 };
 
 class svPoolCreator
@@ -259,7 +259,7 @@ class svPoolCreator
           }
           auto overlapBracket = track0Seed.collBracket.getOverlap(track1Seed.collBracket);
 
-          svCandPool.emplace_back(SVCand{track0Seed.Idxtr, track1Seed.Idxtr, overlapBracket});
+          svCandPool.emplace_back(SVCand{.tr0Idx = track0Seed.Idxtr, .tr1Idx = track1Seed.Idxtr, .collBracket = overlapBracket});
         }
       }
     }
@@ -271,8 +271,8 @@ class svPoolCreator
 
  private:
   o2::vertexing::DCAFitterN<2> fitter;
-  int track0Pdg;
-  int track1Pdg;
+  int track0Pdg{};
+  int track1Pdg{};
   float timeMarginNS = 600.;
   bool skipAmbiTracks = false;
   std::unordered_map<int, std::pair<int, int>> tmap;

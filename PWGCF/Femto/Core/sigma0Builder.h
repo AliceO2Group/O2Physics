@@ -52,9 +52,9 @@ namespace o2::analysis::femto::sigma0builder
 {
 
 // Selection of the input Lambda and photon daughters. Applied with partitions in the producer, before the builder.
-constexpr const char PrefixSigma0LambdaSelection[] = "Sigma0LambdaSelection";
+inline constexpr const char PrefixSigma0LambdaSelection[] = "Sigma0LambdaSelection";
 using ConfSigma0LambdaSelection = v0builder::ConfLambdaSelection<PrefixSigma0LambdaSelection, 0>;
-constexpr const char PrefixSigma0PhotonSelection[] = "Sigma0PhotonSelection";
+inline constexpr const char PrefixSigma0PhotonSelection[] = "Sigma0PhotonSelection";
 using ConfSigma0PhotonSelection = photonbuilder::ConfPhotonSelection<PrefixSigma0PhotonSelection>;
 
 // Loose kinematic filters on the reconstructed Lambda-photon pair
@@ -194,11 +194,11 @@ constexpr std::string_view PhotonFilterHistName = "hPhotonFilters";
 constexpr std::string_view Sigma0FilterHistName = "hSigma0Filters";
 
 // minimal QA histograms of the producer
-constexpr char QaSigma0Mass[] = "Sigma0Qa/hSigma0Mass";
-constexpr char QaLambdaMass[] = "Sigma0Qa/hLambdaMass";
-constexpr char QaSigma0Pt[] = "Sigma0Qa/hSigma0Pt";
-constexpr char QaLambdaPt[] = "Sigma0Qa/hLambdaPt";
-constexpr char QaPhotonPt[] = "Sigma0Qa/hPhotonPt";
+inline constexpr char QaSigma0Mass[] = "Sigma0Qa/hSigma0Mass";
+inline constexpr char QaLambdaMass[] = "Sigma0Qa/hLambdaMass";
+inline constexpr char QaSigma0Pt[] = "Sigma0Qa/hSigma0Pt";
+inline constexpr char QaLambdaPt[] = "Sigma0Qa/hLambdaPt";
+inline constexpr char QaPhotonPt[] = "Sigma0Qa/hPhotonPt";
 
 /// \brief Documents the filters applied to the input tables of the (derived-to-derived) Sigma0 producer.
 /// The filters themselves are applied by the Filter/Partitions of the producer; here they are re-evaluated on the full input
@@ -407,9 +407,9 @@ struct ConfSigma0Selection : o2::framework::ConfigurableGroup {
 
 #undef SIGMA0_DEFAULT_SELECTIONS
 
-constexpr const char PrefixSigma0Selection[] = "Sigma0Selection";
+inline constexpr const char PrefixSigma0Selection[] = "Sigma0Selection";
 using ConfSigma0SelectionDefault = ConfSigma0Selection<PrefixSigma0Selection>;
-constexpr const char PrefixSigma0SelectionStrangeness[] = "Sigma0SelectionStrangeness";
+inline constexpr const char PrefixSigma0SelectionStrangeness[] = "Sigma0SelectionStrangeness";
 using ConfSigma0SelectionStrangeness = ConfSigma0Selection<PrefixSigma0SelectionStrangeness, 0>;
 
 struct Sigma0BuilderProducts : o2::framework::ProducesGroup {
@@ -500,7 +500,23 @@ class Sigma0Builder
     auto lambdaSlice = lambdaPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
     auto photonSlice = photonPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
     for (auto const& [lambda, photon] : o2::soa::combinations(o2::soa::CombinationsFullIndexPolicy(lambdaSlice, photonSlice))) {
-      this->fillSigma0(col, lambda, photon, products);
+      this->fillSigma0(col, lambda, photon, products, [](auto const& /*lambda*/, auto const& /*photon*/) { return int64_t{-1}; });
+    }
+  }
+
+  /// mc: the Lambdas are joined with FLambdaLabels, the photons with FPhotonLabels. The Sigma0 is labelled with the
+  /// common mother of the Lambda and the photon (the Sigma0 for a true Sigma0), -1 if they have none.
+  /// mcParticles: FMcParticles
+  template <typename T1, typename T2, typename T3, typename T4, typename T5, typename T6>
+  void fillMcSigma0s(T1 const& col, T2& products, T3& lambdaPartition, T4& photonPartition, T5 const& /*mcParticles*/, T6& cache)
+  {
+    if (!mFillAnyTable) {
+      return;
+    }
+    auto lambdaSlice = lambdaPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
+    auto photonSlice = photonPartition->sliceByCached(o2::aod::femtobase::stored::fColId, col.globalIndex(), cache);
+    for (auto const& [lambda, photon] : o2::soa::combinations(o2::soa::CombinationsFullIndexPolicy(lambdaSlice, photonSlice))) {
+      this->fillSigma0(col, lambda, photon, products, [](auto const& l, auto const& g) { return utils::commonMcMother<T5>(l, g); });
     }
   }
 
@@ -534,8 +550,9 @@ class Sigma0Builder
     return pass;
   }
 
-  template <typename T1, typename T2, typename T3, typename T4>
-  void fillSigma0(T1 const& col, T2 const& lambda, T3 const& photon, T4& products)
+  /// label(lambda, photon): row of the mc particle of the Sigma0, only evaluated if FSigma0Labels is produced
+  template <typename T1, typename T2, typename T3, typename T4, typename F>
+  void fillSigma0(T1 const& col, T2 const& lambda, T3 const& photon, T4& products, F const& label)
   {
     reconstructSigma0(lambda, photon);
     if (!checkFilters()) {
@@ -558,8 +575,7 @@ class Sigma0Builder
                                mEta,
                                mPhi,
                                mMass,
-                               lambda.posDauId(),
-                               lambda.negDauId(),
+                               lambda.globalIndex(),
                                photon.globalIndex());
     }
     if (mProduceLiteSigma0s) {
@@ -568,8 +584,7 @@ class Sigma0Builder
                                    o2::aod::femtobase::lite::binEta(mEta),
                                    o2::aod::femtobase::lite::binPhi(mPhi),
                                    o2::aod::femtosigma0s::lite::binSigma0Mass(mMass),
-                                   lambda.posDauId(),
-                                   lambda.negDauId(),
+                                   lambda.globalIndex(),
                                    photon.globalIndex());
     }
     if (mProduceSigma0Masks) {
@@ -592,14 +607,7 @@ class Sigma0Builder
       }
     }
     if (mProduceSigma0Labels) {
-      // PCM photons carry no MC labels and the Sigma0 itself is not stored as a femto mc particle, so the
-      // Sigma0 is labelled with the mc particle of its Lambda daughter. A true Sigma0 is a Lambda whose
-      // mc mother is a Sigma0 (see Sigma0HistManager); the photon is not truth-matched.
-      if constexpr (requires { lambda.fMcParticleId(); }) {
-        products.producedSigma0Labels(lambda.fMcParticleId());
-      } else {
-        LOG(fatal) << "FSigma0Labels requested, but FLambdaLabels are not joined to the input Lambda table";
-      }
+      products.producedSigma0Labels(label(lambda, photon));
     }
   }
 

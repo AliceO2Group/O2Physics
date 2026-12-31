@@ -37,10 +37,12 @@
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
 #include <Framework/InitContext.h>
+#include <Framework/O2DatabasePDGPlugin.h>
 #include <Framework/OutputObjHeader.h>
 #include <Framework/SliceCache.h>
 #include <Framework/runDataProcessing.h>
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -53,23 +55,25 @@ using namespace o2::soa;
 
 namespace
 {
-static constexpr int NPart = 2;
-static constexpr int NCuts = 5;
-static const std::vector<std::string> partNames{"PartOne", "PartTwo"};
-static const std::vector<std::string> cutNames{"MaxPt", "PIDthr", "nSigmaTPC", "nSigmaTPCTOF", "MaxP"};
-static const float cutsTable[NPart][NCuts]{
+constexpr int NPart = 2;
+constexpr int NCuts = 5;
+const std::vector<std::string> partNames{"PartOne", "PartTwo"};
+const std::vector<std::string> cutNames{"MaxPt", "PIDthr", "nSigmaTPC", "nSigmaTPCTOF", "MaxP"};
+const std::array<std::array<float, NCuts>, NPart> cutsTable{{
   {4.05f, 1.f, 3.f, 3.f, 100.f},
-  {4.05f, 1.f, 3.f, 3.f, 100.f}};
+  {4.05f, 1.f, 3.f, 3.f, 100.f},
+}};
 } // namespace
 
 struct FemtoUniversePairTaskTrackTrack {
   SliceCache cache;
   Preslice<aod::FDParticles> perCol = aod::femtouniverseparticle::fdCollisionId;
+  Service<o2::framework::O2DatabasePDG> pdgMC{};
 
   /// Particle selection part
 
   /// Table for both particles
-  Configurable<LabeledArray<float>> confCutTable{"confCutTable", {cutsTable[0], NPart, NCuts, partNames, cutNames}, "Particle selections"};
+  Configurable<LabeledArray<float>> confCutTable{"confCutTable", {cutsTable[0].data(), NPart, NCuts, partNames, cutNames}, "Particle selections"};
   Configurable<int> confNspecies{"confNspecies", 2, "Number of particle spieces with PID info"};
   Configurable<bool> confIsMC{"confIsMC", false, "Enable additional Histogramms in the case of a MonteCarlo Run"};
   Configurable<std::vector<float>> confTrkPIDnSigmaMax{"confTrkPIDnSigmaMax", std::vector<float>{4.f, 3.f, 2.f}, "This configurable needs to be the same as the one used in the producer task"};
@@ -107,7 +111,7 @@ struct FemtoUniversePairTaskTrackTrack {
   FemtoUniverseEventHisto eventHisto;
 
   /// The configurables need to be passed to an std::vector
-  int vPIDPartOne, vPIDPartTwo;
+  int vPIDPartOne{}, vPIDPartTwo{};
   std::vector<float> kNsigma;
 
   /// particle part
@@ -171,8 +175,8 @@ struct FemtoUniversePairTaskTrackTrack {
 
     sameEventFemtoCont.setPDGCodes(confPDGCodePartOne, confPDGCodePartTwo);
     mixedEventFemtoCont.setPDGCodes(confPDGCodePartOne, confPDGCodePartTwo);
-    sameEventAngularCont.setPDGCodes(confPDGCodePartOne, confPDGCodePartTwo);
-    mixedEventAngularCont.setPDGCodes(confPDGCodePartOne, confPDGCodePartTwo);
+    sameEventAngularCont.setPDGCodes(pdgMC, confPDGCodePartOne, confPDGCodePartTwo);
+    mixedEventAngularCont.setPDGCodes(pdgMC, confPDGCodePartOne, confPDGCodePartTwo);
 
     pairCleaner.init(&qaRegistry);
     if (confIsCPR.value) {

@@ -253,7 +253,7 @@ struct PiHypertritonFemto {
   };
 
   struct HadHyperCandidate {
-    HadHyperCandidateInfo info{};
+    HadHyperCandidateInfo info;
     HadHyperParticleTruth hyperTruth{};
     HadHyperParticleTruth heTruth{};
     HadHyperParticleTruth decayPionTruth{};
@@ -288,7 +288,7 @@ struct PiHypertritonFemto {
   };
 
   struct HadHyperHadron {
-    HadHyperTrackInfo info{};
+    HadHyperTrackInfo info;
     HadHyperParticleTruth truth{};
     std::vector<int64_t> motherIds;
     int64_t sourceId{-1};
@@ -302,7 +302,7 @@ struct PiHypertritonFemto {
   };
 
   struct HadHyperEvent {
-    HadHyperEventInfo info{};
+    HadHyperEventInfo info;
     uint64_t sourceFrameId{0}; // Task-local scope for track and MC indices stored in the mixing pool.
     int64_t mcCollisionId{-1};
     bool hasMCCollision{false};

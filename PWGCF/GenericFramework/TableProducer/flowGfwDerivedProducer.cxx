@@ -443,9 +443,9 @@ struct FlowGfwDerivedProducer {
   }
 
   template <typename TTrack>
-  uint32_t packTrackSel(TTrack const& track) const
+  uint64_t packTrackSel(TTrack const& track) const
   {
-    uint32_t bits = 0;
+    uint64_t bits = 0;
     if (cfgDCAxyNSigma.value <= 0.f || withinDcaXy(track, cfgDCAxyNSigma.value)) {
       bits |= aod::gfwtrack::kDCAxy;
     }
@@ -509,12 +509,12 @@ struct FlowGfwDerivedProducer {
   }
 
   template <typename TTrack>
-  uint32_t packPidWindow(TTrack const& track, float scale) const
+  uint64_t packPidWindow(TTrack const& track, float scale) const
   {
     if (track.pt() > cfgTofPtCut.value && !track.hasTOF()) {
       return 0;
     }
-    uint32_t bits = 0;
+    uint64_t bits = 0;
     if (insideNsigma(track.tpcNSigmaPi(), tpcNsigmaCut[NsigmaUpPi], tpcNsigmaCut[NsigmaLowPi], scale)) {
       bits |= aod::gfwtrack::kTpcPi;
     }
@@ -537,11 +537,11 @@ struct FlowGfwDerivedProducer {
   }
 
   template <typename TTrack>
-  uint32_t packPidSel(TTrack const& track) const
+  uint64_t packPidSel(TTrack const& track) const
   {
-    const uint32_t nominal = packPidWindow(track, NsigmaScaleNominal);
-    const uint32_t tight = packPidWindow(track, cfgNsigmaScaleTight.value);
-    const uint32_t loose = packPidWindow(track, cfgNsigmaScaleLoose.value);
+    const uint64_t nominal = packPidWindow(track, NsigmaScaleNominal);
+    const uint64_t tight = packPidWindow(track, cfgNsigmaScaleTight.value);
+    const uint64_t loose = packPidWindow(track, cfgNsigmaScaleLoose.value);
     // Nominal TPC bits start at bit 14 and nominal TOF bits at bit 23. Shifting by one window moves each detector into its tight or loose block.
     return nominal | (tight << (aod::gfwtrack::PidWindowTight * aod::gfwtrack::PidWindowBits)) | (loose << (aod::gfwtrack::PidWindowLoose * aod::gfwtrack::PidWindowBits));
   }
@@ -549,10 +549,10 @@ struct FlowGfwDerivedProducer {
   template <typename TTrack>
   int daughterPid(TTrack const& track) const
   {
-    const uint32_t pidBits = packPidWindow(track, NsigmaScaleV0Daughters);
+    const uint64_t pidBits = packPidWindow(track, NsigmaScaleV0Daughters);
     int identifiedPid = -1;
     for (int species = Pions; species <= Protons; ++species) {
-      const auto tpcBit = static_cast<uint32_t>(aod::gfwtrack::kTpcPi) << species;
+      const auto tpcBit = static_cast<uint64_t>(aod::gfwtrack::kTpcPi) << species;
       bool accepted = (pidBits & tpcBit) != 0;
       if (!accepted) {
         continue;
@@ -796,7 +796,7 @@ struct FlowGfwDerivedProducer {
   }
 
   template <typename TTrack>
-  void fillTrack(TTrack const& track, uint32_t bits)
+  void fillTrack(TTrack const& track, uint64_t bits)
   {
     outputTracks(outputCollisions.lastIndex(), track.pt(), track.eta(), track.phi(),
                  track.hasTOF(), bits | packPidSel(track));
@@ -815,7 +815,7 @@ struct FlowGfwDerivedProducer {
       if (!passProducerTrackCuts(track)) {
         continue;
       }
-      const uint32_t bits = packTrackSel(track);
+      const uint64_t bits = packTrackSel(track);
       const bool passLoose = !cfgRequireLooseTrackBits || ((bits & aod::gfwtrack::LooseSkimMask) == aod::gfwtrack::LooseSkimMask);
       if (!passLoose) {
         continue;
@@ -831,7 +831,7 @@ struct FlowGfwDerivedProducer {
 
     const auto bc = collision.bc_as<aod::BCsWithTimestamps>();
     const float cent = centrality(collision);
-    outputCollisions(bc.runNumber(), collision.posZ(), cent, static_cast<float>(collision.multNTracksGlobal()), bc.timestamp(), packEventSel(collision, cent, static_cast<float>(nForMultCorr)));
+    outputCollisions(bc.runNumber(), collision.posZ(), cent, static_cast<float>(nKept), bc.timestamp(), packEventSel(collision, cent, static_cast<float>(nForMultCorr)));
     registry.fill(HIST("events"), 0.5);
     fillV0Candidates(collision, v0s, tracks);
 
@@ -839,7 +839,7 @@ struct FlowGfwDerivedProducer {
       if (!passProducerTrackCuts(track)) {
         continue;
       }
-      const uint32_t bits = packTrackSel(track);
+      const uint64_t bits = packTrackSel(track);
       const bool passLoose = !cfgRequireLooseTrackBits || ((bits & aod::gfwtrack::LooseSkimMask) == aod::gfwtrack::LooseSkimMask);
       if (!passLoose) {
         continue;

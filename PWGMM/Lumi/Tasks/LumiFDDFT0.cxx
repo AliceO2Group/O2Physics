@@ -127,10 +127,10 @@ struct LumiFDDFT0 {
   Produces<o2::aod::EventInfoFT0> rowEventInfoft0;
   Produces<o2::aod::EventInfoFV0> rowEventInfofv0;
   Produces<o2::aod::EventInfoCTP> rowEventInfoCTP;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   const char* ccdbpath_grp = "GLO/Config/GRPMagField";
   const char* ccdburl = "http://alice-ccdb.cern.ch";
-  int mRunNumber;
+  int mRunNumber{};
 
   Configurable<uint64_t> fttimestamp{"fttimestamp", 1668080173000, "First time of time stamp"};
   Configurable<int> nContribMax{"nContribMax", 2500, "Maximum number of contributors"};

@@ -31,6 +31,7 @@
 
 #include <Math/Vector4D.h> // IWYU pragma: keep (do not replace with Math/Vector4Dfwd.h)
 #include <Math/Vector4Dfwd.h>
+#include <TH2.h>
 #include <TH3.h>
 #include <THn.h>
 #include <TObject.h>
@@ -95,7 +96,7 @@ TObject* VarManager::fgPosiPhiMap = nullptr;
 TObject* VarManager::fgNegaPhiMap = nullptr;
 bool VarManager::fgUsePhiCorrection = false;
 //__________________________________________________________________
-VarManager::VarManager() : TObject()
+VarManager::VarManager()
 {
   //
   // constructor
@@ -143,6 +144,287 @@ void VarManager::SetVariableDependencies()
   }
   if (fgUsedVars[kLocalSectorPhi]) {
     fgUsedVars[kPhiTPCOuter] = true;
+  }
+}
+
+//__________________________________________________________________
+void VarManager::ComputeITSROFTags(std::vector<EstimatorCollision> const& collisions, int64_t firstBC, int64_t lastBC, std::map<int32_t, uint64_t>& tags)
+{
+  tags.clear();
+  const auto rofConfig = VarManager::GetITSROFBorderselection();
+  const auto bias = std::get<0>(rofConfig);
+  const auto length = std::get<1>(rofConfig);
+  if (length <= 0) {
+    LOG(fatal) << "Invalid ITS ROF length";
+    return;
+  }
+  const auto rofId = [bias, length](int64_t bc) {
+    return (bc + o2::constants::lhc::LHCMaxBunches - bias) / length;
+  };
+  const auto firstROF = rofId(firstBC);
+  const auto lastROF = rofId(lastBC);
+  std::map<int64_t, size_t> collisionsPerROF, hadronicPerROF;
+  for (const auto& collision : collisions) {
+    const auto rof = rofId(collision.globalBC);
+    ++collisionsPerROF[rof];
+    if (collision.hadronic) {
+      ++hadronicPerROF[rof];
+    }
+  }
+  for (const auto& collision : collisions) {
+    const auto rof = rofId(collision.globalBC);
+    const bool isHadronic = collision.hadronic;
+    auto& tag = tags[collision.index];
+    if (collisionsPerROF[rof] > 1) {
+      tag |= uint64_t{1} << VarManager::EventTagBits::kHasCollisionInITSROF;
+    }
+    if (hadronicPerROF[rof] > static_cast<size_t>(isHadronic)) {
+      tag |= uint64_t{1} << VarManager::EventTagBits::kHasHadronicCollisionInITSROF;
+    }
+    if (rof > firstROF && collisionsPerROF[rof - 1] > 0) {
+      tag |= uint64_t{1} << VarManager::EventTagBits::kHasCollisionInPreviousITSROF;
+    }
+    if (rof > firstROF && hadronicPerROF[rof - 1] > 0) {
+      tag |= uint64_t{1} << VarManager::EventTagBits::kHasHadronicCollisionInPreviousITSROF;
+    }
+    if (rof < lastROF && collisionsPerROF[rof + 1] > 0) {
+      tag |= uint64_t{1} << VarManager::EventTagBits::kHasCollisionInNextITSROF;
+    }
+    if (rof < lastROF && hadronicPerROF[rof + 1] > 0) {
+      tag |= uint64_t{1} << VarManager::EventTagBits::kHasHadronicCollisionInNextITSROF;
+    }
+  }
+}
+
+//__________________________________________________________________
+void VarManager::ComputeOccupancyEstimators(std::vector<EstimatorCollision> const& collisions, float shortPast, float shortFuture, float longPast, float longFuture, bool excludeShort, OccupancyEstimators& result)
+{
+  // clear the occupancy maps for this time frame
+  result.oMeanTimeLongA.clear();
+  result.oMeanTimeLongC.clear();
+  result.oMeanTimeShortA.clear();
+  result.oMeanTimeShortC.clear();
+  result.oMedianTimeLongA.clear();
+  result.oMedianTimeLongC.clear();
+  result.oMedianTimeShortA.clear();
+  result.oMedianTimeShortC.clear();
+  result.oContribLongA.clear();
+  result.oContribLongC.clear();
+  result.oContribShortA.clear();
+  result.oContribShortC.clear();
+
+  std::map<int64_t, int64_t> oBC;                      // key: collision index; value: global BC
+  std::map<int64_t, std::vector<int64_t>> oBCreversed; // key: global BC, value: list of collisions attached to this BC
+  std::map<int64_t, float> oVtxZ;                      // key: collision index; value: vtx-z position
+  std::map<int64_t, int32_t> collMultPos;              // key: collision index; value: tpc multiplicity on the A side
+  std::map<int64_t, int32_t> collMultNeg;              // key: collision index; value: tpc multiplicity on the C side
+
+  const double bcUS = o2::constants::lhc::LHCBunchSpacingNS / 1000.0; // BC spacing in micro-seconds
+  const double vdrift = 2.5;                                          // cm / mus
+  int32_t bcShortPast = std::lrint(shortPast / bcUS);                 // (close in time collisions) 8 micro-seconds in BC intervals
+  int32_t bcShortFuture = std::lrint(shortFuture / bcUS);             // (close in time collisions) 8 micro-seconds in BC intervals
+  int32_t bcLongPast = std::lrint(longPast / bcUS);                   // (wide time range collisions) past 40 micro-seconds in BC intervals
+  int32_t bcLongFuture = std::lrint(longFuture / bcUS);               // (wide time range collisions) future 100 micro-seconds in BC intervals
+
+  // Loop over collisions and extract needed info (BC, vtxZ, multiplicity separately in A and C sides)
+  for (const auto& collision : collisions) {
+
+    int64_t bc = collision.globalBC;
+    oBC[collision.index] = bc;
+    oVtxZ[collision.index] = collision.posZ;
+    // if more than one collision per bunch, add that collision to the list for that bunch
+    if (!oBCreversed.contains(bc)) {
+      std::vector<int64_t> evs = {collision.index};
+      oBCreversed[bc] = evs;
+    } else {
+      auto& evs = oBCreversed[bc];
+      evs.push_back(collision.index);
+    }
+
+    collMultPos[collision.index] = collision.multPos;
+    collMultNeg[collision.index] = collision.multNeg;
+  }
+
+  // loop over collisions and sum the multiplicity in the past and future
+  for (const auto& [collision, bc] : oBC) {
+
+    const int64_t pastShortBC = bc - bcShortPast;
+    const int64_t futureShortBC = bc + bcShortFuture;
+
+    result.oContribLongA[collision] = 0;
+    result.oContribLongC[collision] = 0;
+    result.oMeanTimeLongA[collision] = 0.0;
+    result.oMeanTimeLongC[collision] = 0.0;
+    result.oContribShortA[collision] = 0;
+    result.oContribShortC[collision] = 0;
+    result.oMeanTimeShortA[collision] = 0.0;
+    result.oMeanTimeShortC[collision] = 0.0;
+    std::map<float, int> oTimeMapShortA;
+    std::map<float, int> oTimeMapShortC;
+    std::map<float, int> oTimeMapLongA;
+    std::map<float, int> oTimeMapLongC;
+    // loop over the BCs in the past and future wrt this one
+    for (auto bcIt = oBCreversed.lower_bound(bc - bcLongPast), end = oBCreversed.lower_bound(bc + bcLongFuture); bcIt != end; ++bcIt) {
+      int64_t thisBC = bcIt->first;
+      auto colls = bcIt->second;
+      // delta time due to the different BCs
+      float dt = (thisBC - bc) * bcUS;
+      // check if this collision is also within the short time range
+      bool isShort = (thisBC >= pastShortBC && thisBC < futureShortBC);
+      // loop over all collisions in this BC
+      for (const auto& thisColl : colls) {
+        // skip if this is the same collision
+        if (thisColl == collision) {
+          continue;
+        }
+        // compute the delta time due to the difference in longitudinal position
+        float dtDrift = (oVtxZ[thisColl] - oVtxZ[collision]) / vdrift;
+
+        if (!(excludeShort && isShort)) {
+          // sum the collision multiplicity on A and C sides
+          result.oContribLongA[collision] += collMultPos[thisColl];
+          result.oContribLongC[collision] += collMultNeg[thisColl];
+          // compute the multiplicity weighted average time
+          result.oMeanTimeLongA[collision] += collMultPos[thisColl] * (dt + dtDrift);
+          result.oMeanTimeLongC[collision] += collMultNeg[thisColl] * (dt - dtDrift);
+          // fill the time map
+          oTimeMapLongA[dt + dtDrift] += collMultPos[thisColl];
+          oTimeMapLongC[dt - dtDrift] += collMultNeg[thisColl];
+        }
+
+        if (isShort) {
+          result.oContribShortA[collision] += collMultPos[thisColl];
+          result.oContribShortC[collision] += collMultNeg[thisColl];
+          result.oMeanTimeShortA[collision] += collMultPos[thisColl] * (dt + dtDrift);
+          result.oMeanTimeShortC[collision] += collMultNeg[thisColl] * (dt - dtDrift);
+          oTimeMapShortA[dt + dtDrift] += collMultPos[thisColl];
+          oTimeMapShortC[dt - dtDrift] += collMultNeg[thisColl];
+        }
+      }
+    } // end loop over BCs
+    // normalize to obtain the mean time
+    if (result.oContribLongA[collision] > 0) {
+      result.oMeanTimeLongA[collision] /= result.oContribLongA[collision];
+    }
+    if (result.oContribLongC[collision] > 0) {
+      result.oMeanTimeLongC[collision] /= result.oContribLongC[collision];
+    }
+    if (result.oContribShortA[collision] > 0) {
+      result.oMeanTimeShortA[collision] /= result.oContribShortA[collision];
+    }
+    if (result.oContribShortC[collision] > 0) {
+      result.oMeanTimeShortC[collision] /= result.oContribShortC[collision];
+    }
+    // iterate over the time maps to obtain the median time
+    result.oMedianTimeLongA[collision] = 0.0;
+    float sumMult = 0.0;
+    if (!oTimeMapLongA.empty()) {
+      for (const auto& [dt, mult] : oTimeMapLongA) {
+        sumMult += mult;
+        if (sumMult > result.oContribLongA[collision] / 2.0) {
+          result.oMedianTimeLongA[collision] = dt;
+          break;
+        }
+      }
+    }
+    result.oMedianTimeLongC[collision] = 0.0;
+    sumMult = 0.0;
+    if (!oTimeMapLongC.empty()) {
+      for (const auto& [dt, mult] : oTimeMapLongC) {
+        sumMult += mult;
+        if (sumMult > result.oContribLongC[collision] / 2.0) {
+          result.oMedianTimeLongC[collision] = dt;
+          break;
+        }
+      }
+    }
+    result.oMedianTimeShortA[collision] = 0.0;
+    sumMult = 0.0;
+    if (!oTimeMapShortA.empty()) {
+      for (const auto& [dt, mult] : oTimeMapShortA) {
+        sumMult += mult;
+        if (sumMult > result.oContribShortA[collision] / 2.0) {
+          result.oMedianTimeShortA[collision] = dt;
+          break;
+        }
+      }
+    }
+    result.oMedianTimeShortC[collision] = 0.0;
+    sumMult = 0.0;
+    if (!oTimeMapShortC.empty()) {
+      for (const auto& [dt, mult] : oTimeMapShortC) {
+        sumMult += mult;
+        if (sumMult > result.oContribShortC[collision] / 2.0) {
+          result.oMedianTimeShortC[collision] = dt;
+          break;
+        }
+      }
+    }
+  } // end loop over collisions
+}
+
+//__________________________________________________________________
+void VarManager::ComputeCollMergingTag(std::vector<int32_t> const& collisionIndices, std::function<void(int32_t)> const& fillTracks, CollisionMergingTag& result)
+{
+  // this function uses the standard track - collision association to compute several quantities which could be related to collision merging
+  // clear the maps for this time frame
+  result.bimodalityCoeffDCAz.clear();
+  result.bimodalityCoeffDCAzBinned.clear();
+  result.bimodalityCoeffDCAzBinnedTrimmed1.clear();
+  result.bimodalityCoeffDCAzBinnedTrimmed2.clear();
+  result.bimodalityCoeffDCAzBinnedTrimmed3.clear();
+  result.meanDCAz.clear();
+  result.meanDCAzBinnedTrimmed1.clear();
+  result.meanDCAzBinnedTrimmed2.clear();
+  result.meanDCAzBinnedTrimmed3.clear();
+  result.rmsDCAz.clear();
+  result.rmsDCAzBinnedTrimmed1.clear();
+  result.rmsDCAzBinnedTrimmed2.clear();
+  result.rmsDCAzBinnedTrimmed3.clear();
+  result.skewnessDCAz.clear();
+  result.kurtosisDCAz.clear();
+  result.fraction100umDCAz.clear();
+  result.fraction200umDCAz.clear();
+  result.fraction500umDCAz.clear();
+  result.fraction1mmDCAz.clear();
+  result.fraction2mmDCAz.clear();
+  result.fraction5mmDCAz.clear();
+  result.fraction10mmDCAz.clear();
+  result.nPeaksDCAz.clear();
+  result.nPeaksDCAzTrimmed1.clear();
+  result.nPeaksDCAzTrimmed2.clear();
+  result.nPeaksDCAzTrimmed3.clear();
+
+  for (const auto collision : collisionIndices) {
+    VarManager::ResetValues(VarManager::kDCAzBimodalityCoefficient, VarManager::kDCAzNPeaksTrimmed3 + 1);
+    fillTracks(collision);
+    // add the computed variables to the maps with the collision index as key
+    result.bimodalityCoeffDCAz[collision] = VarManager::fgValues[VarManager::kDCAzBimodalityCoefficient];
+    result.bimodalityCoeffDCAzBinned[collision] = VarManager::fgValues[VarManager::kDCAzBimodalityCoefficientBinned];
+    result.bimodalityCoeffDCAzBinnedTrimmed1[collision] = VarManager::fgValues[VarManager::kDCAzBimodalityCoefficientBinnedTrimmed1];
+    result.bimodalityCoeffDCAzBinnedTrimmed2[collision] = VarManager::fgValues[VarManager::kDCAzBimodalityCoefficientBinnedTrimmed2];
+    result.bimodalityCoeffDCAzBinnedTrimmed3[collision] = VarManager::fgValues[VarManager::kDCAzBimodalityCoefficientBinnedTrimmed3];
+    result.meanDCAz[collision] = VarManager::fgValues[VarManager::kDCAzMean];
+    result.meanDCAzBinnedTrimmed1[collision] = VarManager::fgValues[VarManager::kDCAzMeanBinnedTrimmed1];
+    result.meanDCAzBinnedTrimmed2[collision] = VarManager::fgValues[VarManager::kDCAzMeanBinnedTrimmed2];
+    result.meanDCAzBinnedTrimmed3[collision] = VarManager::fgValues[VarManager::kDCAzMeanBinnedTrimmed3];
+    result.rmsDCAz[collision] = VarManager::fgValues[VarManager::kDCAzRMS];
+    result.rmsDCAzBinnedTrimmed1[collision] = VarManager::fgValues[VarManager::kDCAzRMSBinnedTrimmed1];
+    result.rmsDCAzBinnedTrimmed2[collision] = VarManager::fgValues[VarManager::kDCAzRMSBinnedTrimmed2];
+    result.rmsDCAzBinnedTrimmed3[collision] = VarManager::fgValues[VarManager::kDCAzRMSBinnedTrimmed3];
+    result.skewnessDCAz[collision] = VarManager::fgValues[VarManager::kDCAzSkewness];
+    result.kurtosisDCAz[collision] = VarManager::fgValues[VarManager::kDCAzKurtosis];
+    result.fraction100umDCAz[collision] = VarManager::fgValues[VarManager::kDCAzFracAbove100um];
+    result.fraction200umDCAz[collision] = VarManager::fgValues[VarManager::kDCAzFracAbove200um];
+    result.fraction500umDCAz[collision] = VarManager::fgValues[VarManager::kDCAzFracAbove500um];
+    result.fraction1mmDCAz[collision] = VarManager::fgValues[VarManager::kDCAzFracAbove1mm];
+    result.fraction2mmDCAz[collision] = VarManager::fgValues[VarManager::kDCAzFracAbove2mm];
+    result.fraction5mmDCAz[collision] = VarManager::fgValues[VarManager::kDCAzFracAbove5mm];
+    result.fraction10mmDCAz[collision] = VarManager::fgValues[VarManager::kDCAzFracAbove10mm];
+    result.nPeaksDCAz[collision] = static_cast<int>(VarManager::fgValues[VarManager::kDCAzNPeaks]);
+    result.nPeaksDCAzTrimmed1[collision] = static_cast<int>(VarManager::fgValues[VarManager::kDCAzNPeaksTrimmed1]);
+    result.nPeaksDCAzTrimmed2[collision] = static_cast<int>(VarManager::fgValues[VarManager::kDCAzNPeaksTrimmed2]);
+    result.nPeaksDCAzTrimmed3[collision] = static_cast<int>(VarManager::fgValues[VarManager::kDCAzNPeaksTrimmed3]);
   }
 }
 
@@ -468,6 +750,26 @@ void VarManager::FillEfficiency(float* values)
     // get the efficiency value from the histogram
     values[kPairEfficiency] = efficiencyHist->GetBinContent(binPt, binCent, binCosThetaStarRandom);
     values[kPairWeight] = 1.0 / (values[kPairEfficiency] > 0 ? values[kPairEfficiency] : 1.0); // set the weight as the inverse of the efficiency, but avoid division by zero
+  } else if (fgEfficiencyType == kLegEtaCentFT0C) {
+    if (!fgEfficiencyHist) {
+      LOG(fatal) << "efficiency histogram not set";
+      return;
+    }
+    TH2F* efficiencyHist = dynamic_cast<TH2F*>(fgEfficiencyHist);
+    // Get the bin indices for the efficiency histogram
+    int binLegEta1 = efficiencyHist->GetXaxis()->FindBin(values[kEta1]);
+    binLegEta1 = (binLegEta1 == 0 ? 1 : binLegEta1);
+    binLegEta1 = (binLegEta1 > efficiencyHist->GetXaxis()->GetNbins() ? efficiencyHist->GetXaxis()->GetNbins() : binLegEta1);
+    int binLegEta2 = efficiencyHist->GetXaxis()->FindBin(values[kEta2]);
+    binLegEta2 = (binLegEta2 == 0 ? 1 : binLegEta2);
+    binLegEta2 = (binLegEta2 > efficiencyHist->GetXaxis()->GetNbins() ? efficiencyHist->GetXaxis()->GetNbins() : binLegEta2);
+    int binCent = efficiencyHist->GetYaxis()->FindBin(values[kCentFT0C]);
+    binCent = (binCent == 0 ? 1 : binCent);
+    binCent = (binCent > efficiencyHist->GetYaxis()->GetNbins() ? efficiencyHist->GetYaxis()->GetNbins() : binCent);
+
+    // get the efficiency value from the histogram
+    values[kPairEfficiency] = efficiencyHist->GetBinContent(binLegEta1, binCent) * efficiencyHist->GetBinContent(binLegEta2, binCent);
+    values[kPairWeight] = 1.0 / (values[kPairEfficiency] > 0 ? values[kPairEfficiency] : 1.0); // set the weight as the inverse of the efficiency, but avoid division by zero
   } else {
     LOG(warning) << "FillEfficiency: unknown efficiency type " << fgEfficiencyType << ", using default efficiency = 1";
     values[kPairEfficiency] = 1;
@@ -763,6 +1065,8 @@ void VarManager::SetDefaultVarNames()
   fgVariableUnits[kCollisionRandom] = "";
   fgVariableNames[kIsPhysicsSelection] = "Physics selection";
   fgVariableUnits[kIsPhysicsSelection] = "";
+  fgVariableNames[kIsRCTSelected] = "RCT selected";
+  fgVariableUnits[kIsRCTSelected] = "";
   fgVariableNames[kVtxX] = "Vtx X ";
   fgVariableUnits[kVtxX] = "cm";
   fgVariableNames[kVtxY] = "Vtx Y ";
@@ -779,6 +1083,8 @@ void VarManager::SetDefaultVarNames()
   fgVariableUnits[kVtxNcontribReal] = "";
   fgVariableNames[kMultNtrkGlobal] = "Global tracks";
   fgVariableUnits[kMultNtrkGlobal] = "";
+  fgVariableNames[kMultCorrelationSigma] = "(N_{trk} - #mu(N_{PV}))/#sigma(N_{PV})";
+  fgVariableUnits[kMultCorrelationSigma] = "";
   fgVariableNames[kVtxCovXX] = "Vtx covXX";
   fgVariableUnits[kVtxCovXX] = "cm";
   fgVariableNames[kVtxCovXY] = "Vtx covXY";
@@ -832,6 +1138,11 @@ void VarManager::SetDefaultVarNames()
   fgVariableNames[kMCVtxX] = "MC Vtx X";
   fgVariableNames[kMCVtxY] = "MC Vtx Y";
   fgVariableNames[kMCVtxZ] = "MC Vtx Z";
+  fgVariableNames[kVtxDeltaX] = "MC Vtx X - Reco Vtx X";
+  fgVariableNames[kVtxDeltaY] = "MC Vtx Y - Reco Vtx Y";
+  fgVariableNames[kVtxDeltaZ] = "MC Vtx Z - Reco Vtx Z";
+  fgVariableNames[kVtxDeltaXYZ] = "MC Vtx XYZ - Reco Vtx XYZ";
+  fgVariableNames[kVtxMatchChi2] = "Vtx match chi2";
   fgVariableNames[kMCEventTime] = "MC event time";
   fgVariableNames[kMCEventWeight] = "MC event weight";
   fgVariableNames[kMCEventImpParam] = "MC impact parameter";
@@ -846,6 +1157,11 @@ void VarManager::SetDefaultVarNames()
   fgVariableUnits[kMCVtxX] = "cm";
   fgVariableUnits[kMCVtxY] = "cm";
   fgVariableUnits[kMCVtxZ] = "cm";
+  fgVariableUnits[kVtxDeltaX] = "cm";
+  fgVariableUnits[kVtxDeltaY] = "cm";
+  fgVariableUnits[kVtxDeltaZ] = "cm";
+  fgVariableUnits[kVtxDeltaXYZ] = "cm";
+  fgVariableUnits[kVtxMatchChi2] = "";
   fgVariableUnits[kMCEventTime] = ""; // TODO: add proper unit
   fgVariableUnits[kMCEventWeight] = "";
   fgVariableUnits[kMCEventImpParam] = "b";
@@ -955,6 +1271,18 @@ void VarManager::SetDefaultVarNames()
   fgVariableUnits[kNTPCmedianTimeShortA] = "#mu s";
   fgVariableNames[kNTPCmedianTimeShortC] = "# TPC-C pileup median time, short time range";
   fgVariableUnits[kNTPCmedianTimeShortC] = "#mu s";
+  fgVariableNames[kTagHasCollisionInITSROF] = "Has collision in ITS-ROF";
+  fgVariableNames[kTagHasCollisionInPreviousITSROF] = "Has collision in previous ITS-ROF";
+  fgVariableNames[kTagHasCollisionInNextITSROF] = "Has collision in next ITS-ROF";
+  fgVariableNames[kTagHasHadronicCollisionInITSROF] = "Has hadronic collision in ITS-ROF";
+  fgVariableNames[kTagHasHadronicCollisionInPreviousITSROF] = "Has hadronic collision in previous ITS-ROF";
+  fgVariableNames[kTagHasHadronicCollisionInNextITSROF] = "Has hadronic collision in next ITS-ROF";
+  fgVariableUnits[kTagHasCollisionInITSROF] = "";
+  fgVariableUnits[kTagHasCollisionInPreviousITSROF] = "";
+  fgVariableUnits[kTagHasCollisionInNextITSROF] = "";
+  fgVariableUnits[kTagHasHadronicCollisionInITSROF] = "";
+  fgVariableUnits[kTagHasHadronicCollisionInPreviousITSROF] = "";
+  fgVariableUnits[kTagHasHadronicCollisionInNextITSROF] = "";
   fgVariableNames[kDCAzBimodalityCoefficient] = "Unbinned Bimodality Coeff of DCAz distribution";
   fgVariableUnits[kDCAzBimodalityCoefficient] = "";
   fgVariableNames[kDCAzBimodalityCoefficientBinned] = "Binned Bimodality Coeff of DCAz distribution";
@@ -1842,10 +2170,16 @@ void VarManager::SetDefaultVarNames()
   fgVariableUnits[kAbsCosThetaStarFT0C] = "";
   fgVariableNames[kCos2ThetaStarFT0C] = "cos^{2}#it{#theta}^{*}_{FT0C}";
   fgVariableUnits[kCos2ThetaStarFT0C] = "";
+  fgVariableNames[kDeltaPhiPairFT0C] = "#Delta#phi_{pair, FT0C}";
+  fgVariableUnits[kDeltaPhiPairFT0C] = "rad.";
   fgVariableNames[kCosThetaStarRandom] = "cos#it{#theta}^{*}_{Random}";
   fgVariableUnits[kCosThetaStarRandom] = "";
+  fgVariableNames[kAbsCosThetaStarRandom] = "|cos#it{#theta}^{*}_{Random}|";
+  fgVariableUnits[kAbsCosThetaStarRandom] = "";
   fgVariableNames[kCos2ThetaStarRandom] = "cos^{2}#it{#theta}^{*}_{Random}";
   fgVariableUnits[kCos2ThetaStarRandom] = "";
+  fgVariableNames[kDeltaPhiPairRandom] = "#Delta#phi_{pair, Random}";
+  fgVariableUnits[kDeltaPhiPairRandom] = "rad.";
   fgVariableNames[kMCCosThetaStar] = "cos#it{#theta}^{*}_{MC}";
   fgVariableUnits[kMCCosThetaStar] = "";
   fgVariableNames[kPairWeight] = "weight";
@@ -1934,6 +2268,28 @@ void VarManager::SetDefaultVarNames()
   fgVariableUnits[kDeltaR1] = "";
   fgVariableNames[kDeltaR2] = "angular distance prong 2";
   fgVariableUnits[kDeltaR2] = "";
+  fgVariableNames[kDeltaR] = "angular distance";
+  fgVariableUnits[kDeltaR] = "";
+  fgVariableNames[kDeltaRLeptonTrackMin] = "min #DeltaR lepton-track";
+  fgVariableUnits[kDeltaRLeptonTrackMin] = "";
+  fgVariableNames[kDeltaRLeptonTrackMax] = "max #DeltaR lepton-track";
+  fgVariableUnits[kDeltaRLeptonTrackMax] = "";
+  fgVariableNames[kDeltaPhiDileptonDitrack] = "#Delta#varphi_{dilepton-ditrack}";
+  fgVariableUnits[kDeltaPhiDileptonDitrack] = "rad.";
+  fgVariableNames[kPtBalanceDileptonDitrack] = "p_{T} balance dilepton-ditrack";
+  fgVariableUnits[kPtBalanceDileptonDitrack] = "";
+  fgVariableNames[kCosThetaDileptonQuadHelicity] = "cos#it{#theta}_{HE}^{dilepton}";
+  fgVariableUnits[kCosThetaDileptonQuadHelicity] = "";
+  fgVariableNames[kCosThetaTrackDitrackHelicity] = "cos#it{#theta}_{HE}^{track}";
+  fgVariableUnits[kCosThetaTrackDitrackHelicity] = "";
+  fgVariableNames[kPhiDecayPlanes] = "angle between decay planes";
+  fgVariableUnits[kPhiDecayPlanes] = "rad.";
+  fgVariableNames[kCosOpenDileptonTrackMax] = "max cos#it{#theta}_{dilepton-track}";
+  fgVariableUnits[kCosOpenDileptonTrackMax] = "";
+  fgVariableNames[kCosOpenDileptonTrackMin] = "min cos#it{#theta}_{dilepton-track}";
+  fgVariableUnits[kCosOpenDileptonTrackMin] = "";
+  fgVariableNames[kCosOpenTracksQuadRest] = "cos#it{#theta}_{track-track}";
+  fgVariableUnits[kCosOpenTracksQuadRest] = "";
   fgVariableNames[kV22m] = "v_{2}(2)_{#mu^{-}}";
   fgVariableUnits[kV22m] = "";
   fgVariableNames[kV24m] = "v_{2}(4)_{#mu^{-}}";
@@ -2203,6 +2559,7 @@ void VarManager::SetDefaultVarNames()
   fgVarNamesMap["kBCOrbit"] = kBCOrbit;
   fgVarNamesMap["kCollisionRandom"] = kCollisionRandom;
   fgVarNamesMap["kIsPhysicsSelection"] = kIsPhysicsSelection;
+  fgVarNamesMap["kIsRCTSelected"] = kIsRCTSelected;
   fgVarNamesMap["kIsTVXTriggered"] = kIsTVXTriggered;
   fgVarNamesMap["kIsNoTFBorder"] = kIsNoTFBorder;
   fgVarNamesMap["kIsNoITSROFBorder"] = kIsNoITSROFBorder;
@@ -2233,6 +2590,7 @@ void VarManager::SetDefaultVarNames()
   fgVarNamesMap["kVtxNcontrib"] = kVtxNcontrib;
   fgVarNamesMap["kVtxNcontribReal"] = kVtxNcontribReal;
   fgVarNamesMap["kMultNtrkGlobal"] = kMultNtrkGlobal;
+  fgVarNamesMap["kMultCorrelationSigma"] = kMultCorrelationSigma;
   fgVarNamesMap["kVtxCovXX"] = kVtxCovXX;
   fgVarNamesMap["kVtxCovXY"] = kVtxCovXY;
   fgVarNamesMap["kVtxCovXZ"] = kVtxCovXZ;
@@ -2288,6 +2646,12 @@ void VarManager::SetDefaultVarNames()
   fgVarNamesMap["kNTPCmeanTimeShortC"] = kNTPCmeanTimeShortC;
   fgVarNamesMap["kNTPCmedianTimeShortA"] = kNTPCmedianTimeShortA;
   fgVarNamesMap["kNTPCmedianTimeShortC"] = kNTPCmedianTimeShortC;
+  fgVarNamesMap["kTagHasCollisionInITSROF"] = kTagHasCollisionInITSROF;
+  fgVarNamesMap["kTagHasCollisionInPreviousITSROF"] = kTagHasCollisionInPreviousITSROF;
+  fgVarNamesMap["kTagHasCollisionInNextITSROF"] = kTagHasCollisionInNextITSROF;
+  fgVarNamesMap["kTagHasHadronicCollisionInITSROF"] = kTagHasHadronicCollisionInITSROF;
+  fgVarNamesMap["kTagHasHadronicCollisionInPreviousITSROF"] = kTagHasHadronicCollisionInPreviousITSROF;
+  fgVarNamesMap["kTagHasHadronicCollisionInNextITSROF"] = kTagHasHadronicCollisionInNextITSROF;
   fgVarNamesMap["kDCAzBimodalityCoefficient"] = kDCAzBimodalityCoefficient;
   fgVarNamesMap["kDCAzBimodalityCoefficientBinned"] = kDCAzBimodalityCoefficientBinned;
   fgVarNamesMap["kDCAzBimodalityCoefficientBinnedTrimmed1"] = kDCAzBimodalityCoefficientBinnedTrimmed1;
@@ -2319,6 +2683,11 @@ void VarManager::SetDefaultVarNames()
   fgVarNamesMap["kMCVtxX"] = kMCVtxX;
   fgVarNamesMap["kMCVtxY"] = kMCVtxY;
   fgVarNamesMap["kMCVtxZ"] = kMCVtxZ;
+  fgVarNamesMap["kVtxDeltaX"] = kVtxDeltaX;
+  fgVarNamesMap["kVtxDeltaY"] = kVtxDeltaY;
+  fgVarNamesMap["kVtxDeltaZ"] = kVtxDeltaZ;
+  fgVarNamesMap["kVtxDeltaXYZ"] = kVtxDeltaXYZ;
+  fgVarNamesMap["kVtxMatchChi2"] = kVtxMatchChi2;
   fgVarNamesMap["kMCEventTime"] = kMCEventTime;
   fgVarNamesMap["kMCEventWeight"] = kMCEventWeight;
   fgVarNamesMap["kMCEventImpParam"] = kMCEventImpParam;
@@ -2800,8 +3169,11 @@ void VarManager::SetDefaultVarNames()
   fgVarNamesMap["kCosThetaStarFT0C"] = kCosThetaStarFT0C;
   fgVarNamesMap["kAbsCosThetaStarFT0C"] = kAbsCosThetaStarFT0C;
   fgVarNamesMap["kCos2ThetaStarFT0C"] = kCos2ThetaStarFT0C;
+  fgVarNamesMap["kDeltaPhiPairFT0C"] = kDeltaPhiPairFT0C;
   fgVarNamesMap["kCosThetaStarRandom"] = kCosThetaStarRandom;
+  fgVarNamesMap["kAbsCosThetaStarRandom"] = kAbsCosThetaStarRandom;
   fgVarNamesMap["kCos2ThetaStarRandom"] = kCos2ThetaStarRandom;
+  fgVarNamesMap["kDeltaPhiPairRandom"] = kDeltaPhiPairRandom;
   fgVarNamesMap["kMCCosThetaStar"] = kMCCosThetaStar;
   fgVarNamesMap["kPairWeight"] = kPairWeight;
   fgVarNamesMap["kCosPhiVP"] = kCosPhiVP;
@@ -3009,6 +3381,17 @@ void VarManager::SetDefaultVarNames()
   fgVarNamesMap["kQ"] = kQ;
   fgVarNamesMap["kDeltaR1"] = kDeltaR1;
   fgVarNamesMap["kDeltaR2"] = kDeltaR2;
+  fgVarNamesMap["kDeltaR"] = kDeltaR;
+  fgVarNamesMap["kDeltaRLeptonTrackMin"] = kDeltaRLeptonTrackMin;
+  fgVarNamesMap["kDeltaRLeptonTrackMax"] = kDeltaRLeptonTrackMax;
+  fgVarNamesMap["kDeltaPhiDileptonDitrack"] = kDeltaPhiDileptonDitrack;
+  fgVarNamesMap["kPtBalanceDileptonDitrack"] = kPtBalanceDileptonDitrack;
+  fgVarNamesMap["kCosThetaDileptonQuadHelicity"] = kCosThetaDileptonQuadHelicity;
+  fgVarNamesMap["kCosThetaTrackDitrackHelicity"] = kCosThetaTrackDitrackHelicity;
+  fgVarNamesMap["kPhiDecayPlanes"] = kPhiDecayPlanes;
+  fgVarNamesMap["kCosOpenDileptonTrackMax"] = kCosOpenDileptonTrackMax;
+  fgVarNamesMap["kCosOpenDileptonTrackMin"] = kCosOpenDileptonTrackMin;
+  fgVarNamesMap["kCosOpenTracksQuadRest"] = kCosOpenTracksQuadRest;
   fgVarNamesMap["kMassCharmHadron"] = kMassCharmHadron;
   fgVarNamesMap["kPtCharmHadron"] = kPtCharmHadron;
   fgVarNamesMap["kRapCharmHadron"] = kRapCharmHadron;

@@ -87,7 +87,7 @@ struct UpcCandProducerGlobalMuon {
 
   Configurable<int> fSignalGenID{"fSignalGenID", 1, "Signal generator ID"};
 
-  UPCCutparHolder fUpcCuts = UPCCutparHolder();
+  UPCCutparHolder fUpcCuts;
   MutableConfigurable<UPCCutparHolder> fUpcCutsConf{"fUpcCutsConf", {}, "UPC event cuts"};
   Configurable<uint64_t> fBcWindowFITAmps{"fBcWindowFITAmps", 20, "BC range for T0A/V0A amplitudes array [-range, +(range-1)]"};
   Configurable<int> fBcWindowMCH{"fBcWindowMCH", 20, "Time window for MCH-MID to MCH-only matching for Muon candidates"};
@@ -108,6 +108,7 @@ struct UpcCandProducerGlobalMuon {
   Configurable<bool> fKeepBestMuonMatch{"fKeepBestMuonMatch", true, "Keep only the best MCH-MFT match per MCH track (lowest chi2)"};
 
   // Same detector masks as UPCCandidateProducer; RCT is used only for selection.
+  Configurable<bool> useRCTflag{"useRCTflag", true, "Use the RCT flags (validity check and track selection); false = no RCT at all, whatever rctLabel is"};
   Configurable<std::string> rctLabel{"rctLabel", "muon", "RCT selection label; muon = FV0 + MCH + MID, muon_glo adds MFT, none disables selection"};
   Configurable<bool> checkZDC{"checkZDC", true, "Consider ZDC quality"};
   Configurable<bool> useLAasBad{"useLAasBad", true, "Consider limited acceptance as bad"};
@@ -119,7 +120,7 @@ struct UpcCandProducerGlobalMuon {
   HistogramRegistry histRegistry{"HistRegistry", {}, OutputObjHandlingPolicy::AnalysisObject};
 
   int fRun{0};
-  Service<o2::ccdb::BasicCCDBManager> fCCDB;
+  Service<o2::ccdb::BasicCCDBManager> fCCDB{};
   o2::ccdb::CcdbApi fCCDBApi;
   o2::globaltracking::MatchGlobalFwd fMatching;
 
@@ -311,7 +312,8 @@ struct UpcCandProducerGlobalMuon {
         continue;
       }
       const auto& mcEvent = mcCollisions.iteratorAt(i);
-      const auto& bc = mcEvent.bc();
+      // the BCs bound to the process function are joined with BcSels, plain bc() would dereference into aod::BCs
+      const auto& bc = mcEvent.bc_as<BCsWithBcSels>();
       udMCCollisions(bc.globalBC(), mcEvent.generatorsID(), mcEvent.posX(), mcEvent.posY(), mcEvent.posZ(),
                      mcEvent.t(), mcEvent.weight(), mcEvent.impactParameter());
     }
@@ -484,8 +486,8 @@ struct UpcCandProducerGlobalMuon {
                      const o2::aod::McFwdTrackLabels* mcFwdTrackLabels)
   {
     const auto& track = fwdTracks.iteratorAt(trackId);
-    float px, py, pz;
-    int sign;
+    float px = NAN, py = NAN, pz = NAN;
+    int sign = 0;
 
     // Fill track type histogram
     histRegistry.fill(HIST("hTrackTypes"), track.trackType());
@@ -645,7 +647,7 @@ struct UpcCandProducerGlobalMuon {
       return;
     }
 
-    if (rctLabel.value != "none") {
+    if (useRCTflag && rctLabel.value != "none") {
       for (const auto& bc : bcs) {
         if (!myRCTChecker.isTableValid(bc)) {
           LOGP(fatal, "Missing RCT CCDB object for run {} at input global BC {}; stopping processing", bc.runNumber(), bc.globalBC());
@@ -777,7 +779,7 @@ struct UpcCandProducerGlobalMuon {
 
       // For data and MC, check the input BC before the track-time shift,
       // including the first listed BC for ambiguous tracks.
-      if (rctLabel.value != "none") {
+      if (useRCTflag && rctLabel.value != "none") {
         const auto bcRCT = bcs.iteratorAt(indexBC);
         histRegistry.fill(HIST("RCTSelCounter"), 1.);
         if (!myRCTChecker(bcRCT)) {

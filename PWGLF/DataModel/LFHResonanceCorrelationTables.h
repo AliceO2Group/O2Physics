@@ -22,6 +22,8 @@
 #include <Framework/ASoA.h>
 #include <Framework/AnalysisDataModel.h>
 
+#include <cstdint>
+
 // Simple checker
 #define bitcheck(var, nbit) ((var) & (1 << (nbit)))
 
@@ -119,6 +121,12 @@ DECLARE_SOA_TABLE(
 /// same convention as AssocPhis): PosTrackDaughter/NegTrackDaughter identify
 /// the positively/negatively charged daughter, irrespective of which one is
 /// the kaon and which one is the pion for that candidate.
+///
+/// KstarType records which charge combination built the entry (see the enum
+/// below). Unlike-sign entries (types 0/1) are the physical K*0 / anti-K*0
+/// candidates; like-sign entries (types 2/3) are only written when the filter
+/// is run with configKstarLikeSign.doLikeSignKstar=true and serve as a
+/// data-driven combinatorial-background estimate.
 namespace assocKstars
 {
 
@@ -138,6 +146,19 @@ DECLARE_SOA_COLUMN(Rapidity, rapidity, float); // K*0 candidate's own rapidity (
 DECLARE_SOA_INDEX_COLUMN_FULL(PosTrackDaughter, posTrackDaughter, int, Tracks, "_KstarPosDaughter");
 DECLARE_SOA_INDEX_COLUMN_FULL(NegTrackDaughter, negTrackDaughter, int, Tracks, "_KstarNegDaughter");
 
+// Candidate type (see KstarTypeEnum). For the like-sign types there is no
+// positive/negative daughter: PosTrackDaughter then holds the KAON leg and
+// NegTrackDaughter the PION leg (both are only ever used as track indices,
+// e.g. for the trigger-daughter autocorrelation rejection).
+DECLARE_SOA_COLUMN(KstarType, kstarType, uint8_t);
+
+enum KstarTypeEnum : uint8_t {
+  KstarTypeKstar0 = 0,      // K*0      -> K+ pi-  (unlike-sign)
+  KstarTypeKstar0Bar = 1,   // anti-K*0 -> K- pi+  (unlike-sign)
+  KstarTypeLikeSignPos = 2, // K+ pi+ (like-sign, background estimate)
+  KstarTypeLikeSignNeg = 3  // K- pi- (like-sign, background estimate)
+};
+
 } // namespace assocKstars
 
 DECLARE_SOA_TABLE(
@@ -154,6 +175,7 @@ DECLARE_SOA_TABLE(
   assocKstars::Mass,
   assocKstars::Rapidity,
   assocKstars::PosTrackDaughterId,
-  assocKstars::NegTrackDaughterId);
+  assocKstars::NegTrackDaughterId,
+  assocKstars::KstarType);
 } // namespace o2::aod
 #endif // PWGLF_DATAMODEL_LFHRESONANCECORRELATIONTABLES_H_

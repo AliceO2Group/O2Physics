@@ -40,7 +40,6 @@
 #include <fastjet/JetDefinition.hh>
 #include <fastjet/PseudoJet.hh>
 
-#include <cmath>
 #include <cstdlib>
 #include <string>
 #include <type_traits>
@@ -133,7 +132,7 @@ struct JetHadronRecoil {
   int trackSelection = -1;
   std::vector<int> triggerMaskBits;
 
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
 
   void init(InitContext const&)
   {
@@ -252,7 +251,7 @@ struct JetHadronRecoil {
   template <typename T, typename U>
   void fillHistograms(T const& jets, U const& tracks, float weight = 1.0, float rho = 0.0, float pTHat = 999.0)
   {
-    bool isSigCol;
+    bool isSigCol = false;
     std::vector<double> phiTTAr;
     std::vector<double> ptTTAr;
     double phiTT = 0;
@@ -400,7 +399,7 @@ struct JetHadronRecoil {
   template <typename T, typename U>
   void fillHistogramsMCD(T const& jets, U const& tracks, float weight = 1.0, float rho = 0.0, float pTHat = 999.0)
   {
-    bool isSigCol;
+    bool isSigCol = false;
     std::vector<double> phiTTAr;
     std::vector<double> ptTTAr;
     double phiTT = 0;
@@ -547,7 +546,7 @@ struct JetHadronRecoil {
   template <typename T, typename U>
   void fillMCPHistograms(T const& jets, U const& particles, float weight = 1.0, float pTHat = 999.0)
   {
-    bool isSigCol;
+    bool isSigCol = false;
     std::vector<double> phiTTAr;
     std::vector<double> ptTTAr;
     double phiTT = 0;

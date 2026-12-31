@@ -89,9 +89,9 @@ struct RadialFlowDecorr {
   static constexpr int MaxBoot = 60;
   static constexpr int MaxRegistryObjects = 512;
   static constexpr int NBootRegistries = 4;
-  static constexpr int NHarmBoot = 7;                            // bootstrap replicas: momentum-weighted c_n for n = 1 ... NHarmBoot
-  static constexpr uint32_t BootDnMask = (1u << NHarmBoot) - 1u; // bootstrap replicas: pair-density harmonics d_1 ... d_KNHarmBoot (bit n - 1)
-  static constexpr int NDnBoot = NHarmBoot;                      // number of bits in BootDnMask
+  static constexpr int NHarmBoot = 7;                                                   // bootstrap replicas: momentum-weighted c_n for n = 1 ... NHarmBoot
+  static constexpr uint32_t BootDnMask = (1u << static_cast<uint32_t>(NHarmBoot)) - 1u; // bootstrap replicas: pair-density harmonics d_1 ... d_KNHarmBoot (bit n - 1)
+  static constexpr int NDnBoot = NHarmBoot;                                             // number of bits in BootDnMask
   // azimuthal-region pair maps (cfgPairRegions): near (|dphi| < pi/3), transverse (pi/3 <= |dphi| < 2pi/3), away
   static constexpr int NPhiRegMax = 72; // azimuthal bins of the region sums (cfgPairRegions: a multiple of 6, at most this)
   static constexpr int NPhiRegMult = 6; // so that pi/3 and 2pi/3 are whole bin distances
@@ -348,11 +348,12 @@ struct RadialFlowDecorr {
   static constexpr uint32_t AllSystMask = (1u << NSyst) - 1; // 28 bits: fits the int cfgSystMask
   static constexpr int NSystPerRegistry = 6;                 // variations 1..27 over 5 registries (1-6, 7-12, 13-18, 19-24, 25-27)
   // Global-track flags kept by the track filter: all but those of the global-track cuts applied per variation
-  static constexpr o2::aod::track::TrackSelectionFlags::flagtype TrkFlagsFixed =
-    o2::aod::track::TrackSelectionFlags::kGlobalTrack &
-    ~(o2::aod::track::TrackSelectionFlags::kTPCCrossedRows | o2::aod::track::TrackSelectionFlags::kTPCCrossedRowsOverNCls |
-      o2::aod::track::TrackSelectionFlags::kTPCChi2NDF | o2::aod::track::TrackSelectionFlags::kITSChi2NDF |
-      o2::aod::track::TrackSelectionFlags::kDCAxy | o2::aod::track::TrackSelectionFlags::kDCAz);
+  // flagtype (uint16_t) is promoted to int in bitwise expressions: the bits are combined as uint32_t
+  static constexpr o2::aod::track::TrackSelectionFlags::flagtype TrkFlagsFixed = static_cast<o2::aod::track::TrackSelectionFlags::flagtype>(
+    static_cast<uint32_t>(o2::aod::track::TrackSelectionFlags::kGlobalTrack) &
+    ~(static_cast<uint32_t>(o2::aod::track::TrackSelectionFlags::kTPCCrossedRows) | static_cast<uint32_t>(o2::aod::track::TrackSelectionFlags::kTPCCrossedRowsOverNCls) |
+      static_cast<uint32_t>(o2::aod::track::TrackSelectionFlags::kTPCChi2NDF) | static_cast<uint32_t>(o2::aod::track::TrackSelectionFlags::kITSChi2NDF) |
+      static_cast<uint32_t>(o2::aod::track::TrackSelectionFlags::kDCAxy) | static_cast<uint32_t>(o2::aod::track::TrackSelectionFlags::kDCAz)));
   // Global-track values of the varied cuts (Common/Core/TrackSelectionDefaults.cxx, Run 3, dcaSetup = 0)
   static constexpr int GlobalCrossedRows = 70;
   static constexpr float GlobalCrossedRowsFindable = 0.8f;
@@ -525,6 +526,8 @@ struct RadialFlowDecorr {
   Configurable<int> cfgBootstrapSeed{"cfgBootstrapSeed", 0, "TRandom3 seed for bootstrap (0 = machine-random per job)"};
 
   Configurable<bool> cfgFlat{"cfgFlat", false, "Whether to use flattening weights"};
+  Configurable<bool> cfgFlatPerRun{"cfgFlatPerRun", false, "Mean/fluctuation passes: flattening weights of each run, from <Job1_DataFlatMaps|Job1_MCFlatMaps>_run<run number><variation suffix> (MC: the anchor run). The run-integrated map is still read at init (variation check, n-sigma pile-up bands) and is used, with a warning, for a run without a usable map of its own"};
+  Configurable<float> cfgFlatWeightMax{"cfgFlatWeightMax", 10.f, "Largest flattening weight: weights above it are set to it (nearly empty phi bins of a filled row); <= 0: no limit"};
   Configurable<bool> cfgEff{"cfgEff", false, "Whether to use Efficiency weights"};
   // observables: azimuthal filters, pair-weighted region maps and the pT ranges of the fluctuation pass
   struct : ConfigurableGroup {
@@ -690,6 +693,13 @@ struct RadialFlowDecorr {
     std::array<TProfile3D*, NLevels> pqmean{}; // recentering offsets <q_n>, <o_n> vs N_ch on both axes (nullptr: no recentering)
   };
   std::array<SystInputs, NSyst> inputs{};
+  // cfgFlatPerRun: path (without the run and variation suffixes) and directory of the flattening maps of the mean or
+  // fluctuation pass, the variations whose own map was loaded at init, and the run of the maps in inputs[].hFlat
+  // (-1: the run-integrated maps of init); flatInteg keeps the run-integrated maps for runs without their own
+  std::string flatPath, flatDir;
+  uint32_t flatSources = 0;
+  int flatRun = -1;
+  std::array<std::shared_ptr<const FlatWeights>, NSyst> flatInteg{};
 
   // mean +- n sigma of N_ch per bin of x (centrality or N_PV), from the flattening pass
   struct NSigmaBand {
@@ -2166,7 +2176,7 @@ struct RadialFlowDecorr {
                 nPW = NHarmPWVar;
               }
             }
-            hv[ipt] = declareFluc(reg(v), systPrefix(v) + (isMC ? mcDir[l] : std::string{}), "", ax, ax == XNch ? nchAxisObs : centAxis1Per, allHarm ? NHarm : 1, allHarm ? (1u << NHarm) - 1 : 0u, ipt, hv.data(), pairReg, nPW);
+            hv[ipt] = declareFluc(reg(v), systPrefix(v) + (isMC ? mcDir[l] : std::string{}), "", ax, ax == XNch ? nchAxisObs : centAxis1Per, allHarm ? NHarm : 1, allHarm ? (1u << static_cast<uint32_t>(NHarm)) - 1u : 0u, ipt, hv.data(), pairReg, nPW);
             dropBinSumw2(hv[ipt]);
             dropBinSumw2PW(hv[ipt]);
           }
@@ -2262,7 +2272,8 @@ struct RadialFlowDecorr {
   // weight-type axis of hFlatMaps (phi is the last map axis). <N_phi> is the average over the filled phi bins of the
   // row only, so that sum_phi N_phi w_phi equals sum_phi N_phi in every row (averaging over all bins, empty ones
   // included, under-weighted sparse rows: high pT, peripheral). Empty bins (no tracks) and empty rows keep 1; no
-  // minimum count, sparse rows keep their weights.
+  // minimum count, sparse rows keep their weights. Weights above cfgFlatWeightMax (> 0) are set to it: a nearly empty
+  // bin of a filled row (a dead region of one run) would otherwise give a few tracks weights of 10^2 - 10^4.
   std::shared_ptr<FlatWeights> buildWeightMapFromRaw(const THnSparse* hRaw, int type, const char* mapName)
   {
     auto map = std::make_shared<FlatWeights>();
@@ -2298,6 +2309,8 @@ struct RadialFlowDecorr {
       LOGF(fatal, "Flattening map '%s' has no entries of weight type %d: the flattening pass ran with another cfgEff (rerun it with cfgEff = %d)", mapName, type, static_cast<int>(type == FlatWtd));
     }
     const int nPhi = map->axes[NFlatAxes - 1].GetNbins();
+    const float wMax = cfgFlatWeightMax;
+    int nCapped = 0;
     for (std::size_t row = 0; row < nCells; row += nPhi) {
       double sum = 0.;
       int nFilledPhi = 0;
@@ -2311,9 +2324,13 @@ struct RadialFlowDecorr {
       for (int ip = 0; ip < nPhi; ++ip) {
         float& x = map->w[row + ip];
         x = (avg > 0. && x > 0.f) ? static_cast<float>(avg / x) : 1.f;
+        if (wMax > 0.f && x > wMax) {
+          x = wMax;
+          ++nCapped;
+        }
       }
     }
-    LOGF(info, "Flattening weight map '%s' built (%zu cells).", mapName, nCells);
+    LOGF(info, "Flattening weight map '%s' built (%zu cells, %d set to cfgFlatWeightMax = %g).", mapName, nCells, nCapped, wMax);
     return map;
   }
 
@@ -2401,7 +2418,7 @@ struct RadialFlowDecorr {
     return true;
   }
 
-  std::shared_ptr<FlatWeights> loadFlatMap(int s, const std::string& path, const std::string& dir, int64_t now)
+  std::shared_ptr<FlatWeights> loadFlatMap(int s, const std::string& path, const std::string& dir, int64_t now, bool keepList)
   {
     auto* lst = ccdb->getForTimeStamp<TList>(path, now);
     if (!lst) {
@@ -2435,11 +2452,49 @@ struct RadialFlowDecorr {
            vzFlatAxis.getNbins(), pTAxis.getNbins(), etaFlatAxis.getNbins(), phiAxis.getNbins());
       return nullptr;
     }
+    if (!(hRaw->GetEntries() > 0.)) {
+      LOGF(warning, "Flattening map '%s' in %s is empty", hName.c_str(), path.c_str());
+      if (!keepList) {
+        releaseCcdbList(lst, path);
+      }
+      return nullptr;
+    }
     auto weights = buildWeightMapFromRaw(hRaw, cfgEff ? FlatWtd : FlatRaw, Form("hFlatWeight_%d", s));
-    if (s != SystBase) {
+    if (!keepList) {
       releaseCcdbList(lst, path);
     }
     return weights;
+  }
+
+  // cfgFlatPerRun: the flattening maps of run replace those in use (once per run: a Hyperloop job reads one run).
+  // A variation without a usable map for the run keeps its run-integrated map (warning); the variations sharing a map follow it.
+  void updateFlatMaps(int run)
+  {
+    if (!cfgFlatPerRun || !cfgFlat || run == flatRun) {
+      return;
+    }
+    const int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    for (int s = 0; s < NSyst; ++s) {
+      if (!TESTBIT(flatSources, s)) {
+        continue;
+      }
+      const std::string path = flatPath + "_run" + std::to_string(run) + systSuffix(s);
+      auto map = loadFlatMap(s, path, flatDir, now, false);
+      if (map) {
+        inputs[s].hFlat = map;
+        LOGF(info, "Run %d: flattening map of %s from %s", run, systName[s].c_str(), path.c_str());
+      } else {
+        inputs[s].hFlat = flatInteg[s];
+        LOGF(warning, "cfgFlatPerRun: no usable flattening map of %s for run %d at %s; the run-integrated map is used", systName[s].c_str(), run, path.c_str());
+      }
+    }
+    for (int v = 0; v < NSyst; ++v) {
+      const int s = flatSource(v);
+      if (s >= 0 && TESTBIT(flatSources, s)) {
+        inputs[v].hFlat = inputs[s].hFlat;
+      }
+    }
+    flatRun = run;
   }
 
   // Mean-pass objects of variation v for the fluctuation pass.
@@ -2585,7 +2640,7 @@ struct RadialFlowDecorr {
       ptRange.hi[k] = PtRanges[k][1];
     }
     {
-      constexpr uint32_t AllPt = (1u << NPtMax) - 1;
+      constexpr uint32_t AllPt = (1u << static_cast<uint32_t>(NPtMax)) - 1u;
       if (cfgObs.cfgPtRangeMask.value <= 0 || (static_cast<uint32_t>(cfgObs.cfgPtRangeMask.value) & ~AllPt) != 0u) {
         LOGF(fatal, "cfgPtRangeMask = %d: a nonzero combination of bits 0 to %d", cfgObs.cfgPtRangeMask.value, NPtMax - 1);
       }
@@ -2850,6 +2905,8 @@ struct RadialFlowDecorr {
       const bool mc = cfgRunMCMean || cfgRunMCFluc;
       const std::string& path = mc ? pathMCFlat : pathDataFlat;
       const std::string dir = mc ? "MCReco/" : "";
+      flatPath = path;
+      flatDir = dir;
       std::array<int8_t, NSyst> loaded{};
       for (int v = 0; v < NSyst; ++v) {
         const int s = flatSource(v);
@@ -2857,8 +2914,12 @@ struct RadialFlowDecorr {
           continue;
         }
         if (loaded[s] == 0) {
-          inputs[s].hFlat = loadFlatMap(s, path + systSuffix(s), dir, now);
+          inputs[s].hFlat = loadFlatMap(s, path + systSuffix(s), dir, now, s == SystBase);
           loaded[s] = inputs[s].hFlat ? 1 : -1;
+          if (inputs[s].hFlat) {
+            SETBIT(flatSources, s);
+            flatInteg[s] = inputs[s].hFlat;
+          }
         }
         if (loaded[s] < 0) {
           dropSyst(v, "no flattening map at " + path + systSuffix(s));
@@ -3171,13 +3232,14 @@ struct RadialFlowDecorr {
   // MC: mean pT (truth / reco / reco-eff-corrected)
   // ===========================================================================
   void processMCMean(aod::McCollisions::iterator const&, McRecoCollisions const& recoCollisions,
-                     FilteredTCs const& mcTracks, aod::McParticles const& mcParticles)
+                     FilteredTCs const& mcTracks, aod::McParticles const& mcParticles, aod::BCs const&)
   {
     const int64_t best = bestRecoCollision(recoCollisions);
     for (const auto& coll : recoCollisions) {
       if (coll.globalIndex() != best) {
         continue;
       }
+      updateFlatMaps(coll.bc().runNumber()); // MC: the anchor run
       const auto tracks = mcTracks.sliceBy(tracksPerCollision, coll.globalIndex());
       histos.fill(HIST("hVtxZ"), coll.posZ());
       const int nGlobal = countGlobalTracks(tracks);
@@ -3338,13 +3400,14 @@ struct RadialFlowDecorr {
   // MC: fluctuations (C2, subevent) at three levels
   // ===========================================================================
   void processMCFluc(aod::McCollisions::iterator const&, McRecoCollisions const& recoCollisions,
-                     FilteredTCs const& mcTracks, aod::McParticles const& mcParticles)
+                     FilteredTCs const& mcTracks, aod::McParticles const& mcParticles, aod::BCs const&)
   {
     const int64_t best = bestRecoCollision(recoCollisions);
     for (const auto& coll : recoCollisions) {
       if (coll.globalIndex() != best) {
         continue;
       }
+      updateFlatMaps(coll.bc().runNumber()); // MC: the anchor run
       const auto tracks = mcTracks.sliceBy(tracksPerCollision, coll.globalIndex());
       histos.fill(HIST("hVtxZ"), coll.posZ());
       const int nGlobal = countGlobalTracks(tracks);
@@ -3570,8 +3633,9 @@ struct RadialFlowDecorr {
   // ===========================================================================
   // DATA: mean pT
   // ===========================================================================
-  void processDataMean(AodCollisionsSel::iterator const& coll, AodTracksSel const& tracks)
+  void processDataMean(AodCollisionsSel::iterator const& coll, aod::BCs const&, AodTracksSel const& tracks)
   {
+    updateFlatMaps(coll.bc().runNumber());
     const int nGlobal = countGlobalTracks(tracks);
     const auto ev = isEventSelected(coll, tracks, nGlobal, maskAll);
     if (ev.mask == 0) {
@@ -3682,8 +3746,9 @@ struct RadialFlowDecorr {
   // ===========================================================================
   // DATA: fluctuations (C2, subevent) + Poisson bootstrap for Base
   // ===========================================================================
-  void processDataFluc(AodCollisionsSel::iterator const& coll, AodTracksSel const& tracks)
+  void processDataFluc(AodCollisionsSel::iterator const& coll, aod::BCs const&, AodTracksSel const& tracks)
   {
+    updateFlatMaps(coll.bc().runNumber());
     const int nGlobal = countGlobalTracks(tracks);
     const auto ev = isEventSelected(coll, tracks, nGlobal, maskAll);
     if (ev.mask == 0) {
@@ -3830,14 +3895,14 @@ struct RadialFlowDecorr {
     }
     const float cent = getCentrality(col, cfgEvSel.cfgCentralityChoice);
     fillCutQAEvent(QABefore, col, nCh, cent);
-    const auto ev = isEventSelected(col, tracks, nCh, 1 << SystBase, false);
+    const auto ev = isEventSelected(col, tracks, nCh, 1u << static_cast<uint32_t>(SystBase), false);
     if (!TESTBIT(ev.mask, SystBase)) {
       return;
     }
     fillCutQAEvent(QAAfter, col, nCh, cent);
     for (const auto& trk : tracks) {
       fillCutQATrack(QABefore, trk);
-      if (TESTBIT(isTrackSelected(trk, 1 << SystBase, false), SystBase)) {
+      if (TESTBIT(isTrackSelected(trk, 1u << static_cast<uint32_t>(SystBase), false), SystBase)) {
         fillCutQATrack(QAAfter, trk);
       }
     }

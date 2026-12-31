@@ -33,6 +33,7 @@
 
 #include <algorithm>
 #include <bitset>
+#include <cmath>
 #include <cstddef>
 #include <functional>
 #include <iostream>
@@ -263,7 +264,7 @@ class FemtoDreamCutculator
               << " > ";
     std::string in;
     std::vector<float> out;
-    float input;
+    float input = NAN;
 
     if (SysChecks) {
       if (objectSelection.getSelectionHelper(selectionType) == std::string("Sign of the track")) {
@@ -303,7 +304,7 @@ class FemtoDreamCutculator
     if (inputSane) {
       int internal_index = 0;
       for (auto sel : selVec) {
-        double signOffset;
+        double signOffset = NAN;
         switch (sel.getSelectionType()) {
           case femtoDreamSelection::SelectionType::kEqual:
             signOffset = 0.;

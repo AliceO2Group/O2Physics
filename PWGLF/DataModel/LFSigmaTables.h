@@ -1920,6 +1920,28 @@ DECLARE_SOA_TABLE(Xi0MCCollRefs, "AOD", "XI0MCCOLLREFS", //! optional table to r
 DECLARE_SOA_TABLE(Xi0MCIndices, "AOD", "XI0MCINDICES", //! optional table to refer back to V0MCCores
                   o2::soa::Index<>, Xi0MCCore::Photon1Index, Xi0MCCore::Photon2Index, Xi0MCCore::LambdaIndex);
 
+// Generated Xi0s (filled from McParticles by the sigma0builder):
+// N.B.: Xi0s are not stored in CascMCCores, as the strangeness builder only
+//       handles charged cascades (Xi-/Omega-)
+namespace xi0Gen
+{
+DECLARE_SOA_COLUMN(IsXi0, isXi0, bool); // true: Xi0, false: anti-Xi0
+DECLARE_SOA_COLUMN(IsPhysicalPrimary, isPhysicalPrimary, bool);
+DECLARE_SOA_COLUMN(ProducedByGenerator, producedByGenerator, bool);
+DECLARE_SOA_COLUMN(MCPt, mcpt, float); // MC pT
+DECLARE_SOA_COLUMN(MCY, mcy, float);   // MC Y
+} // namespace xi0Gen
+
+DECLARE_SOA_TABLE(Xi0Gens, "AOD", "XI0GENS",
+                  xi0Gen::IsXi0,
+                  xi0Gen::IsPhysicalPrimary,
+                  xi0Gen::ProducedByGenerator,
+                  xi0Gen::MCPt,
+                  xi0Gen::MCY);
+
+DECLARE_SOA_TABLE(Xi0GenCollRefs, "AOD", "XI0GENCOLLREFS", //! optional table to refer back to a collision
+                  o2::soa::Index<>, v0data::StraMCCollisionId);
+
 } // namespace o2::aod
 
 #endif // PWGLF_DATAMODEL_LFSIGMATABLES_H_

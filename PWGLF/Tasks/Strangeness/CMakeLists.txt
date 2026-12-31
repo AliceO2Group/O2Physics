@@ -137,6 +137,12 @@ o2physics_add_dpl_workflow(task-lambda-spin-corr
     PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
     COMPONENT_NAME Analysis)
 
+o2physics_add_dpl_workflow(task-lambda-spin-corr-jet
+    SOURCES taskLambdaSpinCorrJet.cxx
+    REUSE_FROM LfStrangenessPCH
+    PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
+    COMPONENT_NAME Analysis)
+
 o2physics_add_dpl_workflow(cascpolsp
     SOURCES cascpolsp.cxx
     REUSE_FROM LfStrangenessPCH
@@ -208,6 +214,12 @@ o2physics_add_dpl_workflow(lambdaspincorrderived
     PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
     COMPONENT_NAME Analysis)
 
+o2physics_add_dpl_workflow(lambda-spin-corr-jet-derived
+    SOURCES lambdaSpinCorrJetDerived.cxx
+    REUSE_FROM LfStrangenessPCH
+    PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
+    COMPONENT_NAME Analysis)
+
 o2physics_add_dpl_workflow(strangenessderivedbinnedinfo
     SOURCES strangenessderivedbinnedinfo.cxx
     REUSE_FROM LfStrangenessPCH
@@ -240,4 +252,10 @@ o2physics_add_dpl_workflow(zdccalderived
 o2physics_add_dpl_workflow(forwardlambdakzeroanalysis
     SOURCES forwardlambdakzeroanalysis.cxx
     PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::AnalysisCCDB O2::GlobalTracking O2::DCAFitter
+    COMPONENT_NAME Analysis)
+
+o2physics_add_dpl_workflow(derived-hyperon-pairs
+    SOURCES derivedHyperonPairs.cxx
+    REUSE_FROM LfStrangenessPCH
+    PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore O2Physics::MLCore O2Physics::AnalysisCCDB
     COMPONENT_NAME Analysis)

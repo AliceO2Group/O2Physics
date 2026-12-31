@@ -73,7 +73,7 @@ struct ConfOmegaMesonSelection : o2::framework::ConfigurableGroup {
   o2::framework::Configurable<o2::analysis::femto::datatypes::PhotonMaskType> neutralDauMask{"neutralDauMask", 0, "Bitmask required for the neutral (two-photon-resonance) daughter"};
 };
 
-constexpr const char PrefixOmegaMesonSelection1[] = "OmegaMesonSelection1";
+inline constexpr const char PrefixOmegaMesonSelection1[] = "OmegaMesonSelection1";
 using ConfOmegaMesonSelection1 = ConfOmegaMesonSelection<PrefixOmegaMesonSelection1>;
 
 struct TwoTrackTwoPhotonResonanceBuilderProducts : o2::framework::ProducesGroup {

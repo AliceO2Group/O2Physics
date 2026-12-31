@@ -64,9 +64,9 @@ struct v0assoqa {
   o2::pwglf::strangenessBuilderHelper straHelper;
 
   o2::ccdb::CcdbApi ccdbApi;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
 
-  int mRunNumber;
+  int mRunNumber{};
   o2::base::MatLayerCylSet* lut = nullptr;
 
   // for handling TPC-only tracks (photons)

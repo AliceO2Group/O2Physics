@@ -94,6 +94,8 @@ struct FemtoUniversePairTaskTrackTrackMcTruth {
   Configurable<bool> confCheckMotherPDGPart2{"confCheckMotherPDGPart2", false, "If true do mother PDG check of the particle 2"};
   Configurable<int> confMotherPdgPart1{"confMotherPdgPart1", 421, "Provide mother PDG to be checked for particle 1"};
   Configurable<int> confMotherPdgPart2{"confMotherPdgPart2", 421, "Provide mother PDG to be checked for particle 2"};
+  // check if selected pion is a soft pion
+  Configurable<bool> confCheckIsSoftPion{"confCheckIsSoftPion", false, "Enable in pion-D0 correlations to remove pions from D*"};
   /// particle part
   ConfigurableAxis confTempFitVarpTBins{"confTempFitVarpTBins", {20, 0.5, 4.05}, "pT binning of the pT vs. TempFitVar plot"};
   ConfigurableAxis confTempFitVarPDGBins{"confTempFitVarPDGBins", {6000, -2300, 2300}, "binning of the TempFitVar in the pT vs. TempFitVar plot"};
@@ -161,6 +163,9 @@ struct FemtoUniversePairTaskTrackTrackMcTruth {
       return false;
     }
     if (checkMotherPdg && static_cast<int>(part.mAntiLambda()) == motherPDG) {
+      return false;
+    }
+    if (confCheckIsSoftPion && std::abs(static_cast<int>(part.mAntiLambda())) == Pdg::kDStar) {
       return false;
     }
     return true;

@@ -93,9 +93,7 @@ class EMNonLin
     int nIter = std::min(mat->GetNrows(), MaxIter);
     for (int i = 0; i < nIter; ++i) {
       mCCDBParams[iType][i] = {
-        static_cast<float>((*mat)(i, 0)), static_cast<float>((*mat)(i, 1)),
-        static_cast<float>((*mat)(i, 2)), static_cast<float>((*mat)(i, 3)),
-        static_cast<float>((*mat)(i, 4)), static_cast<float>((*mat)(i, 5))};
+        .a0 = static_cast<float>((*mat)(i, 0)), .a1 = static_cast<float>((*mat)(i, 1)), .b0 = static_cast<float>((*mat)(i, 2)), .b1 = static_cast<float>((*mat)(i, 3)), .c0 = static_cast<float>((*mat)(i, 4)), .c1 = static_cast<float>((*mat)(i, 5))};
     }
     mCCDBLoaded[iType] = true;
   }
@@ -122,26 +120,26 @@ class EMNonLin
   // -------------------------------------------------------
   static constexpr NonLinParams FallbackTable[PhotonN][MaxIter] = {
     // kEMC
-    {{1.f, 0.f, 0.f, 0.f, 0.f, 0.f},
-     {1.f, 0.f, 0.f, 0.f, 0.f, 0.f}},
+    {{.a0 = 1.f, .a1 = 0.f, .b0 = 0.f, .b1 = 0.f, .c0 = 0.f, .c1 = 0.f},
+     {.a0 = 1.f, .a1 = 0.f, .b0 = 0.f, .b1 = 0.f, .c0 = 0.f, .c1 = 0.f}},
     // kPCM
-    {{1.f, 0.f, 0.010417f, -1.09508e-05f, 0.355795f, 0.00427618f},
-     {1.f, 0.f, 0.f, 0.f, 0.f, 0.f}},
+    {{.a0 = 1.f, .a1 = 0.f, .b0 = 0.010417f, .b1 = -1.09508e-05f, .c0 = 0.355795f, .c1 = 0.00427618f},
+     {.a0 = 1.f, .a1 = 0.f, .b0 = 0.f, .b1 = 0.f, .c0 = 0.f, .c1 = 0.f}},
     // kPHOS
-    {{1.f, 0.f, 0.f, 0.f, 0.f, 0.f},
-     {1.f, 0.f, 0.f, 0.f, 0.f, 0.f}},
+    {{.a0 = 1.f, .a1 = 0.f, .b0 = 0.f, .b1 = 0.f, .c0 = 0.f, .c1 = 0.f},
+     {.a0 = 1.f, .a1 = 0.f, .b0 = 0.f, .b1 = 0.f, .c0 = 0.f, .c1 = 0.f}},
   };
 
   static constexpr NonLinParams FallbackTableMC[PhotonN][MaxIter] = {
     // kEMC
-    {{1.f, 0.f, 0.f, 0.f, 0.f, 0.f},
-     {1.f, 0.f, 0.f, 0.f, 0.f, 0.f}},
+    {{.a0 = 1.f, .a1 = 0.f, .b0 = 0.f, .b1 = 0.f, .c0 = 0.f, .c1 = 0.f},
+     {.a0 = 1.f, .a1 = 0.f, .b0 = 0.f, .b1 = 0.f, .c0 = 0.f, .c1 = 0.f}},
     // kPCM
-    {{1.f, 0.f, 0.010417f, -1.09508e-05f, 0.355795f, 0.00427618f},
-     {1.f, 0.f, 0.f, 0.f, 0.f, 0.f}},
+    {{.a0 = 1.f, .a1 = 0.f, .b0 = 0.010417f, .b1 = -1.09508e-05f, .c0 = 0.355795f, .c1 = 0.00427618f},
+     {.a0 = 1.f, .a1 = 0.f, .b0 = 0.f, .b1 = 0.f, .c0 = 0.f, .c1 = 0.f}},
     // kPHOS
-    {{1.f, 0.f, 0.f, 0.f, 0.f, 0.f},
-     {1.f, 0.f, 0.f, 0.f, 0.f, 0.f}},
+    {{.a0 = 1.f, .a1 = 0.f, .b0 = 0.f, .b1 = 0.f, .c0 = 0.f, .c1 = 0.f},
+     {.a0 = 1.f, .a1 = 0.f, .b0 = 0.f, .b1 = 0.f, .c0 = 0.f, .c1 = 0.f}},
   };
 };
 

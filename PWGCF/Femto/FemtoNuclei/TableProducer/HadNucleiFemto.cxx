@@ -554,7 +554,7 @@ struct HadNucleiFemto {
   };
 
   struct HadHyperCandidate {
-    HadHyperCandidateInfo info{};
+    HadHyperCandidateInfo info;
     HadHyperParticleTruth hyperTruth{};
     HadHyperParticleTruth heTruth{};
     HadHyperParticleTruth decayPionTruth{};
@@ -593,7 +593,7 @@ struct HadNucleiFemto {
   };
 
   struct HadHyperHadron {
-    HadHyperTrackInfo info{};
+    HadHyperTrackInfo info;
     HadHyperParticleTruth truth{};
     std::vector<int64_t> motherIds;
     int64_t sourceId{-1};
@@ -611,7 +611,7 @@ struct HadNucleiFemto {
   };
 
   struct HadHyperEvent {
-    HadHyperEventInfo info{};
+    HadHyperEventInfo info;
     int64_t mcCollisionId{-1};
     bool hasMCCollision{false};
     float centrality{0.f};

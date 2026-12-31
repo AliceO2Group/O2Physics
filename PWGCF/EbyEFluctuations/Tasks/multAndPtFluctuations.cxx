@@ -249,6 +249,9 @@ struct MultAndPtFluctuations {
     histos.add("Data/p_b2_custom", "<B2> vs custom centrality", kTProfile, {cent1Axis});
     histos.add("Data/p_ab_custom", "<AB> vs custom centrality", kTProfile, {cent1Axis});
     histos.add("Data/p_asumb_custom", "<A+B> vs custom centrality", kTProfile, {cent1Axis});
+    // DATA inclusive pT moments
+    histos.add("Data/pT_inclusive", "<pT> vs centrality", kTProfile, {axisCent});
+    histos.add("Data/pT2_inclusive", "<pT2> vs centrality", kTProfile, {axisCent});
 
     // DATA standard subsample profiles
     histos.add("Data/subsample/p_a", "<A> vs centrality and subsample", kTProfile2D, {axisCent, subsampleAxis});
@@ -265,7 +268,9 @@ struct MultAndPtFluctuations {
     histos.add("Data/subsample/p_b2_custom", "<B2> vs custom centrality and subsample", kTProfile2D, {cent1Axis, subsampleAxis});
     histos.add("Data/subsample/p_ab_custom", "<AB> vs custom centrality and subsample", kTProfile2D, {cent1Axis, subsampleAxis});
     histos.add("Data/subsample/p_asumb_custom", "<A+B> vs custom centrality and subsample", kTProfile2D, {cent1Axis, subsampleAxis});
-
+    // DATA inclusive pT subsample profiles
+    histos.add("Data/subsample/pT_inclusive", "<pT> vs centrality and subsample", kTProfile2D, {axisCent, subsampleAxis});
+    histos.add("Data/subsample/pT2_inclusive", "<pT2> vs centrality and subsample", kTProfile2D, {axisCent, subsampleAxis});
     // ------------------------------------------------
     // MC RECONSTRUCTED profiles
     // ------------------------------------------------
@@ -304,6 +309,9 @@ struct MultAndPtFluctuations {
     histos.add("MCRec/subsample/p_ab_custom", "<AB> vs custom centrality and subsample", kTProfile2D, {cent1Axis, subsampleAxis});
     histos.add("MCRec/subsample/p_asumb_custom", "<A+B> vs custom centrality and subsample", kTProfile2D, {cent1Axis, subsampleAxis});
 
+    // MC reconstructed inclusive pT subsample profiles
+    histos.add("MCRec/subsample/pT_inclusive", "<pT> vs centrality and subsample", kTProfile2D, {axisCent, subsampleAxis});
+    histos.add("MCRec/subsample/pT2_inclusive", "<pT2> vs centrality and subsample", kTProfile2D, {axisCent, subsampleAxis});
     // ------------------------------------------------
     // MC GENERATED profiles
     // ------------------------------------------------
@@ -341,7 +349,9 @@ struct MultAndPtFluctuations {
     histos.add("MCGen/subsample/p_b2_custom", "<B2> vs custom centrality and subsample", kTProfile2D, {cent1Axis, subsampleAxis});
     histos.add("MCGen/subsample/p_ab_custom", "<AB> vs custom centrality and subsample", kTProfile2D, {cent1Axis, subsampleAxis});
     histos.add("MCGen/subsample/p_asumb_custom", "<A+B> vs custom centrality and subsample", kTProfile2D, {cent1Axis, subsampleAxis});
-
+    // MC generated inclusive pT subsample profiles
+    histos.add("MCGen/subsample/pT_inclusive", "<pT> vs centrality and subsample", kTProfile2D, {axisCent, subsampleAxis});
+    histos.add("MCGen/subsample/pT2_inclusive", "<pT2> vs centrality and subsample", kTProfile2D, {axisCent, subsampleAxis});
     // MC reconstructed QA: vertex and track kinematics
     histos.add("MCRec/QA/Before/VtxZ", "Reconstructed MC vertex Z before event selection", kTH1F, {vtxzAxis});
     histos.add("MCRec/QA/After/VtxZ", "Reconstructed MC vertex Z after event selection", kTH1F, {vtxzAxis});
@@ -722,6 +732,9 @@ struct MultAndPtFluctuations {
     histos.fill(HIST("QA/After/VtxZ"), coll.posZ());
     histos.fill(HIST("QA/After/Centrality"), cent);
     histos.fill(HIST("QA/After/Multiplicity"), globalNch);
+    // Subsample assignment
+    const int nSub = std::max(1, static_cast<int>(cfgNSubsample));
+    const int subsample = static_cast<int>(coll.globalIndex() % nSub);
 
     // Event-wise analysis quantities
     float nch = 0.f;
@@ -739,16 +752,20 @@ struct MultAndPtFluctuations {
 
       fillAfterQA(track, cent);
 
+      // Inclusive pT moments
+      histos.fill(HIST("Data/pT_inclusive"), cent, track.pt());
+      histos.fill(HIST("Data/pT2_inclusive"), cent, track.pt() * track.pt());
+
+      // Inclusive pT subsample profiles
+      histos.fill(HIST("Data/subsample/pT_inclusive"), cent, subsample, track.pt());
+      histos.fill(HIST("Data/subsample/pT2_inclusive"), cent, subsample, track.pt() * track.pt());
+
       // A = Nch
       nch += 1.f;
 
       // B = sum of pT
       sumPt += track.pt();
     }
-
-    // subsample assignment
-    const int nSub = std::max(1, static_cast<int>(cfgNSubsample));
-    const int subsample = static_cast<int>(coll.globalIndex() % nSub);
 
     // Fill all event-wise moments
     fillHistograms(nch, cent, sumPt, subsample);
@@ -816,6 +833,10 @@ struct MultAndPtFluctuations {
       histos.fill(HIST("MCRec/MultCorrelationPlots/globalTracks_FT0C_aft"), cent, globalNch);
       histos.fill(HIST("MCRec/MultCorrelationPlots/PV_FT0C_aft"), cent, pvTrack);
 
+      // Subsample assignment
+      const int nSub = std::max(1, static_cast<int>(cfgNSubsample));
+      const int subsample = static_cast<int>(coll.globalIndex() % nSub);
+
       // Reconstructed event-wise quantities.
       float nch = 0.f;
       float sumPt = 0.f;
@@ -836,6 +857,10 @@ struct MultAndPtFluctuations {
         // Inclusive pT moments for reconstructed MC
         histos.fill(HIST("MCRec/pT_inclusive"), cent, track.pt());
         histos.fill(HIST("MCRec/pT2_inclusive"), cent, track.pt() * track.pt());
+        // Inclusive pT subsample profiles
+        histos.fill(HIST("MCRec/subsample/pT_inclusive"), cent, subsample, track.pt());
+        histos.fill(HIST("MCRec/subsample/pT2_inclusive"), cent, subsample, track.pt() * track.pt());
+
         // Track QA after manual selection.
         histos.fill(HIST("MCRec/QA/After/Pt"), track.pt());
         histos.fill(HIST("MCRec/QA/After/Eta"), track.eta());
@@ -848,9 +873,6 @@ struct MultAndPtFluctuations {
       const float sumPt2 = sumPt * sumPt;
       const float nchSumPt = nch * sumPt;
       const float nchPlusSumPt = nch + sumPt;
-
-      const int nSub = std::max(1, static_cast<int>(cfgNSubsample));
-      const int subsample = static_cast<int>(coll.globalIndex() % nSub);
 
       // Standard centrality profiles.
       histos.fill(HIST("MCRec/p_a"), cent, nch);
@@ -908,7 +930,11 @@ struct MultAndPtFluctuations {
     float nch = 0.f;
     float sumPt = 0.f;
 
-    // Use centrality from the matched reconstructed collision.
+    // Subsample assignment
+    const int nSub = std::max(1, static_cast<int>(cfgNSubsample));
+    const int subsample = static_cast<int>(mcCollision.globalIndex() % nSub);
+
+    // centrality from the matched reconstructed collision.
     float cent = -1.f;
 
     if (!selCollision(coll, cent)) {
@@ -950,6 +976,10 @@ struct MultAndPtFluctuations {
       histos.fill(HIST("MCGen/pT_inclusive"), cent, particle.pt());
       histos.fill(HIST("MCGen/pT2_inclusive"), cent, particle.pt() * particle.pt());
 
+      // Inclusive pT subsample profiles
+      histos.fill(HIST("MCGen/subsample/pT_inclusive"), cent, subsample, particle.pt());
+      histos.fill(HIST("MCGen/subsample/pT2_inclusive"), cent, subsample, particle.pt() * particle.pt());
+
       nch += 1.f;
       sumPt += particle.pt();
     }
@@ -974,9 +1004,6 @@ struct MultAndPtFluctuations {
     const float sumPt2 = sumPt * sumPt;
     const float nchSumPt = nch * sumPt;
     const float nchPlusSumPt = nch + sumPt;
-
-    const int nSub = std::max(1, static_cast<int>(cfgNSubsample));
-    const int subsample = static_cast<int>(mcCollision.globalIndex() % nSub);
 
     // Standard centrality profiles.
     histos.fill(HIST("MCGen/p_a"), cent, nch);

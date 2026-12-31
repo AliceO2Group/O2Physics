@@ -440,13 +440,15 @@ class pidTPCModule
       int versionNumber{};
     };
 
-    constexpr std::array<NNVersionEntry, 6> NNVersionsDictionary{
+    constexpr std::array<NNVersionEntry, 8> NNVersionsDictionary{
       {{"", 6, 1},
        {"1", 6, 1},
        {"2", 7, 2},
        {"3", 8, 3},
        {"4", 9, 4},
-       {"5", 9, 5}}};
+       {"5", 9, 5},
+       {"6", 12, 6},   // v4 inputs + global phi + TPC cluster ratios (FULL network trained with MSE loss)
+       {"7", 12, 7}}}; // same inputs as v6 (FULL network trained with sigma-reference loss)
 
     enum IndexNnFeature : int {
       IdxTpcInnerParam = 0,
@@ -457,13 +459,17 @@ class pidTPCModule
       IdxNClusters,
       IdxFt0cOcc,
       IdxHadronicRate,
-      IdxModPhi
+      IdxModPhi,
+      IdxPhiGlobal,
+      IdxSqrtNClsFoundOverPid,
+      IdxNClsSharedFraction
     };
 
     constexpr int OldestNNVersionWithFt0c{2};
     constexpr int OldestNNVersionWithHadronicRate{3};
     constexpr int OldestNNVersionWithModPhi{4};
     constexpr int NNVersionWithModPhiEntrance{5};
+    constexpr int OldestNNVersionWithClusterRatios{6};
 
     const auto startNetworkTotal = std::chrono::high_resolution_clock::now();
 
@@ -596,6 +602,16 @@ class pidTPCModule
               phi += pidTPCopts.phiEntranceCoeff1 * LightSpeedDm2PS * 0.5 * pidTPCopts.phiEntranceCoeff2 * trk.signed1Pt();
             }
             trackProperties[counterTrackProps + IdxModPhi] = RecoDecay::constrainAngle(phi, 0.f, o2::constants::math::NSectors);
+          }
+          if (nnVersion >= OldestNNVersionWithClusterRatios) {
+            // Definitions as in the training (tpcpid CreateDataset.py):
+            //   global phi in [0, 2pi), sqrt(N_found / N_PID), N_shared / N_found clipped to [0, 1]
+            const float nClsFound = trk.tpcNClsFound();
+            const float nClsPid = trk.tpcNClsPID();
+            trackProperties[counterTrackProps + IdxPhiGlobal] = RecoDecay::constrainAngle(trk.phi(), 0.f);
+            // tracks with N_PID <= 0 were removed from the training; use N_PID = N_found for them
+            trackProperties[counterTrackProps + IdxSqrtNClsFoundOverPid] = nClsPid > 0.f ? std::sqrt(nClsFound / nClsPid) : 1.f;
+            trackProperties[counterTrackProps + IdxNClsSharedFraction] = std::clamp(trk.tpcNClsShared() / nClsFound, 0.f, 1.f);
           }
           counterTrackProps += inputDimensions;
         }

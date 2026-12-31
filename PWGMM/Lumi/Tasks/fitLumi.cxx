@@ -47,9 +47,9 @@ struct VdMAO2D {
   int newRunNumber = -999;
   int oldRunNumber = -999;
   int nTF = 0;
-  int nBins, nCollBins;
-  int relTS;
-  uint64_t startTimeInS, endTimeInS;
+  int nBins{}, nCollBins{};
+  int relTS{};
+  uint64_t startTimeInS{}, endTimeInS{};
 
   void init(InitContext&)
   {

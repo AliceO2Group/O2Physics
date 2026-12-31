@@ -413,8 +413,8 @@ struct UpcCandAnalyzer {
     //
     if (fIsMC) {
       TLorentzVector mcP1, mcP2;
-      int32_t mcPartId1;
-      int32_t mcPartId2;
+      int32_t mcPartId1 = 0;
+      int32_t mcPartId2 = 0;
       // forward
       if constexpr (processSwitch == 0) {
         mcPartId1 = mcFwdTrackLabels->iteratorAt(tr1.globalIndex()).udMcParticleId();

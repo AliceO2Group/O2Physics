@@ -95,8 +95,10 @@ struct NetchargeFluctuations {
   // Track and event selection cuts
   Configurable<float> vertexZcut{"vertexZcut", 10.f, "Vertex Z"};
   Configurable<float> etaCut{"etaCut", 0.8f, "Eta cut"};
+
   Configurable<float> ptMinCut{"ptMinCut", 0.2, "Pt min cut"};
   Configurable<float> ptMaxCut{"ptMaxCut", 5.0, "Pt max cut"};
+
   Configurable<float> dcaXYCut{"dcaXYCut", 0.5, "DCA XY cut"};
   Configurable<float> dcaZCut{"dcaZCut", 2.0, "DCA Z cut"};
   Configurable<float> tpcCrossCut{"tpcCrossCut", 70., "TPC crossrows cut"};
@@ -231,6 +233,7 @@ struct NetchargeFluctuations {
     const AxisSpec nch1Axis = {1500, 0, 1500, "Nch"};
     const AxisSpec nchpAxis = {50000, 0, 50000, "Nch"};
     const AxisSpec cent1Axis{{0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100}, "Multiplicity percentile from FT0M (%)"};
+
     const AxisSpec nchClassAxis{{0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100}, "N_{ch}"};
 
     // Subsample axis (used for error estimation from subsamples)
@@ -848,12 +851,24 @@ struct NetchargeFluctuations {
     double posnegW = 0.0, termnW = 0.0, termpW = 0.0;
     int nch = 0;
     double nchCor = 0.0;
+    int nITS = 0;
+    int nITSTPC = 0;
 
     for (const auto& track : inputTracks) {
       fillBeforeQA(track);
       if (!selTrack(track)) {
         continue;
       }
+
+      if (track.hasITS()) {
+        nITS++;
+      }
+      if (track.hasITS() && track.hasTPC()) {
+        nITSTPC++;
+      }
+
+      histogramRegistry.fill(HIST("event/hNITSTPCvsNITS"), nITS, nITSTPC);
+
       nch += 1;
       fillAfterQA(track);
 

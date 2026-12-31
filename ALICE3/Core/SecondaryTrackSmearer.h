@@ -67,8 +67,14 @@ class SecondaryTrackSmearer
   void setWhatEfficiency(EfficiencyType value);
   void setCcdbManager(o2::ccdb::BasicCCDBManager* manager) { mCcdbManager = manager; }
 
+  /// Draw from the LUT mean and sigma before smearing, rounding a Gaussian
+  /// to a nonnegative integer. Returns -1 if the bin has no usable statistics.
+  [[nodiscard]] int sampleNHits(const O2Track& track, int pdg, float nch, float radius) const;
+
   /// Lookup clamps each coordinate to the table range; nHits must be nonnegative.
   /// The returned pointer is invalidated when its table is reloaded or destroyed.
+  /// Pass interpolatedEff to smearTrack even without interpolation, since a
+  /// fallback covariance can come from a bin with a different efficiency.
   [[nodiscard]] const SecondaryLutEntry* getLUTEntry(int pdg, float nch, float radius, float eta, float pt, int nHits, float& interpolatedEff) const;
   /// wasSmeared reports whether the track was modified, including rejected
   /// tracks when skipUnreconstructed is false.

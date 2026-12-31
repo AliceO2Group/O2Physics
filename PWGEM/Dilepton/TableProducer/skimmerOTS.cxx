@@ -57,7 +57,7 @@ struct skimmerOTS {
 
   std::vector<std::string> swt_names;
   int mRunNumber{0};
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   Zorro zorro;
   std::vector<int> mTOIidx;
   uint64_t mNinspectedTVX{0};

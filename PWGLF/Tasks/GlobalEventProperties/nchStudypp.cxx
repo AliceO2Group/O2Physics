@@ -66,7 +66,7 @@ using V0TrackCandidates = soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDC
 
 enum {
   kTrackTypebegin = 0,
-  kGlobalplusITS = 1,
+  kGlobalplusITS,
   kGlobalonly,
   kITSonly,
   kTrackTypeend
@@ -74,7 +74,7 @@ enum {
 
 enum {
   kGenpTbegin = 0,
-  kNoGenpTVar = 1,
+  kNoGenpTVar,
   kGenpTup,
   kGenpTdown,
   kGenpTend
@@ -82,7 +82,7 @@ enum {
 
 enum {
   kGenTrkTypebegin = 0,
-  kGenAll = 1,
+  kGenAll,
   kGenPion,
   kGenKaon,
   kGenProton,
@@ -92,7 +92,7 @@ enum {
 
 enum {
   kRecTrkTypebegin = 0,
-  kRecoAll = 1,
+  kRecoAll,
   kRecoPion,
   kRecoKaon,
   kRecoProton,
@@ -134,7 +134,7 @@ auto static constexpr KminPtCut = 0.1f;
 struct NchStudypp {
 
   HistogramRegistry histos{"histos", {}, OutputObjHandlingPolicy::AnalysisObject};
-  Service<o2::framework::O2DatabasePDG> pdg;
+  Service<o2::framework::O2DatabasePDG> pdg{};
   Preslice<TrackMCRecTable> perCollision = aod::track::collisionId;
 
   Configurable<float> etaRange{"etaRange", 1.0f, "Eta range to consider"};

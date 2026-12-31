@@ -17,6 +17,8 @@
 /// \since  May 27, 2025
 ///
 
+#include "ALICE3/DataModel/tracksAlice3.h"
+
 #include <Framework/ASoA.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisHelpers.h>
@@ -40,6 +42,8 @@
 using namespace o2;
 using namespace o2::framework;
 
+using Alice3Tracks = soa::Join<aod::Tracks, o2::aod::McTrackLabels, aod::TracksExtraA3>;
+
 struct alice3Efficiency {
   Configurable<std::vector<int>> pdgCodes{"pdgCodes", {211}, "List of PDG codes to consider for efficiency calculation"};
   OutputObj<THashList> outList{"output"};
@@ -48,6 +52,7 @@ struct alice3Efficiency {
     Configurable<std::pair<float, float>> etaRange{"etaRange", {-5.f, 5.f}, "Eta range for efficiency calculation"};
     Configurable<bool> requirePhysicalPrimary{"requirePhysicalPrimary", true, "Require physical primary for efficiency calculation"};
     Configurable<std::pair<float, float>> radiusRange{"radiusRange", {0.f, 1000.f}, "radius range for efficiency calculation (mm)"};
+    Configurable<int> minHits{"minHits", 0, "Minimum number of hits for efficiency calculation"};
   } cfgSelections;
 
   struct : ConfigurableGroup {
@@ -73,11 +78,11 @@ struct alice3Efficiency {
     for (auto pdg : pdgCodes.value) {
       effVsPt[pdg] = createEff("efficiency", "p_{T} (GeV/c)", pdg, cfgBinning.pt.value[0], cfgBinning.pt.value[1], cfgBinning.pt.value[2]);
       effVsEta[pdg] = createEff("efficiency_eta", "#eta", pdg, cfgBinning.eta.value[0], cfgBinning.eta.value[1], cfgBinning.eta.value[2]);
-      effVsRadius[pdg] = createEff("efficiency_radius", "radius", pdg, cfgBinning.radius.value[0], cfgBinning.radius.value[1], cfgBinning.radius.value[2]);
+      effVsRadius[pdg] = createEff("efficiency_radius", "radius (mm)", pdg, cfgBinning.radius.value[0], cfgBinning.radius.value[1], cfgBinning.radius.value[2]);
     }
   }
 
-  void process(soa::Join<aod::Tracks, o2::aod::McTrackLabels> const& tracks,
+  void process(Alice3Tracks const& tracks,
                aod::McParticles const& mcParticles)
   {
     std::map<int, std::vector<int64_t>> pdgIndices;
@@ -112,6 +117,9 @@ struct alice3Efficiency {
       return true;
     };
     for (const auto& track : tracks) {
+      if (track.nSiliconHits() < cfgSelections.minHits.value) {
+        continue;
+      }
       if (!track.has_mcParticle()) {
         continue;
       }

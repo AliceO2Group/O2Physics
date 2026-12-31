@@ -219,7 +219,7 @@ struct EbyeMaker {
   std::mt19937 gen32;
   std::vector<CandidateV0> candidateV0s;
   std::array<std::vector<CandidateTrack>, 2> candidateTracks;
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::vertexing::DCAFitterN<2> fitter;
   std::vector<int> classIds;
 
@@ -262,6 +262,8 @@ struct EbyeMaker {
   Configurable<bool> kUsePileUpCut{"kUsePileUpCut", false, "toggle strong correlation cuts (Run 2)"};
   Configurable<bool> kUseEstimatorsCorrelationCut{"kUseEstimatorsCorrelationCut", false, "toggle cut on the correlation between centrality estimators (2018 Pb-Pb)"};
   Configurable<bool> kUsePID{"kUsePID", true, "use PID information in the analysis"};
+
+  Configurable<int> kFeedDownV0{"kFeedDownV0", 0, "keep feed-down V0 in MC: 0 -> all, 1 -> primary, 2 -> fd"};
 
   Configurable<float> kCentCutMax{"kCentCutMax", 100, "maximum accepted centrality"};
 
@@ -627,7 +629,7 @@ struct EbyeMaker {
     nTracksColl = 0u;
     nTracksCollFull = 0;
 
-    std::array<float, 2> dcaInfo;
+    std::array<float, 2> dcaInfo{};
     for (const auto& track : tracks) {
       if (track.trackType() == o2::aod::track::TrackTypeEnum::Run2Tracklet && std::abs(track.eta()) < etaMax && !(doprocessRun3 || doprocessMcRun3)) { // tracklet
         nTrackletsColl++;
@@ -732,9 +734,9 @@ struct EbyeMaker {
         auto& posPropTrack = fitter.getTrack(0);
         auto& negPropTrack = fitter.getTrack(1);
 
-        std::array<float, 3> momPos;
-        std::array<float, 3> momNeg;
-        std::array<float, 3> momV0;
+        std::array<float, 3> momPos{};
+        std::array<float, 3> momNeg{};
+        std::array<float, 3> momV0{};
         posPropTrack.getPxPyPzGlo(momPos);
         negPropTrack.getPxPyPzGlo(momNeg);
         momTotXYZ(momV0, momPos, momNeg);
@@ -892,7 +894,7 @@ struct EbyeMaker {
               if (std::abs(posMother.pdgCode()) != PDG_t::kLambda0) {
                 continue;
               }
-              if (!posMother.isPhysicalPrimary() && !posMother.has_mothers())
+              if ((!posMother.isPhysicalPrimary() && !posMother.has_mothers() && kFeedDownV0 == 0) || (!posMother.isPhysicalPrimary() && kFeedDownV0 == 1) || (!posMother.has_mothers() && kFeedDownV0 == 2))
                 continue;
               if (((posMother.flags() & 0x8) || (posMother.flags() & 0x2) || (posMother.flags() & 0x1)) && (doprocessMcRun2 || doprocessMiniMcRun2))
                 continue;
@@ -929,7 +931,7 @@ struct EbyeMaker {
           nChPartGen++;
       }
       if (std::abs(pdgCode) == PDG_t::kLambda0) {
-        if (!mcPart.isPhysicalPrimary() && !mcPart.has_mothers())
+        if ((!mcPart.isPhysicalPrimary() && !mcPart.has_mothers() && kFeedDownV0 == 0) || (!mcPart.isPhysicalPrimary() && kFeedDownV0 == 1) || (!mcPart.has_mothers() && kFeedDownV0 == 2))
           continue;
         bool foundPr = false;
         for (const auto& mcDaught : mcPart.daughters_as<aod::McParticles>()) {

@@ -143,19 +143,14 @@ int GetAcceptanceCategory(int cellid, int& globalrow, int& globalcol, int& super
 }
 
 struct Photon {
-  Photon(float eta_tmp, float phi_tmp, float energy_tmp, int clusteridin = 0, int cellidin = 0)
+  Photon(float eta_tmp, float phi_tmp, float energy_tmp, int clusteridin = 0, int cellidin = 0) : eta(eta_tmp), phi(phi_tmp), energy(energy_tmp), theta(2 * std::atan2(std::exp(-eta), 1)), cellid(cellidin), clusterid(clusteridin)
   {
-    eta = eta_tmp;
-    phi = phi_tmp;
-    energy = energy_tmp;
-    theta = 2 * std::atan2(std::exp(-eta), 1);
+
     px = energy * std::sin(theta) * std::cos(phi);
     py = energy * std::sin(theta) * std::sin(phi);
     pz = energy * std::cos(theta);
     pt = std::sqrt(px * px + py * py);
     photon.SetPxPyPzE(px, py, pz, energy);
-    clusterid = clusteridin;
-    cellid = cellidin;
 
     acceptance_category = GetAcceptanceCategory(cellid, row, col, supermodulecategory);
   }
@@ -169,12 +164,12 @@ struct Photon {
   float phi;
   float energy;
   float theta;
-  int row;                 // Global row
-  int col;                 // Global column
+  int row{};               // Global row
+  int col{};               // Global column
   int acceptance_category; // One of the nine acceptance categories (EMCal, DCal or one third and behindTRD, border and inside)
   int cellid;
   int clusterid;
-  int supermodulecategory; // 0: Full, 1: 2/3, 2: 1/3
+  int supermodulecategory{}; // 0: Full, 1: 2/3, 2: 1/3
 };
 
 struct Meson {
@@ -223,7 +218,7 @@ struct Pi0EnergyScaleCalibTask {
   // define container for photons
   std::vector<Photon> mPhotons;
 
-  int NAcceptanceCategories;
+  int NAcceptanceCategories{};
 
   /// \brief Create output histograms and initialize geometry
   void init(InitContext const&)
@@ -365,7 +360,7 @@ struct Pi0EnergyScaleCalibTask {
     mHistManager.fill(HIST("clusterE"), cluster.energy());
     mHistManager.fill(HIST("clusterTime"), cluster.time());
     mHistManager.fill(HIST("clusterEtaPhi"), cluster.eta(), cluster.phi(), 0.);
-    int row, col, supermodulecategory = 0; // Initialize row and column, which are set in GetAcceptanceCategory and then used to fill the eta phi map
+    int row = 0, col = 0, supermodulecategory = 0; // Initialize row and column, which are set in GetAcceptanceCategory and then used to fill the eta phi map
     mHistManager.fill(HIST("clusterEtaPhi"), cluster.eta(), cluster.phi(), GetAcceptanceCategory(cellid, row, col, supermodulecategory));
     mHistManager.fill(HIST("clusterEtaPhiVsRow"), cluster.eta(), cluster.phi(), row);
     mHistManager.fill(HIST("clusterEtaPhiVsCol"), cluster.eta(), cluster.phi(), col);
@@ -402,7 +397,7 @@ struct Pi0EnergyScaleCalibTask {
       return true;
     }
 
-    int row, col, supermodulecategory = 0;
+    int row = 0, col = 0, supermodulecategory = 0;
     GetAcceptanceCategory(cellid, row, col, supermodulecategory);
     switch (mAcceptanceRestrictionType) {
       case 0:

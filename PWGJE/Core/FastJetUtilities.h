@@ -43,15 +43,11 @@ class fastjet_user_info : public fastjet::PseudoJet::UserInfoBase
   int index;                   // a number unique to each particle in the event
 
  public:
-  fastjet_user_info()
+  fastjet_user_info() : status(JetConstituentStatus::invalidStatus), index(-9)
   {
-    status = JetConstituentStatus::invalidStatus;
-    index = -9;
   }
-  fastjet_user_info(JetConstituentStatus _status, int _index)
+  fastjet_user_info(JetConstituentStatus _status, int _index) : status(_status), index(_index)
   {
-    status = _status;
-    index = _index;
   }
   ~fastjet_user_info() = default;
   void setStatus(JetConstituentStatus set) { status = set; }

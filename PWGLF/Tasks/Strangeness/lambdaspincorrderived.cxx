@@ -327,7 +327,7 @@ struct lambdaspincorrderived {
   } cfgMixRadiusParam;
 
   // Enable access to the CCDB for the offset and correction constants and save them in dedicated variables.
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   o2::ccdb::CcdbApi ccdbApi;
   TH3D* hweight1 = nullptr;
   TH3D* hweight2 = nullptr;
@@ -415,8 +415,17 @@ struct lambdaspincorrderived {
     Configurable<float> dcaV0ToPV{"dcaV0ToPV", 1.2, "DCA V0 to PV cut on lambda"};
     Configurable<float> v0etaMixBuffer{"v0etaMixBuffer", 0.5, "Eta cut on mix event buffer"};
 
-    Configurable<bool> useK0sRejection{"useK0sRejection", true, "Apply K0s competing mass rejection"};
+    Configurable<bool> useK0sRejection{"useK0sRejection", false, "Apply K0s competing mass rejection"};
     Configurable<float> confK0sMassWindow{"confK0sMassWindow", 0.01f, "K0s competing mass rejection window (GeV/c^2)"};
+
+    Configurable<bool> useTPCPID{"useTPCPID", true, "Apply daughter TPC PID selection"};
+    Configurable<float> protonTPCNSigmaMax{"protonTPCNSigmaMax", 4.f, "Maximum absolute TPC nsigma for proton-like daughter"};
+    Configurable<float> pionTPCNSigmaMax{"pionTPCNSigmaMax", 4.f, "Maximum absolute TPC nsigma for pion-like daughter"};
+
+    Configurable<bool> useCrossedRowsCut{"useCrossedRowsCut", true, "Apply daughter TPC crossed rows cut"};
+    Configurable<int> minTpcNClsCrossedRows{"minTpcNClsCrossedRows", 70, "Minimum daughter TPC crossed rows"};
+    Configurable<bool> useCtauCut{"useCtauCut", true, "Apply reconstructed Lambda ctau cut"};
+    Configurable<float> maxCtau{"maxCtau", 30.f, "Maximum reconstructed Lambda ctau (cm)"};
 
   } v0Configurations;
 
@@ -949,8 +958,14 @@ struct lambdaspincorrderived {
       return false;
     }
     if (v0Configurations.useK0sRejection) {
-      const double mK0s = getK0sCompetingMass(candidate);
+      const float mK0s = candidate.k0sCompetingMass();
       if (std::abs(mK0s - o2::constants::physics::MassK0Short) < v0Configurations.confK0sMassWindow) {
+        return false;
+      }
+    }
+    if (v0Configurations.useTPCPID) {
+      if (std::abs(candidate.protonTPCNSigma()) >= v0Configurations.protonTPCNSigmaMax || std::abs(candidate.pionTPCNSigma()) >=
+                                                                                            v0Configurations.pionTPCNSigmaMax) {
         return false;
       }
     }
@@ -2162,7 +2177,7 @@ struct lambdaspincorrderived {
                   continue;
                 }
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -2229,7 +2244,7 @@ struct lambdaspincorrderived {
                   continue;
                 }
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -2492,13 +2507,21 @@ struct lambdaspincorrderived {
             return cfgV6MaxPendingBranches.value <= 0 || static_cast<int>(v6Pending.data.size()) < cfgV6MaxPendingBranches.value;
           };
           if (doMixLeg1 && nFill1 == 0 && hasPendingSpace()) {
-            v6Pending.data.push_back({storeV6Candidate(t1, curColIdx), storeV6Candidate(t2, curColIdx), colBin, 1, 0,
-                                      static_cast<uint64_t>(t1.globalIndex()) ^ splitmix64(static_cast<uint64_t>(t2.globalIndex())) ^ splitmix64(static_cast<uint64_t>(curColIdx))});
+            v6Pending.data.push_back({.target = storeV6Candidate(t1, curColIdx),
+                                      .fixed = storeV6Candidate(t2, curColIdx),
+                                      .colBin = colBin,
+                                      .replacedLeg = 1,
+                                      .age = 0,
+                                      .seed = static_cast<uint64_t>(t1.globalIndex()) ^ splitmix64(static_cast<uint64_t>(t2.globalIndex())) ^ splitmix64(static_cast<uint64_t>(curColIdx))});
             ++pendingAdded;
           }
           if (doMixLeg2 && nFill2 == 0 && hasPendingSpace()) {
-            v6Pending.data.push_back({storeV6Candidate(t2, curColIdx), storeV6Candidate(t1, curColIdx), colBin, 2, 0,
-                                      static_cast<uint64_t>(t2.globalIndex()) ^ splitmix64(static_cast<uint64_t>(t1.globalIndex())) ^ splitmix64(static_cast<uint64_t>(curColIdx))});
+            v6Pending.data.push_back({.target = storeV6Candidate(t2, curColIdx),
+                                      .fixed = storeV6Candidate(t1, curColIdx),
+                                      .colBin = colBin,
+                                      .replacedLeg = 2,
+                                      .age = 0,
+                                      .seed = static_cast<uint64_t>(t2.globalIndex()) ^ splitmix64(static_cast<uint64_t>(t1.globalIndex())) ^ splitmix64(static_cast<uint64_t>(curColIdx))});
             ++pendingAdded;
           }
         }
@@ -2944,7 +2967,7 @@ struct lambdaspincorrderived {
           }
 
           if (nRepl1 > 0 || nRepl2 > 0) {
-            usable.push_back(PV{&poolB, nRepl1, nRepl2});
+            usable.push_back(PV{.pool = &poolB, .nRepl1 = nRepl1, .nRepl2 = nRepl2});
             totalRepl += nRepl1 + nRepl2;
             totalRepl1 += nRepl1;
             totalRepl2 += nRepl2;
@@ -3087,15 +3110,19 @@ struct lambdaspincorrderived {
   struct MixBinnerR {
     float ptMin, ptMax, ptStep;
     float etaMin, etaMax, etaStep;
-    float phiMin, phiMax, phiStep;
+    float phiMin = 0.f;
+    float phiMax, phiStep;
 
-    float mMin, mMax, mStep;
+    float mMin, mMax;
+    float mStep = 0.f;
     int nM_;
 
     std::vector<double> rEdges;
-    int nR_;
+    int nR_ = 0;
 
-    int nPt_, nEta_, nPhi_;
+    int nPt_ = 0;
+    int nEta_ = 0;
+    int nPhi_ = 0;
 
     MixBinnerR(float ptMin_, float ptMax_, float ptStep_,
                float etaAbsMax, float etaStep_,
@@ -3108,18 +3135,12 @@ struct lambdaspincorrderived {
         etaMin(-etaAbsMax),
         etaMax(+etaAbsMax),
         etaStep(etaStep_),
-        phiMin(0.f),
         phiMax(static_cast<float>(2.0 * TMath::Pi())),
         phiStep(phiStep_),
         mMin(mMin_),
         mMax(mMax_),
-        mStep(0.f),
         nM_(std::max(1, nMassBins_)),
-        rEdges(std::move(rEdges_)),
-        nR_(0),
-        nPt_(0),
-        nEta_(0),
-        nPhi_(0)
+        rEdges(std::move(rEdges_))
     {
       ptStep = (ptStep > 0.f ? ptStep : 0.1f);
       etaStep = (etaStep > 0.f ? etaStep : 0.1f);
@@ -3846,7 +3867,7 @@ struct lambdaspincorrderived {
                   continue;
                 }
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -3913,7 +3934,7 @@ struct lambdaspincorrderived {
                   continue;
                 }
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -4132,13 +4153,21 @@ struct lambdaspincorrderived {
             return cfgV6MaxPendingBranches.value <= 0 || static_cast<int>(v6Pending.data.size()) < cfgV6MaxPendingBranches.value;
           };
           if (doMixLeg1 && nFill1 == 0 && hasPendingSpace()) {
-            v6Pending.data.push_back({storeV6Candidate(t1, curColIdx), storeV6Candidate(t2, curColIdx), colBin, 1, 0,
-                                      static_cast<uint64_t>(t1.globalIndex()) ^ splitmix64(static_cast<uint64_t>(t2.globalIndex())) ^ splitmix64(static_cast<uint64_t>(curColIdx))});
+            v6Pending.data.push_back({.target = storeV6Candidate(t1, curColIdx),
+                                      .fixed = storeV6Candidate(t2, curColIdx),
+                                      .colBin = colBin,
+                                      .replacedLeg = 1,
+                                      .age = 0,
+                                      .seed = static_cast<uint64_t>(t1.globalIndex()) ^ splitmix64(static_cast<uint64_t>(t2.globalIndex())) ^ splitmix64(static_cast<uint64_t>(curColIdx))});
             ++pendingAdded;
           }
           if (doMixLeg2 && nFill2 == 0 && hasPendingSpace()) {
-            v6Pending.data.push_back({storeV6Candidate(t2, curColIdx), storeV6Candidate(t1, curColIdx), colBin, 2, 0,
-                                      static_cast<uint64_t>(t2.globalIndex()) ^ splitmix64(static_cast<uint64_t>(t1.globalIndex())) ^ splitmix64(static_cast<uint64_t>(curColIdx))});
+            v6Pending.data.push_back({.target = storeV6Candidate(t2, curColIdx),
+                                      .fixed = storeV6Candidate(t1, curColIdx),
+                                      .colBin = colBin,
+                                      .replacedLeg = 2,
+                                      .age = 0,
+                                      .seed = static_cast<uint64_t>(t2.globalIndex()) ^ splitmix64(static_cast<uint64_t>(t1.globalIndex())) ^ splitmix64(static_cast<uint64_t>(curColIdx))});
             ++pendingAdded;
           }
         }
@@ -4449,7 +4478,7 @@ struct lambdaspincorrderived {
                   continue;
                 }
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -4524,7 +4553,7 @@ struct lambdaspincorrderived {
                   continue;
                 }
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -4762,13 +4791,21 @@ struct lambdaspincorrderived {
             return cfgV6MaxPendingBranches.value <= 0 || static_cast<int>(v6Pending.data.size()) < cfgV6MaxPendingBranches.value;
           };
           if (doMixLeg1 && nFill1 == 0 && hasPendingSpace()) {
-            v6Pending.data.push_back({storeV6Candidate(t1, curColIdx), storeV6Candidate(t2, curColIdx), colBin, 1, 0,
-                                      static_cast<uint64_t>(t1.globalIndex()) ^ splitmix64(static_cast<uint64_t>(t2.globalIndex())) ^ splitmix64(static_cast<uint64_t>(curColIdx))});
+            v6Pending.data.push_back({.target = storeV6Candidate(t1, curColIdx),
+                                      .fixed = storeV6Candidate(t2, curColIdx),
+                                      .colBin = colBin,
+                                      .replacedLeg = 1,
+                                      .age = 0,
+                                      .seed = static_cast<uint64_t>(t1.globalIndex()) ^ splitmix64(static_cast<uint64_t>(t2.globalIndex())) ^ splitmix64(static_cast<uint64_t>(curColIdx))});
             ++pendingAdded;
           }
           if (doMixLeg2 && nFill2 == 0 && hasPendingSpace()) {
-            v6Pending.data.push_back({storeV6Candidate(t2, curColIdx), storeV6Candidate(t1, curColIdx), colBin, 2, 0,
-                                      static_cast<uint64_t>(t2.globalIndex()) ^ splitmix64(static_cast<uint64_t>(t1.globalIndex())) ^ splitmix64(static_cast<uint64_t>(curColIdx))});
+            v6Pending.data.push_back({.target = storeV6Candidate(t2, curColIdx),
+                                      .fixed = storeV6Candidate(t1, curColIdx),
+                                      .colBin = colBin,
+                                      .replacedLeg = 2,
+                                      .age = 0,
+                                      .seed = static_cast<uint64_t>(t2.globalIndex()) ^ splitmix64(static_cast<uint64_t>(t1.globalIndex())) ^ splitmix64(static_cast<uint64_t>(curColIdx))});
             ++pendingAdded;
           }
         }
@@ -5063,7 +5100,7 @@ struct lambdaspincorrderived {
                   continue;
                 }
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -5129,7 +5166,7 @@ struct lambdaspincorrderived {
                   continue;
                 }
 
-                matches.push_back(MatchRef{bc.collisionIdx, bc.rowIndex});
+                matches.push_back(MatchRef{.collisionIdx = bc.collisionIdx, .rowIndex = bc.rowIndex});
               }
             }
           }
@@ -5348,13 +5385,21 @@ struct lambdaspincorrderived {
             return cfgV6MaxPendingBranches.value <= 0 || static_cast<int>(v6Pending.mc.size()) < cfgV6MaxPendingBranches.value;
           };
           if (doMixLeg1 && nFill1 == 0 && hasPendingSpace()) {
-            v6Pending.mc.push_back({storeV6CandidateMC(t1), storeV6CandidateMC(t2), colBin, 1, 0,
-                                    static_cast<uint64_t>(t1.globalIndex()) ^ splitmix64(static_cast<uint64_t>(t2.globalIndex())) ^ splitmix64(static_cast<uint64_t>(curColIdx))});
+            v6Pending.mc.push_back({.target = storeV6CandidateMC(t1),
+                                    .fixed = storeV6CandidateMC(t2),
+                                    .colBin = colBin,
+                                    .replacedLeg = 1,
+                                    .age = 0,
+                                    .seed = static_cast<uint64_t>(t1.globalIndex()) ^ splitmix64(static_cast<uint64_t>(t2.globalIndex())) ^ splitmix64(static_cast<uint64_t>(curColIdx))});
             ++pendingAddedMC;
           }
           if (doMixLeg2 && nFill2 == 0 && hasPendingSpace()) {
-            v6Pending.mc.push_back({storeV6CandidateMC(t2), storeV6CandidateMC(t1), colBin, 2, 0,
-                                    static_cast<uint64_t>(t2.globalIndex()) ^ splitmix64(static_cast<uint64_t>(t1.globalIndex())) ^ splitmix64(static_cast<uint64_t>(curColIdx))});
+            v6Pending.mc.push_back({.target = storeV6CandidateMC(t2),
+                                    .fixed = storeV6CandidateMC(t1),
+                                    .colBin = colBin,
+                                    .replacedLeg = 2,
+                                    .age = 0,
+                                    .seed = static_cast<uint64_t>(t2.globalIndex()) ^ splitmix64(static_cast<uint64_t>(t1.globalIndex())) ^ splitmix64(static_cast<uint64_t>(curColIdx))});
             ++pendingAddedMC;
           }
         }

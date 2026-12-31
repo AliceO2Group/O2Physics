@@ -57,7 +57,7 @@ struct BcTracks {
   float timeFT0A = -999;
   float ZposFT0 = -999; // Z position calculated from timeA and timeC in cm
   int nChannelsFT0C = 0;
-  std::vector<o2::track::TrackParCovFwd> trackParams = {};
+  std::vector<o2::track::TrackParCovFwd> trackParams;
 };
 
 //-----------------------------------------------------------------------------------------
@@ -67,7 +67,7 @@ struct UpcMftRec {
   HistogramRegistry registry{"registry", {}, OutputObjHandlingPolicy::AnalysisObject};
 
   // tools for track propagation
-  Service<o2::ccdb::BasicCCDBManager> ccdb;
+  Service<o2::ccdb::BasicCCDBManager> ccdb{};
   Configurable<std::string> ccdburl{"ccdb-url", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
   Configurable<std::string> grpmagPath{"grpmagPath", "GLO/Config/GRPMagField", "CCDB path of the GRPMagField object"};
   int runNumber = -1;
