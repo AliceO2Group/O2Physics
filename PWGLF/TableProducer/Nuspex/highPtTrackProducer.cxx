@@ -148,10 +148,10 @@ struct HighPtTrackProducer {
   template <typename TCollision>
   uint8_t eventBits(TCollision const& collision)
   {
-    uint8_t bits = collision.selection_bit(aod::evsel::kIsGoodITSLayersAll) ? highpt::kGoodITSLayersAll : 0U;
-    bits |= collision.selection_bit(aod::evsel::kNoCollInTimeRangeStandard) ? highpt::kNoCollInTimeRangeStandard : 0U;
-    bits |= rctChecker(collision) ? highpt::kRCT : 0U;
-    bits |= collision.selection_bit(aod::evsel::kIsGoodZvtxFT0vsPV) ? highpt::kGoodZvtxFT0vsPV : 0U;
+    uint8_t bits = highpt::bitIf(collision.selection_bit(aod::evsel::kIsGoodITSLayersAll), highpt::kGoodITSLayersAll);
+    bits |= highpt::bitIf(collision.selection_bit(aod::evsel::kNoCollInTimeRangeStandard), highpt::kNoCollInTimeRangeStandard);
+    bits |= highpt::bitIf(rctChecker(collision), highpt::kRCT);
+    bits |= highpt::bitIf(collision.selection_bit(aod::evsel::kIsGoodZvtxFT0vsPV), highpt::kGoodZvtxFT0vsPV);
     return bits;
   }
 
@@ -205,7 +205,7 @@ struct HighPtTrackProducer {
       }
       const bool recoAbove = track.pt() >= TrackCuts.cfgMinPt;
       float genQPt = 0.f;
-      uint8_t mcFlags = recoAbove ? highpt::kRecoAboveThreshold : 0;
+      uint8_t mcFlags = highpt::bitIf(recoAbove, highpt::kRecoAboveThreshold);
       if constexpr (IsMC) {
         if (track.has_mcParticle()) {
           const auto particle = track.mcParticle();
@@ -235,11 +235,11 @@ struct HighPtTrackProducer {
         weight = cfgPrescale;
       }
 
-      uint8_t trackBits = track.isGlobalTrack() ? highpt::kGlobalTrack : 0U;
-      trackBits |= std::abs(track.dcaXY()) <= TightDcaXYOffset + TightDcaXYSlope / track.pt() ? highpt::kTightDCAxy : 0U;
-      trackBits |= track.isPVContributor() ? highpt::kPVContributor : 0U;
-      trackBits |= track.hasTOF() ? highpt::kTOF : 0U;
-      trackBits |= track.hasTRD() ? highpt::kTRD : 0U;
+      uint8_t trackBits = highpt::bitIf(track.isGlobalTrack(), highpt::kGlobalTrack);
+      trackBits |= highpt::bitIf(std::abs(track.dcaXY()) <= TightDcaXYOffset + TightDcaXYSlope / track.pt(), highpt::kTightDCAxy);
+      trackBits |= highpt::bitIf(track.isPVContributor(), highpt::kPVContributor);
+      trackBits |= highpt::bitIf(track.hasTOF(), highpt::kTOF);
+      trackBits |= highpt::bitIf(track.hasTRD(), highpt::kTRD);
 
       int8_t tpcDelta = highpt::TpcDeltaMissing;
       if (track.tpcInnerParam() > 0.f) {

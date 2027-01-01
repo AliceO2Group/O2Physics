@@ -191,6 +191,8 @@ enum McFlag : uint8_t {
   kHasChargedParticle = 1U << 3U
 };
 
+inline uint32_t bitIf(bool condition, uint8_t bit) { return condition ? bit : 0U; }
+
 DECLARE_SOA_COLUMN(QPtCode, qPtCode, int16_t);                       //! Packed q/pT
 DECLARE_SOA_COLUMN(EtaCode, etaCode, int8_t);                        //! Packed eta, steps of 0.01
 DECLARE_SOA_COLUMN(PhiCode, phiCode, uint16_t);                      //! phi in whole degrees

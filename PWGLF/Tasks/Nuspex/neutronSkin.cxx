@@ -532,10 +532,10 @@ struct NeutronSkinTask {
       }
     }
 
-    requiredEventBits = (EventCuts.cfgEvtGoodITSLayersAll ? highpt::kGoodITSLayersAll : 0U) |
-                        (EventCuts.cfgEvtCollInTimeRangeStandard ? highpt::kNoCollInTimeRangeStandard : 0U) |
-                        (EventCuts.cfgEvtUseRCTFlagChecker ? highpt::kRCT : 0U) |
-                        (EventCuts.cfgEvtZvertexTimedifference ? highpt::kGoodZvtxFT0vsPV : 0U);
+    requiredEventBits = highpt::bitIf(EventCuts.cfgEvtGoodITSLayersAll, highpt::kGoodITSLayersAll) |
+                        highpt::bitIf(EventCuts.cfgEvtCollInTimeRangeStandard, highpt::kNoCollInTimeRangeStandard) |
+                        highpt::bitIf(EventCuts.cfgEvtUseRCTFlagChecker, highpt::kRCT) |
+                        highpt::bitIf(EventCuts.cfgEvtZvertexTimedifference, highpt::kGoodZvtxFT0vsPV);
   }
 
   /// The event selection of the collision cuts, on the stored values
