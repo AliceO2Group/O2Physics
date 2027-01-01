@@ -31,6 +31,7 @@
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/AnalysisTask.h>
+#include <Framework/CompactTHnSparse.h>
 #include <Framework/Configurable.h>
 #include <Framework/Expressions.h>
 #include <Framework/HistogramRegistry.h>
@@ -39,7 +40,6 @@
 #include <Framework/O2DatabasePDGPlugin.h>
 #include <Framework/runDataProcessing.h>
 
-#include <THnSparse.h>
 #include <TPDGCode.h>
 
 #include <algorithm>
@@ -279,7 +279,7 @@ struct NeutronSkinTask {
      {"hZVertexCorrelation", "Z vertex correlation;MC Z vertex (cm);Reco Z vertex (cm)", {HistType::kTH2F, {{200, -20, 20}, {200, -20, 20}}}}}};
 
   // THnSparse for pT analysis
-  std::shared_ptr<THnSparse> hPtSparse; // 5D: pT × centrality × charge × eta_sign × mc_type
+  std::shared_ptr<CompactTHnSparse> hPtSparse; // 5D: pT × centrality × charge × eta_sign × mc_type
 
   // ==========================================================================
   // INITIALIZATION
@@ -345,10 +345,10 @@ struct NeutronSkinTask {
 
     if (isMc) {
       // 6D THnSparse for MC (includes mc_type and phi dimensions)
-      hPtSparse = registry.add<THnSparse>(
+      hPtSparse = registry.add<CompactTHnSparse>(
         "hPtSparse",
         "6D p_{T} analysis;p_{T} (GeV/c);Centrality (%);Charge;#eta sign;MC Type;#phi (rad)",
-        HistType::kTHnSparseD,
+        HistType::kCompactTHnSparseD,
         {axisPtSparse, axisCentSparse, axisChargeSparse, axisEtaSignSparse, axisMcTypeSparse, axisPhiSparse});
 
       if (debugMode) {
@@ -362,10 +362,10 @@ struct NeutronSkinTask {
       }
     } else {
       // 5D THnSparse for data (no mc_type dimension, but has phi)
-      hPtSparse = registry.add<THnSparse>(
+      hPtSparse = registry.add<CompactTHnSparse>(
         "hPtSparse",
         "5D p_{T} analysis;p_{T} (GeV/c);Centrality (%);Charge;#eta sign;#phi (rad)",
-        HistType::kTHnSparseD,
+        HistType::kCompactTHnSparseD,
         {axisPtSparse, axisCentSparse, axisChargeSparse, axisEtaSignSparse, axisPhiSparse});
     }
     if (isDerived) {
@@ -391,26 +391,26 @@ struct NeutronSkinTask {
     // Add track momentum resolution histograms
     AxisSpec axisPtReso{axisPtResolution, "p_{T} (GeV/c)"};
     if (cfgFillSigma1Pt) {
-      auto hSigma1Pt = registry.add<THnSparse>("hSigma1Pt", "q/p_{T} vs #sigma(1/p_{T});q/p_{T} (c/GeV);#sigma(1/p_{T}) (c/GeV);Centrality (%);#eta sign;#phi (rad)",
-                                               {HistType::kTHnSparseD, {{axisQoverPt, "q/p_{T} (c/GeV)"}, {axisSigma1Pt, "#sigma(1/p_{T}) (c/GeV)"}, axisCentSparse, axisEtaSignSparse, axisPhiSparse}});
+      auto hSigma1Pt = registry.add<CompactTHnSparse>("hSigma1Pt", "q/p_{T} vs #sigma(1/p_{T});q/p_{T} (c/GeV);#sigma(1/p_{T}) (c/GeV);Centrality (%);#eta sign;#phi (rad)",
+                                                      {HistType::kCompactTHnSparseD, {{axisQoverPt, "q/p_{T} (c/GeV)"}, {axisSigma1Pt, "#sigma(1/p_{T}) (c/GeV)"}, axisCentSparse, axisEtaSignSparse, axisPhiSparse}});
       if (isDerived) {
         hSigma1Pt->Sumw2();
       }
     }
     if (cfgFillInvPtResidual) {
       AxisSpec axisResidual{axisInvPtResidual, "q/p_{T} - q/p_{T}^{gen} (c/GeV)"};
-      auto hInvPtResidual = registry.add<THnSparse>("hInvPtResidual", "q/p_{T} residual;q/p_{T} - q/p_{T}^{gen} (c/GeV);p_{T}^{gen} (GeV/c);Centrality (%);Generated charge;#eta sign;#phi (rad)",
-                                                    {HistType::kTHnSparseD, {axisResidual, axisPtReso, axisCentSparse, axisChargeSparse, axisEtaSignSparse, axisPhiSparse}});
-      auto hInvPtPull = registry.add<THnSparse>("hInvPtPull", "q/p_{T} pull;(q/p_{T} - q/p_{T}^{gen}) / #sigma(1/p_{T});p_{T}^{gen} (GeV/c);Centrality (%);Generated charge",
-                                                {HistType::kTHnSparseD, {{axisPull, "pull"}, axisPtReso, axisCentSparse, axisChargeSparse}});
+      auto hInvPtResidual = registry.add<CompactTHnSparse>("hInvPtResidual", "q/p_{T} residual;q/p_{T} - q/p_{T}^{gen} (c/GeV);p_{T}^{gen} (GeV/c);Centrality (%);Generated charge;#eta sign;#phi (rad)",
+                                                           {HistType::kCompactTHnSparseD, {axisResidual, axisPtReso, axisCentSparse, axisChargeSparse, axisEtaSignSparse, axisPhiSparse}});
+      auto hInvPtPull = registry.add<CompactTHnSparse>("hInvPtPull", "q/p_{T} pull;(q/p_{T} - q/p_{T}^{gen}) / #sigma(1/p_{T});p_{T}^{gen} (GeV/c);Centrality (%);Generated charge",
+                                                       {HistType::kCompactTHnSparseD, {{axisPull, "pull"}, axisPtReso, axisCentSparse, axisChargeSparse}});
       if (isDerived) {
         hInvPtResidual->Sumw2();
         hInvPtPull->Sumw2();
       }
     }
     if (cfgFillInvPtTpcDelta) {
-      auto hInvPtTpcDelta = registry.add<THnSparse>("hInvPtTpcDelta", "TPC inner wall - full track;q (1/p_{T}^{TPC} - 1/p_{T}) (c/GeV);p_{T} (GeV/c);Centrality (%);Charge;#eta sign;#phi (rad)",
-                                                    {HistType::kTHnSparseD, {{axisInvPtTpcDelta, "q (1/p_{T}^{TPC} - 1/p_{T}) (c/GeV)"}, axisPtReso, axisCentSparse, axisChargeSparse, axisEtaSignSparse, axisPhiSparse}});
+      auto hInvPtTpcDelta = registry.add<CompactTHnSparse>("hInvPtTpcDelta", "TPC inner wall - full track;q (1/p_{T}^{TPC} - 1/p_{T}) (c/GeV);p_{T} (GeV/c);Centrality (%);Charge;#eta sign;#phi (rad)",
+                                                           {HistType::kCompactTHnSparseD, {{axisInvPtTpcDelta, "q (1/p_{T}^{TPC} - 1/p_{T}) (c/GeV)"}, axisPtReso, axisCentSparse, axisChargeSparse, axisEtaSignSparse, axisPhiSparse}});
       if (isDerived) {
         hInvPtTpcDelta->Sumw2();
       }
