@@ -21,6 +21,7 @@
 #include "PWGLF/Utils/collisionCuts.h"
 
 #include "Common/CCDB/RCTSelectionFlags.h"
+#include "Common/Core/TrackSelection.h"
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/PIDResponseTPC.h"
@@ -33,6 +34,7 @@
 #include <Framework/AnalysisTask.h>
 #include <Framework/CompactTHnSparse.h>
 #include <Framework/Configurable.h>
+#include <Framework/DataTypes.h>
 #include <Framework/Expressions.h>
 #include <Framework/HistogramRegistry.h>
 #include <Framework/HistogramSpec.h>
@@ -246,7 +248,7 @@ struct NeutronSkinTask {
   // ==========================================================================
   // Run3 types
   using CollisionCandidates = soa::Join<aod::Collisions, aod::EvSels, aod::CentFT0Ms, aod::CentFT0Cs, aod::CentFT0As>;
-  using TrackCandidates = soa::Join<aod::FullTracks, aod::TracksExtra, aod::TracksDCA, aod::TrackSelection, aod::TrackSelectionExtension>;
+  using TrackCandidates = soa::Join<aod::FullTracks, aod::TracksExtra, aod::TracksDCA, aod::TrackSelection>;
   using TrackCandidatesCov = soa::Join<TrackCandidates, aod::TracksCov>;
   using TrackCandidatesPID = soa::Join<TrackCandidatesCov, aod::pidTPCPi>;
 
@@ -624,9 +626,11 @@ struct NeutronSkinTask {
         return false;
       if (TrackCuts.cfgHasTPC && !track.hasTPC())
         return false;
-      if (TrackCuts.cfgUseITSRefit && !track.passedITSRefit())
+      // the refit requirements of the global track selection
+      const bool isRun2 = TrackSelection::IsRun2Track(track);
+      if (TrackCuts.cfgUseITSRefit && !(isRun2 ? (track.flags() & o2::aod::track::ITSrefit) != 0 : track.hasITS()))
         return false;
-      if (TrackCuts.cfgUseTPCRefit && !track.passedTPCRefit())
+      if (TrackCuts.cfgUseTPCRefit && !(isRun2 ? (track.flags() & o2::aod::track::TPCrefit) != 0 : track.hasTPC()))
         return false;
       if (TrackCuts.cfgGlobalWoDCATrack && !track.isGlobalTrackWoDCA())
         return false;
