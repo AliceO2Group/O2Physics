@@ -59,6 +59,11 @@ o2physics_add_dpl_workflow(udtutorial-08
                            PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore O2Physics::SGCutParHolder
                            COMPONENT_NAME Analysis)
 
+o2physics_add_dpl_workflow(udtutorial-09
+                           SOURCES UDTutorial_09.cxx
+                           PUBLIC_LINK_LIBRARIES O2::Framework O2::CCDB O2::DataFormatsParameters O2Physics::AnalysisCore
+                           COMPONENT_NAME Analysis)
+
 o2physics_add_dpl_workflow(time-scan
                            SOURCES timeScan.cxx
                            PUBLIC_LINK_LIBRARIES O2::Framework O2Physics::AnalysisCore

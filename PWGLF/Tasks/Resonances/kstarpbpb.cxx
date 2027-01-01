@@ -215,6 +215,7 @@ struct Kstarpbpb {
     Configurable<float> etaMax{"etaMax", -2.1f, "eta max of the generated-track Q2 vector (FT0C acceptance)"};
     Configurable<bool> fillPhiVMinusPsi{"fillPhiVMinusPsi", false, "Fill gen/rec Acc x Eff maps vs pT, cos theta* and phi_V - Psi (thesis Fig. B.69 / Table B.1 check)"};
     ConfigurableAxis axisPhiVMinusPsi{"axisPhiVMinusPsi", {6, 0.0, o2::constants::math::PI}, "#varphi_{V} - #Psi"};
+    Configurable<bool> fillDataPhiVMinusPsi{"fillDataPhiVMinusPsi", false, "Data: fill the SE / rotated / ME cos theta* sparses also vs phi_V - Psi (correct each bin with the fillPhiVMinusPsi Acc x Eff, then sum)"};
   } mcEffEP;
   Configurable<float> cfgMinTrackPt{"cfgMinTrackPt", 0.15f,
                                     "Minimum track pT"};
@@ -307,6 +308,13 @@ struct Kstarpbpb {
         if (fillRotation) {
           histos.add("hSparseSAvsraprot", "hSparseSAvsraprot", HistType::kTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configrapAxis, configThnAxisCentrality});
         }
+        if (mcEffEP.fillDataPhiVMinusPsi) {
+          const AxisSpec phiVMinusPsiAxis{mcEffEP.axisPhiVMinusPsi, "#varphi_{V} - #Psi"};
+          histos.add("hSparseSAPhiVPsisameunlike", "SE unlike-sign K#pi: mass, p_{T}, cos#theta*, #varphi_{V} - #Psi, centrality", HistType::kTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, phiVMinusPsiAxis, configThnAxisCentrality});
+          if (fillRotation) {
+            histos.add("hSparseSAPhiVPsirot", "Rotated K#pi: mass, p_{T}, cos#theta*, #varphi_{V} - #Psi, centrality", HistType::kTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, phiVMinusPsiAxis, configThnAxisCentrality});
+          }
+        }
         if (cfgSAFrame.value == kRandomEventPlane) {
           histos.add("hPsiRandom", "Random event plane angle", kTH2F, {centAxis, phiAxis});
         }
@@ -319,6 +327,10 @@ struct Kstarpbpb {
       }
       if (fillSA) {
         histos.add("hSparseSAvsrapmix", "hSparseSAvsrapmix", HistType::kTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configrapAxis, configThnAxisCentrality});
+        if (mcEffEP.fillDataPhiVMinusPsi) {
+          const AxisSpec phiVMinusPsiAxis{mcEffEP.axisPhiVMinusPsi, "#varphi_{V} - #Psi"};
+          histos.add("hSparseSAPhiVPsimix", "ME unlike-sign K#pi: mass, p_{T}, cos#theta*, #varphi_{V} - #Psi, centrality", HistType::kTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, phiVMinusPsiAxis, configThnAxisCentrality});
+        }
       }
     }
 
@@ -463,6 +475,13 @@ struct Kstarpbpb {
           histos.add("phi/hSparseV2RotationSA", "hSparseV2RotationSA", HistType::kTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisSAPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
           histos.add("phi/hSparseV2RotationCosThetaStar", "hSparseV2RotationCosThetaStar", HistType::kTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisCosThetaStarPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
         }
+        if (mcEffEP.fillDataPhiVMinusPsi) {
+          const AxisSpec phiVMinusPsiAxis{mcEffEP.axisPhiVMinusPsi, "#varphi_{V} - #Psi"};
+          histos.add("phi/hSparseV2SameEventCosThetaStarPhiVPsi", "SE K^{+}K^{-}: mass, p_{T}, cos#theta*, #varphi_{V} - #Psi, centrality", HistType::kTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisCosThetaStarPhi, phiVMinusPsiAxis, thnAxisCentralityPhi});
+          if (phiSA.fillRotation) {
+            histos.add("phi/hSparseV2RotationCosThetaStarPhiVPsi", "Rotated K^{+}K^{-}: mass, p_{T}, cos#theta*, #varphi_{V} - #Psi, centrality", HistType::kTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisCosThetaStarPhi, phiVMinusPsiAxis, thnAxisCentralityPhi});
+          }
+        }
         if (phiSA.fillLikeSign) {
           histos.add("phi/hSparseV2SameEventLikeSA", "hSparseV2SameEventLikeSA", HistType::kTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisSAPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
           histos.add("phi/hSparseV2SameEventLikeCosThetaStar", "hSparseV2SameEventLikeCosThetaStar", HistType::kTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisCosThetaStarPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
@@ -473,6 +492,10 @@ struct Kstarpbpb {
       if (doprocessMEPhi) {
         histos.add("phi/hSparseV2MixedEventSA", "hSparseV2MixedEventSA", HistType::kTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisSAPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
         histos.add("phi/hSparseV2MixedEventCosThetaStar", "hSparseV2MixedEventCosThetaStar", HistType::kTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisCosThetaStarPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
+        if (mcEffEP.fillDataPhiVMinusPsi) {
+          const AxisSpec phiVMinusPsiAxis{mcEffEP.axisPhiVMinusPsi, "#varphi_{V} - #Psi"};
+          histos.add("phi/hSparseV2MixedEventCosThetaStarPhiVPsi", "ME K^{+}K^{-}: mass, p_{T}, cos#theta*, #varphi_{V} - #Psi, centrality", HistType::kTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisCosThetaStarPhi, phiVMinusPsiAxis, thnAxisCentralityPhi});
+        }
       }
       if (doprocessMCPhi) {
         histos.add("phi/hMC", "MC Event statistics", kTH1F, {{10, 0.0f, 10.0f}});
@@ -1153,6 +1176,9 @@ struct Kstarpbpb {
             } else {
               histos.fill(HIST("hSparseSAvsrapsameunlike"), kstarMother.M(), kstarMother.Pt(), sa, kstarMother.Rapidity(), centrality);
             }
+            if (mcEffEP.fillDataPhiVMinusPsi) {
+              histos.fill(HIST("hSparseSAPhiVPsisameunlike"), kstarMother.M(), kstarMother.Pt(), cosThetaStar, getPhiInRange(kstarMother.Phi() - psiSA), centrality);
+            }
           } else if (fillLikeSignSA && track1Sign * track2Sign > 0) {
             if (usepolar) {
               histos.fill(HIST("hSparseSAvsrapsamelike"), kstarMother.M(), kstarMother.Pt(), cosThetaStar, kstarMother.Rapidity(), centrality);
@@ -1206,6 +1232,9 @@ struct Kstarpbpb {
                   histos.fill(HIST("hSparseSAvsraprot"), kstarrot.M(), kstarrot.Pt(), cosThetaStarrot, kstarrot.Rapidity(), centrality);
                 } else {
                   histos.fill(HIST("hSparseSAvsraprot"), kstarrot.M(), kstarrot.Pt(), sarot, kstarrot.Rapidity(), centrality);
+                }
+                if (mcEffEP.fillDataPhiVMinusPsi) {
+                  histos.fill(HIST("hSparseSAPhiVPsirot"), kstarrot.M(), kstarrot.Pt(), cosThetaStarrot, getPhiInRange(kstarrot.Phi() - psiSA), centrality);
                 }
               }
             }
@@ -1301,6 +1330,9 @@ struct Kstarpbpb {
               histos.fill(HIST("hSparseSAvsrapmix"), kstarMother.M(), kstarMother.Pt(), cosThetaStar, kstarMother.Rapidity(), centrality);
             } else {
               histos.fill(HIST("hSparseSAvsrapmix"), kstarMother.M(), kstarMother.Pt(), sa, kstarMother.Rapidity(), centrality);
+            }
+            if (mcEffEP.fillDataPhiVMinusPsi) {
+              histos.fill(HIST("hSparseSAPhiVPsimix"), kstarMother.M(), kstarMother.Pt(), cosThetaStar, getPhiInRange(kstarMother.Phi() - psiSA1), centrality);
             }
           }
         } else {
@@ -1773,6 +1805,9 @@ struct Kstarpbpb {
         }
         histos.fill(HIST("phi/hSparseV2SameEventSA"), phiMother.M(), phiMother.Pt(), sa, absRapidity, centrality);
         histos.fill(HIST("phi/hSparseV2SameEventCosThetaStar"), phiMother.M(), phiMother.Pt(), cosThetaStar, absRapidity, centrality);
+        if (mcEffEP.fillDataPhiVMinusPsi) {
+          histos.fill(HIST("phi/hSparseV2SameEventCosThetaStarPhiVPsi"), phiMother.M(), phiMother.Pt(), cosThetaStar, getPhiInRange(phiMother.Phi() - psiSA), centrality);
+        }
 
         // rotated background, same rotation as for K* in processSE: rotate the K+, cos(theta*) of the K- in the rotated pair
         if (phiSA.fillRotation && nBkgRotations.value > 1) {
@@ -1790,6 +1825,9 @@ struct Kstarpbpb {
             auto [cosThetaStarRot, saRot] = getSAValuesPhi(phiRot, kaonMinusPhi, getSAAxis(phiRot, psiSA), psiSA);
             histos.fill(HIST("phi/hSparseV2RotationSA"), phiRot.M(), phiRot.Pt(), saRot, absRapidityRot, centrality);
             histos.fill(HIST("phi/hSparseV2RotationCosThetaStar"), phiRot.M(), phiRot.Pt(), cosThetaStarRot, absRapidityRot, centrality);
+            if (mcEffEP.fillDataPhiVMinusPsi) {
+              histos.fill(HIST("phi/hSparseV2RotationCosThetaStarPhiVPsi"), phiRot.M(), phiRot.Pt(), cosThetaStarRot, getPhiInRange(phiRot.Phi() - psiSA), centrality);
+            }
           }
         }
       }
@@ -1886,6 +1924,9 @@ struct Kstarpbpb {
         }
         histos.fill(HIST("phi/hSparseV2MixedEventSA"), phiMother.M(), phiMother.Pt(), sa, absRapidity, centrality);
         histos.fill(HIST("phi/hSparseV2MixedEventCosThetaStar"), phiMother.M(), phiMother.Pt(), cosThetaStar, absRapidity, centrality);
+        if (mcEffEP.fillDataPhiVMinusPsi) {
+          histos.fill(HIST("phi/hSparseV2MixedEventCosThetaStarPhiVPsi"), phiMother.M(), phiMother.Pt(), cosThetaStar, getPhiInRange(phiMother.Phi() - psiSA), centrality);
+        }
       }
     }
   }
