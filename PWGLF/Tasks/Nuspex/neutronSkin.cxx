@@ -17,6 +17,7 @@
 // ============================================================================
 // INCLUDES
 // ============================================================================
+#include "PWGLF/DataModel/LFHighPtTrackTables.h"
 #include "PWGLF/Utils/collisionCuts.h"
 
 #include "Common/CCDB/RCTSelectionFlags.h"
@@ -41,8 +42,11 @@
 #include <THnSparse.h>
 #include <TPDGCode.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <memory>
 #include <string>
@@ -57,6 +61,7 @@ using namespace o2::framework::expressions;
 using namespace o2::soa;
 using namespace o2::aod::rctsel;
 using namespace o2::constants::physics;
+namespace highpt = o2::aod::lfhighpt;
 
 // ============================================================================
 // TASK STRUCT
@@ -80,6 +85,8 @@ struct NeutronSkinTask {
     270.0, 280.0, 290.0, 300.0};
 
   static constexpr double ChargeThreshold = 3.0; // PDG charge units: 3 = |e|
+  static constexpr float NoChi2Cut = 999.f;
+  static constexpr double EdgeTolerance = 1e-4;
 
   // ==========================================================================
   // THNSPARSE AXIS ENUMERATION
@@ -212,6 +219,18 @@ struct NeutronSkinTask {
     Configurable<float> cfgPIDnSigmaCut{"cfgPIDnSigmaCut", 3.0, "PID nSigma cut"};
   } TrackCuts;
 
+  // What the producer of the stored table was run with; the table itself does not carry it
+  struct : ConfigurableGroup {
+    Configurable<float> cfgTableMinPt{"cfgTableMinPt", 5.f, "processDerived: minimum pT of the stored tracks"};
+    Configurable<float> cfgTableMaxEta{"cfgTableMaxEta", 1.f, "processDerived: maximum |eta| of the stored tracks"};
+    Configurable<float> cfgTableMaxDCAxy{"cfgTableMaxDCAxy", 0.05f, "processDerived: maximum |DCAxy| of the stored tracks (cm)"};
+    Configurable<float> cfgTableMaxDCAz{"cfgTableMaxDCAz", 1.f, "processDerived: maximum |DCAz| of the stored tracks (cm)"};
+    Configurable<float> cfgTableMaxZvtx{"cfgTableMaxZvtx", 12.f, "processDerived: maximum |z-vertex| of the stored events (cm)"};
+    Configurable<float> cfgTableCentMin{"cfgTableCentMin", 0.f, "processDerived: minimum centrality of the stored events"};
+    Configurable<float> cfgTableCentMax{"cfgTableCentMax", 80.f, "processDerived: maximum centrality of the stored events"};
+    Configurable<int> cfgTableAcceptSplitCollisions{"cfgTableAcceptSplitCollisions", 0, "processDerivedMC: cfgAcceptSplitCollisions of the producer"};
+  } TableLimits;
+
   Configurable<bool> applyMCStudy{"applyMCStudy", false, "Apply MC study"};
   Configurable<bool> debugMode{"debugMode", false, "Debug mode"};
 
@@ -220,6 +239,7 @@ struct NeutronSkinTask {
   // ==========================================================================
   o2::analysis::CollisonCuts colCuts;
   RCTFlagsChecker rctChecker;
+  uint8_t requiredEventBits = 0; // stored event bits that processDerived requires
 
   // ==========================================================================
   // DATA TYPE DEFINITIONS
@@ -269,17 +289,24 @@ struct NeutronSkinTask {
     if (debugMode) {
       LOGF(info, "Initializing NeutronSkinTask");
     }
+    const bool isDerived = doprocessDerived || doprocessDerivedMC;
+    if (isDerived) {
+      if ((doprocessDerived && doprocessDerivedMC) || doprocessData || doprocessDataPtUncertainty || doprocessDataPID || doprocessDataRun2 || doprocessMC || doprocessMCPID || doprocessMCRun2) {
+        LOGF(fatal, "processDerived and processDerivedMC read only the stored tables and cannot run together with another process function");
+      }
+      checkStoredTableSettings();
+    }
     if (doprocessDataPtUncertainty && !doprocessData) {
       LOGF(fatal, "processDataPtUncertainty can only be used together with processData");
     }
-    const bool isMc = doprocessMC || doprocessMCRun2 || doprocessMCPID;
-    if (cfgFillSigma1Pt && !(isMc || doprocessDataPtUncertainty || doprocessDataPID || doprocessDataRun2)) {
+    const bool isMc = doprocessMC || doprocessMCRun2 || doprocessMCPID || doprocessDerivedMC;
+    if (cfgFillSigma1Pt && !(isMc || doprocessDataPtUncertainty || doprocessDataPID || doprocessDataRun2 || doprocessDerived)) {
       LOGF(fatal, "cfgFillSigma1Pt is on but nothing fills it: for data enable processDataPtUncertainty together with processData");
     }
-    if (cfgFillInvPtResidual && !doprocessMC) {
-      LOGF(fatal, "cfgFillInvPtResidual is on but nothing fills it: only processMC does (not data, processMCPID or processMCRun2)");
+    if (cfgFillInvPtResidual && !(doprocessMC || doprocessDerivedMC)) {
+      LOGF(fatal, "cfgFillInvPtResidual is on but nothing fills it: only processMC and processDerivedMC do (not data, processMCPID or processMCRun2)");
     }
-    if (cfgFillInvPtTpcDelta && !(isMc || doprocessData || doprocessDataPID || doprocessDataRun2)) {
+    if (cfgFillInvPtTpcDelta && !(isMc || doprocessData || doprocessDataPID || doprocessDataRun2 || doprocessDerived)) {
       LOGF(fatal, "cfgFillInvPtTpcDelta is on but nothing fills it: enable a data or MC process function");
     }
 
@@ -316,7 +343,7 @@ struct NeutronSkinTask {
     AxisSpec axisMcTypeSparse{2, -0.5, 1.5, "Type (0=Rec, 1=Gen)"};
     AxisSpec axisPhiSparse{axisPhi, "#phi (rad)"};
 
-    if (doprocessMC || doprocessMCRun2 || doprocessMCPID) {
+    if (isMc) {
       // 6D THnSparse for MC (includes mc_type and phi dimensions)
       hPtSparse = registry.add<THnSparse>(
         "hPtSparse",
@@ -341,9 +368,12 @@ struct NeutronSkinTask {
         HistType::kTHnSparseD,
         {axisPtSparse, axisCentSparse, axisChargeSparse, axisEtaSignSparse, axisPhiSparse});
     }
+    if (isDerived) {
+      hPtSparse->Sumw2(); // the stored tracks can carry a prescale weight
+    }
 
     // Add basic eta histograms separately
-    if (doprocessMC || doprocessMCRun2 || doprocessMCPID) {
+    if (isMc) {
       registry.add("hEtaGen", "Generated #eta (all);#eta;Centrality (%);Counts",
                    {HistType::kTH2F, {AxisSpec(100, -1, 1), AxisSpec(axisMultiplicity)}});
     }
@@ -361,23 +391,33 @@ struct NeutronSkinTask {
     // Add track momentum resolution histograms
     AxisSpec axisPtReso{axisPtResolution, "p_{T} (GeV/c)"};
     if (cfgFillSigma1Pt) {
-      registry.add("hSigma1Pt", "q/p_{T} vs #sigma(1/p_{T});q/p_{T} (c/GeV);#sigma(1/p_{T}) (c/GeV);Centrality (%);#eta sign;#phi (rad)",
-                   {HistType::kTHnSparseD, {{axisQoverPt, "q/p_{T} (c/GeV)"}, {axisSigma1Pt, "#sigma(1/p_{T}) (c/GeV)"}, axisCentSparse, axisEtaSignSparse, axisPhiSparse}});
+      auto hSigma1Pt = registry.add<THnSparse>("hSigma1Pt", "q/p_{T} vs #sigma(1/p_{T});q/p_{T} (c/GeV);#sigma(1/p_{T}) (c/GeV);Centrality (%);#eta sign;#phi (rad)",
+                                               {HistType::kTHnSparseD, {{axisQoverPt, "q/p_{T} (c/GeV)"}, {axisSigma1Pt, "#sigma(1/p_{T}) (c/GeV)"}, axisCentSparse, axisEtaSignSparse, axisPhiSparse}});
+      if (isDerived) {
+        hSigma1Pt->Sumw2();
+      }
     }
     if (cfgFillInvPtResidual) {
       AxisSpec axisResidual{axisInvPtResidual, "q/p_{T} - q/p_{T}^{gen} (c/GeV)"};
-      registry.add("hInvPtResidual", "q/p_{T} residual;q/p_{T} - q/p_{T}^{gen} (c/GeV);p_{T}^{gen} (GeV/c);Centrality (%);Generated charge;#eta sign;#phi (rad)",
-                   {HistType::kTHnSparseD, {axisResidual, axisPtReso, axisCentSparse, axisChargeSparse, axisEtaSignSparse, axisPhiSparse}});
-      registry.add("hInvPtPull", "q/p_{T} pull;(q/p_{T} - q/p_{T}^{gen}) / #sigma(1/p_{T});p_{T}^{gen} (GeV/c);Centrality (%);Generated charge",
-                   {HistType::kTHnSparseD, {{axisPull, "pull"}, axisPtReso, axisCentSparse, axisChargeSparse}});
+      auto hInvPtResidual = registry.add<THnSparse>("hInvPtResidual", "q/p_{T} residual;q/p_{T} - q/p_{T}^{gen} (c/GeV);p_{T}^{gen} (GeV/c);Centrality (%);Generated charge;#eta sign;#phi (rad)",
+                                                    {HistType::kTHnSparseD, {axisResidual, axisPtReso, axisCentSparse, axisChargeSparse, axisEtaSignSparse, axisPhiSparse}});
+      auto hInvPtPull = registry.add<THnSparse>("hInvPtPull", "q/p_{T} pull;(q/p_{T} - q/p_{T}^{gen}) / #sigma(1/p_{T});p_{T}^{gen} (GeV/c);Centrality (%);Generated charge",
+                                                {HistType::kTHnSparseD, {{axisPull, "pull"}, axisPtReso, axisCentSparse, axisChargeSparse}});
+      if (isDerived) {
+        hInvPtResidual->Sumw2();
+        hInvPtPull->Sumw2();
+      }
     }
     if (cfgFillInvPtTpcDelta) {
-      registry.add("hInvPtTpcDelta", "TPC inner wall - full track;q (1/p_{T}^{TPC} - 1/p_{T}) (c/GeV);p_{T} (GeV/c);Centrality (%);Charge;#eta sign;#phi (rad)",
-                   {HistType::kTHnSparseD, {{axisInvPtTpcDelta, "q (1/p_{T}^{TPC} - 1/p_{T}) (c/GeV)"}, axisPtReso, axisCentSparse, axisChargeSparse, axisEtaSignSparse, axisPhiSparse}});
+      auto hInvPtTpcDelta = registry.add<THnSparse>("hInvPtTpcDelta", "TPC inner wall - full track;q (1/p_{T}^{TPC} - 1/p_{T}) (c/GeV);p_{T} (GeV/c);Centrality (%);Charge;#eta sign;#phi (rad)",
+                                                    {HistType::kTHnSparseD, {{axisInvPtTpcDelta, "q (1/p_{T}^{TPC} - 1/p_{T}) (c/GeV)"}, axisPtReso, axisCentSparse, axisChargeSparse, axisEtaSignSparse, axisPhiSparse}});
+      if (isDerived) {
+        hInvPtTpcDelta->Sumw2();
+      }
     }
 
     // Add MC study histograms if enabled
-    if (applyMCStudy && (doprocessMC || doprocessMCRun2 || doprocessMCPID)) {
+    if (applyMCStudy && isMc) {
       registry.add("hChargeSignMismatch", "Charge-Sign mismatch cases", {HistType::kTH2D, {AxisSpec(axisPt), AxisSpec(axisMultiplicity)}});
       registry.add("hChargeSignMismatchPos", "MC charge + but track sign -", {HistType::kTH2D, {AxisSpec(axisPt), AxisSpec(axisMultiplicity)}});
       registry.add("hChargeSignMismatchNeg", "MC charge - but track sign +", {HistType::kTH2D, {AxisSpec(axisPt), AxisSpec(axisMultiplicity)}});
@@ -385,6 +425,131 @@ struct NeutronSkinTask {
       registry.add("hChargeSignMatchPos", "MC charge + and track sign +", {HistType::kTH2D, {AxisSpec(axisPt), AxisSpec(axisMultiplicity)}});
       registry.add("hChargeSignMatchNeg", "MC charge - and track sign -", {HistType::kTH2D, {AxisSpec(axisPt), AxisSpec(axisMultiplicity)}});
     }
+  }
+
+  // ==========================================================================
+  // HELPER FUNCTIONS: STORED TABLE
+  // ==========================================================================
+
+  static bool isWhole(double value) { return std::abs(value - std::round(value)) < EdgeTolerance; }
+
+  template <std::size_t N>
+  static bool isStoredDcaEdge(float cut, std::array<highpt::Segment, N> const& segments)
+  {
+    const double value = cut * highpt::MicrometerPerCm;
+    int lower = 0;
+    for (const auto& segment : segments) {
+      if (value < segment.upper + 0.5) {
+        return isWhole((value - lower) / segment.width);
+      }
+      lower = segment.upper;
+    }
+    return false;
+  }
+
+  /// Stop on a setting the stored table cannot reproduce, warn where it does so only approximately
+  void checkStoredTableSettings()
+  {
+    // Cuts wider than what was stored
+    if (TrackCuts.cfgMinPt < TableLimits.cfgTableMinPt) {
+      LOGF(fatal, "cfgMinPt %f is below the threshold of the stored table, %f", TrackCuts.cfgMinPt.value, TableLimits.cfgTableMinPt.value);
+    }
+    if (TrackCuts.cfgEtaMin < -TableLimits.cfgTableMaxEta || TrackCuts.cfgEtaMax > TableLimits.cfgTableMaxEta) {
+      LOGF(fatal, "cfgEtaMin, cfgEtaMax are wider than the stored |eta| < %f", TableLimits.cfgTableMaxEta.value);
+    }
+    if (!TrackCuts.cfgpTdepDCAxyCut && TrackCuts.cfgMaxbDCArToPVcut > TableLimits.cfgTableMaxDCAxy) {
+      LOGF(fatal, "cfgMaxbDCArToPVcut %f is wider than the stored |DCAxy| < %f", TrackCuts.cfgMaxbDCArToPVcut.value, TableLimits.cfgTableMaxDCAxy.value);
+    }
+    if (TrackCuts.cfgpTdepDCAxyCut && 0.004 + 0.013 / TrackCuts.cfgMinPt > TableLimits.cfgTableMaxDCAxy) {
+      LOGF(fatal, "cfgpTdepDCAxyCut at cfgMinPt is wider than the stored |DCAxy| < %f", TableLimits.cfgTableMaxDCAxy.value);
+    }
+    if (TrackCuts.cfgMaxbDCAzToPVcut > TableLimits.cfgTableMaxDCAz) {
+      LOGF(fatal, "cfgMaxbDCAzToPVcut %f is wider than the stored |DCAz| < %f", TrackCuts.cfgMaxbDCAzToPVcut.value, TableLimits.cfgTableMaxDCAz.value);
+    }
+    if (EventCuts.cfgEvtZvtx > TableLimits.cfgTableMaxZvtx) {
+      LOGF(fatal, "cfgEvtZvtx %f is wider than the stored |z-vertex| < %f", EventCuts.cfgEvtZvtx.value, TableLimits.cfgTableMaxZvtx.value);
+    }
+    if (EventCuts.cfgCentMin < TableLimits.cfgTableCentMin || EventCuts.cfgCentMax > TableLimits.cfgTableCentMax) {
+      LOGF(fatal, "cfgCentMin, cfgCentMax are wider than the stored centrality %f to %f", TableLimits.cfgTableCentMin.value, TableLimits.cfgTableCentMax.value);
+    }
+    if (!EventCuts.cfgEvtOfflineCheck || !EventCuts.cfgEvtPileupRejection) {
+      LOGF(fatal, "the stored events passed sel8 and the pileup rejection: cfgEvtOfflineCheck and cfgEvtPileupRejection cannot be switched off");
+    }
+
+    // Quantities that are not stored
+    if (EventCuts.cfgEvtTriggerCheck || EventCuts.cfgEvtUseITSTPCvertex) {
+      LOGF(fatal, "cfgEvtTriggerCheck and cfgEvtUseITSTPCvertex cannot be applied to the stored table");
+    }
+    if (TrackCuts.cfgRatioTPCRowsOverFindableCls > 0.f || TrackCuts.cfgPrimaryTrack) {
+      LOGF(fatal, "cfgRatioTPCRowsOverFindableCls and cfgPrimaryTrack cannot be applied to the stored table");
+    }
+
+    // Quantities that are stored in classes
+    for (const auto& edge : {EventCuts.cfgEvtOccupancyInTimeRangeMin.value, EventCuts.cfgEvtOccupancyInTimeRangeMax.value}) {
+      if (edge > 0 && std::find(highpt::OccupancyEdges.begin(), highpt::OccupancyEdges.end(), edge) == highpt::OccupancyEdges.end()) {
+        LOGF(fatal, "occupancy cut %d is not one of the stored class edges", edge);
+      }
+    }
+    if (TrackCuts.cfgTPCChi2NCl < NoChi2Cut && std::find(highpt::TpcChi2Edges.begin(), highpt::TpcChi2Edges.end(), TrackCuts.cfgTPCChi2NCl.value) == highpt::TpcChi2Edges.end()) {
+      LOGF(fatal, "cfgTPCChi2NCl %f is not one of the stored bin edges", TrackCuts.cfgTPCChi2NCl.value);
+    }
+    if (TrackCuts.cfgITSChi2NCl < NoChi2Cut && std::find(highpt::ItsChi2Edges.begin(), highpt::ItsChi2Edges.end(), TrackCuts.cfgITSChi2NCl.value) == highpt::ItsChi2Edges.end()) {
+      LOGF(fatal, "cfgITSChi2NCl %f is not one of the stored bin edges", TrackCuts.cfgITSChi2NCl.value);
+    }
+    if (EventCuts.cfgEvtUseRCTFlagChecker && (EventCuts.cfgEvtRCTFlagCheckerLabel.value != "CBT_hadronPID" || EventCuts.cfgEvtRCTFlagCheckerZDCCheck || EventCuts.cfgEvtRCTFlagCheckerLimitAcceptAsBad)) {
+      LOGF(fatal, "the table stores the RCT decision of CBT_hadronPID without ZDC check and limited acceptance as bad only");
+    }
+
+    // Applied, but not exactly or on the word of the producer
+    if (!isWhole(TrackCuts.cfgEtaMin * highpt::EtaInvStep) || !isWhole(TrackCuts.cfgEtaMax * highpt::EtaInvStep) ||
+        !isWhole(EventCuts.cfgEvtZvtx * highpt::ZVtxInvStep) || !isWhole(EventCuts.cfgCentMin) || !isWhole(EventCuts.cfgCentMax) ||
+        (!TrackCuts.cfgpTdepDCAxyCut && !isStoredDcaEdge(TrackCuts.cfgMaxbDCArToPVcut, highpt::DcaXYBins)) ||
+        !isStoredDcaEdge(TrackCuts.cfgMaxbDCAzToPVcut, highpt::DcaZBins)) {
+      LOGF(warning, "an eta, DCA, z-vertex or centrality cut is not a stored bin edge: it is applied to the centre of the stored bin");
+    }
+    if (TrackCuts.cfgHasITS || TrackCuts.cfgHasTPC || TrackCuts.cfgUseITSRefit || TrackCuts.cfgUseTPCRefit || TrackCuts.cfgGlobalWoDCATrack) {
+      LOGF(warning, "ITS, TPC, refit and global-without-DCA requirements are not stored: they hold only if the producer required global tracks without DCA cuts (its default)");
+    }
+    if (EventCuts.cfgEvtNoITSROBorderCut) {
+      LOGF(warning, "cfgEvtNoITSROBorderCut is not stored: sel8 of the stored events includes it in Pb-Pb, not in pp runs 568873 to 572102");
+    }
+    if (cfgFillSigma1Pt) {
+      LOGF(warning, "sigma(1/pT) is stored in logarithmic steps of 11 %%");
+    }
+    if (cfgFillInvPtTpcDelta) {
+      LOGF(warning, "the TPC minus full track difference is stored up to 0.0397 (c/GeV); larger values are put at that limit");
+    }
+    if (doprocessDerivedMC) {
+      if ((cfgAcceptSplitCollisions != 0) != (TableLimits.cfgTableAcceptSplitCollisions != 0)) {
+        LOGF(fatal, "cfgAcceptSplitCollisions is fixed by the producer of the stored tables, which had %d", TableLimits.cfgTableAcceptSplitCollisions.value);
+      }
+      LOGF(warning, "the generated z-vertex is not stored: cfgEvtZvtx is applied to the reconstructed vertex only");
+      if (cfgAcceptSplitCollisions != 0) {
+        LOGF(warning, "split collisions: each reconstructed collision is selected by itself, the generated particles belong to the first one");
+      }
+      if (cfgFillInvPtResidual) {
+        LOGF(warning, "the pull uses sigma(1/pT) as stored, in logarithmic steps of 11 %%");
+      }
+    }
+
+    requiredEventBits = (EventCuts.cfgEvtGoodITSLayersAll ? highpt::kGoodITSLayersAll : 0U) |
+                        (EventCuts.cfgEvtCollInTimeRangeStandard ? highpt::kNoCollInTimeRangeStandard : 0U) |
+                        (EventCuts.cfgEvtUseRCTFlagChecker ? highpt::kRCT : 0U) |
+                        (EventCuts.cfgEvtZvertexTimedifference ? highpt::kGoodZvtxFT0vsPV : 0U);
+  }
+
+  /// The event selection of the collision cuts, on the stored values
+  bool selectStoredEvent(aod::LfHighPtColl const& collision)
+  {
+    if (std::abs(collision.posZ()) > EventCuts.cfgEvtZvtx || (collision.eventBits() & requiredEventBits) != requiredEventBits) {
+      return false;
+    }
+    const float occupancy = collision.trackOccupancyInTimeRange();
+    if ((EventCuts.cfgEvtOccupancyInTimeRangeMax > 0 && occupancy > EventCuts.cfgEvtOccupancyInTimeRangeMax) ||
+        (EventCuts.cfgEvtOccupancyInTimeRangeMin > 0 && occupancy < EventCuts.cfgEvtOccupancyInTimeRangeMin)) {
+      return false;
+    }
+    return collision.centFT0C() >= EventCuts.cfgCentMin && collision.centFT0C() <= EventCuts.cfgCentMax;
   }
 
   // ==========================================================================
@@ -440,34 +605,43 @@ struct NeutronSkinTask {
       return false;
     if (track.tpcNClsCrossedRows() < TrackCuts.cfgTPCCrossedRows)
       return false;
-    if (track.tpcCrossedRowsOverFindableCls() < TrackCuts.cfgRatioTPCRowsOverFindableCls)
-      return false;
+    if constexpr (requires { track.tpcCrossedRowsOverFindableCls(); }) {
+      if (track.tpcCrossedRowsOverFindableCls() < TrackCuts.cfgRatioTPCRowsOverFindableCls)
+        return false;
+    }
     if (track.itsChi2NCl() >= TrackCuts.cfgITSChi2NCl)
       return false;
     if (track.tpcChi2NCl() >= TrackCuts.cfgTPCChi2NCl)
       return false;
-    if (TrackCuts.cfgHasITS && !track.hasITS())
-      return false;
-    if (TrackCuts.cfgHasTPC && !track.hasTPC())
-      return false;
     if (TrackCuts.cfgHasTOF && !track.hasTOF())
-      return false;
-    if (TrackCuts.cfgUseITSRefit && !track.passedITSRefit())
-      return false;
-    if (TrackCuts.cfgUseTPCRefit && !track.passedTPCRefit())
       return false;
     if (TrackCuts.cfgPVContributor && !track.isPVContributor())
       return false;
-    if (TrackCuts.cfgGlobalWoDCATrack && !track.isGlobalTrackWoDCA())
-      return false;
     if (TrackCuts.cfgGlobalTrack && !track.isGlobalTrack())
       return false;
-    if (TrackCuts.cfgPrimaryTrack && !track.isPrimaryTrack())
-      return false;
+    if constexpr (requires { track.isGlobalTrackWoDCA(); }) {
+      if (TrackCuts.cfgHasITS && !track.hasITS())
+        return false;
+      if (TrackCuts.cfgHasTPC && !track.hasTPC())
+        return false;
+      if (TrackCuts.cfgUseITSRefit && !track.passedITSRefit())
+        return false;
+      if (TrackCuts.cfgUseTPCRefit && !track.passedTPCRefit())
+        return false;
+      if (TrackCuts.cfgGlobalWoDCATrack && !track.isGlobalTrackWoDCA())
+        return false;
+      if (TrackCuts.cfgPrimaryTrack && !track.isPrimaryTrack())
+        return false;
+    }
     if (TrackCuts.cfgpTdepDCAxyCut) {
       // Tuned on the LHC22f anchored MC LHC23d1d on primary pions. 7 Sigmas of the resolution
-      if (std::abs(track.dcaXY()) > (0.004 + (0.013 / track.pt())))
-        return false;
+      if constexpr (requires { track.passedTightDCAxy(); }) {
+        if (!track.passedTightDCAxy()) // the same cut, taken before the DCA was packed
+          return false;
+      } else {
+        if (std::abs(track.dcaXY()) > (0.004 + (0.013 / track.pt())))
+          return false;
+      }
     } else {
       if (std::abs(track.dcaXY()) > TrackCuts.cfgMaxbDCArToPVcut)
         return false;
@@ -527,17 +701,28 @@ struct NeutronSkinTask {
   // HELPER FUNCTIONS: HISTOGRAM FILLING
   // ==========================================================================
 
+  /// Prescale weight of a stored track, 1 otherwise
+  template <typename TrackType>
+  static double trackWeight(TrackType const& track)
+  {
+    if constexpr (requires { track.weight(); }) {
+      return track.weight();
+    } else {
+      return 1.;
+    }
+  }
+
   /// Common histogram filling function for tracks
   template <typename TrackType>
   void fillTrackHistograms(const TrackType& track, float centrality)
   {
     // Fill THnSparse (6D for MC, 5D for data)
-    fillPtSparse(track.pt(), centrality, track.sign(), track.eta(), track.phi(), false);
+    fillPtSparse(track.pt(), centrality, track.sign(), track.eta(), track.phi(), false, trackWeight(track));
 
     // Fill eta histogram separately (continuous eta values)
-    registry.fill(HIST("hEtaRec"), track.eta(), centrality);
+    registry.fill(HIST("hEtaRec"), track.eta(), centrality, trackWeight(track));
 
-    if constexpr (requires { track.c1Pt21Pt2(); }) {
+    if constexpr (requires { track.c1Pt21Pt2(); } || requires { track.sigma1Pt(); }) {
       fillPtUncertaintyHistograms(track, centrality);
     }
 
@@ -550,26 +735,68 @@ struct NeutronSkinTask {
   template <typename TrackType>
   void fillInvPtTpcDeltaHistogram(const TrackType& track, float centrality)
   {
-    if (track.pt() < cfgResolutionMinPt || !track.hasTPC() || track.tpcInnerParam() <= 0.f) {
+    if (track.pt() < cfgResolutionMinPt) {
       return;
     }
-    const double ptTpc = track.tpcInnerParam() * track.pt() / track.p();
-    const double delta = track.sign() * (1. / ptTpc - 1. / track.pt());
-    registry.fill(HIST("hInvPtTpcDelta"), delta, track.pt(), centrality, getChargeIndex(track.sign()), getEtaSignIndex(track.eta()), track.phi());
+    double delta = 0.;
+    if constexpr (requires { track.tpcDelta(); }) {
+      if (std::isnan(track.tpcDelta())) {
+        return;
+      }
+      delta = track.sign() * track.tpcDelta();
+    } else {
+      if (!track.hasTPC() || track.tpcInnerParam() <= 0.f) {
+        return;
+      }
+      const double ptTpc = track.tpcInnerParam() * track.pt() / track.p();
+      delta = track.sign() * (1. / ptTpc - 1. / track.pt());
+    }
+    registry.fill(HIST("hInvPtTpcDelta"), delta, track.pt(), centrality, getChargeIndex(track.sign()), getEtaSignIndex(track.eta()), track.phi(), trackWeight(track));
   }
 
-  /// Fill q/pT residual and pull of a track matched to its particle (requires TracksCov)
-  template <typename TrackType, typename ParticleType>
-  void fillInvPtResidualHistograms(const TrackType& track, const ParticleType& particle, float centrality)
+  /// Fill q/pT residual and pull of a track matched to its particle
+  /// \param charge charge of the particle in units of e
+  /// \param ptGen generated pT of the particle
+  template <typename TrackType>
+  void fillInvPtResidualHistograms(const TrackType& track, double charge, float ptGen, float centrality)
   {
-    const double charge = getCharge(particle) / ChargeThreshold;
-    const double residual = track.signed1Pt() - charge / particle.pt();
+    const double residual = track.signed1Pt() - charge / ptGen;
     const int chargeIdx = getChargeIndex(charge > 0 ? 1 : -1);
-    registry.fill(HIST("hInvPtResidual"), residual, particle.pt(), centrality, chargeIdx, getEtaSignIndex(track.eta()), track.phi());
+    registry.fill(HIST("hInvPtResidual"), residual, ptGen, centrality, chargeIdx, getEtaSignIndex(track.eta()), track.phi(), trackWeight(track));
 
-    const double sigma = std::sqrt(track.c1Pt21Pt2());
+    double sigma = 0.;
+    if constexpr (requires { track.c1Pt21Pt2(); }) {
+      sigma = std::sqrt(track.c1Pt21Pt2());
+    } else {
+      sigma = track.sigma1Pt();
+    }
     if (sigma > 0.) {
-      registry.fill(HIST("hInvPtPull"), residual / sigma, particle.pt(), centrality, chargeIdx);
+      registry.fill(HIST("hInvPtPull"), residual / sigma, ptGen, centrality, chargeIdx, trackWeight(track));
+    }
+  }
+
+  /// Fill the charge-sign consistency histograms of a matched track
+  template <typename TrackType>
+  void fillChargeSignHistograms(const TrackType& track, double mcCharge, float centrality)
+  {
+    auto trackSign = track.sign();
+
+    if (mcCharge > 0 && trackSign > 0) {
+      // MC charge + and track sign +
+      registry.fill(HIST("hChargeSignMatchPos"), track.pt(), centrality, trackWeight(track));
+      registry.fill(HIST("hChargeSignMatch"), track.pt(), centrality, trackWeight(track));
+    } else if (mcCharge < 0 && trackSign < 0) {
+      // MC charge - and track sign -
+      registry.fill(HIST("hChargeSignMatchNeg"), track.pt(), centrality, trackWeight(track));
+      registry.fill(HIST("hChargeSignMatch"), track.pt(), centrality, trackWeight(track));
+    } else if (mcCharge > 0 && trackSign < 0) {
+      // MC charge + but track sign -
+      registry.fill(HIST("hChargeSignMismatchPos"), track.pt(), centrality, trackWeight(track));
+      registry.fill(HIST("hChargeSignMismatch"), track.pt(), centrality, trackWeight(track));
+    } else if (mcCharge < 0 && trackSign > 0) {
+      // MC charge - but track sign +
+      registry.fill(HIST("hChargeSignMismatchNeg"), track.pt(), centrality, trackWeight(track));
+      registry.fill(HIST("hChargeSignMismatch"), track.pt(), centrality, trackWeight(track));
     }
   }
 
@@ -577,18 +804,26 @@ struct NeutronSkinTask {
   template <typename TrackType>
   void fillPtUncertaintyHistograms(const TrackType& track, float centrality)
   {
-    auto ptUncertaintySigma = track.c1Pt21Pt2() * track.pt() * track.pt();
-    auto ptUncertainty = std::sqrt(ptUncertaintySigma);
-    registry.fill(HIST("hPtUncertainty"), track.pt(), centrality, ptUncertainty);
+    float sigma = 0.f;
+    float ptUncertainty = 0.f;
+    if constexpr (requires { track.c1Pt21Pt2(); }) {
+      auto ptUncertaintySigma = track.c1Pt21Pt2() * track.pt() * track.pt();
+      ptUncertainty = std::sqrt(ptUncertaintySigma);
+      sigma = std::sqrt(track.c1Pt21Pt2());
+    } else {
+      sigma = track.sigma1Pt();
+      ptUncertainty = sigma * track.pt();
+    }
+    registry.fill(HIST("hPtUncertainty"), track.pt(), centrality, ptUncertainty, trackWeight(track));
 
     if (track.sign() > 0) {
-      registry.fill(HIST("hPtUncertaintyPos"), track.pt(), centrality, ptUncertainty);
+      registry.fill(HIST("hPtUncertaintyPos"), track.pt(), centrality, ptUncertainty, trackWeight(track));
     } else if (track.sign() < 0) {
-      registry.fill(HIST("hPtUncertaintyNeg"), track.pt(), centrality, ptUncertainty);
+      registry.fill(HIST("hPtUncertaintyNeg"), track.pt(), centrality, ptUncertainty, trackWeight(track));
     }
 
     if (cfgFillSigma1Pt && track.pt() >= cfgResolutionMinPt) {
-      registry.fill(HIST("hSigma1Pt"), track.signed1Pt(), std::sqrt(track.c1Pt21Pt2()), centrality, getEtaSignIndex(track.eta()), track.phi());
+      registry.fill(HIST("hSigma1Pt"), track.signed1Pt(), sigma, centrality, getEtaSignIndex(track.eta()), track.phi(), trackWeight(track));
     }
   }
 
@@ -618,7 +853,8 @@ struct NeutronSkinTask {
   /// \param eta Pseudorapidity
   /// \param phi Azimuthal angle (rad)
   /// \param isGenerated true for MC generated, false for reconstructed
-  void fillPtSparse(double pt, float centrality, int charge, double eta, double phi, bool isGenerated = false)
+  /// \param weight prescale weight of a stored track
+  void fillPtSparse(double pt, float centrality, int charge, double eta, double phi, bool isGenerated = false, double weight = 1.)
   {
     if (!hPtSparse) {
       LOGF(error, "hPtSparse not initialized!");
@@ -628,7 +864,7 @@ struct NeutronSkinTask {
     int chargeIdx = getChargeIndex(charge);
     int etaSignIdx = getEtaSignIndex(eta);
 
-    if (doprocessMC || doprocessMCRun2 || doprocessMCPID) {
+    if (doprocessMC || doprocessMCRun2 || doprocessMCPID || doprocessDerivedMC) {
       // 6D filling for MC processing (includes mc_type and phi)
       int mcTypeIdx = getMcTypeIndex(isGenerated);
       double fillArray[6] = {
@@ -638,7 +874,7 @@ struct NeutronSkinTask {
         static_cast<double>(etaSignIdx),
         static_cast<double>(mcTypeIdx),
         phi};
-      hPtSparse->Fill(fillArray);
+      hPtSparse->Fill(fillArray, weight);
     } else {
       // 5D filling for data processing (no mc_type, but has phi)
       double fillArray[5] = {
@@ -647,7 +883,7 @@ struct NeutronSkinTask {
         static_cast<double>(chargeIdx),
         static_cast<double>(etaSignIdx),
         phi};
-      hPtSparse->Fill(fillArray);
+      hPtSparse->Fill(fillArray, weight);
     }
   }
 
@@ -789,31 +1025,12 @@ struct NeutronSkinTask {
 
         if (applyMCStudy) {
           // Check charge-sign consistency
-          auto mcCharge = getCharge(mcPart);
-          auto trackSign = track.sign();
-
-          if (mcCharge > 0 && trackSign > 0) {
-            // MC charge + and track sign +
-            registry.fill(HIST("hChargeSignMatchPos"), track.pt(), centrality);
-            registry.fill(HIST("hChargeSignMatch"), track.pt(), centrality);
-          } else if (mcCharge < 0 && trackSign < 0) {
-            // MC charge - and track sign -
-            registry.fill(HIST("hChargeSignMatchNeg"), track.pt(), centrality);
-            registry.fill(HIST("hChargeSignMatch"), track.pt(), centrality);
-          } else if (mcCharge > 0 && trackSign < 0) {
-            // MC charge + but track sign -
-            registry.fill(HIST("hChargeSignMismatchPos"), track.pt(), centrality);
-            registry.fill(HIST("hChargeSignMismatch"), track.pt(), centrality);
-          } else if (mcCharge < 0 && trackSign > 0) {
-            // MC charge - but track sign +
-            registry.fill(HIST("hChargeSignMismatchNeg"), track.pt(), centrality);
-            registry.fill(HIST("hChargeSignMismatch"), track.pt(), centrality);
-          }
+          fillChargeSignHistograms(track, getCharge(mcPart), centrality);
         }
 
         fillTrackHistograms(track, centrality);
         if (cfgFillInvPtResidual) {
-          fillInvPtResidualHistograms(track, mcPart, centrality);
+          fillInvPtResidualHistograms(track, getCharge(mcPart) / ChargeThreshold, mcPart.pt(), centrality);
         }
       }
     }
@@ -987,6 +1204,58 @@ struct NeutronSkinTask {
     }
   }
 
+  /// Data from the tables of highPtTrackProducer; no other table is read
+  void processDerived(aod::LfHighPtColl const& collision, aod::LfHighPtTracks const& tracks)
+  {
+    if (!selectStoredEvent(collision)) {
+      return;
+    }
+    const float centrality = collision.centFT0C();
+    registry.fill(HIST("hZVertexReco"), collision.posZ(), centrality);
+
+    for (const auto& track : tracks) {
+      if (trackCut(track)) {
+        fillTrackHistograms(track, centrality);
+      }
+    }
+  }
+
+  /// MC from the stored tables
+  void processDerivedMC(aod::LfHighPtColl const& collision, soa::Join<aod::LfHighPtTracks, aod::LfHighPtMcTracks> const& tracks, aod::LfHighPtMcParts const& parts)
+  {
+    if (!selectStoredEvent(collision)) {
+      return;
+    }
+    const float centrality = collision.centFT0C();
+    registry.fill(HIST("hZVertexReco"), collision.posZ(), centrality);
+
+    for (const auto& particle : parts) {
+      if (particle.genPt() < TrackCuts.cfgMinPt || particle.genPt() > TrackCuts.cfgMaxPt ||
+          particle.eta() < TrackCuts.cfgEtaMin || particle.eta() > TrackCuts.cfgEtaMax) {
+        continue;
+      }
+      fillPtSparse(particle.genPt(), centrality, particle.genQOverPt() > 0 ? 1 : -1, particle.eta(), particle.phi(), true);
+      registry.fill(HIST("hEtaGen"), particle.eta(), centrality);
+    }
+
+    for (const auto& track : tracks) {
+      // the flag implies a charged particle; without it the stored generated q/pT has no meaning
+      if ((track.mcFlags() & highpt::kPhysicalPrimary) == 0 || !trackCut(track)) {
+        continue;
+      }
+      const double charge = track.genQOverPt() > 0 ? 1. : -1.;
+      if (applyMCStudy) {
+        fillChargeSignHistograms(track, charge, centrality);
+      }
+      fillTrackHistograms(track, centrality);
+      if (cfgFillInvPtResidual) {
+        fillInvPtResidualHistograms(track, charge, track.genPt(), centrality);
+      }
+    }
+  }
+
+  PROCESS_SWITCH(NeutronSkinTask, processDerived, "Process the stored high-pT track table (data)", false);
+  PROCESS_SWITCH(NeutronSkinTask, processDerivedMC, "Process the stored high-pT track tables (MC)", false);
   PROCESS_SWITCH(NeutronSkinTask, processMC, "Process MC only", false);
   PROCESS_SWITCH(NeutronSkinTask, processMCPID, "Process MC with PID only", false);
   PROCESS_SWITCH(NeutronSkinTask, processMCRun2, "Process Run2 MC only", false);
