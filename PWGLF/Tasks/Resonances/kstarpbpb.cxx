@@ -231,6 +231,22 @@ struct Kstarpbpb {
   Configurable<std::string> confWeightPath{"confWeightPath", "Users/s/skundu/My/Object/fitweight", "Path to gain calibration"};
   ConfigurableAxis axisPtKaonWeight{"axisPtKaonWeight", {VARIABLE_WIDTH, 0.0f, 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 1.0f, 1.1f, 1.2f, 1.3f, 1.4f, 1.5f, 1.6f, 1.7f, 1.8f, 1.9f, 2.0f, 2.2f, 2.4f, 2.6f, 2.8f, 3.0f, 3.2f, 3.4f, 3.6f, 3.8f, 4.0f, 4.4f, 4.8f, 5.2f, 5.6f, 6.0f, 6.5f, 7.0f, 7.5f, 8.0f, 9.0f, 10.0f, 11.0f, 12.0f}, "pt axis"};
 
+  // data-driven ITS-TPC matching-efficiency weight for the K* v2 (useWeight).
+  // Run 1 (processMatchEff): ITS tracks (global + ITS-only) and global tracks vs centrality, pT, eta, phi - Psi_FT0C,
+  // track selection as in PWGMM/Mult/Tasks/heavy-ion-mult.cxx (dN_ch/deta).
+  // Offline: eps = global / ITS, w = eps / <eps> (average over phi - Psi), stored in CCDB as THnF(cent, pT, eta, phi - Psi).
+  // Run 2: useWeight = true, weightType = 1; each K* daughter gets w, the pair is filled with 1 / (w1 w2).
+  struct : ConfigurableGroup {
+    std::string prefix = "matchEff";
+    Configurable<int> weightType{"weightType", 0, "useWeight: 0 = 1 + c(cent, pT) cos 2(phi - Psi) from confWeightPath (TH2D, as before), 1 = matching-efficiency map w(cent, pT, eta, phi - Psi) from mapPath (THnF)"};
+    Configurable<std::string> mapPath{"mapPath", "", "CCDB path of the matching-efficiency weight map (THnF), used with weightType = 1"};
+    Configurable<bool> weightBkg{"weightBkg", false, "useWeight: weight also the rotated and mixed-event v2 pairs (false: same event only, as before)"};
+    ConfigurableAxis axisCent{"axisCent", {VARIABLE_WIDTH, 0., 5., 10., 20., 30., 40., 50., 60., 70., 80.}, "Centrality (%)"};
+    ConfigurableAxis axisPt{"axisPt", {VARIABLE_WIDTH, 0.15, 0.3, 0.5, 0.7, 1.0, 1.5, 2.0, 3.0, 5.0, 10.0}, "#it{p}_{T} (GeV/#it{c})"};
+    ConfigurableAxis axisEta{"axisEta", {4, -0.8, 0.8}, "#eta"};
+    ConfigurableAxis axisPhiMinusPsi{"axisPhiMinusPsi", {12, 0.0, o2::constants::math::PI}, "#varphi - #Psi_{FT0C}"};
+  } matchEff;
+
   Filter collisionFilter = nabs(aod::collision::posZ) < cfgCutVertex;
   Filter centralityFilter = nabs(aod::cent::centFT0C) < cfgCutCentrality;
   Filter acceptanceFilter = (nabs(aod::track::eta) < cfgCutEta && nabs(aod::track::pt) > cfgCutPT);
@@ -285,6 +301,23 @@ struct Kstarpbpb {
       LOGF(warning, "cfgEPNormalHarmonic = %.1f: the SA axis is not the normal to the Psi2 plane, so the R2 = <cos 2(Psi_obs - Psi_true)> resolution correction does not close", cfgEPNormalHarmonic.value);
     }
     rndGen.SetSeed(cfgRndSeed);
+    if (matchEff.weightType.value != 0 && matchEff.weightType.value != 1) {
+      LOGF(fatal, "matchEff.weightType = %d not supported (0 = cos 2 fit, 1 = matching-efficiency map)", matchEff.weightType.value);
+    }
+    if (useWeight && matchEff.weightType.value == 1 && matchEff.mapPath.value.empty()) {
+      LOGF(fatal, "useWeight with matchEff.weightType = 1 needs matchEff.mapPath");
+    }
+    if (useWeight && matchEff.weightBkg && doprocessMixedEvent && !doprocessSE) {
+      LOGF(fatal, "matchEff.weightBkg in processMixedEvent needs processSE (the weight is read from CCDB there)");
+    }
+    if (doprocessMatchEff) {
+      const AxisSpec matchCentAxis{matchEff.axisCent, "Centrality (%)"};
+      const AxisSpec matchPtAxis{matchEff.axisPt, "#it{p}_{T} (GeV/#it{c})"};
+      const AxisSpec matchEtaAxis{matchEff.axisEta, "#eta"};
+      const AxisSpec matchPhiAxis{matchEff.axisPhiMinusPsi, "#varphi - #Psi_{FT0C}"};
+      histos.add("matchEff/hITSTracks", "ITS tracks (global + ITS-only): centrality, p_{T}, #eta, #varphi - #Psi_{FT0C}", HistType::kTHnF, {matchCentAxis, matchPtAxis, matchEtaAxis, matchPhiAxis});
+      histos.add("matchEff/hGlobalTracks", "Global tracks (ITS + TPC): centrality, p_{T}, #eta, #varphi - #Psi_{FT0C}", HistType::kTHnF, {matchCentAxis, matchPtAxis, matchEtaAxis, matchPhiAxis});
+    }
 
     AxisSpec phiAxis = {500, -6.28, 6.28, "phi"};
     AxisSpec resAxis = {6000, -30, 30, "Res"};
@@ -294,25 +327,25 @@ struct Kstarpbpb {
     if (doprocessSE) {
       histos.add("hEvtSelInfo", "hEvtSelInfo", kTH1F, {{10, 0, 10.0}});
       if (!fillSA) {
-        histos.add("hSparseV2SASameEvent_V2", "hSparseV2SASameEvent_V2", HistType::kTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configThnAxisCentrality});
+        histos.add("hSparseV2SASameEvent_V2", "hSparseV2SASameEvent_V2", HistType::kCompactTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configThnAxisCentrality});
       }
       if (fillRotation && !fillSA) {
         histos.add("hRotation", "hRotation", kTH1F, {{360, 0.0, o2::constants::math::TwoPI}});
-        histos.add("hSparseV2SASameEventRotational_V2", "hSparseV2SASameEventRotational_V2", HistType::kTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configThnAxisCentrality});
+        histos.add("hSparseV2SASameEventRotational_V2", "hSparseV2SASameEventRotational_V2", HistType::kCompactTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configThnAxisCentrality});
       }
       if (fillSA) {
-        histos.add("hSparseSAvsrapsameunlike", "hSparseSAvsrapsameunlike", HistType::kTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configrapAxis, configThnAxisCentrality});
+        histos.add("hSparseSAvsrapsameunlike", "hSparseSAvsrapsameunlike", HistType::kCompactTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configrapAxis, configThnAxisCentrality});
         if (fillLikeSignSA) {
-          histos.add("hSparseSAvsrapsamelike", "hSparseSAvsrapsamelike", HistType::kTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configrapAxis, configThnAxisCentrality});
+          histos.add("hSparseSAvsrapsamelike", "hSparseSAvsrapsamelike", HistType::kCompactTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configrapAxis, configThnAxisCentrality});
         }
         if (fillRotation) {
-          histos.add("hSparseSAvsraprot", "hSparseSAvsraprot", HistType::kTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configrapAxis, configThnAxisCentrality});
+          histos.add("hSparseSAvsraprot", "hSparseSAvsraprot", HistType::kCompactTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configrapAxis, configThnAxisCentrality});
         }
         if (mcEffEP.fillDataPhiVMinusPsi) {
           const AxisSpec phiVMinusPsiAxis{mcEffEP.axisPhiVMinusPsi, "#varphi_{V} - #Psi"};
-          histos.add("hSparseSAPhiVPsisameunlike", "SE unlike-sign K#pi: mass, p_{T}, cos#theta*, #varphi_{V} - #Psi, centrality", HistType::kTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, phiVMinusPsiAxis, configThnAxisCentrality});
+          histos.add("hSparseSAPhiVPsisameunlike", "SE unlike-sign K#pi: mass, p_{T}, cos#theta*, #varphi_{V} - #Psi, centrality", HistType::kCompactTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, phiVMinusPsiAxis, configThnAxisCentrality});
           if (fillRotation) {
-            histos.add("hSparseSAPhiVPsirot", "Rotated K#pi: mass, p_{T}, cos#theta*, #varphi_{V} - #Psi, centrality", HistType::kTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, phiVMinusPsiAxis, configThnAxisCentrality});
+            histos.add("hSparseSAPhiVPsirot", "Rotated K#pi: mass, p_{T}, cos#theta*, #varphi_{V} - #Psi, centrality", HistType::kCompactTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, phiVMinusPsiAxis, configThnAxisCentrality});
           }
         }
         if (cfgSAFrame.value == kRandomEventPlane) {
@@ -323,45 +356,45 @@ struct Kstarpbpb {
 
     if (doprocessMixedEvent) {
       if (!fillSA) {
-        histos.add("hSparseV2SAMixedEvent_V2", "hSparseV2SAMixedEvent_V2", HistType::kTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configThnAxisCentrality});
+        histos.add("hSparseV2SAMixedEvent_V2", "hSparseV2SAMixedEvent_V2", HistType::kCompactTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configThnAxisCentrality});
       }
       if (fillSA) {
-        histos.add("hSparseSAvsrapmix", "hSparseSAvsrapmix", HistType::kTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configrapAxis, configThnAxisCentrality});
+        histos.add("hSparseSAvsrapmix", "hSparseSAvsrapmix", HistType::kCompactTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configrapAxis, configThnAxisCentrality});
         if (mcEffEP.fillDataPhiVMinusPsi) {
           const AxisSpec phiVMinusPsiAxis{mcEffEP.axisPhiVMinusPsi, "#varphi_{V} - #Psi"};
-          histos.add("hSparseSAPhiVPsimix", "ME unlike-sign K#pi: mass, p_{T}, cos#theta*, #varphi_{V} - #Psi, centrality", HistType::kTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, phiVMinusPsiAxis, configThnAxisCentrality});
+          histos.add("hSparseSAPhiVPsimix", "ME unlike-sign K#pi: mass, p_{T}, cos#theta*, #varphi_{V} - #Psi, centrality", HistType::kCompactTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, phiVMinusPsiAxis, configThnAxisCentrality});
         }
       }
     }
 
     if (doprocessMC) {
-      histos.add("hSparseV2SAGen_V2", "hSparseV2SAGen_V2", HistType::kTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configThnAxisCentrality});
-      histos.add("hSparseV2SARec_V2", "hSparseV2SARec_V2", HistType::kTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configThnAxisCentrality});
+      histos.add("hSparseV2SAGen_V2", "hSparseV2SAGen_V2", HistType::kCompactTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configThnAxisCentrality});
+      histos.add("hSparseV2SARec_V2", "hSparseV2SARec_V2", HistType::kCompactTHnSparseF, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configThnAxisCentrality});
       histos.add("hpt", "hpt", kTH1F, {configThnAxisPt});
       histos.add("hMC", "MC Event statistics", kTH1F, {{10, 0.0f, 10.0f}});
       histos.add("CentPercentileMCRecHist", "MC Centrality", kTH1F, {{100, 0.0f, 100.0f}});
       histos.add("h2PhiGen2", "Phi meson gen", kTH2F, {configThnAxisPt, configThnAxisCentrality});
       histos.add("h2PhiRec2", "Phi meson Rec", kTH2F, {configThnAxisPt, configThnAxisCentrality});
-      histos.add("hSparseKstarMCGenSA", "hSparseKstarMCGenSA", HistType::kTHnSparseD, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configrapAxis, configThnAxisCentrality});
-      histos.add("hSparseKstarMCGenCosThetaStar_effy", "hSparseKstarMCGenCosThetaStar_effy", HistType::kTHnSparseD, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configrapAxis, configThnAxisCentrality});
-      histos.add("hSparseKstarMCRecSA", "hSparseKstarMCRecSA", HistType::kTHnSparseD, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configrapAxis, configThnAxisCentrality});
-      histos.add("hSparseKstarMCRecCosThetaStar_effy", "hSparseKstarMCRecCosThetaStar_effy", HistType::kTHnSparseD, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configrapAxis, configThnAxisCentrality});
+      histos.add("hSparseKstarMCGenSA", "hSparseKstarMCGenSA", HistType::kCompactTHnSparseD, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configrapAxis, configThnAxisCentrality});
+      histos.add("hSparseKstarMCGenCosThetaStar_effy", "hSparseKstarMCGenCosThetaStar_effy", HistType::kCompactTHnSparseD, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configrapAxis, configThnAxisCentrality});
+      histos.add("hSparseKstarMCRecSA", "hSparseKstarMCRecSA", HistType::kCompactTHnSparseD, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configrapAxis, configThnAxisCentrality});
+      histos.add("hSparseKstarMCRecCosThetaStar_effy", "hSparseKstarMCRecCosThetaStar_effy", HistType::kCompactTHnSparseD, {configThnAxisInvMass, configThnAxisPt, configThnAxisV2, configrapAxis, configThnAxisCentrality});
       histos.add("hMCEffPsi", "Psi of the MC efficiency;centrality (%);#Psi", kTH2F, {configThnAxisCentrality, {36, -o2::constants::math::PI, o2::constants::math::PI}});
       if (mcEffEP.fillPhiVMinusPsi) {
         const AxisSpec phiVMinusPsiAxis{mcEffEP.axisPhiVMinusPsi, "#varphi_{V} - #Psi"};
-        histos.add("hSparseKstarMCGenCosThetaStarPhiVPsi", "Generated K*: p_{T}, cos#theta*, #varphi_{V} - #Psi, centrality", HistType::kTHnSparseD, {configThnAxisPt, configThnAxisV2, phiVMinusPsiAxis, configThnAxisCentrality});
-        histos.add("hSparseKstarMCRecCosThetaStarPhiVPsi", "Reconstructed K*: p_{T}, cos#theta*, #varphi_{V} - #Psi, centrality", HistType::kTHnSparseD, {configThnAxisPt, configThnAxisV2, phiVMinusPsiAxis, configThnAxisCentrality});
+        histos.add("hSparseKstarMCGenCosThetaStarPhiVPsi", "Generated K*: p_{T}, cos#theta*, #varphi_{V} - #Psi, centrality", HistType::kCompactTHnSparseD, {configThnAxisPt, configThnAxisV2, phiVMinusPsiAxis, configThnAxisCentrality});
+        histos.add("hSparseKstarMCRecCosThetaStarPhiVPsi", "Reconstructed K*: p_{T}, cos#theta*, #varphi_{V} - #Psi, centrality", HistType::kCompactTHnSparseD, {configThnAxisPt, configThnAxisV2, phiVMinusPsiAxis, configThnAxisCentrality});
       }
     }
 
     if (doClosureTest) {
-      histos.add("closure/KstarSameEventCosThetaStar", "K*0 closure: same-event unlike-sign;M (GeV/c^{2});p_{T} (GeV/c);cos(#vartheta);|y|;centrality", HistType::kTHnSparseF,
+      histos.add("closure/KstarSameEventCosThetaStar", "K*0 closure: same-event unlike-sign;M (GeV/c^{2});p_{T} (GeV/c);cos(#vartheta);|y|;centrality", HistType::kCompactTHnSparseF,
                  {configThnAxisInvMass, configThnAxisPt, {20, -1.0, 1.0, "cos(#vartheta)"}, configrapAxis, configThnAxisCentrality});
-      histos.add("closure/KstarMixedEventCosThetaStar", "K*0 closure: mixed-event unlike-sign;M (GeV/c^{2});p_{T} (GeV/c);cos(#vartheta);|y|;centrality", HistType::kTHnSparseF,
+      histos.add("closure/KstarMixedEventCosThetaStar", "K*0 closure: mixed-event unlike-sign;M (GeV/c^{2});p_{T} (GeV/c);cos(#vartheta);|y|;centrality", HistType::kCompactTHnSparseF,
                  {configThnAxisInvMass, configThnAxisPt, {20, -1.0, 1.0, "cos(#vartheta)"}, configrapAxis, configThnAxisCentrality});
-      histos.add("closure/KstarMCRecTrueCosThetaStar", "K*0 closure: true matched reconstructed;M (GeV/c^{2});p_{T} (GeV/c);cos(#vartheta);|y|;centrality", HistType::kTHnSparseF,
+      histos.add("closure/KstarMCRecTrueCosThetaStar", "K*0 closure: true matched reconstructed;M (GeV/c^{2});p_{T} (GeV/c);cos(#vartheta);|y|;centrality", HistType::kCompactTHnSparseF,
                  {configThnAxisInvMass, configThnAxisPt, {20, -1.0, 1.0, "cos(#vartheta)"}, configrapAxis, configThnAxisCentrality});
-      histos.add("closure/KstarMCGenCosThetaStar", "K*0 closure: generated;M (GeV/c^{2});p_{T} (GeV/c);cos(#vartheta);|y|;centrality", HistType::kTHnSparseF,
+      histos.add("closure/KstarMCGenCosThetaStar", "K*0 closure: generated;M (GeV/c^{2});p_{T} (GeV/c);cos(#vartheta);|y|;centrality", HistType::kCompactTHnSparseF,
                  {configThnAxisInvMass, configThnAxisPt, {20, -1.0, 1.0, "cos(#vartheta)"}, configrapAxis, configThnAxisCentrality});
 
       const AxisSpec closurePhiMass{phiSA.configThnAxisInvMass, "#it{M} (GeV/#it{c}^{2})"};
@@ -369,13 +402,13 @@ struct Kstarpbpb {
       const AxisSpec closurePhiCos{20, -1.0, 1.0, "cos(#vartheta)"};
       const AxisSpec closurePhiRap{phiSA.configThnAxisRapidity, "|y|"};
       const AxisSpec closurePhiCent{phiSA.configThnAxisCentrality, "Centrality (%)"};
-      histos.add("closure/PhiSameEventCosThetaStar", "phi closure: same-event unlike-sign;M (GeV/c^{2});p_{T} (GeV/c);cos(#vartheta);|y|;centrality", HistType::kTHnSparseF,
+      histos.add("closure/PhiSameEventCosThetaStar", "phi closure: same-event unlike-sign;M (GeV/c^{2});p_{T} (GeV/c);cos(#vartheta);|y|;centrality", HistType::kCompactTHnSparseF,
                  {closurePhiMass, closurePhiPt, closurePhiCos, closurePhiRap, closurePhiCent});
-      histos.add("closure/PhiMixedEventCosThetaStar", "phi closure: mixed-event unlike-sign;M (GeV/c^{2});p_{T} (GeV/c);cos(#vartheta);|y|;centrality", HistType::kTHnSparseF,
+      histos.add("closure/PhiMixedEventCosThetaStar", "phi closure: mixed-event unlike-sign;M (GeV/c^{2});p_{T} (GeV/c);cos(#vartheta);|y|;centrality", HistType::kCompactTHnSparseF,
                  {closurePhiMass, closurePhiPt, closurePhiCos, closurePhiRap, closurePhiCent});
-      histos.add("closure/PhiMCRecTrueCosThetaStar", "phi closure: true matched reconstructed;M (GeV/c^{2});p_{T} (GeV/c);cos(#vartheta);|y|;centrality", HistType::kTHnSparseF,
+      histos.add("closure/PhiMCRecTrueCosThetaStar", "phi closure: true matched reconstructed;M (GeV/c^{2});p_{T} (GeV/c);cos(#vartheta);|y|;centrality", HistType::kCompactTHnSparseF,
                  {closurePhiMass, closurePhiPt, closurePhiCos, closurePhiRap, closurePhiCent});
-      histos.add("closure/PhiMCGenCosThetaStar", "phi closure: generated;M (GeV/c^{2});p_{T} (GeV/c);cos(#vartheta);|y|;centrality", HistType::kTHnSparseF,
+      histos.add("closure/PhiMCGenCosThetaStar", "phi closure: generated;M (GeV/c^{2});p_{T} (GeV/c);cos(#vartheta);|y|;centrality", HistType::kCompactTHnSparseF,
                  {closurePhiMass, closurePhiPt, closurePhiCos, closurePhiRap, closurePhiCent});
     }
 
@@ -383,14 +416,14 @@ struct Kstarpbpb {
       histos.add("h1PhiRecsplit", "Phi meson Rec split", kTH1F, {{100, 0.0f, 10.0f}});
       histos.add("hImpactParameter", "Impact parameter", kTH1F, {{200, 0.0f, 20.0f}});
       histos.add("hEventPlaneAngle", "hEventPlaneAngle", kTH1F, {{200, -o2::constants::math::TwoPI, o2::constants::math::TwoPI}});
-      histos.add("hSparseKstarMCGenWeight", "hSparseKstarMCGenWeight", HistType::kTHnSparseD, {configThnAxisCentrality, {36, 0.0f, o2::constants::math::PI}, {400, 0.0f, 1}, configThnAxisPt, {8, -0.8, 0.8}});
-      histos.add("hSparseKstarMCRecWeight", "hSparseKstarMCRecWeight", HistType::kTHnSparseD, {configThnAxisCentrality, {36, 0.0f, o2::constants::math::PI}, {400, 0.0f, 1}, configThnAxisPt, {8, -0.8, 0.8}});
-      histos.add("hSparseKstarMCGenKaonWeight", "hSparseKstarMCGenKaonWeight", HistType::kTHnSparseD, {configThnAxisCentrality, {36, 0.0f, o2::constants::math::PI}, {400, 0.0f, 1}, axisPtKaonWeight, {8, -0.8, 0.8}});
-      histos.add("hSparseKstarMCRecKaonWeight", "hSparseKstarMCRecKaonWeight", HistType::kTHnSparseD, {configThnAxisCentrality, {36, 0.0f, o2::constants::math::PI}, {400, 0.0f, 1}, axisPtKaonWeight, {8, -0.8, 0.8}});
-      histos.add("hSparseKstarMCRecKaonMissMatchWeight", "hSparseKstarMCRecKaonMissMatchWeight", HistType::kTHnSparseD, {configThnAxisCentrality, {36, 0.0f, o2::constants::math::PI}, {400, 0.0f, 1}, axisPtKaonWeight, {8, -0.8, 0.8}});
-      histos.add("hSparseKstarMCGenPionWeight", "hSparseKstarMCGenPionWeight", HistType::kTHnSparseD, {configThnAxisCentrality, {36, 0.0f, o2::constants::math::PI}, {400, 0.0f, 1}, axisPtKaonWeight, {8, -0.8, 0.8}});
-      histos.add("hSparseKstarMCRecPionWeight", "hSparseKstarMCRecPionWeight", HistType::kTHnSparseD, {configThnAxisCentrality, {36, 0.0f, o2::constants::math::PI}, {400, 0.0f, 1}, axisPtKaonWeight, {8, -0.8, 0.8}});
-      histos.add("hSparseKstarMCRecPionMissMatchWeight", "hSparseKstarMCRecPionMissMatchWeight", HistType::kTHnSparseD, {configThnAxisCentrality, {36, 0.0f, o2::constants::math::PI}, {400, 0.0f, 1}, axisPtKaonWeight, {8, -0.8, 0.8}});
+      histos.add("hSparseKstarMCGenWeight", "hSparseKstarMCGenWeight", HistType::kCompactTHnSparseD, {configThnAxisCentrality, {36, 0.0f, o2::constants::math::PI}, {400, 0.0f, 1}, configThnAxisPt, {8, -0.8, 0.8}});
+      histos.add("hSparseKstarMCRecWeight", "hSparseKstarMCRecWeight", HistType::kCompactTHnSparseD, {configThnAxisCentrality, {36, 0.0f, o2::constants::math::PI}, {400, 0.0f, 1}, configThnAxisPt, {8, -0.8, 0.8}});
+      histos.add("hSparseKstarMCGenKaonWeight", "hSparseKstarMCGenKaonWeight", HistType::kCompactTHnSparseD, {configThnAxisCentrality, {36, 0.0f, o2::constants::math::PI}, {400, 0.0f, 1}, axisPtKaonWeight, {8, -0.8, 0.8}});
+      histos.add("hSparseKstarMCRecKaonWeight", "hSparseKstarMCRecKaonWeight", HistType::kCompactTHnSparseD, {configThnAxisCentrality, {36, 0.0f, o2::constants::math::PI}, {400, 0.0f, 1}, axisPtKaonWeight, {8, -0.8, 0.8}});
+      histos.add("hSparseKstarMCRecKaonMissMatchWeight", "hSparseKstarMCRecKaonMissMatchWeight", HistType::kCompactTHnSparseD, {configThnAxisCentrality, {36, 0.0f, o2::constants::math::PI}, {400, 0.0f, 1}, axisPtKaonWeight, {8, -0.8, 0.8}});
+      histos.add("hSparseKstarMCGenPionWeight", "hSparseKstarMCGenPionWeight", HistType::kCompactTHnSparseD, {configThnAxisCentrality, {36, 0.0f, o2::constants::math::PI}, {400, 0.0f, 1}, axisPtKaonWeight, {8, -0.8, 0.8}});
+      histos.add("hSparseKstarMCRecPionWeight", "hSparseKstarMCRecPionWeight", HistType::kCompactTHnSparseD, {configThnAxisCentrality, {36, 0.0f, o2::constants::math::PI}, {400, 0.0f, 1}, axisPtKaonWeight, {8, -0.8, 0.8}});
+      histos.add("hSparseKstarMCRecPionMissMatchWeight", "hSparseKstarMCRecPionMissMatchWeight", HistType::kCompactTHnSparseD, {configThnAxisCentrality, {36, 0.0f, o2::constants::math::PI}, {400, 0.0f, 1}, axisPtKaonWeight, {8, -0.8, 0.8}});
     }
 
     if (doprocessSE && additionalQAplots1) {
@@ -469,47 +502,47 @@ struct Kstarpbpb {
         histos.add("phi/hPsiRandom", "Random event plane angle", kTH2F, {centAxis, phiAxis});
       }
       if (doprocessSEPhi) {
-        histos.add("phi/hSparseV2SameEventSA", "hSparseV2SameEventSA", HistType::kTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisSAPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
-        histos.add("phi/hSparseV2SameEventCosThetaStar", "hSparseV2SameEventCosThetaStar", HistType::kTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisCosThetaStarPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
+        histos.add("phi/hSparseV2SameEventSA", "hSparseV2SameEventSA", HistType::kCompactTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisSAPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
+        histos.add("phi/hSparseV2SameEventCosThetaStar", "hSparseV2SameEventCosThetaStar", HistType::kCompactTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisCosThetaStarPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
         if (phiSA.fillRotation) {
-          histos.add("phi/hSparseV2RotationSA", "hSparseV2RotationSA", HistType::kTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisSAPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
-          histos.add("phi/hSparseV2RotationCosThetaStar", "hSparseV2RotationCosThetaStar", HistType::kTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisCosThetaStarPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
+          histos.add("phi/hSparseV2RotationSA", "hSparseV2RotationSA", HistType::kCompactTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisSAPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
+          histos.add("phi/hSparseV2RotationCosThetaStar", "hSparseV2RotationCosThetaStar", HistType::kCompactTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisCosThetaStarPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
         }
         if (mcEffEP.fillDataPhiVMinusPsi) {
           const AxisSpec phiVMinusPsiAxis{mcEffEP.axisPhiVMinusPsi, "#varphi_{V} - #Psi"};
-          histos.add("phi/hSparseV2SameEventCosThetaStarPhiVPsi", "SE K^{+}K^{-}: mass, p_{T}, cos#theta*, #varphi_{V} - #Psi, centrality", HistType::kTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisCosThetaStarPhi, phiVMinusPsiAxis, thnAxisCentralityPhi});
+          histos.add("phi/hSparseV2SameEventCosThetaStarPhiVPsi", "SE K^{+}K^{-}: mass, p_{T}, cos#theta*, #varphi_{V} - #Psi, centrality", HistType::kCompactTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisCosThetaStarPhi, phiVMinusPsiAxis, thnAxisCentralityPhi});
           if (phiSA.fillRotation) {
-            histos.add("phi/hSparseV2RotationCosThetaStarPhiVPsi", "Rotated K^{+}K^{-}: mass, p_{T}, cos#theta*, #varphi_{V} - #Psi, centrality", HistType::kTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisCosThetaStarPhi, phiVMinusPsiAxis, thnAxisCentralityPhi});
+            histos.add("phi/hSparseV2RotationCosThetaStarPhiVPsi", "Rotated K^{+}K^{-}: mass, p_{T}, cos#theta*, #varphi_{V} - #Psi, centrality", HistType::kCompactTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisCosThetaStarPhi, phiVMinusPsiAxis, thnAxisCentralityPhi});
           }
         }
         if (phiSA.fillLikeSign) {
-          histos.add("phi/hSparseV2SameEventLikeSA", "hSparseV2SameEventLikeSA", HistType::kTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisSAPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
-          histos.add("phi/hSparseV2SameEventLikeCosThetaStar", "hSparseV2SameEventLikeCosThetaStar", HistType::kTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisCosThetaStarPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
+          histos.add("phi/hSparseV2SameEventLikeSA", "hSparseV2SameEventLikeSA", HistType::kCompactTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisSAPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
+          histos.add("phi/hSparseV2SameEventLikeCosThetaStar", "hSparseV2SameEventLikeCosThetaStar", HistType::kCompactTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisCosThetaStarPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
           histos.add("phi/hMassSameEventLikePP", "Same-event like-sign (++) mass", kTH2F, {thnAxisInvMassPhi, thnAxisCentralityPhi});
           histos.add("phi/hMassSameEventLikeNN", "Same-event like-sign (--) mass", kTH2F, {thnAxisInvMassPhi, thnAxisCentralityPhi});
         }
       }
       if (doprocessMEPhi) {
-        histos.add("phi/hSparseV2MixedEventSA", "hSparseV2MixedEventSA", HistType::kTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisSAPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
-        histos.add("phi/hSparseV2MixedEventCosThetaStar", "hSparseV2MixedEventCosThetaStar", HistType::kTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisCosThetaStarPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
+        histos.add("phi/hSparseV2MixedEventSA", "hSparseV2MixedEventSA", HistType::kCompactTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisSAPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
+        histos.add("phi/hSparseV2MixedEventCosThetaStar", "hSparseV2MixedEventCosThetaStar", HistType::kCompactTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisCosThetaStarPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
         if (mcEffEP.fillDataPhiVMinusPsi) {
           const AxisSpec phiVMinusPsiAxis{mcEffEP.axisPhiVMinusPsi, "#varphi_{V} - #Psi"};
-          histos.add("phi/hSparseV2MixedEventCosThetaStarPhiVPsi", "ME K^{+}K^{-}: mass, p_{T}, cos#theta*, #varphi_{V} - #Psi, centrality", HistType::kTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisCosThetaStarPhi, phiVMinusPsiAxis, thnAxisCentralityPhi});
+          histos.add("phi/hSparseV2MixedEventCosThetaStarPhiVPsi", "ME K^{+}K^{-}: mass, p_{T}, cos#theta*, #varphi_{V} - #Psi, centrality", HistType::kCompactTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisCosThetaStarPhi, phiVMinusPsiAxis, thnAxisCentralityPhi});
         }
       }
       if (doprocessMCPhi) {
         histos.add("phi/hMC", "MC Event statistics", kTH1F, {{10, 0.0f, 10.0f}});
         histos.add("phi/h1PhiRecsplit", "Phi meson Rec split", kTH1F, {{100, 0.0f, 10.0f}});
         histos.add("phi/CentPercentileMCRecHist", "MC Centrality", kTH1F, {{100, 0.0f, 100.0f}});
-        histos.add("phi/hSparseV2MCGenSA", "hSparseV2SameEventSA", HistType::kTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisSAPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
-        histos.add("phi/hSparseV2MCGenCosThetaStar_effy", "hSparseV2SameEventCosThetaStar_effy", HistType::kTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisCosThetaStarPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
-        histos.add("phi/hSparseV2MCRecSA", "hSparseV2SameEventSA", HistType::kTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisSAPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
-        histos.add("phi/hSparseV2MCRecCosThetaStar_effy", "hSparseV2SameEventCosThetaStar_effy", HistType::kTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisCosThetaStarPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
+        histos.add("phi/hSparseV2MCGenSA", "hSparseV2SameEventSA", HistType::kCompactTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisSAPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
+        histos.add("phi/hSparseV2MCGenCosThetaStar_effy", "hSparseV2SameEventCosThetaStar_effy", HistType::kCompactTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisCosThetaStarPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
+        histos.add("phi/hSparseV2MCRecSA", "hSparseV2SameEventSA", HistType::kCompactTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisSAPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
+        histos.add("phi/hSparseV2MCRecCosThetaStar_effy", "hSparseV2SameEventCosThetaStar_effy", HistType::kCompactTHnSparseF, {thnAxisInvMassPhi, thnAxisPtPhi, thnAxisCosThetaStarPhi, thnAxisRapidityPhi, thnAxisCentralityPhi});
         histos.add("phi/hMCEffPsi", "Psi of the MC efficiency;centrality (%);#Psi", kTH2F, {thnAxisCentralityPhi, {36, -o2::constants::math::PI, o2::constants::math::PI}});
         if (mcEffEP.fillPhiVMinusPsi) {
           const AxisSpec phiVMinusPsiAxis{mcEffEP.axisPhiVMinusPsi, "#varphi_{V} - #Psi"};
-          histos.add("phi/hSparseV2MCGenCosThetaStarPhiVPsi", "Generated #phi: p_{T}, cos#theta*, #varphi_{V} - #Psi, centrality", HistType::kTHnSparseF, {thnAxisPtPhi, thnAxisCosThetaStarPhi, phiVMinusPsiAxis, thnAxisCentralityPhi});
-          histos.add("phi/hSparseV2MCRecCosThetaStarPhiVPsi", "Reconstructed #phi: p_{T}, cos#theta*, #varphi_{V} - #Psi, centrality", HistType::kTHnSparseF, {thnAxisPtPhi, thnAxisCosThetaStarPhi, phiVMinusPsiAxis, thnAxisCentralityPhi});
+          histos.add("phi/hSparseV2MCGenCosThetaStarPhiVPsi", "Generated #phi: p_{T}, cos#theta*, #varphi_{V} - #Psi, centrality", HistType::kCompactTHnSparseF, {thnAxisPtPhi, thnAxisCosThetaStarPhi, phiVMinusPsiAxis, thnAxisCentralityPhi});
+          histos.add("phi/hSparseV2MCRecCosThetaStarPhiVPsi", "Reconstructed #phi: p_{T}, cos#theta*, #varphi_{V} - #Psi, centrality", HistType::kCompactTHnSparseF, {thnAxisPtPhi, thnAxisCosThetaStarPhi, phiVMinusPsiAxis, thnAxisCentralityPhi});
         }
       }
     }
@@ -564,19 +597,19 @@ struct Kstarpbpb {
           // bins: 0 all MC events, 1 no reco event, 2 more than one reco event, 3 selected (eff sample), 4 selected (test sample)
           histos.add("closureKstar/hMC", "MC event statistics", kTH1F, {{5, 0.0f, 5.0f}});
           // Acc x Eff sample
-          histos.add("closureKstar/hSparseGenEff", "Generated K*, efficiency sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
-          histos.add("closureKstar/hSparseRecTrueEff", "Reconstructed true K*, efficiency sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
+          histos.add("closureKstar/hSparseGenEff", "Generated K*, efficiency sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
+          histos.add("closureKstar/hSparseRecTrueEff", "Reconstructed true K*, efficiency sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
           // test sample
-          histos.add("closureKstar/hSparseGen", "Generated K* (input), test sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
-          histos.add("closureKstar/hSparseRecTrue", "Reconstructed true K*, test sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
-          histos.add("closureKstar/hSparseSE", "Same-event unlike-sign K#pi pairs, test sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
+          histos.add("closureKstar/hSparseGen", "Generated K* (input), test sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
+          histos.add("closureKstar/hSparseRecTrue", "Reconstructed true K*, test sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
+          histos.add("closureKstar/hSparseSE", "Same-event unlike-sign K#pi pairs, test sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
           if (closure.fillRotBkg) {
-            histos.add("closureKstar/hSparseRot", "Rotated unlike-sign K#pi pairs, test sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
+            histos.add("closureKstar/hSparseRot", "Rotated unlike-sign K#pi pairs, test sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
           }
           histos.add("closureKstar/hCosThetaStarGenVsRec", "cos(#vartheta*) gen vs rec, true K*", kTH2F, {cosFineAxis, cosFineAxis});
         }
         if (doprocessMCClosureME) {
-          histos.add("closureKstar/hSparseME", "Mixed-event unlike-sign K#pi pairs, test sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
+          histos.add("closureKstar/hSparseME", "Mixed-event unlike-sign K#pi pairs, test sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
         }
       }
       if (doprocessMCClosurePhi || doprocessMCClosureMEPhi) {
@@ -585,18 +618,18 @@ struct Kstarpbpb {
         const AxisSpec centAxisClosurePhi{phiSA.configThnAxisCentrality, "Centrality (%)"};
         if (doprocessMCClosurePhi) {
           histos.add("closurePhi/hMC", "MC event statistics", kTH1F, {{5, 0.0f, 5.0f}});
-          histos.add("closurePhi/hSparseGenEff", "Generated phi, efficiency sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
-          histos.add("closurePhi/hSparseRecTrueEff", "Reconstructed true phi, efficiency sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
-          histos.add("closurePhi/hSparseGen", "Generated phi (input), test sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
-          histos.add("closurePhi/hSparseRecTrue", "Reconstructed true phi, test sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
-          histos.add("closurePhi/hSparseSE", "Same-event K^{+}K^{-} pairs, test sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
+          histos.add("closurePhi/hSparseGenEff", "Generated phi, efficiency sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
+          histos.add("closurePhi/hSparseRecTrueEff", "Reconstructed true phi, efficiency sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
+          histos.add("closurePhi/hSparseGen", "Generated phi (input), test sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
+          histos.add("closurePhi/hSparseRecTrue", "Reconstructed true phi, test sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
+          histos.add("closurePhi/hSparseSE", "Same-event K^{+}K^{-} pairs, test sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
           if (closure.fillRotBkg) {
-            histos.add("closurePhi/hSparseRot", "Rotated K^{+}K^{-} pairs, test sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
+            histos.add("closurePhi/hSparseRot", "Rotated K^{+}K^{-} pairs, test sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
           }
           histos.add("closurePhi/hCosThetaStarGenVsRec", "cos(#vartheta*) gen vs rec, true phi", kTH2F, {cosFineAxis, cosFineAxis});
         }
         if (doprocessMCClosureMEPhi) {
-          histos.add("closurePhi/hSparseME", "Mixed-event K^{+}K^{-} pairs, test sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
+          histos.add("closurePhi/hSparseME", "Mixed-event K^{+}K^{-} pairs, test sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
         }
       }
     }
@@ -617,14 +650,14 @@ struct Kstarpbpb {
           // bins: 0 all MC events, 1 no reco event, 2 more than one reco event, 3 selected (eff sample), 4 selected (test sample)
           histos.add("closureKstarRecoEP/hMC", "MC event statistics", kTH1F, {{5, 0.0f, 5.0f}});
           // Acc x Eff sample
-          histos.add("closureKstarRecoEP/hSparseGenEff", "Generated K*, efficiency sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
-          histos.add("closureKstarRecoEP/hSparseRecTrueEff", "Reconstructed true K*, efficiency sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
+          histos.add("closureKstarRecoEP/hSparseGenEff", "Generated K*, efficiency sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
+          histos.add("closureKstarRecoEP/hSparseRecTrueEff", "Reconstructed true K*, efficiency sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
           // test sample
-          histos.add("closureKstarRecoEP/hSparseGen", "Generated K* (input), test sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
-          histos.add("closureKstarRecoEP/hSparseRecTrue", "Reconstructed true K*, test sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
-          histos.add("closureKstarRecoEP/hSparseSE", "Same-event unlike-sign K#pi pairs, test sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
+          histos.add("closureKstarRecoEP/hSparseGen", "Generated K* (input), test sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
+          histos.add("closureKstarRecoEP/hSparseRecTrue", "Reconstructed true K*, test sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
+          histos.add("closureKstarRecoEP/hSparseSE", "Same-event unlike-sign K#pi pairs, test sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
           if (closure.fillRotBkg) {
-            histos.add("closureKstarRecoEP/hSparseRot", "Rotated unlike-sign K#pi pairs, test sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
+            histos.add("closureKstarRecoEP/hSparseRot", "Rotated unlike-sign K#pi pairs, test sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
           }
           histos.add("closureKstarRecoEP/hCosThetaStarGenVsRec", "cos(#vartheta*) gen vs rec, true K*", kTH2F, {cosFineAxis, cosFineAxis});
           // sub-event resolution of the closure sample, needed to derive R2 and un-smear rho00 downstream; same definition as the data ResFT0C*SP
@@ -639,7 +672,7 @@ struct Kstarpbpb {
           histos.add("closureKstarRecoEP/ResTrueFT0C", "ResTrueFT0C", kTH2F, {centAxis, resAxis});
         }
         if (doprocessMCClosureMERecoEP) {
-          histos.add("closureKstarRecoEP/hSparseME", "Mixed-event unlike-sign K#pi pairs, test sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
+          histos.add("closureKstarRecoEP/hSparseME", "Mixed-event unlike-sign K#pi pairs, test sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosureKstar}, true);
         }
       }
       if (doprocessMCClosureRecoEPPhi || doprocessMCClosureMERecoEPPhi) {
@@ -648,13 +681,13 @@ struct Kstarpbpb {
         const AxisSpec centAxisClosurePhi{phiSA.configThnAxisCentrality, "Centrality (%)"};
         if (doprocessMCClosureRecoEPPhi) {
           histos.add("closurePhiRecoEP/hMC", "MC event statistics", kTH1F, {{5, 0.0f, 5.0f}});
-          histos.add("closurePhiRecoEP/hSparseGenEff", "Generated phi, efficiency sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
-          histos.add("closurePhiRecoEP/hSparseRecTrueEff", "Reconstructed true phi, efficiency sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
-          histos.add("closurePhiRecoEP/hSparseGen", "Generated phi (input), test sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
-          histos.add("closurePhiRecoEP/hSparseRecTrue", "Reconstructed true phi, test sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
-          histos.add("closurePhiRecoEP/hSparseSE", "Same-event K^{+}K^{-} pairs, test sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
+          histos.add("closurePhiRecoEP/hSparseGenEff", "Generated phi, efficiency sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
+          histos.add("closurePhiRecoEP/hSparseRecTrueEff", "Reconstructed true phi, efficiency sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
+          histos.add("closurePhiRecoEP/hSparseGen", "Generated phi (input), test sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
+          histos.add("closurePhiRecoEP/hSparseRecTrue", "Reconstructed true phi, test sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
+          histos.add("closurePhiRecoEP/hSparseSE", "Same-event K^{+}K^{-} pairs, test sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
           if (closure.fillRotBkg) {
-            histos.add("closurePhiRecoEP/hSparseRot", "Rotated K^{+}K^{-} pairs, test sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
+            histos.add("closurePhiRecoEP/hSparseRot", "Rotated K^{+}K^{-} pairs, test sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
           }
           histos.add("closurePhiRecoEP/hCosThetaStarGenVsRec", "cos(#vartheta*) gen vs rec, true phi", kTH2F, {cosFineAxis, cosFineAxis});
           histos.add("closurePhiRecoEP/ResFT0CTPCSP", "ResFT0CTPCSP", kTH2F, {centAxis, resAxis});
@@ -666,7 +699,7 @@ struct Kstarpbpb {
           histos.add("closurePhiRecoEP/ResTrueFT0C", "ResTrueFT0C", kTH2F, {centAxis, resAxis});
         }
         if (doprocessMCClosureMERecoEPPhi) {
-          histos.add("closurePhiRecoEP/hSparseME", "Mixed-event K^{+}K^{-} pairs, test sample", HistType::kTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
+          histos.add("closurePhiRecoEP/hSparseME", "Mixed-event K^{+}K^{-} pairs, test sample", HistType::kCompactTHnSparseD, {massAxis, ptAxis, cosAxisClosure, centAxisClosurePhi}, true);
         }
       }
     }
@@ -990,6 +1023,54 @@ struct Kstarpbpb {
   int currentRunNumber = -999;
   int lastRunNumber = -999;
   TH2D* hweight = nullptr;
+  THnF* hweightMap = nullptr; // matching-efficiency weight map (matchEff.weightType = 1)
+
+  // per-track weight for useWeight, with Psi = Psi_FT0C of the track's own event
+  // weightType 0: 1 + c(cent, pT) cos 2(phi - Psi) (as before); weightType 1: w(cent, pT, eta, phi - Psi) from the map (1 if empty / outside)
+  template <typename T>
+  float getTrackWeight(const T& track, float centrality, float psi)
+  {
+    if (!(track.pt() < cfgMaxTrackPt && track.pt() > cfgMinTrackPt)) {
+      return 1.f;
+    }
+    const double phiMinusPsi = getPhiInRange(track.phi() - psi);
+    if (matchEff.weightType.value == 0) {
+      return 1 + hweight->GetBinContent(hweight->FindBin(centrality, track.pt() + 0.000005)) * std::cos(2.0 * phiMinusPsi);
+    }
+    const double x[4] = {centrality, track.pt(), track.eta(), phiMinusPsi};
+    const float w = hweightMap->GetBinContent(hweightMap->GetBin(x));
+    return w > 0.f ? w : 1.f;
+  }
+
+  // ITS-TPC matching efficiency in data (run 1 of the matching-efficiency weight), track selection as in
+  // PWGMM/Mult/Tasks/heavy-ion-mult.cxx: ITS bit + ITS cuts, TPC cuts if the track has TPC, DCA cuts
+  static constexpr o2::aod::track::TrackSelectionFlags::flagtype MatchSelITS = o2::aod::track::TrackSelectionFlags::kITSNCls | o2::aod::track::TrackSelectionFlags::kITSChi2NDF | o2::aod::track::TrackSelectionFlags::kITSHits;
+  static constexpr o2::aod::track::TrackSelectionFlags::flagtype MatchSelTPC = o2::aod::track::TrackSelectionFlags::kTPCNCls | o2::aod::track::TrackSelectionFlags::kTPCCrossedRowsOverNCls | o2::aod::track::TrackSelectionFlags::kTPCChi2NDF;
+  static constexpr o2::aod::track::TrackSelectionFlags::flagtype MatchSelDCA = o2::aod::track::TrackSelectionFlags::kDCAxy | o2::aod::track::TrackSelectionFlags::kDCAz;
+  void processMatchEff(EventCandidates::iterator const& collision, TrackCandidates const& tracks)
+  {
+    if (!selectionEvent(collision)) {
+      return;
+    }
+    const auto centrality = collision.centFT0C();
+    const auto psiFT0C = collision.psiFT0C();
+    for (const auto& track : tracks) {
+      if (!track.hasITS() || !o2::aod::track::TrackSelectionFlags::checkFlag(track.trackCutFlag(), MatchSelITS | MatchSelDCA)) {
+        continue;
+      }
+      const bool isGlobal = track.hasTPC();
+      if (isGlobal && !o2::aod::track::TrackSelectionFlags::checkFlag(track.trackCutFlag(), MatchSelTPC)) {
+        continue;
+      }
+      const double phiMinusPsi = getPhiInRange(track.phi() - psiFT0C);
+      histos.fill(HIST("matchEff/hITSTracks"), centrality, track.pt(), track.eta(), phiMinusPsi);
+      if (isGlobal) {
+        histos.fill(HIST("matchEff/hGlobalTracks"), centrality, track.pt(), track.eta(), phiMinusPsi);
+      }
+    }
+  }
+  PROCESS_SWITCH(Kstarpbpb, processMatchEff, "Data: ITS and global tracks vs centrality, pT, eta, phi - Psi_FT0C (ITS-TPC matching-efficiency weight, run 1)", false);
+
   void processSE(EventCandidates::iterator const& collision, TrackCandidates const& tracks, aod::BCsWithTimestamps const&)
   {
     // scratch vectors: local to this call, never carry state across events/tracks
@@ -1046,7 +1127,11 @@ struct Kstarpbpb {
     auto bc = collision.bc_as<aod::BCsWithTimestamps>();
     currentRunNumber = collision.bc_as<aod::BCsWithTimestamps>().runNumber();
     if (useWeight && (currentRunNumber != lastRunNumber)) {
-      hweight = ccdb->getForTimeStamp<TH2D>(confWeightPath.value, bc.timestamp());
+      if (matchEff.weightType.value == 0) {
+        hweight = ccdb->getForTimeStamp<TH2D>(confWeightPath.value, bc.timestamp());
+      } else {
+        hweightMap = ccdb->getForTimeStamp<THnF>(matchEff.mapPath.value, bc.timestamp());
+      }
     }
     lastRunNumber = currentRunNumber;
     float weight1 = 1.0;
@@ -1065,12 +1150,7 @@ struct Kstarpbpb {
       }
 
       if (useWeight) {
-        if (track1.pt() < cfgMaxTrackPt &&
-            track1.pt() > cfgMinTrackPt) {
-          weight1 = 1 + hweight->GetBinContent(hweight->FindBin(centrality, track1.pt() + 0.000005)) * std::cos(2.0 * getPhiInRange(track1.phi() - psiFT0C));
-        } else {
-          weight1 = 1;
-        }
+        weight1 = getTrackWeight(track1, centrality, psiFT0C);
       }
       for (const auto& track2 : tracks) {
         if (!selectionTrack(track2)) {
@@ -1102,12 +1182,7 @@ struct Kstarpbpb {
           histos.fill(HIST("QAafter/trkDCAzpi"), track2.dcaZ());
         }
         if (useWeight) {
-          if (track2.pt() < cfgMaxTrackPt &&
-              track2.pt() > cfgMinTrackPt) {
-            weight2 = 1 + hweight->GetBinContent(hweight->FindBin(centrality, track2.pt() + 0.000005)) * std::cos(2.0 * getPhiInRange(track2.phi() - psiFT0C));
-          } else {
-            weight2 = 1;
-          }
+          weight2 = getTrackWeight(track2, centrality, psiFT0C);
         }
         daughter1 = ROOT::Math::PxPyPzMVector(track1.px(), track1.py(), track1.pz(), MassKa);
         daughter2 = ROOT::Math::PxPyPzMVector(track2.px(), track2.py(), track2.pz(), MassPi);
@@ -1215,7 +1290,11 @@ struct Kstarpbpb {
               v2Rot = std::cos(2.0 * phiMinusPsiRot);
             }
             if (!fillSA) {
-              histos.fill(HIST("hSparseV2SASameEventRotational_V2"), kstarrot.M(), kstarrot.Pt(), v2Rot, centrality);
+              if (useWeight && matchEff.weightBkg) { // rotated pair: weights of the original tracks
+                histos.fill(HIST("hSparseV2SASameEventRotational_V2"), kstarrot.M(), kstarrot.Pt(), v2Rot, centrality, 1 / totalweight);
+              } else {
+                histos.fill(HIST("hSparseV2SASameEventRotational_V2"), kstarrot.M(), kstarrot.Pt(), v2Rot, centrality);
+              }
             }
             if (fillSA) {
               if (track1Sign * track2Sign < 0) {
@@ -1310,7 +1389,19 @@ struct Kstarpbpb {
           v2 = term1 + term2;
 
           if (!fillSA) {
-            histos.fill(HIST("hSparseV2SAMixedEvent_V2"), kstarMother.M(), kstarMother.Pt(), v2, centrality);
+            if (useWeight && matchEff.weightBkg) { // each track with the centrality and Psi_FT0C of its own event
+              if ((matchEff.weightType.value == 0 && !hweight) || (matchEff.weightType.value == 1 && !hweightMap)) {
+                LOGF(fatal, "matchEff.weightBkg: weight not loaded (processSE reads it from CCDB)");
+              }
+              float totalweight = getTrackWeight(track1, centrality, psiFT0C1) * getTrackWeight(track2, collision2.centFT0C(), psiFT0C2);
+              static constexpr float MinTotalWeight = 5e-7f;
+              if (totalweight <= MinTotalWeight) {
+                totalweight = 1.0;
+              }
+              histos.fill(HIST("hSparseV2SAMixedEvent_V2"), kstarMother.M(), kstarMother.Pt(), v2, centrality, 1 / totalweight);
+            } else {
+              histos.fill(HIST("hSparseV2SAMixedEvent_V2"), kstarMother.M(), kstarMother.Pt(), v2, centrality);
+            }
           }
           histos.fill(HIST("hMassMixedEventUnlike"), kstarMother.M(), centrality);
 
