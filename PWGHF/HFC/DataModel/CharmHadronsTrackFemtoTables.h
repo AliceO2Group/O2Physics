@@ -19,6 +19,8 @@
 
 #include "PWGCF/DataModel/FemtoDerived.h"
 
+#include "Common/DataModel/TrackSelectionTables.h"
+
 #include <Framework/ASoA.h>
 #include <Framework/AnalysisDataModel.h>
 
