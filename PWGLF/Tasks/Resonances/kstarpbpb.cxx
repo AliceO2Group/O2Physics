@@ -58,6 +58,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -1037,16 +1038,20 @@ struct Kstarpbpb {
     if (matchEff.weightType.value == 0) {
       return 1 + hweight->GetBinContent(hweight->FindBin(centrality, track.pt() + 0.000005)) * std::cos(2.0 * phiMinusPsi);
     }
-    const double x[4] = {centrality, track.pt(), track.eta(), phiMinusPsi};
-    const float w = hweightMap->GetBinContent(hweightMap->GetBin(x));
+    const std::array<double, 4> x{centrality, track.pt(), track.eta(), phiMinusPsi};
+    const float w = hweightMap->GetBinContent(hweightMap->GetBin(x.data()));
     return w > 0.f ? w : 1.f;
   }
 
   // ITS-TPC matching efficiency in data (run 1 of the matching-efficiency weight), track selection as in
   // PWGMM/Mult/Tasks/heavy-ion-mult.cxx: ITS bit + ITS cuts, TPC cuts if the track has TPC, DCA cuts
-  static constexpr o2::aod::track::TrackSelectionFlags::flagtype MatchSelITS = o2::aod::track::TrackSelectionFlags::kITSNCls | o2::aod::track::TrackSelectionFlags::kITSChi2NDF | o2::aod::track::TrackSelectionFlags::kITSHits;
-  static constexpr o2::aod::track::TrackSelectionFlags::flagtype MatchSelTPC = o2::aod::track::TrackSelectionFlags::kTPCNCls | o2::aod::track::TrackSelectionFlags::kTPCCrossedRowsOverNCls | o2::aod::track::TrackSelectionFlags::kTPCChi2NDF;
-  static constexpr o2::aod::track::TrackSelectionFlags::flagtype MatchSelDCA = o2::aod::track::TrackSelectionFlags::kDCAxy | o2::aod::track::TrackSelectionFlags::kDCAz;
+  using TrackSelFlags = o2::aod::track::TrackSelectionFlags;
+  // true if the track passed every single-cut mask (checked one by one: no bitwise OR of the uint16_t masks)
+  template <typename T>
+  bool passedTrackCuts(const T& track, std::initializer_list<TrackSelFlags::flagtype> masks)
+  {
+    return std::all_of(masks.begin(), masks.end(), [&track](TrackSelFlags::flagtype mask) { return TrackSelFlags::checkFlag(track.trackCutFlag(), mask); });
+  }
   void processMatchEff(EventCandidates::iterator const& collision, TrackCandidates const& tracks)
   {
     if (!selectionEvent(collision)) {
@@ -1055,11 +1060,11 @@ struct Kstarpbpb {
     const auto centrality = collision.centFT0C();
     const auto psiFT0C = collision.psiFT0C();
     for (const auto& track : tracks) {
-      if (!track.hasITS() || !o2::aod::track::TrackSelectionFlags::checkFlag(track.trackCutFlag(), MatchSelITS | MatchSelDCA)) {
+      if (!track.hasITS() || !passedTrackCuts(track, {TrackSelFlags::kITSNCls, TrackSelFlags::kITSChi2NDF, TrackSelFlags::kITSHits, TrackSelFlags::kDCAxy, TrackSelFlags::kDCAz})) {
         continue;
       }
       const bool isGlobal = track.hasTPC();
-      if (isGlobal && !o2::aod::track::TrackSelectionFlags::checkFlag(track.trackCutFlag(), MatchSelTPC)) {
+      if (isGlobal && !passedTrackCuts(track, {TrackSelFlags::kTPCNCls, TrackSelFlags::kTPCCrossedRowsOverNCls, TrackSelFlags::kTPCChi2NDF})) {
         continue;
       }
       const double phiMinusPsi = getPhiInRange(track.phi() - psiFT0C);
