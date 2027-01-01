@@ -77,6 +77,7 @@
 #include <cstdint>
 #include <numeric>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace o2;
@@ -149,8 +150,8 @@ struct HfProducerCharmHadronsTrackFemtoDream {
     Produces<aod::FDMCLabels> outputPartsMcLabels;
     Produces<aod::FDExtMCParticles> outputDebugPartsMc;
     Produces<aod::FDExtMCLabels> outputPartsExtMcLabels;
-    // MC truth for the Ξc± channel
-    Produces<aod::FDHfXicTruths> rowTruthXic;
+    // MC truth for the Λc± and Ξc± channels
+    Produces<aod::FDHfCandTruths> rowTruthCand;
     Produces<aod::FDHfPartTruths> rowTruthPart;
     Produces<aod::FDHfGenTruths> rowTruthGen;
   } tables;
@@ -189,6 +190,7 @@ struct HfProducerCharmHadronsTrackFemtoDream {
     Configurable<bool> isRun3{"isRun3", true, "Running on Run3 or pilot"};
     Configurable<int> selectionFlagHadron{"selectionFlagHadron", 1, "Selection flag for charm hadrons; applied to D0, Dplus, Ds, Lc and Xic selector decisions"};
     Configurable<bool> useCent{"useCent", false, "Enable centrality for Charm Hadron"};
+    Configurable<float> sphericityPtMin{"sphericityPtMin", 0.5f, "Minimum pT of the tracks used for the transverse sphericity of the collision (GeV/c)"};
   } generalCfg;
 
   struct : ConfigurableGroup {
@@ -309,6 +311,7 @@ struct HfProducerCharmHadronsTrackFemtoDream {
     const bool isMatchingGenRecPair = (nProcesses == GenRecProcessCount && ((doprocessMcDstarToD0PiGen && (doprocessMcDstarToD0Pi || doprocessMcDstarToD0PiWithML)) ||
                                                                             (doprocessMcDsToKKPiGen && (doprocessMcDsToKKPi || doprocessMcDsToKKPiWithML)) ||
                                                                             (doprocessMcDplusToPiKPiGen && (doprocessMcDplusToPiKPi || doprocessMcDplusToPiKPiWithML)) ||
+                                                                            (doprocessMcLcToPKPiGen && (doprocessMcLcToPKPi || doprocessMcLcToPKPiWithML)) ||
                                                                             (doprocessMcXicToXiPiPiGen && (doprocessMcXicToXiPiPi || doprocessMcXicToXiPiPiKf || doprocessMcXicToXiPiPiWithML || doprocessMcXicToXiPiPiWithMLKf))));
     if (!isSingleProcess && !isMatchingGenRecPair) {
       LOGP(fatal, "Enable one process, or corresponding reconstructed and generated MC processes together.");
@@ -487,6 +490,36 @@ struct HfProducerCharmHadronsTrackFemtoDream {
     initCCDB(bc, runNumber, ccdb, !generalCfg.isRun3 ? ccdbCfg.ccdbPathGrp : ccdbCfg.ccdbPathGrpMag, lut, !generalCfg.isRun3);
   }
 
+  /// Calculate the transverse sphericity of a collision from its primary-vertex contributors with |eta| < 0.8
+  /// \return sphericity between 0 (jet-like) and 1 (isotropic), 2 if there are fewer than 3 tracks
+  template <typename TrackType>
+  float getSphericity(TrackType const& tracks)
+  {
+    constexpr int NumTracksMin{3};
+    constexpr float AbsEtaMax{0.8f};
+    constexpr float Undefined{2.f};
+    int nTracks{0};
+    double sumPt{0.};
+    double sumXX{0.}; // elements of the transverse momentum tensor, weighted with 1/pT
+    double sumYY{0.};
+    double sumXY{0.};
+    for (const auto& track : tracks) {
+      if (!track.isPVContributor() || track.pt() < generalCfg.sphericityPtMin || std::abs(track.eta()) > AbsEtaMax) {
+        continue;
+      }
+      sumPt += track.pt();
+      sumXX += track.px() * track.px() / track.pt();
+      sumYY += track.py() * track.py() / track.pt();
+      sumXY += track.px() * track.py() / track.pt();
+      ++nTracks;
+    }
+    if (nTracks < NumTracksMin) {
+      return Undefined;
+    }
+    // The sum of the eigenvalues lambda1 > lambda2 is sumPt, so that 2 * lambda2 / (lambda1 + lambda2) is:
+    return static_cast<float>(1. - std::hypot(sumXX - sumYY, 2. * sumXY) / sumPt);
+  }
+
   template <typename ParticleType>
   void fillDebugParticle(ParticleType const& particle)
   {
@@ -501,7 +534,7 @@ struct HfProducerCharmHadronsTrackFemtoDream {
                             particle.dcaXY(),
                             particle.dcaZ(),
                             particle.tpcSignal(),
-                            -999.,
+                            particle.tpcNSigmaEl(),
                             particle.tpcNSigmaPi(),
                             particle.tpcNSigmaKa(),
                             particle.tpcNSigmaPr(),
@@ -672,34 +705,83 @@ struct HfProducerCharmHadronsTrackFemtoDream {
     return -1;
   }
 
-  /// Fill the generated kinematics of a particle and the decay chain it comes from
+  /// Check whether a particle is a hadron with charm as the heaviest quark, including the excited states
+  static bool isCharmHadron(const int pdgCode)
+  {
+    constexpr int Base{10};
+    const int absPdg = std::abs(pdgCode);
+    if (absPdg >= o2::constants::physics::Pdg::kDeuteron) { // nuclei
+      return false;
+    }
+    // The first quark in the code is the heaviest one.
+    const int quarkBaryon = absPdg / RecoDecay::PdgDivisorBaryon % Base; // 0 for mesons
+    const int quarkMeson = absPdg / RecoDecay::PdgDivisorMeson % Base;
+    return (quarkBaryon > 0 ? quarkBaryon : quarkMeson) == kCharm;
+  }
+
+  /// Get the first parton after the initial collision in the history of a particle. Particles with the same parton are treated as products of the same parton-parton scattering.
+  /// Only the first mother is followed at each step, as in the PWGCF femtoscopy framework.
+  /// \param idParticle  global index of the particle
+  /// \return global index of the parton, -1 if there is none
+  template <typename T>
+  static int64_t getPartonicAncestor(T const& particles, int64_t idParticle)
+  {
+    constexpr int MaxSteps{1000}; // protection against loops in the MC record
+    int64_t idParton{-1};
+    std::vector<int64_t> idsMothers;
+    for (int iStep = 0; iStep < MaxSteps; ++iStep) {
+      idsMothers.clear();
+      RecoDecay::getOrderedMotherIds(particles.rawIteratorAt(idParticle - particles.offset()), idsMothers, true);
+      if (idsMothers.empty()) {
+        break;
+      }
+      idParticle = idsMothers.front();
+      const int absPdg = std::abs(particles.rawIteratorAt(idParticle - particles.offset()).pdgCode());
+      if (absPdg <= kTop || absPdg == kGluon) {
+        idParton = idParticle;
+      }
+    }
+    return idParton;
+  }
+
+  /// Fill the generated kinematics of a particle and its history
   /// \param table  table to be filled
   /// \param particles  table with MC particles
   /// \param idParticle  global index of the particle, -1 without a matched MC particle
-  template <typename TableType, typename T>
-  static void fillMcTruth(TableType& table, T const& particles, const int64_t idParticle)
+  /// \param extraColumns  values of the columns that do not exist in the other tables with the MC truth
+  template <typename TableType, typename T, typename... ExtraColumns>
+  static void fillMcTruth(TableType& table, T const& particles, const int64_t idParticle, ExtraColumns const&... extraColumns)
   {
     constexpr float Undefined{-999.f};
     constexpr int MaxDecays{100}; // protection against loops in the MC record
     if (idParticle < 0) {
-      table(0, Undefined, Undefined, Undefined, 0, 0, -1);
+      table(0, Undefined, Undefined, Undefined, 0, 0, -1, -1, -1, extraColumns...);
       return;
+    }
+    // follow the decay chain up to the hadronisation
+    int64_t idAncestor{idParticle};
+    int64_t idCharmHadron{-1};
+    int64_t idNext{idParticle};
+    for (int iDecay = 0; idNext >= 0 && iDecay < MaxDecays; ++iDecay) {
+      idAncestor = idNext;
+      const auto ancestor = particles.rawIteratorAt(idAncestor - particles.offset());
+      if (idCharmHadron < 0 && isCharmHadron(ancestor.pdgCode())) {
+        idCharmHadron = idAncestor;
+      }
+      idNext = getDecayMother(particles, ancestor);
     }
     const auto particle = particles.rawIteratorAt(idParticle - particles.offset());
     const auto idMother = getDecayMother(particles, particle);
-    auto idAncestor = idParticle;
-    auto idNext = idMother;
-    for (int iDecay = 0; idNext >= 0 && iDecay < MaxDecays; ++iDecay) {
-      idAncestor = idNext;
-      idNext = getDecayMother(particles, particles.rawIteratorAt(idAncestor - particles.offset()));
-    }
     table(particle.pdgCode(),
           particle.pt(),
           particle.eta(),
           particle.phi(),
           idMother >= 0 ? particles.rawIteratorAt(idMother - particles.offset()).pdgCode() : 0,
           particles.rawIteratorAt(idAncestor - particles.offset()).pdgCode(),
-          static_cast<int>(idAncestor));
+          static_cast<int>(idAncestor),
+          static_cast<int>(idCharmHadron),
+          static_cast<int>(getPartonicAncestor(particles, idParticle)),
+          extraColumns...);
   }
 
   template <typename CollisionType, typename ParticleType>
@@ -787,7 +869,7 @@ struct HfProducerCharmHadronsTrackFemtoDream {
     if (col.has_mcCollision()) {
       // auto genMCcol = col.template mcCollision_as<FemtoMcgenCollisions>();
       // tables.outputMcCollision(genMCcol.multMCNParticlesEta08());
-      tables.outputCollsMcLabels((doprocessMcDstarToD0PiGen || doprocessMcDplusToPiKPiGen || doprocessMcDsToKKPiGen || doprocessMcXicToXiPiPiGen) ? -1 : tables.outputMcCollision.lastIndex());
+      tables.outputCollsMcLabels((doprocessMcDstarToD0PiGen || doprocessMcDplusToPiKPiGen || doprocessMcDsToKKPiGen || doprocessMcLcToPKPiGen || doprocessMcXicToXiPiPiGen) ? -1 : tables.outputMcCollision.lastIndex());
     } else {
       tables.outputCollsMcLabels(-1);
     }
@@ -862,7 +944,7 @@ struct HfProducerCharmHadronsTrackFemtoDream {
   {
     const auto vtxZ = col.posZ();
     const auto sizeCand = candidates.size();
-    const auto spher = 2.; // dummy value for the moment
+    const auto spher = getSphericity(tracks);
     float mult = 0;
     int multNtr = 0;
     if (generalCfg.isRun3) {
@@ -1022,10 +1104,23 @@ struct HfProducerCharmHadronsTrackFemtoDream {
                 flag = 0;
                 origin = 0;
               }
+            } else if constexpr (Channel == DecayChannel::LcToPKPi) {
+              // The same holds for the exchange of the proton and the pion.
+              if (std::abs(flag) == hf_decay::hf_cand_3prong::DecayChannelMain::LcToPKPi && candidate.isCandidateSwapped() != candFlag) {
+                flag = 0;
+                origin = 0;
+              }
             }
             const bool fromDsResonance = (trackPos1.has_mcParticle() && hasDsResonanceAncestor(*mcParticles, trackPos1.mcParticle())) ||
                                          (trackNeg.has_mcParticle() && hasDsResonanceAncestor(*mcParticles, trackNeg.mcParticle()));
             tables.rowCandMcCharmHad(flag, origin, fromDsResonance);
+            if constexpr (Channel == DecayChannel::LcToPKPi) {
+              int64_t idLc = -1;
+              if (std::abs(flag) == hf_decay::hf_cand_3prong::DecayChannelMain::LcToPKPi) {
+                idLc = RecoDecay::getMother(*mcParticles, trackPos1.template mcParticle_as<aod::McParticles>(), o2::constants::physics::Pdg::kLambdaCPlus, true);
+              }
+              fillMcTruth(tables.rowTruthCand, *mcParticles, idLc);
+            }
           }
         }
       };
@@ -1194,7 +1289,8 @@ struct HfProducerCharmHadronsTrackFemtoDream {
         fillTable(2, candidate.isSelDstarToD0Pi(), outputMlDstar.at(0), outputMlDstar.at(1), outputMlDstar.at(2));
       }
     }
-    isTrackFilled = fillTracksForCharmHadron<IsMc>(col, tracks, mcParticles);
+    constexpr bool FillTruth = IsMc && Channel == DecayChannel::LcToPKPi;
+    isTrackFilled = fillTracksForCharmHadron<IsMc, FillTruth>(col, tracks, mcParticles);
 
     aod::femtodreamcollision::BitMaskType bitTrack = 0;
     if (isTrackFilled) {
@@ -1222,7 +1318,7 @@ struct HfProducerCharmHadronsTrackFemtoDream {
   {
     const auto vtxZ = col.posZ();
     const auto sizeCand = candidates.size();
-    const auto spher = 2.f;
+    const auto spher = getSphericity(tracks);
     float mult = 0;
     int multNtr = 0;
     if (generalCfg.isRun3) {
@@ -1343,7 +1439,7 @@ struct HfProducerCharmHadronsTrackFemtoDream {
         if (candidate.flagMcMatchRec() != 0) {
           idXic = RecoDecay::getMother(*mcParticles, candidate.template pi0_as<DaughterTrackType>().template mcParticle_as<aod::McParticles>(), o2::constants::physics::Pdg::kXiCPlus, true);
         }
-        fillMcTruth(tables.rowTruthXic, *mcParticles, idXic);
+        fillMcTruth(tables.rowTruthCand, *mcParticles, idXic);
       }
     }
 
@@ -1394,6 +1490,8 @@ struct HfProducerCharmHadronsTrackFemtoDream {
       return absPdg == o2::constants::physics::Pdg::kXiCPlus &&
              (absFlag == static_cast<int>(1u << o2::aod::hf_cand_xic_to_xi_pi_pi::DecayType::XicToXiPiPi) ||
               absFlag == static_cast<int>(1u << o2::aod::hf_cand_xic_to_xi_pi_pi::DecayType::XicToXiResPiToXiPiPi));
+    } else if constexpr (Channel == DecayChannel::LcToPKPi) {
+      return absPdg == o2::constants::physics::Pdg::kLambdaCPlus && absFlag == hf_decay::hf_cand_3prong::DecayChannelMain::LcToPKPi;
     } else if constexpr (Channel == DecayChannel::DsToKKPi) {
       return absPdg == o2::constants::physics::Pdg::kDS && absFlag == hf_decay::hf_cand_3prong::DecayChannelMain::DsToPiKK;
     } else {
@@ -1402,12 +1500,29 @@ struct HfProducerCharmHadronsTrackFemtoDream {
     }
   }
 
+  /// Get the largest |eta| and the smallest pT of the final daughters (p, K, π) of a generated charm hadron
+  template <typename T>
+  static std::pair<float, float> getDaughterAcceptance(T const& particles, typename T::iterator const& charmHadron)
+  {
+    float absEtaMax{-1.f};
+    float ptMin{-1.f};
+    std::vector<int> idsDaughters;
+    RecoDecay::getDaughters<true>(charmHadron, &idsDaughters, std::array{+kPiPlus, +kKPlus, +kProton});
+    for (const auto& idDaughter : idsDaughters) {
+      const auto daughter = particles.rawIteratorAt(idDaughter - particles.offset());
+      absEtaMax = std::max(absEtaMax, std::abs(daughter.eta()));
+      ptMin = ptMin < 0.f ? daughter.pt() : std::min(ptMin, daughter.pt());
+    }
+    return {absEtaMax, ptMin};
+  }
+
   template <DecayChannel Channel, typename ParticleType>
   void fillCharmHadMcGen(const ParticleType& particles, FemtoMcgenCollisions const* collisions = nullptr)
   {
+    constexpr bool FillTruth = Channel == DecayChannel::LcToPKPi || Channel == DecayChannel::XicToXiPiPi;
     // Filling particle properties
     tables.rowCandCharmHadGen.reserve(particles.size() + 1);
-    if constexpr (Channel == DecayChannel::DplusToPiKPi || Channel == DecayChannel::DsToKKPi || Channel == DecayChannel::XicToXiPiPi) {
+    if constexpr (Channel == DecayChannel::DplusToPiKPi || Channel == DecayChannel::DsToKKPi || FillTruth) {
       for (const auto& col : *collisions) {
         if (col.posZ() < hfEvSel.zPvPosMin || col.posZ() > hfEvSel.zPvPosMax) {
           continue;
@@ -1425,8 +1540,8 @@ struct HfProducerCharmHadronsTrackFemtoDream {
             if (generalCfg.isDebug) {
               tables.outputDebugPartsMc(-1); // No reconstructed mother information is used for Gen pairing.
             }
-            if constexpr (Channel == DecayChannel::XicToXiPiPi) {
-              fillMcTruth(tables.rowTruthGen, particles, particle.globalIndex());
+            if constexpr (FillTruth) {
+              fillMcTruth(tables.rowTruthGen, particles, particle.globalIndex(), -1.f, -1.f);
             }
           }
           if (!isGenSignal<Channel>(particle)) {
@@ -1441,8 +1556,9 @@ struct HfProducerCharmHadronsTrackFemtoDream {
           if (generalCfg.isDebug) {
             tables.outputDebugPartsMc(-1); // No reconstructed mother information is used for Gen pairing.
           }
-          if constexpr (Channel == DecayChannel::XicToXiPiPi) {
-            fillMcTruth(tables.rowTruthGen, particles, particle.globalIndex());
+          if constexpr (FillTruth) {
+            const auto [absEtaMaxDau, ptMinDau] = getDaughterAcceptance(particles, particles.rawIteratorAt(particle.globalIndex() - particles.offset()));
+            fillMcTruth(tables.rowTruthGen, particles, particle.globalIndex(), absEtaMaxDau, ptMinDau);
           }
         }
       }
@@ -1477,15 +1593,6 @@ struct HfProducerCharmHadronsTrackFemtoDream {
           if (generalCfg.isDebug) {
             tables.outputDebugPartsMc(-1); // No reconstructed mother information is used for Gen pairing.
           }
-        }
-      }
-    } else if constexpr (Channel == DecayChannel::LcToPKPi) {
-      for (const auto& particle : particles) {
-        if (std::abs(particle.flagMcMatchGen()) == hf_decay::hf_cand_3prong::DecayChannelMain::LcToPKPi) {
-          tables.rowCandCharmHadGen(
-            particle.mcCollisionId(),
-            particle.flagMcMatchGen(),
-            particle.originMcGen());
         }
       }
     } else if constexpr (Channel == DecayChannel::D0ToPiK) {
@@ -1766,10 +1873,9 @@ struct HfProducerCharmHadronsTrackFemtoDream {
   }
   PROCESS_SWITCH(HfProducerCharmHadronsTrackFemtoDream, processMcLcToPKPiWithML, "Provide Mc for lctopkpi with ml", false);
 
-  void processMcLcToPKPiGen(Generated3ProngMc const& particles)
+  void processMcLcToPKPiGen(FemtoMcgenCollisions const& collisions, Generated3ProngMc const& particles)
   {
-
-    fillCharmHadMcGen<DecayChannel::LcToPKPi>(particles);
+    fillCharmHadMcGen<DecayChannel::LcToPKPi>(particles, &collisions);
   }
   PROCESS_SWITCH(HfProducerCharmHadronsTrackFemtoDream, processMcLcToPKPiGen, "Provide Mc Generated lctopkpi", false);
 
@@ -1779,7 +1885,7 @@ struct HfProducerCharmHadronsTrackFemtoDream {
   {
     const auto vtxZ = col.posZ();
     const auto sizeCand = candidates.size();
-    const auto spher = 2.; // dummy value for the moment
+    const auto spher = getSphericity(tracks);
     float mult = 0;
     int multNtr = 0;
     if (generalCfg.isRun3) {
