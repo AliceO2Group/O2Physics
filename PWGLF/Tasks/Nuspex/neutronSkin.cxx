@@ -119,6 +119,45 @@ struct NeutronSkinTask {
   ConfigurableAxis axisMultiplicity{"axisMultiplicity", {VARIABLE_WIDTH, 0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100}, "multiplicity / centrality axis"};
   ConfigurableAxis axisPhi{"axisPhi", {40, 0, o2::constants::math::TwoPI}, "phi axis (rad)"};
 
+  // Track momentum resolution histograms
+  Configurable<bool> cfgFillSigma1Pt{"cfgFillSigma1Pt", false, "Fill hSigma1Pt: q/pT vs sigma(1/pT) (requires TracksCov)"};
+  Configurable<bool> cfgFillInvPtResidual{"cfgFillInvPtResidual", false, "Fill hInvPtResidual and hInvPtPull: q/pT minus generated q/pT (processMC only)"};
+  Configurable<bool> cfgFillInvPtTpcDelta{"cfgFillInvPtTpcDelta", false, "Fill hInvPtTpcDelta: 1/pT at the TPC inner wall minus 1/pT of the full track"};
+  Configurable<float> cfgResolutionMinPt{"cfgResolutionMinPt", 5.0f, "Min track pT for hSigma1Pt and hInvPtTpcDelta"};
+  ConfigurableAxis axisQoverPt{"axisQoverPt",
+                               {VARIABLE_WIDTH,
+                                -0.2, -0.19, -0.18, -0.17, -0.16, -0.15, -0.14, -0.13, -0.12, -0.11, -0.1, -0.095,
+                                -0.09, -0.085, -0.08, -0.075, -0.07, -0.065, -0.06, -0.055, -0.05, -0.045, -0.04, -0.039,
+                                -0.038, -0.037, -0.036, -0.035, -0.034, -0.033, -0.032, -0.031, -0.03, -0.029, -0.028, -0.027,
+                                -0.026, -0.025, -0.024, -0.023, -0.022, -0.021, -0.02, -0.019, -0.018, -0.017, -0.016, -0.015,
+                                -0.014, -0.013, -0.012, -0.011, -0.01, -0.009, -0.008, -0.007, -0.006, -0.005, -0.004, -0.003,
+                                -0.002, -0.001, 0, 0.001, 0.002, 0.003, 0.004, 0.005, 0.006, 0.007, 0.008, 0.009,
+                                0.01, 0.011, 0.012, 0.013, 0.014, 0.015, 0.016, 0.017, 0.018, 0.019, 0.02, 0.021,
+                                0.022, 0.023, 0.024, 0.025, 0.026, 0.027, 0.028, 0.029, 0.03, 0.031, 0.032, 0.033,
+                                0.034, 0.035, 0.036, 0.037, 0.038, 0.039, 0.04, 0.045, 0.05, 0.055, 0.06, 0.065,
+                                0.07, 0.075, 0.08, 0.085, 0.09, 0.095, 0.1, 0.11, 0.12, 0.13, 0.14, 0.15,
+                                0.16, 0.17, 0.18, 0.19, 0.2},
+                               "q/pT axis (c/GeV)"};
+  ConfigurableAxis axisSigma1Pt{"axisSigma1Pt",
+                                {VARIABLE_WIDTH,
+                                 0, 0.0001, 0.000125, 0.00015, 0.0002, 0.00025, 0.0003, 0.0004, 0.0005, 0.0006, 0.0008, 0.001,
+                                 0.00125, 0.0015, 0.002, 0.0025, 0.003, 0.004, 0.005, 0.006, 0.008, 0.01, 0.015, 0.02,
+                                 0.03, 0.05, 0.1},
+                                "sigma(1/pT) axis (c/GeV)"};
+  ConfigurableAxis axisInvPtResidual{"axisInvPtResidual",
+                                     {VARIABLE_WIDTH,
+                                      -0.5, -0.4, -0.3, -0.2, -0.1, -0.09, -0.08, -0.07, -0.06, -0.05, -0.045, -0.04,
+                                      -0.035, -0.03, -0.025, -0.02, -0.018, -0.016, -0.014, -0.012, -0.01, -0.009, -0.008, -0.007,
+                                      -0.006, -0.005, -0.0045, -0.004, -0.0035, -0.003, -0.0025, -0.002, -0.0018, -0.0016, -0.0014, -0.0012,
+                                      -0.001, -0.0008, -0.0006, -0.0004, -0.0002, 0, 0.0002, 0.0004, 0.0006, 0.0008, 0.001, 0.0012,
+                                      0.0014, 0.0016, 0.0018, 0.002, 0.0025, 0.003, 0.0035, 0.004, 0.0045, 0.005, 0.006, 0.007,
+                                      0.008, 0.009, 0.01, 0.012, 0.014, 0.016, 0.018, 0.02, 0.025, 0.03, 0.035, 0.04,
+                                      0.045, 0.05, 0.06, 0.07, 0.08, 0.09, 0.1, 0.2, 0.3, 0.4, 0.5},
+                                     "q/pT residual axis (c/GeV)"};
+  ConfigurableAxis axisPull{"axisPull", {100, -10, 10}, "q/pT pull axis"};
+  ConfigurableAxis axisInvPtTpcDelta{"axisInvPtTpcDelta", {100, -0.1, 0.1}, "TPC inner wall minus full track q/pT axis (c/GeV)"};
+  ConfigurableAxis axisPtResolution{"axisPtResolution", {VARIABLE_WIDTH, 5, 7, 10, 15, 20, 30, 45, 60, 80, 100, 150, 200, 300}, "coarse pT axis of the resolution histograms"};
+
   // Event cuts
   Configurable<int> cfgAcceptSplitCollisions{"cfgAcceptSplitCollisions", 0, "0: only look at mcCollisions that are not split; 1: accept split mcCollisions, 2: accept split mcCollisions but only look at the first reco collision associated with it"};
 
@@ -232,6 +271,16 @@ struct NeutronSkinTask {
     if (doprocessDataPtUncertainty && !doprocessData) {
       LOGF(fatal, "processDataPtUncertainty can only be used together with processData");
     }
+    const bool isMc = doprocessMC || doprocessMCRun2 || doprocessMCPID;
+    if (cfgFillSigma1Pt && !(isMc || doprocessDataPtUncertainty || doprocessDataPID || doprocessDataRun2)) {
+      LOGF(fatal, "cfgFillSigma1Pt is on but nothing fills it: for data enable processDataPtUncertainty together with processData");
+    }
+    if (cfgFillInvPtResidual && !doprocessMC) {
+      LOGF(fatal, "cfgFillInvPtResidual is on but nothing fills it: only processMC does (not data, processMCPID or processMCRun2)");
+    }
+    if (cfgFillInvPtTpcDelta && !(isMc || doprocessData || doprocessDataPID || doprocessDataRun2)) {
+      LOGF(fatal, "cfgFillInvPtTpcDelta is on but nothing fills it: enable a data or MC process function");
+    }
 
     // Initialize collision cuts
     if (!doprocessMCRun2 && !doprocessDataRun2) {
@@ -301,12 +350,30 @@ struct NeutronSkinTask {
                  {HistType::kTH2F, {AxisSpec(100, -1, 1), AxisSpec(axisMultiplicity)}});
 
     // Add pT uncertainty histograms
-    registry.add("hPtUncertainty", "Track p_{T} uncertainty;p_{T} (GeV/c);Centrality (%);p_{T} uncertainty (GeV/c)",
+    registry.add("hPtUncertainty", "Track p_{T} uncertainty;p_{T} (GeV/c);Centrality (%);#sigma(p_{T})/p_{T}",
                  {HistType::kTH3F, {AxisSpec(axisPt), AxisSpec(axisMultiplicity), AxisSpec(100, 0, 10)}});
-    registry.add("hPtUncertaintyPos", "Track p_{T} uncertainty (positive);p_{T} (GeV/c);Centrality (%);p_{T} uncertainty (GeV/c)",
+    registry.add("hPtUncertaintyPos", "Track p_{T} uncertainty (positive);p_{T} (GeV/c);Centrality (%);#sigma(p_{T})/p_{T}",
                  {HistType::kTH3F, {AxisSpec(axisPt), AxisSpec(axisMultiplicity), AxisSpec(100, 0, 10)}});
-    registry.add("hPtUncertaintyNeg", "Track p_{T} uncertainty (negative);p_{T} (GeV/c);Centrality (%);p_{T} uncertainty (GeV/c)",
+    registry.add("hPtUncertaintyNeg", "Track p_{T} uncertainty (negative);p_{T} (GeV/c);Centrality (%);#sigma(p_{T})/p_{T}",
                  {HistType::kTH3F, {AxisSpec(axisPt), AxisSpec(axisMultiplicity), AxisSpec(100, 0, 10)}});
+
+    // Add track momentum resolution histograms
+    AxisSpec axisPtReso{axisPtResolution, "p_{T} (GeV/c)"};
+    if (cfgFillSigma1Pt) {
+      registry.add("hSigma1Pt", "q/p_{T} vs #sigma(1/p_{T});q/p_{T} (c/GeV);#sigma(1/p_{T}) (c/GeV);Centrality (%);#eta sign;#phi (rad)",
+                   {HistType::kTHnSparseD, {{axisQoverPt, "q/p_{T} (c/GeV)"}, {axisSigma1Pt, "#sigma(1/p_{T}) (c/GeV)"}, axisCentSparse, axisEtaSignSparse, axisPhiSparse}});
+    }
+    if (cfgFillInvPtResidual) {
+      AxisSpec axisResidual{axisInvPtResidual, "q/p_{T} - q/p_{T}^{gen} (c/GeV)"};
+      registry.add("hInvPtResidual", "q/p_{T} residual;q/p_{T} - q/p_{T}^{gen} (c/GeV);p_{T}^{gen} (GeV/c);Centrality (%);Generated charge;#eta sign;#phi (rad)",
+                   {HistType::kTHnSparseD, {axisResidual, axisPtReso, axisCentSparse, axisChargeSparse, axisEtaSignSparse, axisPhiSparse}});
+      registry.add("hInvPtPull", "q/p_{T} pull;(q/p_{T} - q/p_{T}^{gen}) / #sigma(1/p_{T});p_{T}^{gen} (GeV/c);Centrality (%);Generated charge",
+                   {HistType::kTHnSparseD, {{axisPull, "pull"}, axisPtReso, axisCentSparse, axisChargeSparse}});
+    }
+    if (cfgFillInvPtTpcDelta) {
+      registry.add("hInvPtTpcDelta", "TPC inner wall - full track;q (1/p_{T}^{TPC} - 1/p_{T}) (c/GeV);p_{T} (GeV/c);Centrality (%);Charge;#eta sign;#phi (rad)",
+                   {HistType::kTHnSparseD, {{axisInvPtTpcDelta, "q (1/p_{T}^{TPC} - 1/p_{T}) (c/GeV)"}, axisPtReso, axisCentSparse, axisChargeSparse, axisEtaSignSparse, axisPhiSparse}});
+    }
 
     // Add MC study histograms if enabled
     if (applyMCStudy && (doprocessMC || doprocessMCRun2 || doprocessMCPID)) {
@@ -470,6 +537,37 @@ struct NeutronSkinTask {
     if constexpr (requires { track.c1Pt21Pt2(); }) {
       fillPtUncertaintyHistograms(track, centrality);
     }
+
+    if (cfgFillInvPtTpcDelta) {
+      fillInvPtTpcDeltaHistogram(track, centrality);
+    }
+  }
+
+  /// Fill TPC inner wall minus full track q/pT; tpcInnerParam is p/|z| of the TPC-only fit
+  template <typename TrackType>
+  void fillInvPtTpcDeltaHistogram(const TrackType& track, float centrality)
+  {
+    if (track.pt() < cfgResolutionMinPt || !track.hasTPC() || track.tpcInnerParam() <= 0.f) {
+      return;
+    }
+    const double ptTpc = track.tpcInnerParam() * track.pt() / track.p();
+    const double delta = track.sign() * (1. / ptTpc - 1. / track.pt());
+    registry.fill(HIST("hInvPtTpcDelta"), delta, track.pt(), centrality, getChargeIndex(track.sign()), getEtaSignIndex(track.eta()), track.phi());
+  }
+
+  /// Fill q/pT residual and pull of a track matched to its particle (requires TracksCov)
+  template <typename TrackType, typename ParticleType>
+  void fillInvPtResidualHistograms(const TrackType& track, const ParticleType& particle, float centrality)
+  {
+    const double charge = getCharge(particle) / ChargeThreshold;
+    const double residual = track.signed1Pt() - charge / particle.pt();
+    const int chargeIdx = getChargeIndex(charge > 0 ? 1 : -1);
+    registry.fill(HIST("hInvPtResidual"), residual, particle.pt(), centrality, chargeIdx, getEtaSignIndex(track.eta()), track.phi());
+
+    const double sigma = std::sqrt(track.c1Pt21Pt2());
+    if (sigma > 0.) {
+      registry.fill(HIST("hInvPtPull"), residual / sigma, particle.pt(), centrality, chargeIdx);
+    }
   }
 
   /// Fill pT uncertainty histograms (requires TracksCov)
@@ -484,6 +582,10 @@ struct NeutronSkinTask {
       registry.fill(HIST("hPtUncertaintyPos"), track.pt(), centrality, ptUncertainty);
     } else if (track.sign() < 0) {
       registry.fill(HIST("hPtUncertaintyNeg"), track.pt(), centrality, ptUncertainty);
+    }
+
+    if (cfgFillSigma1Pt && track.pt() >= cfgResolutionMinPt) {
+      registry.fill(HIST("hSigma1Pt"), track.signed1Pt(), std::sqrt(track.c1Pt21Pt2()), centrality, getEtaSignIndex(track.eta()), track.phi());
     }
   }
 
@@ -707,6 +809,9 @@ struct NeutronSkinTask {
         }
 
         fillTrackHistograms(track, centrality);
+        if (cfgFillInvPtResidual) {
+          fillInvPtResidualHistograms(track, mcPart, centrality);
+        }
       }
     }
   }
