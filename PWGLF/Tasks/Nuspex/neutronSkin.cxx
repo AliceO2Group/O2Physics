@@ -198,6 +198,7 @@ struct NeutronSkinTask {
     Configurable<bool> cfgpTdepDCAxyCut{"cfgpTdepDCAxyCut", false, "pT-dependent DCAxy cut"};
     Configurable<int> cfgITScluster{"cfgITScluster", 0, "Number of ITS cluster"};
     Configurable<int> cfgTPCcluster{"cfgTPCcluster", 0, "Number of TPC cluster"};
+    Configurable<int> cfgTPCCrossedRows{"cfgTPCCrossedRows", 0, "Number of TPC crossed rows"};
     Configurable<float> cfgRatioTPCRowsOverFindableCls{"cfgRatioTPCRowsOverFindableCls", 0.0f, "TPC Crossed Rows to Findable Clusters"};
     Configurable<float> cfgITSChi2NCl{"cfgITSChi2NCl", 999.0, "ITS Chi2/NCl"};
     Configurable<float> cfgTPCChi2NCl{"cfgTPCChi2NCl", 999.0, "TPC Chi2/NCl"};
@@ -436,6 +437,8 @@ struct NeutronSkinTask {
     if (track.itsNCls() < TrackCuts.cfgITScluster)
       return false;
     if (track.tpcNClsFound() < TrackCuts.cfgTPCcluster)
+      return false;
+    if (track.tpcNClsCrossedRows() < TrackCuts.cfgTPCCrossedRows)
       return false;
     if (track.tpcCrossedRowsOverFindableCls() < TrackCuts.cfgRatioTPCRowsOverFindableCls)
       return false;
