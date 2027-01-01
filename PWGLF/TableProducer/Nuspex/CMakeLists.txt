@@ -159,3 +159,8 @@ o2physics_add_dpl_workflow(double-omega-track-index-skim-creator
     SOURCES doubleOmegaTrackIndexSkimCreator.cxx
     PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore O2Physics::MLCore O2::DCAFitter
     COMPONENT_NAME Analysis)
+
+o2physics_add_dpl_workflow(high-pt-track-producer
+    SOURCES highPtTrackProducer.cxx
+    PUBLIC_LINK_LIBRARIES O2Physics::AnalysisCore
+    COMPONENT_NAME Analysis)
