@@ -67,10 +67,12 @@ using MyTracks = soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::J
 
 struct flowJSPCAnalysis {
   HistogramRegistry spcHistograms{"SPCResults", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};
+  HistogramRegistry spcHistogramsTwoSub{"SPCResultsTwoSub", {}, OutputObjHandlingPolicy::AnalysisObject, true, true};
   // One entry. Branch centBinEdges is the edge list; Centrality_i runs from centBinEdges[i] to centBinEdges[i + 1].
   OutputObj<TTree> centBinEdgeTree{"CentralityBinEdges", OutputObjHandlingPolicy::AnalysisObject};
   std::vector<float> centBinEdges;
   FlowJSPCAnalysis spcAnalysis;
+  FlowJSPCAnalysis spcAnalysisTwoSub;
   FlowJSPCAnalysis::JQVectorsT jqvecs;
   template <class T>
   using HasWeightNUA = decltype(std::declval<T&>().weightNUA());
@@ -94,6 +96,11 @@ struct flowJSPCAnalysis {
     Configurable<float> cfgPtMax{"cfgPtMax", 5.0f, "Maximum pT used for track selection."};
     Configurable<float> cfgEtaMax{"cfgEtaMax", 0.8f, "Maximum eta used for track selection."};
   } cfgTrackCuts;
+
+  struct : ConfigurableGroup {
+    Configurable<float> cfgEtaGap{"cfgEtaGap", 0.0f, "Minimum |eta| for gap Q-vectors in 2-subevent mode (0 = split at eta=0 only)."};
+    Configurable<int> cfgSubMultMin{"cfgSubMultMin", 2, "Minimum track count in each eta wing for 2-subevent."};
+  } cfgSubevent;
 
   struct : ConfigurableGroup {
     Configurable<int> cfgCentEst{"cfgCentEst", 2, "Centrality estimator."};
@@ -153,9 +160,13 @@ struct flowJSPCAnalysis {
       LOGF(info, "Custom centrality bins in use (%zu bins).", edges.size() - 1);
     }
 
-    // Add histomanager here
     spcAnalysis.setHistRegistry(&spcHistograms);
     spcAnalysis.createHistos();
+    spcAnalysis.setUseTwoSubevent(false);
+
+    spcAnalysisTwoSub.setHistRegistry(&spcHistogramsTwoSub);
+    spcAnalysisTwoSub.createHistos();
+    spcAnalysisTwoSub.setUseTwoSubevent(true);
 
     if (cfgUseCustomCentBins.value) {
       centBinEdges.assign(cfgCustomCentBinEdges.value.begin(), cfgCustomCentBinEdges.value.end());
@@ -168,8 +179,14 @@ struct flowJSPCAnalysis {
 
     spcObservables.setSPCObservables(cfgWhichSPC);
     spcAnalysis.setFullCorrSet(spcObservables.harmonicArray);
+    spcAnalysisTwoSub.setFullCorrSet(spcObservables.harmonicArray);
     spcAnalysis.qVectorGrid(cfgWhichSPC, mNhUse, mNkUse);
+    uint32_t nhTwoSub = mNhUse;
+    uint32_t nkTwoSub = mNkUse;
+    spcAnalysisTwoSub.qVectorGrid(cfgWhichSPC, nhTwoSub, nkTwoSub);
     LOGF(info, "Q-vector fill grid: nh=%u nk=%u (cfgWhichSPC=%d)", mNhUse, mNkUse, cfgWhichSPC.value);
+    LOGF(info, "2-subevent SPC: gap Q-vectors with |eta| > %.3f, min wing mult %d (enable *TwoSub process switches)",
+         cfgSubevent.cfgEtaGap.value, cfgSubevent.cfgSubMultMin.value);
 
     histManager.setHistRegistryQA(&qaHistRegistry);
     histManager.setDebugLog(false);
@@ -197,8 +214,7 @@ struct flowJSPCAnalysis {
   }
 
   template <class CollisionT, class TrackT>
-  void analyze(CollisionT const& collision, TrackT const& tracks)
-  // void process(soa::Filtered<MyCollisions>::iterator const& coll, soa::Filtered<soa::Join<aod::MyTracks, aod::JWeights>> const& tracks)
+  void analyze(CollisionT const& collision, TrackT const& tracks, bool useTwoSub)
   {
     if (tracks.size() < cfgEventCuts.cfgMultMin)
       return;
@@ -212,21 +228,22 @@ struct flowJSPCAnalysis {
       cBin = histManager.getCentBin(cent);
     } else {
       cBin = getCustomCentBin(cent);
-      // LOGF(info, "Centrality bin is %d for centrality %f", cBin, cent);
       if (cBin < 0 || cBin > 8) { // o2-linter: disable=magic-number (SPC histogram slots are 0-8)
         LOGF(info, "Centrality bin %d is out of range", cBin);
         return;
       }
     }
-    spcHistograms.fill(HIST("FullCentrality"), cent);
+
+    auto& histos = useTwoSub ? spcHistogramsTwoSub : spcHistograms;
+    auto& analysis = useTwoSub ? spcAnalysisTwoSub : spcAnalysis;
+    histos.fill(HIST("FullCentrality"), cent);
+
     int nTracks = tracks.size();
 
     double wNUA = 1.0;
     double wEff = 1.0;
     for (const auto& track : tracks) {
       if (cfgFillQA) {
-        // histManager.FillTrackQA<0>(track, cBin, collision.posZ());
-
         using JInputClassIter = typename TrackT::iterator;
         if constexpr (std::experimental::is_detected<HasWeightNUA, const JInputClassIter>::value)
           wNUA = track.weightNUA();
@@ -235,7 +252,7 @@ struct flowJSPCAnalysis {
         histManager.fillTrackQA<1>(track, cBin, wEff, wNUA, collision.posZ());
 
         if constexpr (std::experimental::is_detected<HasWeightNUA, const JInputClassIter>::value) {
-          spcAnalysis.fillQAHistograms(cBin, track.phi(), 1. / track.weightNUA());
+          analysis.fillQAHistograms(cBin, track.phi(), 1. / track.weightNUA());
         }
         if constexpr (std::experimental::is_detected<HasTrackType, const JInputClassIter>::value) {
           if (track.trackType() != cfgTrackBitMask.value) {
@@ -248,9 +265,22 @@ struct flowJSPCAnalysis {
     if (cfgFillQA)
       histManager.fillEventQA<1>(collision, cBin, cent, nTracks);
 
-    jqvecs.Calculate(tracks, 0.0, cfgTrackCuts.cfgEtaMax, 0.0f, 999.9f, mNhUse, mNkUse);
-    spcAnalysis.setQvectors(&jqvecs);
-    spcAnalysis.calculateCorrelators(cBin);
+    // Full-eta: etamin=0. Two-sub: etamin=cfgEtaGap leaves a gap between wings for QvectorQCgap.
+    const float etaMinForQ = useTwoSub ? cfgSubevent.cfgEtaGap.value : 0.0f;
+    jqvecs.Calculate(tracks, etaMinForQ, cfgTrackCuts.cfgEtaMax, 0.0f, 999.9f, mNhUse, mNkUse);
+
+    if (useTwoSub) {
+      // Q[0][0] uses unit weight before NUA/eff: Re = unweighted track count in the wing.
+      const double multNeg = jqvecs.QvectorQCgap[0][0][0].Re();
+      const double multPos = jqvecs.QvectorQCgap[1][0][0].Re();
+      if (multNeg < cfgSubevent.cfgSubMultMin || multPos < cfgSubevent.cfgSubMultMin) {
+        return;
+      }
+      histos.fill(HIST("FullCentralityTwoSub"), cent);
+    }
+
+    analysis.setQvectors(&jqvecs);
+    analysis.calculateCorrelators(cBin);
   }
 
   template <class CollType>
@@ -269,27 +299,27 @@ struct flowJSPCAnalysis {
 
   void processJDerived(aod::JCollision const& collision, soa::Filtered<aod::JTracks> const& tracks)
   {
-    analyze(collision, tracks);
+    analyze(collision, tracks, false);
   }
-  PROCESS_SWITCH(flowJSPCAnalysis, processJDerived, "Process derived data", false);
+  PROCESS_SWITCH(flowJSPCAnalysis, processJDerived, "Process derived data (full eta)", false);
 
   void processJDerivedCorrected(aod::JCollision const& collision, soa::Filtered<soa::Join<aod::JTracks, aod::JWeights>> const& tracks)
   {
-    analyze(collision, tracks);
+    analyze(collision, tracks, false);
   }
-  PROCESS_SWITCH(flowJSPCAnalysis, processJDerivedCorrected, "Process derived data with corrections", false);
+  PROCESS_SWITCH(flowJSPCAnalysis, processJDerivedCorrected, "Process derived data with corrections (full eta)", false);
 
   void processCFDerived(aod::CFCollision const& collision, soa::Filtered<aod::CFTracks> const& tracks)
   {
-    analyze(collision, tracks);
+    analyze(collision, tracks, false);
   }
-  PROCESS_SWITCH(flowJSPCAnalysis, processCFDerived, "Process CF derived data", false);
+  PROCESS_SWITCH(flowJSPCAnalysis, processCFDerived, "Process CF derived data (full eta)", false);
 
   void processCFDerivedCorrected(soa::Filtered<aod::CFCollisions>::iterator const& collision, soa::Filtered<soa::Join<aod::CFTracks, aod::JWeights>> const& tracks)
   {
-    analyze(collision, tracks);
+    analyze(collision, tracks, false);
   }
-  PROCESS_SWITCH(flowJSPCAnalysis, processCFDerivedCorrected, "Process CF derived data with corrections", true);
+  PROCESS_SWITCH(flowJSPCAnalysis, processCFDerivedCorrected, "Process CF derived data with corrections (full eta)", true);
 
   void processCFDerivedMultSetCorrected(soa::Filtered<soa::Join<aod::CFCollisions, aod::CFMultSets>>::iterator const& collision, soa::Filtered<soa::Join<aod::CFTracks, aod::JWeights>> const& tracks)
   {
@@ -297,9 +327,43 @@ struct flowJSPCAnalysis {
       LOGF(fatal, "Multiplicity selections (cfgMultCorrelationsMask = 0x%x) do not match the size of the table column (%ld).", cfgMultCorrelationsMask.value, collision.multiplicities().size());
     if (!passOutlier(collision))
       return;
-    analyze(collision, tracks);
+    analyze(collision, tracks, false);
   }
-  PROCESS_SWITCH(flowJSPCAnalysis, processCFDerivedMultSetCorrected, "Process CF derived data with corrections and multiplicity sets", false);
+  PROCESS_SWITCH(flowJSPCAnalysis, processCFDerivedMultSetCorrected, "Process CF derived data with corrections and multiplicity sets (full eta)", false);
+
+  void processJDerivedTwoSub(aod::JCollision const& collision, soa::Filtered<aod::JTracks> const& tracks)
+  {
+    analyze(collision, tracks, true);
+  }
+  PROCESS_SWITCH(flowJSPCAnalysis, processJDerivedTwoSub, "Process derived data (2-subevent eta gap)", false);
+
+  void processJDerivedCorrectedTwoSub(aod::JCollision const& collision, soa::Filtered<soa::Join<aod::JTracks, aod::JWeights>> const& tracks)
+  {
+    analyze(collision, tracks, true);
+  }
+  PROCESS_SWITCH(flowJSPCAnalysis, processJDerivedCorrectedTwoSub, "Process derived data with corrections (2-subevent eta gap)", false);
+
+  void processCFDerivedTwoSub(aod::CFCollision const& collision, soa::Filtered<aod::CFTracks> const& tracks)
+  {
+    analyze(collision, tracks, true);
+  }
+  PROCESS_SWITCH(flowJSPCAnalysis, processCFDerivedTwoSub, "Process CF derived data (2-subevent eta gap)", false);
+
+  void processCFDerivedCorrectedTwoSub(soa::Filtered<aod::CFCollisions>::iterator const& collision, soa::Filtered<soa::Join<aod::CFTracks, aod::JWeights>> const& tracks)
+  {
+    analyze(collision, tracks, true);
+  }
+  PROCESS_SWITCH(flowJSPCAnalysis, processCFDerivedCorrectedTwoSub, "Process CF derived data with corrections (2-subevent eta gap)", false);
+
+  void processCFDerivedMultSetCorrectedTwoSub(soa::Filtered<soa::Join<aod::CFCollisions, aod::CFMultSets>>::iterator const& collision, soa::Filtered<soa::Join<aod::CFTracks, aod::JWeights>> const& tracks)
+  {
+    if (std::popcount(static_cast<uint32_t>(cfgMultCorrelationsMask.value)) != static_cast<int>(collision.multiplicities().size()))
+      LOGF(fatal, "Multiplicity selections (cfgMultCorrelationsMask = 0x%x) do not match the size of the table column (%ld).", cfgMultCorrelationsMask.value, collision.multiplicities().size());
+    if (!passOutlier(collision))
+      return;
+    analyze(collision, tracks, true);
+  }
+  PROCESS_SWITCH(flowJSPCAnalysis, processCFDerivedMultSetCorrectedTwoSub, "Process CF derived data with corrections and multiplicity sets (2-subevent eta gap)", false);
 };
 
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
