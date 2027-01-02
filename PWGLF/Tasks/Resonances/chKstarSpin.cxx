@@ -113,11 +113,25 @@ struct chKstarSpin {
   // ------------------------------------------------------------------
   struct : ConfigurableGroup {
     std::string prefix = "trackSelection";
-    Configurable<float> cfgCutPT{"cfgCutPT", 0.2f, "PT cut on daughter track"};
+    Configurable<float> cfgCutPt{"cfgCutPt", 0.2f, "PT cut on daughter track"};
     Configurable<float> cfgCutEta{"cfgCutEta", 0.8f, "Eta cut on daughter track"};
     Configurable<int> cfgITScluster{"cfgITScluster", 3, "Minimum number of ITS clusters"};
     Configurable<int> cfgTPCcluster{"cfgTPCcluster", 70, "Minimum number of TPC crossed rows"};
-    Configurable<bool> useGlobalTrack{"useGlobalTrack", true, "Require isGlobalTrack()"};
+    Configurable<float> cfgDCAxy{"cfgDCAxy", 0.1, "DCAxy cut on daughter track (cm) (0 = pT dependent cut)"};
+    Configurable<float> cfgDCAz{"cfgDCAz", 0.1, "DCAz cut on daughter track (cm) (0 = pT dependent cut)"};
+    Configurable<bool> usePrimaryTrack{"usePrimaryTrack", true, "Use Primary track"};
+    Configurable<bool> useGlobalTrack{"useGlobalTrack", false, "Require isGlobalTrack()"};
+    Configurable<bool> useGlobalTrackwoDCA{"useGlobalTrackwoDCA", true, "Use Global track selection without DCA"}; // kQualityTracks (kTrackType | kTPCNCls | kTPCCrossedRows | kTPCCrossedRowsOverNCls | kTPCChi2NDF | kTPCRefit | kITSNCls | kITSChi2NDF | kITSRefit | kITSHits) | kInAcceptanceTracks (kPtRange | kEtaRange)
+    Configurable<bool> usePVContributor{"usePVContributor", false, "PV contributor track selection"};
+    Configurable<int> cfgTPCFoundClusters{"cfgTPCFoundClusters", 0, "Minimum number of TPC found clusters"};
+    Configurable<float> cfgTPCRowsOverFindableCls{"cfgTPCRowsOverFindableCls", 0.0f, "TPC Crossed Rows over Findable Clusters"};
+    Configurable<float> cfgITSChi2NCl{"cfgITSChi2NCl", 999.0, "ITS Chi2/NCl"};
+    Configurable<float> cfgTPCChi2NCl{"cfgTPCChi2NCl", 999.0, "TPC Chi2/NCl"};
+    Configurable<bool> useTPCRefit{"useTPCRefit", false, "Require TPC Refit"};
+    Configurable<bool> useITSRefit{"useITSRefit", false, "Require ITS Refit"};
+    Configurable<bool> useHasITS{"useHasITS", false, "Require ITS"};
+    Configurable<bool> useHasTPC{"useHasTPC", false, "Require TPC"};
+    Configurable<bool> useHasTOF{"useHasTOF", false, "Require TOF"};
   } trackCuts;
 
   // ------------------------------------------------------------------
@@ -126,8 +140,9 @@ struct chKstarSpin {
   struct : ConfigurableGroup {
     std::string prefix = "bachelorPID";
     Configurable<float> cfgPIDSwitchPt{"cfgPIDSwitchPt", 0.5f, "pT at which TOF is required/used for bachelor PID (GeV/c)"};
-    Configurable<bool> cfgRequireTOFAboveSwitch{"cfgRequireTOFAboveSwitch", true, "Require TOF above cfgPIDSwitchPt"};
-    Configurable<bool> cfgUseExclusivePionPID{"cfgUseExclusivePionPID", true, "Reject bachelor tracks also compatible with K or p"};
+    Configurable<bool> useRequireTOFAboveSwitch{"useRequireTOFAboveSwitch", true, "Require TOF above cfgPIDSwitchPt"};
+    Configurable<bool> useExclusivePionPID{"useExclusivePionPID", true, "Reject bachelor tracks also compatible with K or p"};
+    Configurable<bool> useTPCOnly{"useTPCOnly", false, "Use only TPC for PID"};
     Configurable<float> nsigmaCutTPCPi{"nsigmaCutTPCPi", 3.0f, "TPC n-sigma cut for pion"};
     Configurable<float> nsigmaCutTOFPicomb{"nsigmaCutTOFPicomb", 3.0f, "Combined TPC+TOF n-sigma cut for pion"};
     Configurable<float> nsigmaCutTPCKa{"nsigmaCutTPCKa", 3.0f, "TPC n-sigma cut for kaon (exclusive PID only)"};
@@ -145,18 +160,18 @@ struct chKstarSpin {
     Configurable<float> confV0PtMax{"confV0PtMax", 1000.0f, "Maximum K0S pT (GeV/c)"};
     Configurable<float> confV0Rap{"confV0Rap", 0.8f, "Maximum |y| of K0S"};
     Configurable<float> confV0DCADaughMax{"confV0DCADaughMax", 1.0f, "Maximum DCA between V0 daughters (cm)"};
-    Configurable<double> confV0CPAMin{"confV0CPAMin", 0.9998, "Minimum K0S cosine pointing angle"};
-    Configurable<float> confV0TranRadV0Min{"confV0TranRadV0Min", 1.5f, "Minimum K0S transverse radius (cm)"};
+    Configurable<double> confV0CPAMin{"confV0CPAMin", 0.995, "Minimum K0S cosine pointing angle"};
+    Configurable<float> confV0TranRadV0Min{"confV0TranRadV0Min", 0.9f, "Minimum K0S transverse radius (cm)"};
     Configurable<float> confV0TranRadV0Max{"confV0TranRadV0Max", 100.0f, "Maximum K0S transverse radius (cm)"};
-    Configurable<double> cMaxV0DCA{"cMaxV0DCA", 1.2, "Maximum K0S DCA to PV (cm)"};
-    Configurable<float> cMinV0DCAPi{"cMinV0DCAPi", 0.05f, "Minimum V0-daughter DCA to PV (cm)"};
-    Configurable<float> cMaxV0LifeTime{"cMaxV0LifeTime", 50.0f, "Maximum K0S proper decay length c*tau (cm)"};
+    Configurable<double> cMaxV0DCA{"cMaxV0DCA", 0.4, "Maximum K0S DCA to PV (cm)"};
+    Configurable<float> cMinV0DCAPi{"cMinV0DCAPi", 0.1f, "Minimum V0-daughter DCA to PV (cm)"};
+    Configurable<float> cMaxV0LifeTime{"cMaxV0LifeTime", 20.0f, "Maximum K0S proper decay length c*tau (cm)"};
     Configurable<float> qtArmenterosMin{"qtArmenterosMin", 0.2f, "Minimum qT/|alpha| for K0S"};
     Configurable<float> confDaughEta{"confDaughEta", 0.8f, "Maximum |eta| of V0 daughters"};
     Configurable<float> cfgDaughPiPt{"cfgDaughPiPt", 0.2f, "Minimum pT of V0 daughters (GeV/c)"};
     Configurable<float> confDaughTPCnclsMin{"confDaughTPCnclsMin", 50.0f, "Minimum V0-daughter TPC clusters"};
-    Configurable<float> confDaughTPCncrwsMin{"confDaughTPCncrwsMin", 70.0f, "Minimum V0-daughter TPC crossed rows"};
-    Configurable<float> confDaughPIDCuts{"confDaughPIDCuts", 3.0f, "TPC pion PID cut for V0 daughters"};
+    Configurable<float> confDaughTPCncrwsMin{"confDaughTPCncrwsMin", 50.0f, "Minimum V0-daughter TPC crossed rows"};
+    Configurable<float> confDaughPIDCuts{"confDaughPIDCuts", 5.0f, "TPC pion PID cut for V0 daughters"};
     Configurable<float> cfgK0sMassMin{"cfgK0sMassMin", 0.45f, "Minimum K0S signal invariant mass (GeV/c^2)"};
     Configurable<float> cfgK0sMassMax{"cfgK0sMassMax", 0.55f, "Maximum K0S signal invariant mass (GeV/c^2)"};
   } k0sCuts;
@@ -171,7 +186,6 @@ struct chKstarSpin {
 
   // ------------------------------------------------------------------
   // Spin-alignment coordinate systems & rotational background
-  // (Adapted from kstarpbpb.cxx)
   // ------------------------------------------------------------------
   struct : ConfigurableGroup {
     std::string prefix = "spinAlignment";
@@ -192,9 +206,9 @@ struct chKstarSpin {
   // ------------------------------------------------------------------
   struct : ConfigurableGroup {
     std::string prefix = "mcEffEP";
-    Configurable<bool> pdgcheck{"pdgcheck", true, "Check mother PDG == +-323 (K*+-)"};
-    Configurable<bool> genacceptancecut{"genacceptancecut", true, "Apply pT and eta cuts on generated daughters"};
-    Configurable<bool> avoidsplitrackMC{"avoidsplitrackMC", true, "Avoid split reconstructed candidates from same MC mother"};
+    Configurable<bool> pdgCheck{"pdgCheck", true, "Check mother PDG == +-323 (K*+-)"};
+    Configurable<bool> genAcceptanceCut{"genAcceptanceCut", false, "Apply pT and eta cuts on generated daughters"};
+    Configurable<bool> avoidSplitTrackMC{"avoidSplitTrackMC", true, "Avoid split reconstructed candidates from same MC mother"};
     Configurable<int> psiSource{"psiSource", 1, "Psi in MC efficiency: 0 = fixed Psi = 0, 1 = Psi2 from gen charged primaries in [etaMin, etaMax], 2 = mcCollision.eventPlaneAngle()"};
     Configurable<float> etaMin{"etaMin", -3.3f, "eta min of generated-track Q2 vector (FT0C acceptance)"};
     Configurable<float> etaMax{"etaMax", -2.1f, "eta max of generated-track Q2 vector (FT0C acceptance)"};
@@ -396,7 +410,8 @@ struct chKstarSpin {
   Filter centralityFilter = (aod::cent::centFT0C >= eventCuts.cfgCutCentralityMin) && (aod::cent::centFT0C < eventCuts.cfgCutCentralityMax);
 
   using EventCandidates = soa::Filtered<soa::Join<aod::Collisions, aod::EvSels, aod::CentFT0Cs, aod::EPCalibrationTables, aod::FT0Mults, aod::Mults>>;
-  using FullTrackCandidates = soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::TrackSelection, aod::pidTPCFullPi, aod::pidTOFFullPi, aod::pidTPCFullKa, aod::pidTOFFullKa, aod::pidTPCFullPr, aod::pidTOFFullPr>;
+  // using FullTrackCandidates = soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::TrackSelection, aod::pidTPCFullPi, aod::pidTOFFullPi, aod::pidTPCFullKa, aod::pidTOFFullKa, aod::pidTPCFullPr, aod::pidTOFFullPr>;
+  using FullTrackCandidates = soa::Join<aod::Tracks, aod::TracksExtra, aod::TracksDCA, aod::TrackSelection, aod::TrackSelectionExtension, aod::pidTPCFullPi, aod::pidTOFFullPi, aod::pidTPCFullKa, aod::pidTOFFullKa, aod::pidTPCFullPr, aod::pidTOFFullPr>;
   using ResoV0s = aod::V0Datas;
 
   // MC tables
@@ -670,7 +685,7 @@ struct chKstarSpin {
   template <typename McParticleT>
   bool extractGenChKstarDaughters(const McParticleT& mcMother, bool applyAccCut, ROOT::Math::PxPyPzMVector& outK0sGen, ROOT::Math::PxPyPzMVector& outPionGen, float& outCharge) const
   {
-    if (mcEffEP.pdgcheck.value && std::abs(mcMother.pdgCode()) != o2::constants::physics::Pdg::kKPlusStar892) {
+    if (mcEffEP.pdgCheck.value && std::abs(mcMother.pdgCode()) != o2::constants::physics::Pdg::kKPlusStar892) {
       return false;
     }
     if (std::abs(mcMother.y()) >= kstarCuts.cfgKstarRapidityMax.value) {
@@ -690,7 +705,7 @@ struct chKstarSpin {
         if (!dau.isPhysicalPrimary()) {
           continue;
         }
-        if (applyAccCut && (dau.pt() <= trackCuts.cfgCutPT.value || std::abs(dau.eta()) >= trackCuts.cfgCutEta.value)) {
+        if (applyAccCut && (dau.pt() <= trackCuts.cfgCutPt.value || std::abs(dau.eta()) >= trackCuts.cfgCutEta.value)) {
           continue;
         }
         outPionGen = ROOT::Math::PxPyPzMVector(dau.px(), dau.py(), dau.pz(), o2::constants::physics::MassPionCharged);
@@ -877,20 +892,68 @@ struct chKstarSpin {
   // Selection Helpers (Event, Bachelor Pion, V0 K0S)
   // ------------------------------------------------------------------
   template <typename T>
-  bool selectionTrack(const T& candidate) const
+  bool selectionBachelorTrack(const T& candidate) const
   {
-    if (candidate.pt() <= trackCuts.cfgCutPT.value || std::abs(candidate.eta()) >= trackCuts.cfgCutEta.value) {
-      return false;
-    }
-    if (!candidate.isPVContributor()) {
-      return false;
-    }
-    if (candidate.itsNCls() <= trackCuts.cfgITScluster.value || candidate.tpcNClsCrossedRows() <= trackCuts.cfgTPCcluster.value) {
-      return false;
-    }
     if (trackCuts.useGlobalTrack.value && !candidate.isGlobalTrack()) {
       return false;
     }
+
+    if (trackCuts.useGlobalTrackwoDCA.value && !candidate.isGlobalTrackWoDCA()) {
+      return false;
+    }
+
+    if (trackCuts.usePrimaryTrack.value && !candidate.isPrimaryTrack()) {
+      return false;
+    }
+
+    if (trackCuts.usePVContributor.value && !candidate.isPVContributor()) {
+      return false;
+    }
+
+    if (candidate.itsNCls() <= trackCuts.cfgITScluster.value || candidate.tpcNClsCrossedRows() <= trackCuts.cfgTPCcluster.value) {
+      return false;
+    }
+
+    if (candidate.tpcCrossedRowsOverFindableCls() < trackCuts.cfgTPCRowsOverFindableCls.value) {
+      return false;
+    }
+
+    if (candidate.tpcNClsFound() < trackCuts.cfgTPCFoundClusters.value) {
+      return false;
+    }
+
+    if (candidate.itsChi2NCl() >= trackCuts.cfgITSChi2NCl.value || candidate.tpcChi2NCl() >= trackCuts.cfgTPCChi2NCl.value) {
+      return false;
+    }
+    if (trackCuts.useHasITS.value && !candidate.hasITS()) {
+      return false;
+    }
+    if (trackCuts.useHasTPC.value && !candidate.hasTPC()) {
+      return false;
+    }
+    if (trackCuts.useHasTOF.value && !candidate.hasTOF()) {
+      return false;
+    }
+    if (trackCuts.useITSRefit.value && !candidate.passedITSRefit()) {
+      return false;
+    }
+    if (trackCuts.useTPCRefit.value && !candidate.passedTPCRefit()) {
+      return false;
+    }
+
+    const auto pt = candidate.pt();
+
+    if (pt <= trackCuts.cfgCutPt.value || std::abs(candidate.eta()) >= trackCuts.cfgCutEta.value) {
+      return false;
+    }
+
+    const float maxDCAxy = (trackCuts.cfgDCAxy.value == 0.f) ? 0.0105f + 0.035f / std::pow(pt, 1.1f) : trackCuts.cfgDCAxy.value;
+    const float maxDCAz = (trackCuts.cfgDCAz.value == 0.f) ? 0.0105f + 0.035f / std::pow(pt, 1.1f) : trackCuts.cfgDCAz.value;
+
+    if (std::abs(candidate.dcaXY()) >= maxDCAxy || std::abs(candidate.dcaZ()) >= maxDCAz) {
+      return false;
+    }
+
     return true;
   }
 
@@ -924,12 +987,12 @@ struct chKstarSpin {
       return false;
     }
 
-    if (candidate.pt() < pidCuts.cfgPIDSwitchPt.value) {
+    if (pidCuts.useTPCOnly.value || candidate.pt() < pidCuts.cfgPIDSwitchPt.value) {
       return true;
     }
 
     if (!candidate.hasTOF()) {
-      return !pidCuts.cfgRequireTOFAboveSwitch.value;
+      return !pidCuts.useRequireTOFAboveSwitch.value;
     }
 
     switch (species) {
@@ -954,10 +1017,10 @@ struct chKstarSpin {
   template <typename T>
   bool selectionBachelorPion(const T& candidate) const
   {
-    if (!selectionTrack(candidate) || !selectionPID(candidate, PIDSpecies::Pion)) {
+    if (!selectionBachelorTrack(candidate) || !selectionPID(candidate, PIDSpecies::Pion)) {
       return false;
     }
-    if (pidCuts.cfgUseExclusivePionPID.value && (selectionPID(candidate, PIDSpecies::Kaon) || selectionPID(candidate, PIDSpecies::Proton))) {
+    if (pidCuts.useExclusivePionPID.value && (selectionPID(candidate, PIDSpecies::Kaon) || selectionPID(candidate, PIDSpecies::Proton))) {
       return false;
     }
     return candidate.sign() != 0;
@@ -1014,7 +1077,9 @@ struct chKstarSpin {
     if (posTrack.tpcNClsFound() <= k0sCuts.confDaughTPCnclsMin.value || negTrack.tpcNClsFound() <= k0sCuts.confDaughTPCnclsMin.value) {
       return false;
     }
-    if (std::abs(posTrack.tpcNSigmaPi()) >= k0sCuts.confDaughPIDCuts.value || std::abs(negTrack.tpcNSigmaPi()) >= k0sCuts.confDaughPIDCuts.value) {
+    const float nSigmaTPCPos = posTrack.tpcNSigmaPi();
+    const float nSigmaTPCNeg = negTrack.tpcNSigmaPi();
+    if (!std::isfinite(nSigmaTPCPos) || !std::isfinite(nSigmaTPCNeg) || std::abs(nSigmaTPCPos) >= k0sCuts.confDaughPIDCuts.value || std::abs(nSigmaTPCNeg) >= k0sCuts.confDaughPIDCuts.value) {
       return false;
     }
     if (candidate.positivept() <= k0sCuts.cfgDaughPiPt.value || candidate.negativept() <= k0sCuts.cfgDaughPiPt.value) {
@@ -1045,7 +1110,7 @@ struct chKstarSpin {
       histos.fill(HIST("EventQA/hEventCut"), 0);
     }
 
-    if (std::abs(collision.posZ()) > eventCuts.cfgCutVertexZ.value) {
+    if (std::abs(collision.posZ()) >= eventCuts.cfgCutVertexZ.value) {
       return false;
     }
     if (fillHist) {
@@ -1163,9 +1228,10 @@ struct chKstarSpin {
   template <typename Collision>
   bool passEventQualityMC(const Collision& collision)
   {
-    if (collision.centFT0C() < eventCuts.cfgCutCentralityMin.value || collision.centFT0C() >= eventCuts.cfgCutCentralityMax.value) {
+    if (!std::isfinite(collision.centFT0C()) || collision.centFT0C() < eventCuts.cfgCutCentralityMin.value || collision.centFT0C() >= eventCuts.cfgCutCentralityMax.value) {
       return false;
     }
+
     return passEventQuality(collision, false, false);
   }
 
@@ -1564,7 +1630,7 @@ struct chKstarSpin {
   void processNormalME(EventCandidates const& /*collisions*/, FullTrackCandidates const& /*tracks*/, ResoV0s const& /*v0s*/, aod::BCsWithTimestamps const&)
   {
     for (const auto& [collision1, tracks1, collision2, v0s2] : normalMixedEventPairs) {
-      if (collision1.globalIndex() == collision2.globalIndex()) {
+      if (collision1.globalIndex() == collision2.globalIndex() || collision1.bcId() == collision2.bcId()) {
         continue;
       }
 
@@ -2152,7 +2218,7 @@ struct chKstarSpin {
       LOGF(info, "DD daughter pools: dataframe=%" PRIu64 " K0S(cells=%zu,candidates=%zu) pion(cells=%zu,candidates=%zu)", currentDataFrame, ddRollingK0sPool.size(), ddK0sPoolCandidateCount, ddRollingPionPool.size(), ddPionPoolCandidateCount);
     }
   }
-  PROCESS_SWITCH(chKstarSpin, processDataDrivenME, "Process DD daughter-replacement event mixing", true);
+  PROCESS_SWITCH(chKstarSpin, processDataDrivenME, "Process DD daughter-replacement event mixing", false);
 
   // ------------------------------------------------------------------
   // MC efficiency process (processMC):
@@ -2224,13 +2290,6 @@ struct chKstarSpin {
             continue;
           }
 
-          if (mcEffEP.avoidsplitrackMC.value) {
-            if (std::find(seenMothers.begin(), seenMothers.end(), motherIndex) != seenMothers.end()) {
-              continue;
-            }
-            seenMothers.push_back(motherIndex);
-          }
-
           const ROOT::Math::PxPyPzMVector pionRec(bachelor.px(), bachelor.py(), bachelor.pz(), o2::constants::physics::MassPionCharged);
           const auto kstarRec = k0sRec + pionRec;
 
@@ -2243,6 +2302,13 @@ struct chKstarSpin {
           float cosThetaStarRec = 0.0f;
           if (!computeSA(k0sRec, kstarRec, psiSA, saRec, &cosThetaStarRec)) {
             continue;
+          }
+
+          if (mcEffEP.avoidSplitTrackMC.value) {
+            if (std::find(seenMothers.begin(), seenMothers.end(), motherIndex) != seenMothers.end()) {
+              continue;
+            }
+            seenMothers.push_back(motherIndex);
           }
 
           const auto massRec = static_cast<float>(kstarRec.M());
@@ -2265,7 +2331,7 @@ struct chKstarSpin {
       for (const auto& mcParticle : genParticles) {
         ROOT::Math::PxPyPzMVector k0sGen, pionGen;
         float chargeGen = 0.0f;
-        if (!extractGenChKstarDaughters(mcParticle, mcEffEP.genacceptancecut.value, k0sGen, pionGen, chargeGen)) {
+        if (!extractGenChKstarDaughters(mcParticle, mcEffEP.genAcceptanceCut.value, k0sGen, pionGen, chargeGen)) {
           continue;
         }
 
@@ -2303,7 +2369,7 @@ struct chKstarSpin {
   // ------------------------------------------------------------------
   void processEvtLossSigLossMC(McCollisionMults::iterator const& mcCollision, CollisionMCRecTableCentFT0C const& recCollisions, TrackMCTrueTable const& genParticles)
   {
-    if (evtSigLoss.cutVzGen.value && std::abs(mcCollision.posZ()) > eventCuts.cfgCutVertexZ.value) {
+    if (evtSigLoss.cutVzGen.value && std::abs(mcCollision.posZ()) >= eventCuts.cfgCutVertexZ.value) {
       return;
     }
     if (evtSigLoss.isApplyInelgt0.value && !mcCollision.isInelGt0()) {
@@ -2459,9 +2525,9 @@ struct chKstarSpin {
               weight = getInjectionWeight(cosGen);
 
               if (isEffSample) {
-                bool isDupEff = mcEffEP.avoidsplitrackMC.value && (std::find(seenMothersEff.begin(), seenMothersEff.end(), motherIndex) != seenMothersEff.end());
+                bool isDupEff = mcEffEP.avoidSplitTrackMC.value && (std::find(seenMothersEff.begin(), seenMothersEff.end(), motherIndex) != seenMothersEff.end());
                 if (!isDupEff) {
-                  if (mcEffEP.avoidsplitrackMC.value) {
+                  if (mcEffEP.avoidSplitTrackMC.value) {
                     seenMothersEff.push_back(motherIndex);
                   }
                   histos.fill(HIST("closureChKstar/hSparseRecTrueEff"), mass, pt, centrality, cosRec, charge, 1.0);
@@ -2469,9 +2535,9 @@ struct chKstarSpin {
               }
 
               if (isTestSample) {
-                bool isDupTest = mcEffEP.avoidsplitrackMC.value && (std::find(seenMothersTest.begin(), seenMothersTest.end(), motherIndex) != seenMothersTest.end());
+                bool isDupTest = mcEffEP.avoidSplitTrackMC.value && (std::find(seenMothersTest.begin(), seenMothersTest.end(), motherIndex) != seenMothersTest.end());
                 if (!isDupTest) {
-                  if (mcEffEP.avoidsplitrackMC.value) {
+                  if (mcEffEP.avoidSplitTrackMC.value) {
                     seenMothersTest.push_back(motherIndex);
                   }
                   histos.fill(HIST("closureChKstar/hSparseRecTrue"), mass, pt, centrality, cosRec, charge, weight);
@@ -2488,10 +2554,10 @@ struct chKstarSpin {
           histos.fill(HIST("closureChKstar/hSparseSE"), mass, pt, centrality, cosRec, charge, weight);
 
           // Optional rotational background in closure test sample
-          if (closure.fillRotBkg.value && saConfig.nBkgRotations.value > 1) {
+          if (closure.fillRotBkg.value && saConfig.nBkgRotations.value > 0) {
             const int nRot = saConfig.nBkgRotations.value;
             const float angleStart = saConfig.confMinRot.value;
-            const float angleStep = (saConfig.confMaxRot.value - angleStart) / static_cast<float>(nRot - 1);
+            const float angleStep = (nRot > 1) ? ((saConfig.confMaxRot.value - angleStart) / static_cast<float>(nRot - 1)) : 0.0f;
             for (int irot = 0; irot < nRot; ++irot) {
               const float rotAngle = angleStart + static_cast<float>(irot) * angleStep;
               const float cosA = std::cos(rotAngle);
@@ -2565,13 +2631,16 @@ struct chKstarSpin {
     const auto nRecPerMc = countRecoPerMcCollision(mcLabels, mcCollisions.size());
 
     for (const auto& [collision1, tracks1, collision2, v0s2] : mcClosureMixedEventPairs) {
-      if (collision1.globalIndex() == collision2.globalIndex()) {
+      if (collision1.globalIndex() == collision2.globalIndex() || collision1.bcId() == collision2.bcId()) {
         continue;
       }
       if (!passEventQualityMC(collision1) || !passEventQualityMC(collision2)) {
         continue;
       }
       if (!collision1.has_mcCollision() || !collision2.has_mcCollision()) {
+        continue;
+      }
+      if (collision1.mcCollisionId() == collision2.mcCollisionId()) {
         continue;
       }
       if (!isClosureTestSample(collision1.mcCollisionId()) || !isClosureTestSample(collision2.mcCollisionId())) {
@@ -2732,9 +2801,9 @@ struct chKstarSpin {
               weight = getInjectionWeight(cosGen);
 
               if (isEffSample) {
-                bool isDupEff = mcEffEP.avoidsplitrackMC.value && (std::find(seenMothersEff.begin(), seenMothersEff.end(), motherIndex) != seenMothersEff.end());
+                bool isDupEff = mcEffEP.avoidSplitTrackMC.value && (std::find(seenMothersEff.begin(), seenMothersEff.end(), motherIndex) != seenMothersEff.end());
                 if (!isDupEff) {
-                  if (mcEffEP.avoidsplitrackMC.value) {
+                  if (mcEffEP.avoidSplitTrackMC.value) {
                     seenMothersEff.push_back(motherIndex);
                   }
                   histos.fill(HIST("closureChKstarRecoEP/hSparseRecTrueEff"), mass, pt, centrality, cosRec, charge, 1.0);
@@ -2742,9 +2811,9 @@ struct chKstarSpin {
               }
 
               if (isTestSample) {
-                bool isDupTest = mcEffEP.avoidsplitrackMC.value && (std::find(seenMothersTest.begin(), seenMothersTest.end(), motherIndex) != seenMothersTest.end());
+                bool isDupTest = mcEffEP.avoidSplitTrackMC.value && (std::find(seenMothersTest.begin(), seenMothersTest.end(), motherIndex) != seenMothersTest.end());
                 if (!isDupTest) {
-                  if (mcEffEP.avoidsplitrackMC.value) {
+                  if (mcEffEP.avoidSplitTrackMC.value) {
                     seenMothersTest.push_back(motherIndex);
                   }
                   histos.fill(HIST("closureChKstarRecoEP/hSparseRecTrue"), mass, pt, centrality, cosRec, charge, weight);
@@ -2761,10 +2830,10 @@ struct chKstarSpin {
           histos.fill(HIST("closureChKstarRecoEP/hSparseSE"), mass, pt, centrality, cosRec, charge, weight);
 
           // Optional rotational background in RecoEP closure test sample
-          if (closure.fillRotBkg.value && saConfig.nBkgRotations.value > 1) {
+          if (closure.fillRotBkg.value && saConfig.nBkgRotations.value > 0) {
             const int nRot = saConfig.nBkgRotations.value;
             const float angleStart = saConfig.confMinRot.value;
-            const float angleStep = (saConfig.confMaxRot.value - angleStart) / static_cast<float>(nRot - 1);
+            const float angleStep = (nRot > 1) ? ((saConfig.confMaxRot.value - angleStart) / static_cast<float>(nRot - 1)) : 0.0f;
             for (int irot = 0; irot < nRot; ++irot) {
               const float rotAngle = angleStart + static_cast<float>(irot) * angleStep;
               const float cosA = std::cos(rotAngle);
@@ -2838,7 +2907,7 @@ struct chKstarSpin {
     const auto nRecPerMc = countRecoPerMcCollision(mcLabels, mcCollisions.size());
 
     for (const auto& [collision1, tracks1, collision2, v0s2] : mcClosureRecoEPMixedEventPairs) {
-      if (collision1.globalIndex() == collision2.globalIndex()) {
+      if (collision1.globalIndex() == collision2.globalIndex() || collision1.bcId() == collision2.bcId()) {
         continue;
       }
       if (!passEventQualityMC(collision1) || !passEventQualityMC(collision2)) {
@@ -2848,6 +2917,9 @@ struct chKstarSpin {
         continue;
       }
       if (!collision1.has_mcCollision() || !collision2.has_mcCollision()) {
+        continue;
+      }
+      if (collision1.mcCollisionId() == collision2.mcCollisionId()) {
         continue;
       }
       if (!isClosureTestSample(collision1.mcCollisionId()) || !isClosureTestSample(collision2.mcCollisionId())) {
