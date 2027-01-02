@@ -73,7 +73,7 @@ DECLARE_SOA_COLUMN(GenPhi, genPhi, std::vector<float>);
 DECLARE_SOA_COLUMN(GenE, genE, std::vector<float>);
 DECLARE_SOA_COLUMN(GenCharge, genCharge, std::vector<int>);
 DECLARE_SOA_COLUMN(GenMcId, genMcId, std::vector<int64_t>);
-DECLARE_SOA_COLUMN(PdgId, pdgId, std::vector<int>);
+DECLARE_SOA_COLUMN(GenPdgId, genPdgId, std::vector<int>);
 
 // GJ-specific extra columns
 DECLARE_SOA_COLUMN(ClusE, clusE, std::vector<float>);
@@ -84,11 +84,10 @@ DECLARE_SOA_COLUMN(ClusM20, clusM20, std::vector<float>);
 DECLARE_SOA_COLUMN(ClusNCells, clusNCells, std::vector<uint16_t>);
 DECLARE_SOA_COLUMN(ClusTime, clusTime, std::vector<float>);
 DECLARE_SOA_COLUMN(ClusIsExotic, clusIsExotic, std::vector<uint8_t>);
-DECLARE_SOA_COLUMN(ClusDistBadCh, clusDistBadCh, std::vector<float>);
+DECLARE_SOA_COLUMN(ClusDbc, clusDbc, std::vector<float>);
 DECLARE_SOA_COLUMN(ClusNlm, clusNlm, std::vector<uint8_t>);
 DECLARE_SOA_COLUMN(ClusDefn, clusDefn, std::vector<uint8_t>);
 // DECLARE_SOA_COLUMN(ClusLeadCellE, clusLeadCellE, std::vector<float>); // just in case, might be useful later
-DECLARE_SOA_COLUMN(ClusNMatch, clusNMatch, std::vector<uint8_t>); // stored in cluster order
 
 // Cluster MC classification
 DECLARE_SOA_COLUMN(ClusOrigin, clusOrigin, std::vector<uint16_t>);      // o2::aod::gjanalysis::ClusterOrigin
@@ -96,11 +95,12 @@ DECLARE_SOA_COLUMN(ClusTruthMcId, clusTruthMcId, std::vector<int64_t>); // leadi
 DECLARE_SOA_COLUMN(ClusLeadFrac, clusLeadFrac, std::vector<float>);     // energy fraction of leading contributor (amplitudeA()[0]), -99 if no label
 
 // Matched tracks
-DECLARE_SOA_COLUMN(MatchPt, matchPt, std::vector<float>);
-DECLARE_SOA_COLUMN(MatchP, matchP, std::vector<float>);
-DECLARE_SOA_COLUMN(MatchTrackSel, matchTrackSel, std::vector<uint8_t>);
-DECLARE_SOA_COLUMN(MatchDEta, matchDEta, std::vector<float>);
-DECLARE_SOA_COLUMN(MatchDPhi, matchDPhi, std::vector<float>);
+DECLARE_SOA_COLUMN(ClusMatchN, clusMatchN, std::vector<uint8_t>); // stored in cluster order
+DECLARE_SOA_COLUMN(ClusMatchDEta, clusMatchDEta, std::vector<float>);
+DECLARE_SOA_COLUMN(ClusMatchDPhi, clusMatchDPhi, std::vector<float>);
+DECLARE_SOA_COLUMN(ClusMatchP, clusMatchP, std::vector<float>);
+DECLARE_SOA_COLUMN(ClusMatchPt, clusMatchPt, std::vector<float>);
+DECLARE_SOA_COLUMN(ClusMatchTrackSel, clusMatchTrackSel, std::vector<uint8_t>);
 
 // Photons
 DECLARE_SOA_COLUMN(PhotonPt, photonPt, std::vector<float>);
@@ -131,7 +131,7 @@ DECLARE_SOA_TABLE(BerkeleyTreeJJ, "AOD", "BERKELEYTREEJJ",
                   berkeleytree::GenE,
                   berkeleytree::GenCharge,
                   berkeleytree::GenMcId,
-                  berkeleytree::PdgId);
+                  berkeleytree::GenPdgId);
 
 DECLARE_SOA_TABLE(BerkeleyTreeGJ, "AOD", "BERKELEYTREEGJ",
                   // events
@@ -156,7 +156,7 @@ DECLARE_SOA_TABLE(BerkeleyTreeGJ, "AOD", "BERKELEYTREEGJ",
                   berkeleytree::GenE,
                   berkeleytree::GenCharge,
                   berkeleytree::GenMcId,
-                  berkeleytree::PdgId,
+                  berkeleytree::GenPdgId,
                   // clusters
                   berkeleytree::ClusE,
                   berkeleytree::ClusEta,
@@ -166,20 +166,20 @@ DECLARE_SOA_TABLE(BerkeleyTreeGJ, "AOD", "BERKELEYTREEGJ",
                   berkeleytree::ClusNCells,
                   berkeleytree::ClusTime,
                   berkeleytree::ClusIsExotic,
-                  berkeleytree::ClusDistBadCh,
+                  berkeleytree::ClusDbc,
                   berkeleytree::ClusNlm,
                   berkeleytree::ClusDefn,
                   // berkeleytree::ClusLeadCellE,
-                  berkeleytree::ClusNMatch,
                   berkeleytree::ClusOrigin,
                   berkeleytree::ClusTruthMcId,
                   berkeleytree::ClusLeadFrac,
                   // matched tracks
-                  berkeleytree::MatchPt,
-                  berkeleytree::MatchP,
-                  berkeleytree::MatchTrackSel,
-                  berkeleytree::MatchDEta,
-                  berkeleytree::MatchDPhi,
+                  berkeleytree::ClusMatchN,
+                  berkeleytree::ClusMatchDEta,
+                  berkeleytree::ClusMatchDPhi,
+                  berkeleytree::ClusMatchP,
+                  berkeleytree::ClusMatchPt,
+                  berkeleytree::ClusMatchTrackSel,
                   // photons
                   berkeleytree::PhotonPt,
                   berkeleytree::PhotonEta,
@@ -670,10 +670,10 @@ struct BerkeleyTreeProducer {
     std::vector<float> detPt, detEta, detPhi;
     std::vector<uint8_t> detTrackSel;
     std::vector<int64_t> detMcId;
-    std::vector<float> clusE, clusEta, clusPhi, clusM02, clusM20, clusTime, clusDistBadCh, clusLeadFrac;
+    std::vector<float> clusE, clusEta, clusPhi, clusM02, clusM20, clusTime, clusDbc, clusLeadFrac;
     // std::vector<float> clusLeadCellE;
     std::vector<uint16_t> clusNCells, clusOrigin;
-    std::vector<uint8_t> clusIsExotic, clusNlm, clusDefn, clusNMatch;
+    std::vector<uint8_t> clusIsExotic, clusNlm, clusDefn, matchN;
     std::vector<int64_t> clusTruthMcId;
     std::vector<float> matchPt, matchP;
     std::vector<uint8_t> matchTrackSel;
@@ -701,7 +701,7 @@ struct BerkeleyTreeProducer {
         clusNCells.push_back(static_cast<uint16_t>(std::clamp(cluster.nCells(), 0, UINT16_MAX)));
         clusTime.push_back(truncateFloat(cluster.time()));
         clusIsExotic.push_back(static_cast<uint8_t>(cluster.isExotic()));
-        clusDistBadCh.push_back(truncateFloat(cluster.distanceToBadChannel()));
+        clusDbc.push_back(truncateFloat(cluster.distanceToBadChannel()));
         clusNlm.push_back(static_cast<uint8_t>(std::clamp(cluster.nlm(), 0, UINT8_MAX)));
         clusDefn.push_back(static_cast<uint8_t>(std::clamp(cluster.definition(), 0, UINT8_MAX)));
         // clusLeadCellE.push_back(truncateFloat(cluster.leadingCellEnergy()));
@@ -714,14 +714,14 @@ struct BerkeleyTreeProducer {
             break;
           }
           auto matchedTrack = emcTrack.template track_as<aod::JetTracksMCD>();
-          matchPt.push_back(truncateFloat(matchedTrack.pt()));
-          matchP.push_back(truncateFloat(matchedTrack.p()));
-          matchTrackSel.push_back(matchedTrack.trackSel());
           matchDEta.push_back(truncateFloat(emcTrack.etaDiff()));
           matchDPhi.push_back(truncateFloat(RecoDecay::constrainAngle(emcTrack.phiDiff(), -o2::constants::math::PI)));
+          matchP.push_back(truncateFloat(matchedTrack.p()));
+          matchPt.push_back(truncateFloat(matchedTrack.pt()));
+          matchTrackSel.push_back(matchedTrack.trackSel());
           ++nMatch;
         }
-        clusNMatch.push_back(nMatch);
+        matchN.push_back(nMatch);
 
         const auto [origin, truthId] = getClusterOrigin(cluster, particles);
         const auto fractions = cluster.amplitudeA();
@@ -771,9 +771,9 @@ struct BerkeleyTreeProducer {
     treeGJ(runNumber, truncateFloat(collision.posZ()), mcCollision.weight(), mcCollision.ptHard(), truncateFloat(collision.multFT0C()), collision.eventSel(), collision.trackOccupancyInTimeRange(), collision.rct_raw(),
            detPt, detEta, detPhi, detTrackSel, detMcId,
            genPt, genEta, genPhi, genE, genCharge, genMcId, genPdg,
-           clusE, clusEta, clusPhi, clusM02, clusM20, clusNCells, clusTime, clusIsExotic, clusDistBadCh, clusNlm, clusDefn, /* clusLeadCellE, */ clusNMatch,
+           clusE, clusEta, clusPhi, clusM02, clusM20, clusNCells, clusTime, clusIsExotic, clusDbc, clusNlm, clusDefn, /* clusLeadCellE, */
            clusOrigin, clusTruthMcId, clusLeadFrac,
-           matchPt, matchP, matchTrackSel, matchDEta, matchDPhi,
+           matchN, matchDEta, matchDPhi, matchP, matchPt, matchTrackSel,
            photonPt, photonEta, photonPhi, photonMcId, photonOrigin);
   }
 
