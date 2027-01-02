@@ -577,33 +577,35 @@ struct RecoDecay {
       return;
     }
 
-    if (particle.mothersIds().front() == particle.globalIndex()) {
+    const auto mothersIds = particle.mothersIds();
+
+    if (mothersIds.front() == particle.globalIndex()) {
       return;
     }
 
     if (!searchUpToQuark) {
-      motherIdsOrdered.push_back(particle.mothersIds().front());
+      motherIdsOrdered.push_back(mothersIds.front());
     } else {
-      if (particle.mothersIds().size() == 2) {
-        if (particle.mothersIds().front() == particle.mothersIds().back()) {
-          motherIdsOrdered.push_back(particle.mothersIds().front());
-        } else if (particle.mothersIds().front() < particle.mothersIds().back()) {
+      if (mothersIds.size() == 2) {
+        if (mothersIds.front() == mothersIds.back()) {
+          motherIdsOrdered.push_back(mothersIds.front());
+        } else if (mothersIds.front() < mothersIds.back()) {
           auto absStatusCode = std::abs(particle.getGenStatusCode());
           if ((absStatusCode >= StatusCodePrimaryMin && absStatusCode <= StatusCodePrimaryMax) || (absStatusCode >= StatusCodeRhadronMin && absStatusCode <= StatusCodeRhadronMax)) {
-            motherIdsOrdered.resize(particle.mothersIds().back() - particle.mothersIds().front() + 1);
-            std::iota(motherIdsOrdered.begin(), motherIdsOrdered.end(), particle.mothersIds().front());
+            motherIdsOrdered.resize(mothersIds.back() - mothersIds.front() + 1);
+            std::iota(motherIdsOrdered.begin(), motherIdsOrdered.end(), mothersIds.front());
           } else {
-            motherIdsOrdered.push_back(particle.mothersIds().front());
-            motherIdsOrdered.push_back(particle.mothersIds().back());
+            motherIdsOrdered.push_back(mothersIds.front());
+            motherIdsOrdered.push_back(mothersIds.back());
           }
-        } else if (particle.mothersIds().front() > particle.mothersIds().back()) {
-          if (particle.mothersIds().back() != 0) {
-            motherIdsOrdered.push_back(particle.mothersIds().back());
+        } else if (mothersIds.front() > mothersIds.back()) {
+          if (mothersIds.back() != 0) {
+            motherIdsOrdered.push_back(mothersIds.back());
           }
-          motherIdsOrdered.push_back(particle.mothersIds().front());
+          motherIdsOrdered.push_back(mothersIds.front());
         }
-      } else if (particle.mothersIds().size() == 1) {
-        motherIdsOrdered.push_back(particle.mothersIds().front());
+      } else if (mothersIds.size() == 1) {
+        motherIdsOrdered.push_back(mothersIds.front());
       }
     }
   }
@@ -635,19 +637,18 @@ struct RecoDecay {
       *sign = sgn;
     }
 
-    // vector of vectors with mother indices; each line corresponds to a "stage"
-    std::vector<std::vector<int64_t>> arrayIds{};
-    std::vector<int64_t> initVec{particle.globalIndex()};
-    arrayIds.push_back(initVec); // the first vector contains the index of the original particle
+    // Keep only the previous and current levels of the mother tree.
+    std::vector<int64_t> arrayIdsPreviousStage{particle.globalIndex()};
+    std::vector<int64_t> arrayIdsStage{};
+    std::vector<int64_t> motherIdsOrdered{};
 
-    while (!motherFound && arrayIds[-stage].size() > 0 && (depthMax < 0 || -stage < depthMax)) {
-      // vector of mother indices for the current stage
-      std::vector<int64_t> arrayIdsStage{};
-      for (auto iPart : arrayIds[-stage]) { // check all the particles that were the mothers at the previous stage, o2-linter: disable=const-ref-in-for-loop (int elements)
+    while (!motherFound && !arrayIdsPreviousStage.empty() && (depthMax < 0 || -stage < depthMax)) {
+      arrayIdsStage.clear();
+      for (auto iPart : arrayIdsPreviousStage) { // check all the particles that were the mothers at the previous stage, o2-linter: disable=const-ref-in-for-loop (int elements)
         auto particleMother = particlesMC.rawIteratorAt(iPart - particlesMC.offset());
         if (particleMother.has_mothers()) {
 
-          std::vector<int64_t> motherIdsOrdered{};
+          motherIdsOrdered.clear();
           getOrderedMotherIds(particleMother, motherIdsOrdered, searchUpToQuark);
 
           for (auto const& iMother : motherIdsOrdered) {                                                 // loop over the mother particles of the analysed particle
@@ -680,8 +681,8 @@ struct RecoDecay {
           }
         }
       }
-      // add vector of mother indices for the current stage
-      arrayIds.push_back(arrayIdsStage);
+      // Reuse vector storage for the next iteration.
+      arrayIdsPreviousStage.swap(arrayIdsStage);
       stage--;
     }
     if (sign) {
@@ -871,6 +872,10 @@ struct RecoDecay {
       arrDaughtersIndex[iProng] = particleI.globalIndex();
       // Get the list of daughter indices from the mother of the first prong.
       if (iProng == 0) {
+        const auto pdgParticleI = std::abs(particleI.pdgCode());
+        if (std::none_of(arrPdgDaughters.begin(), arrPdgDaughters.end(), [pdgParticleI](int pdg) { return std::abs(pdg) == pdgParticleI; })) {
+          return -1;
+        }
         // Get the mother index and its sign.
         // PDG code of the first daughter's mother determines whether the expected mother is a particle or antiparticle.
         indexMother = getMother(particlesMC, particleI, pdgMother, acceptAntiParticles, &sgn, depthMax, searchUpToQuark);
