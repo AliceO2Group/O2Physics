@@ -45,69 +45,122 @@ using SpinAlignEvent = SpinAlignEvents::iterator;
 namespace savmtrack
 {
 DECLARE_SOA_INDEX_COLUMN(SpinAlignEvent, spinAlignEvent);
-// Compact storage (the table is the bulk of the derived data):
-// - momentum components keep MomentumMantissaBits of the 23 float mantissa bits (relative precision 6e-5, far below
-//   the tracking resolution), which makes them compress much better;
-// - n-sigma values are stored as int8 in steps of 0.1, rounded away from zero, so that |stored| <= cut is the same
-//   as |n-sigma| <= cut for every cut on the 0.1 grid (2.0, 2.5, 3.0, ...). Range +-12.7.
-constexpr int MomentumMantissaBits = 14;
+// Compact storage (the table is the bulk of the derived data). px(), py(), pz(), sign(), isKaon(), isPion() and the n-sigma
+// columns are dynamic, so the analysis code reads them as if they were stored directly.
+// - momentum components keep 14 of the 23 float mantissa bits (relative precision 6e-5, far below the tracking
+//   resolution). The bits that are kept are stored without any further loss, in a 16-bit word (mantissa, sign, lowest
+//   exponent bit), which does not compress, and an 8-bit word (rest of the exponent), which compresses well;
+// - the free bit of the three 8-bit words holds the charge (px), the kaon flag (py) and the pion flag (pz);
+// - n-sigma values are stored as int8 in steps of 0.5, rounded away from zero, so that |stored| <= cut is the same as
+//   |n-sigma| <= cut for every cut that is a multiple of 0.5 (1, 1.5, 2, ...). Other cuts must not be used;
+// - n-sigma values of a species the track is not flagged as (isKaon/isPion), and TOF values without a TOF hit, are not
+//   stored: they are set to NSigmaNotStored, which compresses to nothing and fails every PID cut.
+// 16-bit word: mantissa (bits 0-13), sign of the component (bit 14), lowest exponent bit (bit 15)
+constexpr uint32_t MantissaMask = 0x3FFF;
+constexpr uint32_t ComponentSignBit = 1u << 14;
+constexpr uint32_t ExponentLowBit = 1u << 15;
+// 8-bit word: upper 7 exponent bits (bits 0-6), flag (bit 7)
+constexpr uint32_t ExponentHighMask = 0x7F;
+constexpr uint8_t FlagBit = 1 << 7;
+// position of these bits in the float: value >> shift gives the bits of the word, and word << shift the bits of the float
+constexpr int MantissaShift = 9;
+constexpr int ComponentSignShift = 17;
+constexpr int ExponentLowShift = 8;
+constexpr int ExponentHighShift = 24;
 
-inline float truncateMomentum(float value)
+constexpr float NSigmaStep = 0.5f;
+constexpr int8_t NSigmaNotStored = 127;
+
+inline uint16_t packMantissa(float value)
 {
-  constexpr uint32_t Mask = ~((1u << (23 - MomentumMantissaBits)) - 1u);
-  return std::bit_cast<float>(std::bit_cast<uint32_t>(value) & Mask);
+  const auto bits = std::bit_cast<uint32_t>(value);
+  return static_cast<uint16_t>(((bits >> MantissaShift) & MantissaMask) | ((bits >> ComponentSignShift) & ComponentSignBit) | ((bits >> ExponentLowShift) & ExponentLowBit));
 }
+
+inline uint8_t packExponent(float value, bool flag)
+{
+  const auto bits = std::bit_cast<uint32_t>(value);
+  return static_cast<uint8_t>(((bits >> ExponentHighShift) & ExponentHighMask) | (flag ? FlagBit : 0));
+}
+
+inline float unpackMomentum(uint16_t mantissa, uint8_t exponent)
+{
+  const uint32_t low = mantissa;
+  const uint32_t high = exponent;
+  return std::bit_cast<float>(((low & MantissaMask) << MantissaShift) | ((low & ComponentSignBit) << ComponentSignShift) | ((low & ExponentLowBit) << ExponentLowShift) | ((high & ExponentHighMask) << ExponentHighShift));
+}
+
+inline bool unpackFlag(uint8_t exponent) { return (exponent & FlagBit) != 0; }
 
 inline int8_t packNSigma(float nSigma)
 {
-  constexpr float Steps = 10.f;
-  constexpr float MaxSteps = 127.f;
-  const float steps = std::ceil(std::abs(nSigma) * Steps);
-  if (!(steps < MaxSteps)) { // also catches NaN and infinity
-    return static_cast<int8_t>(nSigma < 0.f ? -MaxSteps : MaxSteps);
+  constexpr float MaxSteps = 126.f;
+  const float steps = std::ceil(std::abs(nSigma) / NSigmaStep);
+  if (!(steps <= MaxSteps)) { // also catches NaN and infinity
+    return NSigmaNotStored;
   }
   return static_cast<int8_t>(nSigma < 0.f ? -steps : steps);
 }
 
-DECLARE_SOA_COLUMN(Px, px, float); //! truncated to MomentumMantissaBits
-DECLARE_SOA_COLUMN(Py, py, float); //! truncated to MomentumMantissaBits
-DECLARE_SOA_COLUMN(Pz, pz, float); //! truncated to MomentumMantissaBits
-DECLARE_SOA_COLUMN(Sign, sign, int8_t);
-DECLARE_SOA_COLUMN(TPCNSigmaKa10, tpcNSigmaKa10, int8_t); //! TPC n-sigma (kaon) x 10, see packNSigma
-DECLARE_SOA_COLUMN(TPCNSigmaPi10, tpcNSigmaPi10, int8_t); //! TPC n-sigma (pion) x 10
-DECLARE_SOA_COLUMN(TOFNSigmaKa10, tofNSigmaKa10, int8_t); //! TOF n-sigma (kaon) x 10
-DECLARE_SOA_COLUMN(TOFNSigmaPi10, tofNSigmaPi10, int8_t); //! TOF n-sigma (pion) x 10
+inline float unpackNSigma(int8_t steps) { return static_cast<float>(steps) * NSigmaStep; }
+
+DECLARE_SOA_COLUMN(PxMantissa, pxMantissa, uint16_t);           //! px: mantissa, sign and lowest exponent bit, see packMantissa
+DECLARE_SOA_COLUMN(PyMantissa, pyMantissa, uint16_t);           //! py: mantissa, sign and lowest exponent bit
+DECLARE_SOA_COLUMN(PzMantissa, pzMantissa, uint16_t);           //! pz: mantissa, sign and lowest exponent bit
+DECLARE_SOA_COLUMN(PxExponent, pxExponent, uint8_t);            //! px: rest of the exponent; flag: positive charge, see packExponent
+DECLARE_SOA_COLUMN(PyExponent, pyExponent, uint8_t);            //! py: rest of the exponent; flag: kaon
+DECLARE_SOA_COLUMN(PzExponent, pzExponent, uint8_t);            //! pz: rest of the exponent; flag: pion
+DECLARE_SOA_COLUMN(TPCNSigmaKaSteps, tpcNSigmaKaSteps, int8_t); //! TPC n-sigma (kaon) in steps of 0.5, see packNSigma
+DECLARE_SOA_COLUMN(TPCNSigmaPiSteps, tpcNSigmaPiSteps, int8_t); //! TPC n-sigma (pion) in steps of 0.5
+DECLARE_SOA_COLUMN(TOFNSigmaKaSteps, tofNSigmaKaSteps, int8_t); //! TOF n-sigma (kaon) in steps of 0.5
+DECLARE_SOA_COLUMN(TOFNSigmaPiSteps, tofNSigmaPiSteps, int8_t); //! TOF n-sigma (pion) in steps of 0.5
 DECLARE_SOA_COLUMN(HasTOF, hasTOF, bool);
-DECLARE_SOA_COLUMN(IsKaon, isKaon, bool);
-DECLARE_SOA_COLUMN(IsPion, isPion, bool);
+DECLARE_SOA_DYNAMIC_COLUMN(Px, px, //! px (GeV/c)
+                           [](uint16_t pxMantissa, uint8_t pxExponent) { return unpackMomentum(pxMantissa, pxExponent); });
+DECLARE_SOA_DYNAMIC_COLUMN(Py, py, //! py (GeV/c)
+                           [](uint16_t pyMantissa, uint8_t pyExponent) { return unpackMomentum(pyMantissa, pyExponent); });
+DECLARE_SOA_DYNAMIC_COLUMN(Pz, pz, //! pz (GeV/c)
+                           [](uint16_t pzMantissa, uint8_t pzExponent) { return unpackMomentum(pzMantissa, pzExponent); });
+DECLARE_SOA_DYNAMIC_COLUMN(Sign, sign, //! charge sign
+                           [](uint8_t pxExponent) { return static_cast<int8_t>(unpackFlag(pxExponent) ? 1 : -1); });
+DECLARE_SOA_DYNAMIC_COLUMN(IsKaon, isKaon, //! track passes the kaon PID of the producer
+                           [](uint8_t pyExponent) { return unpackFlag(pyExponent); });
+DECLARE_SOA_DYNAMIC_COLUMN(IsPion, isPion, //! track passes the pion PID of the producer
+                           [](uint8_t pzExponent) { return unpackFlag(pzExponent); });
 DECLARE_SOA_DYNAMIC_COLUMN(TPCNSigmaKa, tpcNSigmaKa, //! TPC n-sigma (kaon)
-                           [](int8_t tpcNSigmaKa10) { return static_cast<float>(tpcNSigmaKa10) / 10.f; });
+                           [](int8_t tpcNSigmaKaSteps) { return unpackNSigma(tpcNSigmaKaSteps); });
 DECLARE_SOA_DYNAMIC_COLUMN(TPCNSigmaPi, tpcNSigmaPi, //! TPC n-sigma (pion)
-                           [](int8_t tpcNSigmaPi10) { return static_cast<float>(tpcNSigmaPi10) / 10.f; });
+                           [](int8_t tpcNSigmaPiSteps) { return unpackNSigma(tpcNSigmaPiSteps); });
 DECLARE_SOA_DYNAMIC_COLUMN(TOFNSigmaKa, tofNSigmaKa, //! TOF n-sigma (kaon)
-                           [](int8_t tofNSigmaKa10) { return static_cast<float>(tofNSigmaKa10) / 10.f; });
+                           [](int8_t tofNSigmaKaSteps) { return unpackNSigma(tofNSigmaKaSteps); });
 DECLARE_SOA_DYNAMIC_COLUMN(TOFNSigmaPi, tofNSigmaPi, //! TOF n-sigma (pion)
-                           [](int8_t tofNSigmaPi10) { return static_cast<float>(tofNSigmaPi10) / 10.f; });
+                           [](int8_t tofNSigmaPiSteps) { return unpackNSigma(tofNSigmaPiSteps); });
 } // namespace savmtrack
 
 DECLARE_SOA_TABLE(SAVMTracks, "AOD", "SAVMTRACK",
                   o2::soa::Index<>,
                   savmtrack::SpinAlignEventId,
-                  savmtrack::Px,
-                  savmtrack::Py,
-                  savmtrack::Pz,
-                  savmtrack::Sign,
-                  savmtrack::TPCNSigmaKa10,
-                  savmtrack::TPCNSigmaPi10,
-                  savmtrack::TOFNSigmaKa10,
-                  savmtrack::TOFNSigmaPi10,
+                  savmtrack::PxMantissa,
+                  savmtrack::PyMantissa,
+                  savmtrack::PzMantissa,
+                  savmtrack::PxExponent,
+                  savmtrack::PyExponent,
+                  savmtrack::PzExponent,
+                  savmtrack::TPCNSigmaKaSteps,
+                  savmtrack::TPCNSigmaPiSteps,
+                  savmtrack::TOFNSigmaKaSteps,
+                  savmtrack::TOFNSigmaPiSteps,
                   savmtrack::HasTOF,
-                  savmtrack::IsKaon,
-                  savmtrack::IsPion,
-                  savmtrack::TPCNSigmaKa<savmtrack::TPCNSigmaKa10>,
-                  savmtrack::TPCNSigmaPi<savmtrack::TPCNSigmaPi10>,
-                  savmtrack::TOFNSigmaKa<savmtrack::TOFNSigmaKa10>,
-                  savmtrack::TOFNSigmaPi<savmtrack::TOFNSigmaPi10>);
+                  savmtrack::Px<savmtrack::PxMantissa, savmtrack::PxExponent>,
+                  savmtrack::Py<savmtrack::PyMantissa, savmtrack::PyExponent>,
+                  savmtrack::Pz<savmtrack::PzMantissa, savmtrack::PzExponent>,
+                  savmtrack::Sign<savmtrack::PxExponent>,
+                  savmtrack::IsKaon<savmtrack::PyExponent>,
+                  savmtrack::IsPion<savmtrack::PzExponent>,
+                  savmtrack::TPCNSigmaKa<savmtrack::TPCNSigmaKaSteps>,
+                  savmtrack::TPCNSigmaPi<savmtrack::TPCNSigmaPiSteps>,
+                  savmtrack::TOFNSigmaKa<savmtrack::TOFNSigmaKaSteps>,
+                  savmtrack::TOFNSigmaPi<savmtrack::TOFNSigmaPiSteps>);
 using SAVMTrack = SAVMTracks::iterator;
 } // namespace o2::aod
 

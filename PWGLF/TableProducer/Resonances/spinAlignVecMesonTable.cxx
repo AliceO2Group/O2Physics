@@ -202,14 +202,17 @@ struct SpinAlignVecMesonTable {
       if (!kaon && !pion) {
         continue;
       }
-      // compact storage (see LFSpinAlignVecMesonTables.h): truncated momentum, n-sigma x 10 as int8;
+      // compact storage (see LFSpinAlignVecMesonTables.h): packed momentum and flags, n-sigma in steps of 0.5;
       // the kaon/pion flags above use the full-precision n-sigma
+      const bool tof = track.hasTOF();
       trackTable(eventIndex,
-                 aod::savmtrack::truncateMomentum(track.px()), aod::savmtrack::truncateMomentum(track.py()), aod::savmtrack::truncateMomentum(track.pz()),
-                 static_cast<int8_t>(track.sign()),
-                 aod::savmtrack::packNSigma(track.tpcNSigmaKa()), aod::savmtrack::packNSigma(track.tpcNSigmaPi()),
-                 aod::savmtrack::packNSigma(track.tofNSigmaKa()), aod::savmtrack::packNSigma(track.tofNSigmaPi()),
-                 track.hasTOF(), kaon, pion);
+                 aod::savmtrack::packMantissa(track.px()), aod::savmtrack::packMantissa(track.py()), aod::savmtrack::packMantissa(track.pz()),
+                 aod::savmtrack::packExponent(track.px(), track.sign() > 0), aod::savmtrack::packExponent(track.py(), kaon), aod::savmtrack::packExponent(track.pz(), pion),
+                 kaon ? aod::savmtrack::packNSigma(track.tpcNSigmaKa()) : aod::savmtrack::NSigmaNotStored,
+                 pion ? aod::savmtrack::packNSigma(track.tpcNSigmaPi()) : aod::savmtrack::NSigmaNotStored,
+                 kaon && tof ? aod::savmtrack::packNSigma(track.tofNSigmaKa()) : aod::savmtrack::NSigmaNotStored,
+                 pion && tof ? aod::savmtrack::packNSigma(track.tofNSigmaPi()) : aod::savmtrack::NSigmaNotStored,
+                 tof);
       nKaons += kaon;
       nPions += pion;
     }
