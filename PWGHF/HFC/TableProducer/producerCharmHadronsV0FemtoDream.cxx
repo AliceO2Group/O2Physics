@@ -44,6 +44,7 @@
 #include <CCDB/CcdbApi.h>
 #include <CommonConstants/PhysicsConstants.h>
 #include <DetectorsBase/MatLayerCylSet.h>
+#include <DetectorsBase/Propagator.h>
 #include <Framework/ASoA.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisHelpers.h>
@@ -441,10 +442,12 @@ struct HfProducerCharmHadronsV0FemtoDream {
     }
   }
 
-  /// Function to retrieve the nominal magnetic field in kG (0.1T) and convert it directly to T
+  /// Function to set up the magnetic field of the run and store its nominal value in T
   void getMagneticFieldTesla(const aod::BCsWithTimestamps::iterator& bc)
   {
     initCCDB(bc, runNumber, ccdb, !isRun3 ? ccdbPathGrp : ccdbPathGrpMag, lut, !isRun3);
+    // The field of the propagator is in kG, FemtoDream expects T.
+    magField = 0.1f * o2::base::Propagator::Instance()->getNominalBz();
   }
 
   template <bool isTrackOrV0, typename ParticleType>
@@ -1053,7 +1056,7 @@ struct HfProducerCharmHadronsV0FemtoDream {
             }
             if (candidate.mlProbLcToPiKP().size() > 0) {
               std::vector<float> inputFeaturesLcToPiKP = hfMlResponseLc.getInputFeatures(candidate, false);
-              isSelectedMlLcToPiKP = hfMlResponseLc.isSelectedMl(inputFeaturesLcToPiKP, candidate.pt(), outputMlPKPi);
+              isSelectedMlLcToPiKP = hfMlResponseLc.isSelectedMl(inputFeaturesLcToPiKP, candidate.pt(), outputMlPiKP);
             }
             if (!isSelectedMlLcToPKPi && !isSelectedMlLcToPiKP) {
               continue;
@@ -1090,7 +1093,7 @@ struct HfProducerCharmHadronsV0FemtoDream {
               isSelectedMlD0ToPiK = hfMlResponseD0.isSelectedMl(inputFeaturesD0ToPiK, candidate.pt(), outputMlD0);
             }
             if (candidate.mlProbD0bar().size() > 0) {
-              std::vector<float> inputFeaturesD0barToKPi = hfMlResponseD0.getInputFeatures(candidate, o2::constants::physics::kD0);
+              std::vector<float> inputFeaturesD0barToKPi = hfMlResponseD0.getInputFeatures(candidate, o2::constants::physics::kD0Bar);
               isSelectedMlD0barToKPi = hfMlResponseD0.isSelectedMl(inputFeaturesD0barToKPi, candidate.pt(), outputMlD0bar);
             }
             if (!isSelectedMlD0ToPiK && !isSelectedMlD0barToKPi) {
