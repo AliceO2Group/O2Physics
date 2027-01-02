@@ -1226,10 +1226,10 @@ struct HfCandidateCreatorXicToXiPiPiExpressions {
                 arrPDGDaugh[iProng] = std::abs(daughI.pdgCode());
               }
               if ((arrPDGDaugh[0] == arrXiResonance[0] && arrPDGDaugh[1] == arrXiResonance[1]) || (arrPDGDaugh[0] == arrXiResonance[1] && arrPDGDaugh[1] == arrXiResonance[0])) {
-                flag = sign * (1 << aod::hf_cand_xic_to_xi_pi_pi::DecayType::XicToXiResPiToXiPiPi);
+                flag = sign * static_cast<int>(1u << aod::hf_cand_xic_to_xi_pi_pi::DecayType::XicToXiResPiToXiPiPi);
               }
             } else {
-              flag = sign * (1 << aod::hf_cand_xic_to_xi_pi_pi::DecayType::XicToXiPiPi);
+              flag = sign * static_cast<int>(1u << aod::hf_cand_xic_to_xi_pi_pi::DecayType::XicToXiPiPi);
             }
             // Check whether the charm baryon is non-prompt (from a b quark).
             if (flag != 0) {
@@ -1303,7 +1303,7 @@ struct HfCandidateCreatorXicToXiPiPiExpressions {
       if (rejectionMask != 0) {
         // at least one event selection not satisfied --> reject all particles from this collision
         for (unsigned int i = 0; i < mcParticlesPerMcColl.size(); ++i) {
-          rowMcMatchGen(-99, -99, -99, decayLengthGen, -1.f);
+          rowMcMatchGen(0, 0, 0, decayLengthGen, -1.f);
         }
         continue;
       }
@@ -1338,10 +1338,10 @@ struct HfCandidateCreatorXicToXiPiPiExpressions {
                   arrPDGDaugh[iProng] = std::abs(daughI.pdgCode());
                 }
                 if ((arrPDGDaugh[0] == arrXiResonance[0] && arrPDGDaugh[1] == arrXiResonance[1]) || (arrPDGDaugh[0] == arrXiResonance[1] && arrPDGDaugh[1] == arrXiResonance[0])) {
-                  flag = sign * (1 << aod::hf_cand_xic_to_xi_pi_pi::DecayType::XicToXiResPiToXiPiPi);
+                  flag = sign * static_cast<int>(1u << aod::hf_cand_xic_to_xi_pi_pi::DecayType::XicToXiResPiToXiPiPi);
                 }
               } else {
-                flag = sign * (1 << aod::hf_cand_xic_to_xi_pi_pi::DecayType::XicToXiPiPi);
+                flag = sign * static_cast<int>(1u << aod::hf_cand_xic_to_xi_pi_pi::DecayType::XicToXiPiPi);
               }
             }
           }
