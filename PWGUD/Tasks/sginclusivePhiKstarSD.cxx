@@ -46,11 +46,10 @@
 #include <TPDGCode.h>
 #include <TString.h>
 
-#include <RtypesCore.h>
-
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <iterator>
 #include <memory>
@@ -631,7 +630,7 @@ struct SginclusivePhiKstarSD {
   template <typename C>
   int trueGapWithoutZDC(C const& collision, const float fv0, const float ft0a, const float ft0c)
   {
-    const float fitCut[3] = {fv0, ft0a, ft0c};
+    const std::array<float, 3> fitCut = {fv0, ft0a, ft0c};
     const int gap = collision.gapSide();
     int trueGap = gap;
     const float cutFV0A = collision.totalFV0AmplitudeA();
@@ -1606,8 +1605,8 @@ struct SginclusivePhiKstarSD {
   // ...............................................................................................................
   void processReco(CC const& collision, TCs const& tracks, aod::UDMcCollisions const& /*mccollisions*/, aod::UDMcParticles const& McParts)
   {
-    std::vector<int64_t> reconstructedPhi;
-    std::vector<int64_t> reconstructedKstar;
+    std::vector<std::int64_t> reconstructedPhi;
+    std::vector<std::int64_t> reconstructedKstar;
 
     registry.fill(HIST("Reco/hEventCutFlowMC"), 0);
     ROOT::Math::PxPyPzMVector vkstar;
