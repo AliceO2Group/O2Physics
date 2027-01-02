@@ -480,9 +480,9 @@ struct chKstarSpin {
     return d;
   }
 
-  static float wrappedDeltaPsi2DD(float psi1, float psi2)
+  static float wrappedDeltaPsi2DD(float psiAssociated, float psiReference)
   {
-    float d = psi1 - psi2;
+    float d = psiAssociated - psiReference;
     while (d > 0.5f * o2::constants::math::PI) {
       d -= o2::constants::math::PI;
     }
@@ -760,9 +760,9 @@ struct chKstarSpin {
   static uint64_t splitmix64DD(uint64_t x)
   {
     x += 0x9e3779b97f4a7c15ULL;
-    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
-    x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
-    return x ^ (x >> 31);
+    x = (x ^ (x >> 30U)) * 0xbf58476d1ce4e5b9ULL;
+    x = (x ^ (x >> 27U)) * 0x94d049bb133111ebULL;
+    return x ^ (x >> 31U);
   }
 
   static uint64_t linearKeyDD(int z, int c, int p, int e, int ph, int nC, int nP, int nE, int nPh)
@@ -950,11 +950,7 @@ struct chKstarSpin {
     const float maxDCAxy = (trackCuts.cfgDCAxy.value == 0.f) ? 0.0105f + 0.035f / std::pow(pt, 1.1f) : trackCuts.cfgDCAxy.value;
     const float maxDCAz = (trackCuts.cfgDCAz.value == 0.f) ? 0.0105f + 0.035f / std::pow(pt, 1.1f) : trackCuts.cfgDCAz.value;
 
-    if (std::abs(candidate.dcaXY()) >= maxDCAxy || std::abs(candidate.dcaZ()) >= maxDCAz) {
-      return false;
-    }
-
-    return true;
+    return !(std::abs(candidate.dcaXY()) >= maxDCAxy || std::abs(candidate.dcaZ()) >= maxDCAz);
   }
 
   template <typename T>
@@ -1638,9 +1634,9 @@ struct chKstarSpin {
         continue;
       }
 
-      const float psi1 = collision1.psiFT0C();
-      const float psi2 = collision2.psiFT0C();
-      if (!collision1.triggereventep() || !collision2.triggereventep() || !std::isfinite(psi1) || !std::isfinite(psi2)) {
+      const float psiReference = collision1.psiFT0C();
+      const float psiAssociated = collision2.psiFT0C();
+      if (!collision1.triggereventep() || !collision2.triggereventep() || !std::isfinite(psiReference) || !std::isfinite(psiAssociated)) {
         continue;
       }
 
@@ -1653,11 +1649,11 @@ struct chKstarSpin {
       }
 
       const float centrality = collision1.centFT0C();
-      const float psiSA1 = getSAEventAngle(psi1);
+      const float psiSA1 = getSAEventAngle(psiReference);
 
       histos.fill(HIST("NormalMixQA/hDeltaVz"), collision2.posZ() - collision1.posZ());
       histos.fill(HIST("NormalMixQA/hDeltaCent"), collision2.centFT0C() - collision1.centFT0C());
-      histos.fill(HIST("NormalMixQA/hDeltaPsi2"), wrappedDeltaPsi2DD(psi2, psi1));
+      histos.fill(HIST("NormalMixQA/hDeltaPsi2"), wrappedDeltaPsi2DD(psiAssociated, psiReference));
       histos.fill(HIST("NormalMixQA/hPairsVsCent"), centrality);
 
       for (const auto& v0 : v0s2) {
@@ -1882,7 +1878,7 @@ struct chKstarSpin {
         continue;
       }
 
-      const uint64_t eventKey = (currentDataFrame << 32) | (static_cast<uint64_t>(collision.globalIndex()) & 0xffffffffULL);
+      const uint64_t eventKey = (currentDataFrame << 32U) | (static_cast<uint64_t>(collision.globalIndex()) & 0xffffffffULL);
 
       CurrentEvent evt;
       evt.eventKey = eventKey;
