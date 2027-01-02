@@ -26,7 +26,9 @@
 #include "PWGLF/DataModel/LFStrangenessTables.h"
 
 #include "Common/CCDB/EventSelectionParams.h"
+#include "Common/CCDB/RCTSelectionFlags.h"
 #include "Common/CCDB/TriggerAliases.h"
+#include "Common/Core/RecoDecay.h"
 #include "Common/DataModel/Centrality.h"
 #include "Common/DataModel/EventSelection.h"
 #include "Common/DataModel/Multiplicity.h"
@@ -34,7 +36,10 @@
 #include "Common/DataModel/PIDResponseTPC.h"
 #include "Common/DataModel/TrackSelectionTables.h"
 
+#include <CCDB/BasicCCDBManager.h>
 #include <CommonConstants/PhysicsConstants.h>
+#include <DetectorsCommonDataFormats/AlignParam.h>
+#include <FT0Base/Geometry.h>
 #include <Framework/AnalysisDataModel.h>
 #include <Framework/AnalysisHelpers.h>
 #include <Framework/AnalysisTask.h>
@@ -50,6 +55,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -60,6 +66,7 @@
 using namespace o2;
 using namespace o2::framework;
 using namespace o2::framework::expressions;
+using namespace o2::aod::rctsel;
 
 namespace
 {
@@ -112,6 +119,8 @@ constexpr V0SwitchArray V0SwitchesDefault = {{{{1, 1}},
 } // namespace
 
 struct FlowGfwDerivedProducer {
+  Service<ccdb::BasicCCDBManager> ccdb{};
+
   using CollisionsWithInfo = soa::Join<aod::Collisions, aod::EvSels, aod::Mults, aod::MultsGlobal, aod::CentFT0Cs, aod::CentFT0CVariant1s, aod::CentFT0Ms, aod::CentFV0As, aod::CentNTPVs, aod::CentNGlobals, aod::CentMFTs>;
   using TracksWithPid = soa::Join<aod::Tracks, aod::TracksExtra, aod::TrackSelection, aod::TracksDCA, aod::pidTPCFullPi, aod::pidTPCFullKa, aod::pidTPCFullPr, aod::pidTOFbeta, aod::pidTOFFullPi, aod::pidTOFFullKa, aod::pidTOFFullPr>;
 
@@ -174,6 +183,10 @@ struct FlowGfwDerivedProducer {
   Configurable<bool> cfgRequireLooseTrackBits{"cfgRequireLooseTrackBits", false, "Keep only tracks that pass the loose DCA and TPC-crossed-rows bits"};
   Configurable<int> cfgCentEstimator{"cfgCentEstimator", 0, "0:FT0C; 1:FT0CVariant1; 2:FT0M; 3:FV0A; 4:NTPV; 5:NGlobal; 6:MFT"};
   Configurable<int> cfgOccupancyMax{"cfgOccupancyMax", 2000, "Maximum track occupancy for the occupancy bit; negative disables the cut"};
+  Configurable<bool> cfgUseITSLayers0123{"cfgUseITSLayers0123", false, "Store kIsGoodITSLayer0123 instead of kIsGoodITSLayersAll in the derived ITS-layer bit"};
+  Configurable<std::string> cfgEvSelRCTflags{"cfgEvSelRCTflags", "", "RCT event selection; keep empty to disable (e.g. CBT or CBT_hadronPID)"};
+  Configurable<int> cfgFT0CorrLevel{"cfgFT0CorrLevel", 0, "FT0 amplitude correction level: 0 = raw amplitudes, 1 = apply gain equalization"};
+  Configurable<std::string> cfgFT0GainEqPath{"cfgFT0GainEqPath", "Analysis/EventPlane/GainEq", "CCDB path for FT0 gain equalization constants"};
 
   Configurable<float> cfgDCAxyNSigma{"cfgDCAxyNSigma", 7.f, "Nominal pT-dependent DCAxy nSigma. Non-positive disables the nominal bit"};
   Configurable<float> cfgDCAxyNSigmaTight{"cfgDCAxyNSigmaTight", 6.f, "Tight pT-dependent DCAxy nSigma"};
@@ -228,8 +241,16 @@ struct FlowGfwDerivedProducer {
   Produces<aod::GfwCollisions> outputCollisions;
   Produces<aod::GfwTracks> outputTracks;
   Produces<aod::GfwV0Candidates> outputV0Candidates;
+  Produces<aod::GfwFT0Channels> outputFT0Channels;
+
+  o2::ft0::Geometry ft0Geometry;
+  static constexpr uint16_t Ft0IndexA = 96;
+  static constexpr std::size_t TotalFt0Channels = 208;
+  std::vector<o2::detectors::AlignParam>* ft0Alignment = nullptr;
+  std::vector<float> ft0RelativeGain;
 
   HistogramRegistry registry{"registry", {}, OutputObjHandlingPolicy::AnalysisObject};
+  RCTFlagsChecker rctChecker{};
   std::unique_ptr<TF1> fDcaXyShape;
   std::unique_ptr<TF1> fDcaZShape;
   std::array<float, NsigmaRows> tpcNsigmaCut{};
@@ -252,6 +273,10 @@ struct FlowGfwDerivedProducer {
 
   void init(InitContext const&)
   {
+    if (!cfgEvSelRCTflags.value.empty()) {
+      rctChecker.init(cfgEvSelRCTflags.value);
+    }
+
     const AxisSpec axisCounter{1, 0., 1., ""};
     registry.add("events", "Written derived collisions", HistType::kTH1F, {axisCounter});
     registry.add("tracks", "Written derived tracks", HistType::kTH1F, {axisCounter});
@@ -389,7 +414,8 @@ struct FlowGfwDerivedProducer {
     if (collision.selection_bit(aod::evsel::kIsVertexITSTPC)) {
       bits |= aod::gfwcollision::kIsVertexITSTPC;
     }
-    if (collision.selection_bit(aod::evsel::kIsGoodITSLayersAll)) {
+    const auto itsLayersFlag = cfgUseITSLayers0123.value ? aod::evsel::kIsGoodITSLayer0123 : aod::evsel::kIsGoodITSLayersAll;
+    if (collision.selection_bit(itsLayersFlag)) {
       bits |= aod::gfwcollision::kIsGoodITSLayersAll;
     }
     if (collision.selection_bit(aod::evsel::kNoTimeFrameBorder)) {
@@ -803,12 +829,79 @@ struct FlowGfwDerivedProducer {
     registry.fill(HIST("tracks"), 0.5);
   }
 
-  void process(soa::Filtered<CollisionsWithInfo>::iterator const& collision, aod::BCsWithTimestamps const&, soa::Filtered<TracksWithPid> const& tracks, aod::V0Datas const& v0s)
+  template <typename TCollision>
+  void fillFT0Channels(TCollision const& collision, uint64_t gfwCollisionIndex)
+  {
+    if (!collision.has_foundFT0()) {
+      return;
+    }
+
+    const auto bc = collision.template bc_as<aod::BCsWithTimestamps>();
+    const auto timestamp = bc.timestamp();
+    ft0Alignment = ccdb->getForTimeStamp<std::vector<o2::detectors::AlignParam>>("FT0/Calib/Align", timestamp);
+    if (ft0Alignment == nullptr || ft0Alignment->size() < 2) {
+      LOGF(fatal, "Could not load valid FT0/Calib/Align for timestamp %d", timestamp);
+    }
+
+    ft0RelativeGain.assign(TotalFt0Channels, 1.f);
+    if (cfgFT0CorrLevel.value > 0) {
+      const std::string gainPath = cfgFT0GainEqPath.value;
+      const auto* gains = ccdb->getForTimeStamp<std::vector<float>>(gainPath, timestamp);
+      if (gains != nullptr) {
+        if (gains->size() < TotalFt0Channels) {
+          LOGF(fatal, "FT0 gain object at %s has %zu entries; expected at least %u", gainPath.c_str(), gains->size(), TotalFt0Channels);
+        }
+        ft0RelativeGain = *gains;
+      } else {
+        LOGF(warn, "No FT0 gain equalization object at %s for timestamp %d; using raw amplitudes", gainPath.c_str(), timestamp);
+      }
+    }
+
+    const auto& ft0 = collision.foundFT0();
+    ft0Geometry.calculateChannelCenter();
+    const auto writeChannel = [&](uint16_t channelId, uint8_t side, float rawAmplitude, std::size_t alignmentIndex) {
+      if (channelId >= ft0RelativeGain.size()) {
+        LOGF(fatal, "FT0 channel ID %u is outside the gain table", channelId);
+      }
+      const float gain = ft0RelativeGain[channelId];
+      if (!std::isfinite(gain) || gain <= 0.f) {
+        LOGF(fatal, "Invalid FT0 relative gain %.6g for channel %u", gain, channelId);
+      }
+      const float amplitude = rawAmplitude / gain;
+      const auto channelPosition = ft0Geometry.getChannelCenter(channelId);
+      const auto& alignment = ft0Alignment->at(alignmentIndex);
+      const double x = channelPosition.X() + alignment.getX();
+      const double y = channelPosition.Y() + alignment.getY();
+      double z = channelPosition.Z() + alignment.getZ();
+      if (channelId >= Ft0IndexA) {
+        z = -z;
+      }
+      const float phi = RecoDecay::phi(x, y);
+      const double radius = std::sqrt(x * x + y * y);
+      const double theta = std::atan2(radius, z);
+      const float eta = -std::log(std::tan(0.5 * theta));
+      outputFT0Channels(gfwCollisionIndex, side, channelId, amplitude, eta, phi);
+    };
+
+    for (std::size_t i = 0; i < ft0.channelA().size(); ++i) {
+      writeChannel(ft0.channelA()[i], aod::gfwft0channel::FT0A, ft0.amplitudeA()[i], 0);
+    }
+    for (std::size_t i = 0; i < ft0.channelC().size(); ++i) {
+      const auto channelId = static_cast<uint16_t>(ft0.channelC()[i] + Ft0IndexA);
+      writeChannel(channelId, aod::gfwft0channel::FT0C, ft0.amplitudeC()[i], 1);
+    }
+  }
+
+  void process(soa::Filtered<CollisionsWithInfo>::iterator const& collision, aod::BCsWithTimestamps const&, aod::FT0s const&, soa::Filtered<TracksWithPid> const& tracks, aod::V0Datas const& v0s)
   {
     if (!collision.sel8()) {
       return;
     }
+    if (!cfgEvSelRCTflags.value.empty() && !rctChecker(collision)) {
+      return;
+    }
 
+    const auto bc = collision.bc_as<aod::BCsWithTimestamps>();
     int nKept = 0;
     int nForMultCorr = 0;
     for (const auto& track : tracks) {
@@ -829,10 +922,10 @@ struct FlowGfwDerivedProducer {
       return;
     }
 
-    const auto bc = collision.bc_as<aod::BCsWithTimestamps>();
     const float cent = centrality(collision);
     outputCollisions(bc.runNumber(), collision.posZ(), cent, static_cast<float>(nKept), bc.timestamp(), packEventSel(collision, cent, static_cast<float>(nForMultCorr)));
     registry.fill(HIST("events"), 0.5);
+    fillFT0Channels(collision, outputCollisions.lastIndex());
     fillV0Candidates(collision, v0s, tracks);
 
     for (const auto& track : tracks) {
