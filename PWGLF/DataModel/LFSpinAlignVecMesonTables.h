@@ -46,16 +46,16 @@ namespace savmtrack
 {
 DECLARE_SOA_INDEX_COLUMN(SpinAlignEvent, spinAlignEvent);
 constexpr uint32_t MantissaMask = 0x3FFF;
-constexpr uint32_t ComponentSignBit = 1u << 14;
-constexpr uint32_t ExponentLowBit = 1u << 15;
+constexpr uint32_t ComponentSignBit = 1u << 14u;
+constexpr uint32_t ExponentLowBit = 1u << 15u;
 // 8-bit word: upper 7 exponent bits (bits 0-6), flag (bit 7)
 constexpr uint32_t ExponentHighMask = 0x7F;
-constexpr uint8_t FlagBit = 1 << 7;
+constexpr uint32_t FlagBit = 1u << 7u;
 // position of these bits in the float: value >> shift gives the bits of the word, and word << shift the bits of the float
-constexpr int MantissaShift = 9;
-constexpr int ComponentSignShift = 17;
-constexpr int ExponentLowShift = 8;
-constexpr int ExponentHighShift = 24;
+constexpr uint32_t MantissaShift = 9u;
+constexpr uint32_t ComponentSignShift = 17u;
+constexpr uint32_t ExponentLowShift = 8u;
+constexpr uint32_t ExponentHighShift = 24u;
 
 constexpr float NSigmaStep = 0.5f;
 constexpr int8_t NSigmaNotStored = 127;
@@ -69,7 +69,7 @@ inline uint16_t packMantissa(float value)
 inline uint8_t packExponent(float value, bool flag)
 {
   const auto bits = std::bit_cast<uint32_t>(value);
-  return static_cast<uint8_t>(((bits >> ExponentHighShift) & ExponentHighMask) | (flag ? FlagBit : 0));
+  return static_cast<uint8_t>(((bits >> ExponentHighShift) & ExponentHighMask) | (flag ? FlagBit : 0u));
 }
 
 inline float unpackMomentum(uint16_t mantissa, uint8_t exponent)

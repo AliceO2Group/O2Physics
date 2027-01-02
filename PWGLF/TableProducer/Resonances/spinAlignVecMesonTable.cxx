@@ -36,7 +36,6 @@
 #include <Framework/runDataProcessing.h>
 
 #include <cmath>
-#include <cstdint>
 #include <string>
 
 using namespace o2;
@@ -213,8 +212,8 @@ struct SpinAlignVecMesonTable {
                  kaon && tof ? aod::savmtrack::packNSigma(track.tofNSigmaKa()) : aod::savmtrack::NSigmaNotStored,
                  pion && tof ? aod::savmtrack::packNSigma(track.tofNSigmaPi()) : aod::savmtrack::NSigmaNotStored,
                  tof);
-      nKaons += kaon;
-      nPions += pion;
+      nKaons += static_cast<int>(kaon);
+      nPions += static_cast<int>(pion);
     }
     histos.fill(HIST("hNKaons"), nKaons);
     histos.fill(HIST("hNPions"), nPions);
