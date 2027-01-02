@@ -237,7 +237,7 @@ struct AnalysisDileptonPhoton {
 
   // NOTE: as in the other DQ reader tasks, filter expressions only see the default value of the configurables;
   //       the dilepton cuts are therefore applied again in the loop with the configured values
-  o2::framework::expressions::Filter eventFilter = o2::aod::dqanalysisflags::isEventSelected > static_cast<uint8_t>(0);
+  o2::framework::expressions::Filter eventFilter = o2::aod::dqanalysisflags::isEventSelected > static_cast<uint32_t>(0);
   o2::framework::expressions::Filter dileptonFilter = o2::aod::reducedpair::sign == 0;
 
   constexpr static uint32_t fgDileptonFillMap = VarManager::ObjTypes::ReducedTrack | VarManager::ObjTypes::Pair;
