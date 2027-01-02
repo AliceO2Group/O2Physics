@@ -263,11 +263,12 @@ struct BerkeleyTreeProducer {
     floatTruncationMask = truncateFloats ? FloatTruncationMask13Bits : 0xFFFFFFFF; // all F does no truncation
 
     if (doprocessMCNorm) {
-      registry.add("hNormalisation", "MC sample normalisation;;", {HistType::kTH1D, {{2, -0.5, 1.5}}}, true);
-      auto hNorm = registry.get<TH1>(HIST("hNormalisation"));
+      registry.add("hNormalization", "MC sample normalization;;", {HistType::kTH1D, {{4, -0.5, 3.5}}});
+      auto hNorm = registry.get<TH1>(HIST("hNormalization"));
       hNorm->GetXaxis()->SetBinLabel(1, "MC collisions");
       hNorm->GetXaxis()->SetBinLabel(2, "sum of weights");
-      registry.add("pXsection", "Mean cross section (weighted by nAccepted);;#sigma_{gen}", {HistType::kTProfile, {{1, 0., 1.}}}); // scale = pXsection mean / hNormalisation bin 2
+      hNorm->GetXaxis()->SetBinLabel(3, "sum of accepted #times #sigma_{gen}");
+      hNorm->GetXaxis()->SetBinLabel(4, "sum of accepted");
     }
   }
 
@@ -810,13 +811,15 @@ struct BerkeleyTreeProducer {
       if (skipMBGapEvents && mcCollision.getSubGeneratorId() == jetderiveddatautilities::JCollisionSubGeneratorId::mbGap) {
         continue;
       }
-      registry.fill(HIST("hNormalisation"), 0.);
-      registry.fill(HIST("hNormalisation"), 1., mcCollision.weight());
-      registry.fill(HIST("pXsection"), 0.5, mcCollision.xsectGen(), static_cast<double>(mcCollision.accepted()));
+      const auto accepted = static_cast<double>(mcCollision.accepted());
+      registry.fill(HIST("hNormalization"), 0.);
+      registry.fill(HIST("hNormalization"), 1., mcCollision.weight());
+      registry.fill(HIST("hNormalization"), 2., accepted * mcCollision.xsectGen());
+      registry.fill(HIST("hNormalization"), 3., accepted);
     }
   }
 
-  PROCESS_SWITCH(BerkeleyTreeProducer, processMCNorm, "MC sample normalisation histograms", true);
+  PROCESS_SWITCH(BerkeleyTreeProducer, processMCNorm, "MC sample normalization histograms", true);
 };
 
 WorkflowSpec defineDataProcessing(ConfigContext const& cfgc)
