@@ -64,6 +64,7 @@ struct HfTaskDstarToD0Pi {
   Configurable<bool> ptShapeStudy{"ptShapeStudy", false, "Flag to enable pT shape study"};
   Configurable<bool> useWeightOnline{"useWeightOnline", false, "Flag to enable use of weights for pT shape study online"};
   Configurable<bool> studySoftPiFraction{"studySoftPiFraction", false, "Flag to enable study of soft pion fraction, currently implemented for ML-based analysis only"};
+  Configurable<bool> studyD0ToPiKPi0Envelope{"studyD0ToPiKPi0Envelope", false, "Flag to enable study of D*->D0(piKpi0)pi channel envelope, currently implemented for ML-based analysis only"};
 
   // CCDB configuration
   Configurable<std::string> ccdbUrl{"ccdbUrl", "http://alice-ccdb.cern.ch", "url of the ccdb repository"};
@@ -95,6 +96,7 @@ struct HfTaskDstarToD0Pi {
   std::vector<AxisSpec> axesPtVsBDTVsPtB;
 
   std::vector<AxisSpec> axesPtVsCentVsBDTVsPvContrib;
+  std::vector<AxisSpec> axesPtVsCentVsBDTVsPvContribVsDeltaInvMassVsD0Mass;
   std::vector<AxisSpec> axesPtVsCentVsPvContrib;
   std::vector<AxisSpec> axesPtVsPvContrib;
   std::vector<AxisSpec> axesPtVsBDT;
@@ -160,6 +162,7 @@ struct HfTaskDstarToD0Pi {
     // // std::cout<< "fine pt bins for pt shape study: axisPtFine"<< axisPtFine.binEdges[2] << std::endl;
 
     axesPtVsCentVsBDTVsPvContrib = {axisPt, axisCentrality, axisBDTScoreBackground, axisBDTScorePrompt, axisBDTScoreNonPrompt, axisPvContrib};
+    axesPtVsCentVsBDTVsPvContribVsDeltaInvMassVsD0Mass = {axisPt, axisCentrality, axisBDTScoreBackground, axisBDTScorePrompt, axisBDTScoreNonPrompt, axisPvContrib, axisDeltaInvMass, axisD0Mass};
     axesPtVsCentVsPvContrib = {axisPt, axisCentrality, axisPvContrib};
     axesPtVsPvContrib = {axisPt, axisPvContrib};
     axesPtVsBDT = {axisPt, axisBDTScoreBackground, axisBDTScorePrompt, axisBDTScoreNonPrompt};
@@ -293,6 +296,13 @@ struct HfTaskDstarToD0Pi {
       registry.add("Efficiency/hPtVsCentVsBDTScoreVsPvContribRecSig", "Pt Vs Cent Vs BDTScore Vs PvContrib", {HistType::kTHnSparseF, axesPtVsCentVsBDTVsPvContrib}, true);
       registry.add("Efficiency/hPtPromptVsCentVsBDTScorePvContribRecSig", "Pt Vs Cent Vs BDTScore Vs PvContrib", {HistType::kTHnSparseF, axesPtVsCentVsBDTVsPvContrib}, true);
       registry.add("Efficiency/hPtNonPrompRectVsCentVsBDTScorePvContribRecSig", "Pt Vs Cent Vs BDTScore", {HistType::kTHnSparseF, axesPtVsCentVsBDTVsPvContrib}, true);
+
+      if (studyD0ToPiKPi0Envelope) {
+        registry.add("EfficiencyWMass/hPtVsCentVsBDTScoreVsPvContribVsDeltaInvMassVsD0MassRecSig", "Pt Vs Cent Vs BDTScore Vs PvContrib Vs Delta Inv Mass Vs D0 Mass", {HistType::kTHnSparseF, axesPtVsCentVsBDTVsPvContribVsDeltaInvMassVsD0Mass}, true);
+        registry.add("EfficiencyWMass/hPtPromptVsCentVsBDTScorePvContribVsDeltaInvMassVsD0MassRecSig", "Pt Vs Cent Vs BDTScore Vs PvContrib Vs Delta Inv Mass Vs D0 Mass", {HistType::kTHnSparseF, axesPtVsCentVsBDTVsPvContribVsDeltaInvMassVsD0Mass}, true);
+        registry.add("EfficiencyWMass/hPtNonPromptVsCentVsBDTScorePvContribVsDeltaInvMassVsD0MassRecSig", "Pt Vs Cent Vs BDTScore Vs PvContrib Vs Delta Inv Mass Vs D0 Mass", {HistType::kTHnSparseF, axesPtVsCentVsBDTVsPvContribVsDeltaInvMassVsD0Mass}, true);
+      }
+
       if (ptShapeStudy && !useWeightOnline) {
         registry.add("Efficiency/PtShape/hPtPromptVsCentVsBDTScoreVsPvContribVsFinePtRecSig", "Pt Vs Cent Vs BDTScore Vs PvContrib Vs Fine Pt of D*", {HistType::kTHnSparseF, axesPtVsCentVsBDTVsPvContribVsPtB}, true);
         registry.add("Efficiency/PtShape/hPtNonPromptVsCentVsBDTScorePvContribVsFinePtBRecSig", "Pt Vs Cent Vs BDTScore Vs PvContrib Vs Fine Pt of B hadron", {HistType::kTHnSparseF, axesPtVsCentVsBDTVsPvContribVsPtB}, true);
@@ -606,11 +616,20 @@ struct HfTaskDstarToD0Pi {
             if (isCentStudy) {
               auto bdtScore = candDstarMcRec.mlProbDstarToD0Pi();
               registry.fill(HIST("Efficiency/hPtVsCentVsBDTScoreVsPvContribRecSig"), ptDstarRecSig, centrality, bdtScore[0], bdtScore[1], bdtScore[2], nPVContributors, weightValue);
+              if (studyD0ToPiKPi0Envelope) {
+                registry.fill(HIST("EfficiencyWMass/hPtVsCentVsBDTScoreVsPvContribVsDeltaInvMassVsD0MassRecSig"), ptDstarRecSig, centrality, bdtScore[0], bdtScore[1], bdtScore[2], nPVContributors, deltaMDstar, invD0Mass, weightValue);
+              }
               registry.fill(HIST("D0ToPiK/hDeltaInvMassVsPtVsCentVsBDTScore"), deltaMDstar, ptDstarRecSig, centrality, bdtScore[0], bdtScore[1], bdtScore[2], invD0Mass);
               if (candDstarMcRec.originMcRec() == RecoDecay::OriginType::Prompt) {
                 registry.fill(HIST("Efficiency/hPtPromptVsCentVsBDTScorePvContribRecSig"), ptDstarRecSig, centrality, bdtScore[0], bdtScore[1], bdtScore[2], nPVContributors, ptShapeWeightValues[WeightType::Prompt]);
+                if (studyD0ToPiKPi0Envelope) {
+                  registry.fill(HIST("EfficiencyWMass/hPtPromptVsCentVsBDTScorePvContribVsDeltaInvMassVsD0MassRecSig"), ptDstarRecSig, centrality, bdtScore[0], bdtScore[1], bdtScore[2], nPVContributors, deltaMDstar, invD0Mass, weightValue);
+                }
               } else if (candDstarMcRec.originMcRec() == RecoDecay::OriginType::NonPrompt) {
                 registry.fill(HIST("Efficiency/hPtNonPrompRectVsCentVsBDTScorePvContribRecSig"), ptDstarRecSig, centrality, bdtScore[0], bdtScore[1], bdtScore[2], nPVContributors, ptShapeWeightValues[WeightType::NonPrompt]);
+                if (studyD0ToPiKPi0Envelope) {
+                  registry.fill(HIST("EfficiencyWMass/hPtNonPromptVsCentVsBDTScorePvContribVsDeltaInvMassVsD0MassRecSig"), ptDstarRecSig, centrality, bdtScore[0], bdtScore[1], bdtScore[2], nPVContributors, deltaMDstar, invD0Mass, weightValue);
+                }
               }
               if (ptShapeStudy && !useWeightOnline) {
                 if (candDstarMcRec.originMcRec() == RecoDecay::OriginType::Prompt) {
