@@ -104,6 +104,7 @@ DECLARE_SOA_COLUMN(IsCandidateSwapped, isCandidateSwapped, int8_t);
 DECLARE_SOA_INDEX_COLUMN_FULL(Candidate, candidate, int, HfCand3ProngWPidPiKaPr, "_0");
 DECLARE_SOA_INDEX_COLUMN(McParticle, mcParticle);
 DECLARE_SOA_COLUMN(Channel, channel, int8_t); // direct or resonant
+DECLARE_SOA_COLUMN(PdgBhadMotherPart, pdgBhadMotherPart, int);
 DECLARE_SOA_COLUMN(MlScoreFirstClass, mlScoreFirstClass, float);
 DECLARE_SOA_COLUMN(MlScoreSecondClass, mlScoreSecondClass, float);
 DECLARE_SOA_COLUMN(MlScoreThirdClass, mlScoreThirdClass, float);
@@ -259,6 +260,7 @@ DECLARE_SOA_TABLE(HfCandLcLites, "AOD", "HFCANDLCLITE",
                   full::OriginMcRec,
                   full::IsCandidateSwapped,
                   full::Channel,
+                  full::PdgBhadMotherPart,
                   full::MassKPi,
                   full::MlScoreFirstClass,
                   full::MlScoreSecondClass,
@@ -341,6 +343,7 @@ DECLARE_SOA_TABLE(HfCandLcFulls, "AOD", "HFCANDLCFULL",
                   full::IsCandidateSwapped,
                   full::CandidateId,
                   full::Channel,
+                  full::PdgBhadMotherPart,
                   full::MassKPi,
                   full::MlScoreFirstClass,
                   full::MlScoreSecondClass,
@@ -634,12 +637,14 @@ struct HfTreeCreatorLcToPKPi {
     int8_t functionOriginMcRec{0};
     int8_t functionIsCandidateSwapped{0};
     int8_t functionFlagMcDecayChanRec{-1};
+    int functionBMotherPdg{0};
 
     if constexpr (IsMc) {
       functionFlagMcMatchRec = candidate.flagMcMatchRec();
       functionOriginMcRec = candidate.originMcRec();
       functionIsCandidateSwapped = candidate.isCandidateSwapped();
       functionFlagMcDecayChanRec = candidate.flagMcDecayChanRec();
+      functionBMotherPdg = candidate.pdgBhadMotherPart();
     }
 
     float mlScoreFirstClass{UndefValueFloat};
@@ -686,7 +691,7 @@ struct HfTreeCreatorLcToPKPi {
       candidate.tpcTofNSigmaKa1(),
       candidate.tpcTofNSigmaPi2(),
       candidate.tpcTofNSigmaPr2(),
-      1 << candFlag,
+      1u << static_cast<unsigned int>(candFlag),
       functionInvMass,
       candidate.pt(),
       candidate.cpa(),
@@ -699,6 +704,7 @@ struct HfTreeCreatorLcToPKPi {
       functionOriginMcRec,
       functionIsCandidateSwapped,
       functionFlagMcDecayChanRec,
+      functionBMotherPdg,
       functionInvMassKPi,
       mlScoreFirstClass,
       mlScoreSecondClass,
@@ -727,12 +733,14 @@ struct HfTreeCreatorLcToPKPi {
     int8_t functionOriginMcRec{0};
     int8_t functionIsCandidateSwapped{0};
     int8_t functionFlagMcDecayChanRec{-1};
+    int functionBMotherPdg{0};
 
     if constexpr (IsMc) {
       functionFlagMcMatchRec = candidate.flagMcMatchRec();
       functionOriginMcRec = candidate.originMcRec();
       functionIsCandidateSwapped = candidate.isCandidateSwapped();
       functionFlagMcDecayChanRec = candidate.flagMcDecayChanRec();
+      functionBMotherPdg = candidate.pdgBhadMotherPart();
     }
 
     float mlScoreFirstClass{UndefValueFloat};
@@ -805,7 +813,7 @@ struct HfTreeCreatorLcToPKPi {
       candidate.tpcTofNSigmaKa1(),
       candidate.tpcTofNSigmaPi2(),
       candidate.tpcTofNSigmaPr2(),
-      1 << candFlag,
+      1u << static_cast<unsigned int>(candFlag),
       functionInvMass,
       candidate.pt(),
       candidate.p(),
@@ -821,6 +829,7 @@ struct HfTreeCreatorLcToPKPi {
       functionIsCandidateSwapped,
       candidate.globalIndex(),
       functionFlagMcDecayChanRec,
+      functionBMotherPdg,
       functionInvMassKPi,
       mlScoreFirstClass,
       mlScoreSecondClass,
