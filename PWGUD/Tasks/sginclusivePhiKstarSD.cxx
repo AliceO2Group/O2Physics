@@ -18,6 +18,8 @@
 #include "PWGUD/Core/SGTrackSelector.h"
 #include "PWGUD/DataModel/UDTables.h"
 
+#include "Common/CCDB/EventSelectionParams.h"
+
 #include <CommonConstants/MathConstants.h>
 #include <CommonConstants/PhysicsConstants.h>
 #include <Framework/ASoA.h>
@@ -44,11 +46,10 @@
 #include <TPDGCode.h>
 #include <TString.h>
 
-#include <RtypesCore.h>
-
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <iterator>
 #include <memory>
@@ -81,6 +82,7 @@ struct SginclusivePhiKstarSD {
   Configurable<float> fddaCut{"fddaCut", 10000., "FDDA threshold"};
   Configurable<float> fddcCut{"fddcCut", 10000., "FDDC threshold"};
   Configurable<float> zdcCut{"zdcCut", 0., "ZDC threshold"};
+  Configurable<bool> useZdcCut{"useZdcCut", true, "Apply ZDC cut"};
   Configurable<float> vzCut{"vzCut", 10., "Vz position"};
   Configurable<bool> useOccCut{"useOccCut", false, "Turn on/off Occupancy cut"};
   Configurable<float> confgOccCut{"confgOccCut", 1000., "Occupancy cut"};
@@ -97,6 +99,8 @@ struct SginclusivePhiKstarSD {
   Configurable<bool> useVtxItsTpc{"useVtxItsTpc", false, "kIsVertexITSTPC cut"};
   Configurable<bool> usenumContrib{"usenumContrib", false, "numContrib cut for event selection"};
   Configurable<int> upcflag{"upcflag", -1, "upc run selection, -1 = off, 0 = std, 1 = upc"};
+  Configurable<bool> useVrtxTofMatching{"useVrtxTofMatching", false, "Require at least one PV contributor matched to TOF"};
+  Configurable<bool> useTrofsStrict{"useTrofsStrict", false, "kNoCollInRofStrict cut"};
   Configurable<int> cutRCTflag{"cutRCTflag", 0, {"0 = off, 1 = CBT, 2 = CBT+ZDC, 3 = CBThadron, 4 = CBThadron+ZDC"}};
 
   // Track Selections
@@ -113,7 +117,6 @@ struct SginclusivePhiKstarSD {
   Configurable<float> pt3{"pt3", 0.5, "pid selection pt3"};
 
   Configurable<bool> useMultCut{"useMultCut", false, "Multipicity cut on good tracks"};
-  Configurable<bool> applyTrackTofMatching{"applyTrackTofMatching", false, "Require at least one track with a TOF hit"};
 
   Configurable<bool> rapiditycut{"rapiditycut", true, "Rapidity Cut"};
   Configurable<float> rapiditycutvalue{"rapiditycutvalue", 0.5, "Rapidity Cut value"};
@@ -124,13 +127,14 @@ struct SginclusivePhiKstarSD {
   Configurable<float> nsigmaTpcCut{"nsigmaTpcCut", 3.0, "nsigma tpc cut"};
   Configurable<float> nsigmaTofCut{"nsigmaTofCut", 9.0, "nsigma tpc+tof cut"};
   Configurable<float> nsigmaTofCut1{"nsigmaTofCut1", 3.0, "nsigma tof cut"};
-  Configurable<float> pionNsigmaCut{"pionNsigmaCut", 3.0, "nsigma tpc cut for kaon"};
+  Configurable<bool> usePIDRejection{"usePIDRejection", false, "Reject tracks that satisfy other particle hypothesis"};
+  Configurable<float> nsigmaTPCRejPi{"nsigmaTPCRejPi", 2.0, "Pion nsigma tpc cut on Kaon tracks for rejection"};
+  Configurable<float> nsigmaTPCRejKa{"nsigmaTPCRejKa", 2.0, "Kaon nsigma tpc cut on Pion tracks for rejection"};
 
   Configurable<int> mintrack{"mintrack", 1, "min track"};
   Configurable<int> maxtrack{"maxtrack", 150, "max track"};
   Configurable<bool> useTof{"useTof", true, "TOF PID"};
   Configurable<bool> ccut{"ccut", true, "TPC + TOF PID"};
-  Configurable<bool> kaoncut{"kaoncut", false, " kaon slection cut for kstar "};
 
   Configurable<bool> qa{"qa", false, "QA plots for Data (turn qaMC to 0)"};
   Configurable<bool> qaMC{"qaMC", false, "QA plots for MC (turn qa for data to 0)"};
@@ -140,7 +144,6 @@ struct SginclusivePhiKstarSD {
   Configurable<bool> rho{"rho", true, ""};
   Configurable<bool> kstar{"kstar", true, ""};
   Configurable<bool> fourpion{"fourpion", true, ""};
-  Configurable<bool> mc{"mc", true, ""};
   Configurable<int> gapsideMC{"gapsideMC", 1, "gapside MC"};
 
   Configurable<int> cfgNoMixedEvents{"cfgNoMixedEvents", 1, "Number of mixed events per event"};
@@ -192,6 +195,7 @@ struct SginclusivePhiKstarSD {
     std::vector<std::string> eveCutLabels = {
       "All Events",
       "Gapside (0 to 2)",
+      Form("upcFlag = %d%s", upcflag.value, check(upcflag.value != -1)),
       Form("|Vz| < %.1f", vzCut.value),
       Form("Occupancy < %.0f%s", confgOccCut.value, check(useOccCut.value)),
       Form("%.1e < Hadronic Rate < %.1e%s", confgHadronicRateMin.value, confgHadronicRateMax.value, check(useHadronicRateCut.value)),
@@ -204,8 +208,9 @@ struct SginclusivePhiKstarSD {
       std::string("kIsGoodZvtxFT0vsPV") + check(useZvtxftovpv.value),
       std::string("kIsVertexITSTPC") + check(useVtxItsTpc.value),
       Form("RCTFlag = %d%s", cutRCTflag.value, check(cutRCTflag.value > 0)),
-      Form("upcFlag = %d%s", upcflag.value, check(upcflag.value != -1)),
-      Form("%d < numContrib < %d%s", mintrack.value, maxtrack.value, check(usenumContrib.value))};
+      Form("%d <= numContrib <= %d%s", mintrack.value, maxtrack.value, check(usenumContrib.value)),
+      std::string("kIsVertexTOFmatched") + check(useVrtxTofMatching.value),
+      std::string("kNoCollInRofStrict") + check(useTrofsStrict.value)};
 
     for (size_t i = 0; i < eveCutLabels.size(); ++i) {
       hCutFlow->GetXaxis()->SetBinLabel(i + 1, eveCutLabels[i].c_str());
@@ -361,186 +366,188 @@ struct SginclusivePhiKstarSD {
       registry.add("costheta_dis1", "costheta_dis1", kTH1F, {{40, -1.0, 1.0}});
       registry.add("costheta_vs_phi1", "costheta_vs_phi1", kTH2F, {{40, -1.0, 1.0}, {360, 0.0, 6.28}});
     }
-    if (mc) {
-      // add histograms for the different process functions
-      if (context.mOptions.get<bool>("processMCTruth")) {
-        registry.add("MC/Stat", "Count generated events; ; Entries", {HistType::kTH1F, {{1, -0.5, 0.5}}});
-        registry.add("MC/recCols", "Number of reconstructed collisions; Number of reconstructed collisions; Entries", {HistType::kTH1F, {{31, -0.5, 30.5}}});
-        registry.add("MC/nParts", "Number of McParticles per collision; Number of McParticles; Entries", {HistType::kTH1F, {{1001, -0.5, 1000.5}}});
-        registry.add("MC/nRecTracks", "Number of reconstructed tracks per McParticle; Number of reconstructed tracks per McParticle; Entries", {HistType::kTH1F, {{11, -0.5, 10.5}}});
-        registry.add("MC/genEtaPt", "Generated events; eta (1); #it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {{60, -1.5, 1.5}, {250, 0.0, 5.0}}});
-        registry.add("MC/genRap", "Generated events; Rapidity (1)", {HistType::kTH1F, {{60, -1.5, 1.5}}});
-        registry.add("MC/genMPt", "Generated events; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {{220, 0.98, 1.2}, {200, 0.0, 10.0}}});
-        registry.add("MC/genM", "Generated events; Mass (GeV/#it{c}^2)", {HistType::kTH1F, {{220, 0.98, 1.2}}});
-        registry.add("MC/genM_1", "Generated events; Mass (GeV/#it{c}^2)", {HistType::kTH1F, {{220, 0.98, 1.2}}});
 
-        registry.add("MC/accMPtRap_phi_G", "Generated Phi; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{220, 0.98, 1.20}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
-        registry.add("MC/accMPtRap_phi_G1", "Generated Phi1; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{220, 0.98, 1.20}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
-        registry.add("MC/accMPtRap_phi_G11", "Generated Phi11; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{220, 0.98, 1.20}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
-        registry.add("MC/accMPtRap_phi_G2", "Generated Phi2; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{220, 0.98, 1.20}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
+    if (context.mOptions.get<bool>("processMCTruth")) {
+      registry.add("MC/Stat", "Count generated events; ; Entries", {HistType::kTH1F, {{1, -0.5, 0.5}}});
+      registry.add("MC/recCols", "Number of reconstructed collisions; Number of reconstructed collisions; Entries", {HistType::kTH1F, {{31, -0.5, 30.5}}});
+      registry.add("MC/nParts", "Number of McParticles per collision; Number of McParticles; Entries", {HistType::kTH1F, {{1001, -0.5, 1000.5}}});
+      registry.add("MC/nRecTracks", "Number of reconstructed tracks per McParticle; Number of reconstructed tracks per McParticle; Entries", {HistType::kTH1F, {{11, -0.5, 10.5}}});
+      registry.add("MC/genEtaPt", "Generated events; eta (1); #it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {{60, -1.5, 1.5}, {250, 0.0, 5.0}}});
+      registry.add("MC/genRap", "Generated events; Rapidity (1)", {HistType::kTH1F, {{60, -1.5, 1.5}}});
+      registry.add("MC/genMPt", "Generated events; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {{220, 0.98, 1.2}, {200, 0.0, 10.0}}});
+      registry.add("MC/genM", "Generated events; Mass (GeV/#it{c}^2)", {HistType::kTH1F, {{220, 0.98, 1.2}}});
+      registry.add("MC/genM_1", "Generated events; Mass (GeV/#it{c}^2)", {HistType::kTH1F, {{220, 0.98, 1.2}}});
 
-        registry.add("MC/accEtaPt", "Generated events in acceptance; eta (1); #it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {{60, -1.5, 1.5}, {250, 0.0, 5.0}}});
-        registry.add("MC/accRap", "Generated events in acceptance; Rapidity (1)", {HistType::kTH1F, {{60, -1.5, 1.5}}});
-        registry.add("MC/accMPt", "Generated events in acceptance; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {{220, 0.98, 1.20}, {200, 0.0, 10.0}}});
-        registry.add("MC/accMPtRap", "Generated events in acceptance; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{220, 0.98, 1.20}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
-        registry.add("MC/accM", "Generated events in acceptance; Mass (GeV/#it{c}^2)", {HistType::kTH1F, {{220, 0.98, 1.20}}});
-        registry.add("MC/selRap", "Selected events in acceptance; Rapidity (1)", {HistType::kTH1F, {{60, -1.5, 1.5}}});
-        registry.add("MC/selMPt", "Selected events in acceptance; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {{250, 2.5, 5.0}, {100, 0.0, 1.0}}});
-        registry.add("MC/pDiff", "McTruth - reconstructed track momentum; McTruth - reconstructed track momentum; Entries", {HistType::kTH2F, {{240, -6., 6.}, {3, -1.5, 1.5}}});
-        // K*0
-        registry.add("MC/accMPtRap_kstar_G", "Generated K*0; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{400, 0., 2.0}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
-        registry.add("MC/accMPtRap_kstar_G1", "Generated K*0 from kp; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{400, 0., 2.0}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
-        registry.add("MC/accMPtRap_kstar_G11", "Generated K*0 from kp1; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{400, 0., 2.0}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
-        registry.add("MC/accMPtRap_kstar_G2", "Generated K*0 from kp2; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{400, 0., 2.0}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
-        registry.add("MC/genEtaPt_k", "Generated events; eta (1); #it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {{60, -1.5, 1.5}, {250, 0.0, 5.0}}});
-        registry.add("MC/genRap_k", "Generated events; Rapidity (1)", {HistType::kTH1F, {{60, -1.5, 1.5}}});
-        registry.add("MC/genMPt_k", "Generated events; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {{400, 0., 2.0}, {200, 0.0, 10.0}}});
-        registry.add("MC/genM_k", "Generated events; Mass (GeV/#it{c}^2)", {HistType::kTH1F, {{400, 0., 2.0}}});
-        registry.add("MC/genM_1_k", "Generated events; Mass (GeV/#it{c}^2)", {HistType::kTH1F, {{400, 0., 2.0}}});
+      registry.add("MC/accMPtRap_phi_G", "Generated Phi; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{220, 0.98, 1.20}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
+      registry.add("MC/accMPtRap_phi_G2", "Generated Phi2; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{220, 0.98, 1.20}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
 
-        registry.add("MC/accEtaPt_k", "Generated events in acceptance; eta (1); #it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {{60, -1.5, 1.5}, {250, 0.0, 5.0}}});
-        registry.add("MC/accRap_k", "Generated events in acceptance; Rapidity (1)", {HistType::kTH1F, {{60, -1.5, 1.5}}});
-        registry.add("MC/accMPt_k", "Generated events in acceptance; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {{400, 0., 2.0}, {200, 0.0, 10.0}}});
-        registry.add("MC/accMPtRap_k", "Generated events in acceptance; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{400, 0., 2.0}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
-        registry.add("MC/accM_k", "Generated events in acceptance; Mass (GeV/#it{c}^2)", {HistType::kTH1F, {{400, 0., 2.0}}});
+      registry.add("MC/accEtaPt", "Generated events in acceptance; eta (1); #it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {{60, -1.5, 1.5}, {250, 0.0, 5.0}}});
+      registry.add("MC/accRap", "Generated events in acceptance; Rapidity (1)", {HistType::kTH1F, {{60, -1.5, 1.5}}});
+      registry.add("MC/accMPt", "Generated events in acceptance; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {{220, 0.98, 1.20}, {200, 0.0, 10.0}}});
+      registry.add("MC/accMPtRap", "Generated events in acceptance; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{220, 0.98, 1.20}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
+      registry.add("MC/accM", "Generated events in acceptance; Mass (GeV/#it{c}^2)", {HistType::kTH1F, {{220, 0.98, 1.20}}});
+      registry.add("MC/selRap", "Selected events in acceptance; Rapidity (1)", {HistType::kTH1F, {{60, -1.5, 1.5}}});
+      registry.add("MC/selMPt", "Selected events in acceptance; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {{250, 2.5, 5.0}, {100, 0.0, 1.0}}});
+      registry.add("MC/pDiff", "McTruth - reconstructed track momentum; McTruth - reconstructed track momentum; Entries", {HistType::kTH2F, {{240, -6., 6.}, {3, -1.5, 1.5}}});
+      // K*0
+      registry.add("MC/accMPtRap_kstar_G", "Generated K*0; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{400, 0., 2.0}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
+      registry.add("MC/accMPtRap_kstar_G2", "Generated K*0 from kp2; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{400, 0., 2.0}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
+      registry.add("MC/genEtaPt_k", "Generated events; eta (1); #it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {{60, -1.5, 1.5}, {250, 0.0, 5.0}}});
+      registry.add("MC/genRap_k", "Generated events; Rapidity (1)", {HistType::kTH1F, {{60, -1.5, 1.5}}});
+      registry.add("MC/genMPt_k", "Generated events; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {{400, 0., 2.0}, {200, 0.0, 10.0}}});
+      registry.add("MC/genM_k", "Generated events; Mass (GeV/#it{c}^2)", {HistType::kTH1F, {{400, 0., 2.0}}});
+      registry.add("MC/genM_1_k", "Generated events; Mass (GeV/#it{c}^2)", {HistType::kTH1F, {{400, 0., 2.0}}});
+
+      registry.add("MC/accEtaPt_k", "Generated events in acceptance; eta (1); #it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {{60, -1.5, 1.5}, {250, 0.0, 5.0}}});
+      registry.add("MC/accRap_k", "Generated events in acceptance; Rapidity (1)", {HistType::kTH1F, {{60, -1.5, 1.5}}});
+      registry.add("MC/accMPt_k", "Generated events in acceptance; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {{400, 0., 2.0}, {200, 0.0, 10.0}}});
+      registry.add("MC/accMPtRap_k", "Generated events in acceptance; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{400, 0., 2.0}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
+      registry.add("MC/accM_k", "Generated events in acceptance; Mass (GeV/#it{c}^2)", {HistType::kTH1F, {{400, 0., 2.0}}});
+    }
+    if (context.mOptions.get<bool>("processReco")) {
+
+      registry.add("Reco/hEventCutFlowMC", "No. of events after event cuts in MC", kTH1F, {{20, 0, 20}});
+      std::shared_ptr<TH1> hCutFlowMC = registry.get<TH1>(HIST("Reco/hEventCutFlowMC"));
+
+      std::vector<std::string> eveCutLabelsMC = {
+        "All Events",
+        "has_udMcCollision",
+        Form("generatorsID = %d", generatedId.value),
+        Form("upcFlag = %d%s", upcflag.value, check(upcflag.value != -1)),
+        Form("GapsideMC = %d", gapsideMC.value),
+        Form("|Vz| < %.1f", vzCut.value),
+        Form("Occupancy < %.0f%s", confgOccCut.value, check(useOccCut.value)),
+        Form("%.1e < Hadronic Rate < %.1e%s", confgHadronicRateMin.value, confgHadronicRateMax.value, check(useHadronicRateCut.value)),
+        std::string("kNoCollInTimeRangeStandard") + check(useTrs.value),
+        std::string("kNoCollInRofStandard") + check(useTrofs.value),
+        std::string("kNoHighMultCollInPrevRof") + check(useHmpr.value),
+        std::string("kNoTimeFrameBorder") + check(useTfb.value),
+        std::string("kNoITSROFrameBorder") + check(useItsrofb.value),
+        std::string("kNoSameBunchPileup") + check(useSbp.value),
+        std::string("kIsGoodZvtxFT0vsPV") + check(useZvtxftovpv.value),
+        std::string("kIsVertexITSTPC") + check(useVtxItsTpc.value),
+        Form("RCTFlag = %d%s", cutRCTflag.value, check(cutRCTflag.value > 0)),
+        Form("%d <= numContrib <= %d%s", mintrack.value, maxtrack.value, check(usenumContrib.value)),
+        std::string("kIsVertexTOFmatched") + check(useVrtxTofMatching.value),
+        std::string("kNoCollInRofStrict") + check(useTrofsStrict.value)};
+
+      for (size_t i = 0; i < eveCutLabelsMC.size(); ++i) {
+        hCutFlowMC->GetXaxis()->SetBinLabel(i + 1, eveCutLabelsMC[i].c_str());
       }
-      if (context.mOptions.get<bool>("processReco")) {
 
-        registry.add("Reco/hEventCutFlowMC", "No. of events after event cuts in MC", kTH1F, {{20, 0, 20}});
-        std::shared_ptr<TH1> hCutFlowMC = registry.get<TH1>(HIST("Reco/hEventCutFlowMC"));
+      registry.add("Reco/Stat", "Count reconstruted events; ; Entries", {HistType::kTH1F, {{5, -0.5, 4.5}}});
+      registry.add("Reco/selRap", "Selected events in acceptance; Rapidity (1)", {HistType::kTH1F, {{60, -1.5, 1.5}}});
+      registry.add("Reco/selMPt", "Reconstructed events in acceptance; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {{220, 0.98, 1.20}, {200, 0.0, 10.0}}});
+      registry.add("Reco/selMPtRap", "Reconstructed events in acceptance; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{220, 0.98, 1.20}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
+      registry.add("Reco/selMPtRap_gen", "Reconstructed(gen) events in acceptance; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{220, 0.98, 1.20}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
+      registry.add("MC/accMPtRap_phi_T", "Reconstrcted Phi; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{220, 0.98, 1.20}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
+      registry.add("MC/accMPtRap_kstar_T", "Reconstructed K*0; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{400, 0., 2.0}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
 
-        std::vector<std::string> eveCutLabelsMC = {
-          "All Events",
-          "has_udMcCollision",
-          Form("generatorsID = %d", generatedId.value),
-          Form("upcFlag = %d%s", upcflag.value, check(upcflag.value != -1)),
-          Form("GapsideMC = %d", gapsideMC.value),
-          Form("|Vz| < %.1f", vzCut.value),
-          Form("Occupancy < %.0f%s", confgOccCut.value, check(useOccCut.value)),
-          Form("%.1e < Hadronic Rate < %.1e%s", confgHadronicRateMin.value, confgHadronicRateMax.value, check(useHadronicRateCut.value)),
-          std::string("kNoCollInTimeRangeStandard") + check(useTrs.value),
-          std::string("kNoCollInRofStandard") + check(useTrofs.value),
-          std::string("kNoHighMultCollInPrevRof") + check(useHmpr.value),
-          std::string("kNoTimeFrameBorder") + check(useTfb.value),
-          std::string("kNoITSROFrameBorder") + check(useItsrofb.value),
-          std::string("kNoSameBunchPileup") + check(useSbp.value),
-          std::string("kIsGoodZvtxFT0vsPV") + check(useZvtxftovpv.value),
-          std::string("kIsVertexITSTPC") + check(useVtxItsTpc.value),
-          Form("RCTFlag = %d%s", cutRCTflag.value, check(cutRCTflag.value > 0)),
-          Form("%d < numContrib < %d%s", mintrack.value, maxtrack.value, check(usenumContrib.value))};
+      registry.add("Reco/selPt", "Reconstructed events in acceptance;#it{p}_{T} (GeV/#it{c})", {HistType::kTH1F, {{200, 0.0, 10.0}}});
+      registry.add("Reco/selM", "Reconstructed events in acceptance; Mass (GeV/#it{c}^2); ", {HistType::kTH1F, {{220, 0.98, 1.20}}});
+      registry.add("Reco/mcEtaPt", "Generated events in acceptance; eta (1); #it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {{60, -1.5, 1.5}, {250, 0.0, 5.0}}});
+      registry.add("Reco/mcRap", "Generated events in acceptance; Rapidity (1)", {HistType::kTH1F, {{60, -1.5, 1.5}}});
+      registry.add("Reco/mcMPt", "Generated events in acceptance; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {{250, 2.5, 5.0}, {100, 0.0, 1.0}}});
+      registry.add("Reco/pDiff", "McTruth - reconstructed track momentum; McTruth - reconstructed track momentum; Entries", {HistType::kTH2F, {{240, -6., 6.}, {3, -1.5, 1.5}}});
 
-        for (size_t i = 0; i < eveCutLabelsMC.size(); ++i) {
-          hCutFlowMC->GetXaxis()->SetBinLabel(i + 1, eveCutLabelsMC[i].c_str());
-        }
+      registry.add("Reco/selRap_k", "Selected events in acceptance; Rapidity (1)", {HistType::kTH1F, {{60, -1.5, 1.5}}});
+      registry.add("Reco/selMPt_k", "Reconstructed events in acceptance; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {{400, 0., 2.0}, {200, 0.0, 10.0}}});
+      registry.add("Reco/selMPtRap_k", "Reconstructed events in acceptance; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{400, 0., 2.0}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
+      registry.add("Reco/selMPtRap_k_gen", "Reconstructed(gen) events in acceptance; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{400, 0., 2.0}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
+      registry.add("Reco/selPt_k", "Reconstructed events in acceptance;#it{p}_{T} (GeV/#it{c})", {HistType::kTH1F, {{200, 0.0, 10.0}}});
+      registry.add("Reco/selM_k", "Reconstructed events in acceptance; Mass (GeV/#it{c}^2); ", {HistType::kTH1F, {{400, 0., 2.0}}});
+      registry.add("Reco/selM_k_K", "Reconstructed events in acceptance; Mass (GeV/#it{c}^2); ", {HistType::kTH1F, {{400, 0., 2.0}}});
 
-        registry.add("Reco/Stat", "Count reconstruted events; ; Entries", {HistType::kTH1F, {{5, -0.5, 4.5}}});
-        registry.add("Reco/selRap", "Selected events in acceptance; Rapidity (1)", {HistType::kTH1F, {{60, -1.5, 1.5}}});
-        registry.add("Reco/selMPt", "Reconstructed events in acceptance; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {{220, 0.98, 1.20}, {200, 0.0, 10.0}}});
-        registry.add("Reco/selMPtRap", "Reconstructed events in acceptance; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{220, 0.98, 1.20}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
-        registry.add("Reco/selMPtRap_gen", "Reconstructed(gen) events in acceptance; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{220, 0.98, 1.20}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
-        registry.add("MC/accMPtRap_phi_T", "Reconstrcted Phi; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{220, 0.98, 1.20}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
-        registry.add("MC/accMPtRap_kstar_T", "Reconstructed K*0; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{400, 0., 2.0}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
+      registry.add("Reco/nTracks", "Number of reconstructed tracks per collision; Number of reconstructed tracks; Entries", {HistType::kTH1F, {{101, -0.5, 100.5}}});
+      registry.add("Reco/treta_k", "track kaon eta", {HistType::kTH1F, {{200, -5.0, 5.0}}});
+      registry.add("Reco/trpt_k", "rec kaon track pt", {HistType::kTH1F, {{200, 0.0, 10.0}}});
+      registry.add("Reco/trpt", "rec track pt", {HistType::kTH1F, {{200, 0.0, 10.0}}});
 
-        registry.add("Reco/selPt", "Reconstructed events in acceptance;#it{p}_{T} (GeV/#it{c})", {HistType::kTH1F, {{200, 0.0, 10.0}}});
-        registry.add("Reco/selM", "Reconstructed events in acceptance; Mass (GeV/#it{c}^2); ", {HistType::kTH1F, {{220, 0.98, 1.20}}});
-        registry.add("Reco/mcEtaPt", "Generated events in acceptance; eta (1); #it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {{60, -1.5, 1.5}, {250, 0.0, 5.0}}});
-        registry.add("Reco/mcRap", "Generated events in acceptance; Rapidity (1)", {HistType::kTH1F, {{60, -1.5, 1.5}}});
-        registry.add("Reco/mcMPt", "Generated events in acceptance; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {{250, 2.5, 5.0}, {100, 0.0, 1.0}}});
-        registry.add("Reco/pDiff", "McTruth - reconstructed track momentum; McTruth - reconstructed track momentum; Entries", {HistType::kTH2F, {{240, -6., 6.}, {3, -1.5, 1.5}}});
+      registry.add("Reco/tr_dcaz_1", "dcaz-", {HistType::kTH1F, {{1000, -5.0, 5.0}}});
+      registry.add("Reco/tr_dcaxy_1", "dcaxy-", {HistType::kTH1F, {{1000, -5.0, 5.0}}});
+      registry.add("Reco/tr_chi2ncl_1", "chi2ncl-", {HistType::kTH1F, {{100, 0.0, 100.0}}});
+      registry.add("Reco/tr_tpcnclfind_1", "tpcnclfind-", {HistType::kTH1F, {{300, 0.0, 300.0}}});
+      registry.add("Reco/tr_itsChi2NCl_1", "itsChi2NCl-", {HistType::kTH1F, {{200, 0.0, 200.0}}});
+      registry.add("Reco/tr_Eta_1", " eta -", {HistType::kTH1F, {{300, -1.5, 1.5}}});
 
-        registry.add("Reco/selRap_k", "Selected events in acceptance; Rapidity (1)", {HistType::kTH1F, {{60, -1.5, 1.5}}});
-        registry.add("Reco/selMPt_k", "Reconstructed events in acceptance; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH2F, {{400, 0., 2.0}, {200, 0.0, 10.0}}});
-        registry.add("Reco/selMPtRap_k", "Reconstructed events in acceptance; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{400, 0., 2.0}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
-        registry.add("Reco/selMPtRap_k_gen", "Reconstructed(gen) events in acceptance; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{400, 0., 2.0}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
-        registry.add("Reco/selPt_k", "Reconstructed events in acceptance;#it{p}_{T} (GeV/#it{c})", {HistType::kTH1F, {{200, 0.0, 10.0}}});
-        registry.add("Reco/selM_k", "Reconstructed events in acceptance; Mass (GeV/#it{c}^2); ", {HistType::kTH1F, {{400, 0., 2.0}}});
-        registry.add("Reco/selM_k_K", "Reconstructed events in acceptance; Mass (GeV/#it{c}^2); ", {HistType::kTH1F, {{400, 0., 2.0}}});
+      registry.add("Reco/tr_dcaz_2", "dcaz", {HistType::kTH1F, {{1000, -5.0, 5.0}}});
+      registry.add("Reco/tr_dcaxy_2", "dcaxy", {HistType::kTH1F, {{1000, -5.0, 5.0}}});
+      registry.add("Reco/tr_chi2ncl_2", "chi2ncl", {HistType::kTH1F, {{100, 0.0, 100.0}}});
+      registry.add("Reco/tr_tpcnclfind_2", "tpcnclfind", {HistType::kTH1F, {{300, 0.0, 300.0}}});
+      registry.add("Reco/tr_itsChi2NCl_2", "itsChi2NCl", {HistType::kTH1F, {{200, 0.0, 200.0}}});
 
-        registry.add("Reco/nTracks", "Number of reconstructed tracks per collision; Number of reconstructed tracks; Entries", {HistType::kTH1F, {{101, -0.5, 100.5}}});
-        registry.add("Reco/treta_k", "track kaon eta", {HistType::kTH1F, {{200, -5.0, 5.0}}});
-        registry.add("Reco/trpt_k", "rec kaon track pt", {HistType::kTH1F, {{200, 0.0, 10.0}}});
-        registry.add("Reco/trpt", "rec track pt", {HistType::kTH1F, {{200, 0.0, 10.0}}});
+      registry.add("MC/accMPtRap_phi_G1", "Generated Phi1; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{220, 0.98, 1.20}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
+      registry.add("MC/accMPtRap_phi_G11", "Generated Phi11; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{220, 0.98, 1.20}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
 
-        registry.add("Reco/tr_dcaz_1", "dcaz-", {HistType::kTH1F, {{1000, -5.0, 5.0}}});
-        registry.add("Reco/tr_dcaxy_1", "dcaxy-", {HistType::kTH1F, {{1000, -5.0, 5.0}}});
-        registry.add("Reco/tr_chi2ncl_1", "chi2ncl-", {HistType::kTH1F, {{100, 0.0, 100.0}}});
-        registry.add("Reco/tr_tpcnclfind_1", "tpcnclfind-", {HistType::kTH1F, {{300, 0.0, 300.0}}});
-        registry.add("Reco/tr_itsChi2NCl_1", "itsChi2NCl-", {HistType::kTH1F, {{200, 0.0, 200.0}}});
-        registry.add("Reco/tr_Eta_1", " eta -", {HistType::kTH1F, {{300, 1.5, 1.5}}});
+      registry.add("MC/accMPtRap_kstar_G1", "Generated K*0 from kp; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{400, 0., 2.0}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
+      registry.add("MC/accMPtRap_kstar_G11", "Generated K*0 from kp1; Mass (GeV/#it{c}^2); #it{p}_{T} (GeV/#it{c})", {HistType::kTH3F, {{400, 0., 2.0}, {200, 0.0, 10.0}, {60, -1.5, 1.5}}});
 
-        registry.add("Reco/tr_dcaz_2", "dcaz", {HistType::kTH1F, {{1000, -5.0, 5.0}}});
-        registry.add("Reco/tr_dcaxy_2", "dcaxy", {HistType::kTH1F, {{1000, -5.0, 5.0}}});
-        registry.add("Reco/tr_chi2ncl_2", "chi2ncl", {HistType::kTH1F, {{100, 0.0, 100.0}}});
-        registry.add("Reco/tr_tpcnclfind_2", "tpcnclfind", {HistType::kTH1F, {{300, 0.0, 300.0}}});
-        registry.add("Reco/tr_itsChi2NCl_2", "itsChi2NCl", {HistType::kTH1F, {{200, 0.0, 200.0}}});
+      // QA plots
+      if (qaMC) {
+        // Occupancy
+        rQA.add("hOcc_before_mc", "Occupancy distribution before event cuts", kTH1F, {{1000, 0, 50000}});
+        rQA.add("hOcc_after_mc", "Occupancy distribution after all event cuts", kTH1F, {{1000, 0, 10000}});
 
-        // QA plots
-        if (qaMC) {
-          // Occupancy
-          rQA.add("hOcc_before_mc", "Occupancy distribution before event cuts", kTH1F, {{1000, 0, 50000}});
-          rQA.add("hOcc_after_mc", "Occupancy distribution after all event cuts", kTH1F, {{1000, 0, 10000}});
+        // DCA
+        rQA.add("hDcaxy_all_before_mc", "DCAxy Distribution of all tracks before track selection; DCAxy (cm); Counts", kTH1F, {{400, -0.2, 0.2}});
+        rQA.add("hDcaz_all_before_mc", "DCAz Distribution of all tracks before track selection; DCAz (cm); Counts", kTH1F, {{400, -0.2, 0.2}});
 
-          // DCA
-          rQA.add("hDcaxy_all_before_mc", "DCAxy Distribution of all tracks before track selection; DCAxy (cm); Counts", kTH1F, {{400, -0.2, 0.2}});
-          rQA.add("hDcaz_all_before_mc", "DCAz Distribution of all tracks before track selection; DCAz (cm); Counts", kTH1F, {{400, -0.2, 0.2}});
+        rQA.add("hDcaxy_all_after_mc", "DCAxy Distribution of all tracks after track selection; DCAxy (cm); Counts", kTH1F, {{400, -0.2, 0.2}});
+        rQA.add("hDcaz_all_after_mc", "DCAz Distribution of all tracks after track selection; DCAz (cm); Counts", kTH1F, {{400, -0.2, 0.2}});
 
-          rQA.add("hDcaxy_all_after_mc", "DCAxy Distribution of all tracks after track selection; DCAxy (cm); Counts", kTH1F, {{400, -0.2, 0.2}});
-          rQA.add("hDcaz_all_after_mc", "DCAz Distribution of all tracks after track selection; DCAz (cm); Counts", kTH1F, {{400, -0.2, 0.2}});
+        rQA.add("hDcaxy_pi_mc", "DCAxy Distribution of selected pions; DCAxy (cm); Counts", kTH1F, {{400, -0.2, 0.2}});
+        rQA.add("hDcaz_pi_mc", "DCAz Distribution of selected pions; DCAz (cm); Counts", kTH1F, {{400, -0.2, 0.2}});
 
-          rQA.add("hDcaxy_pi_mc", "DCAxy Distribution of selected pions; DCAxy (cm); Counts", kTH1F, {{400, -0.2, 0.2}});
-          rQA.add("hDcaz_pi_mc", "DCAz Distribution of selected pions; DCAz (cm); Counts", kTH1F, {{400, -0.2, 0.2}});
+        rQA.add("hDcaxy_ka_mc", "DCAxy Distribution of selected kaons; DCAxy (cm); Counts", kTH1F, {{400, -0.2, 0.2}});
+        rQA.add("hDcaz_ka_mc", "DCAz Distribution of selected kaons; DCAz (cm); Counts", kTH1F, {{400, -0.2, 0.2}});
 
-          rQA.add("hDcaxy_ka_mc", "DCAxy Distribution of selected kaons; DCAxy (cm); Counts", kTH1F, {{400, -0.2, 0.2}});
-          rQA.add("hDcaz_ka_mc", "DCAz Distribution of selected kaons; DCAz (cm); Counts", kTH1F, {{400, -0.2, 0.2}});
+        // Vx, Vy, Vz
+        rQA.add("hVertexX_mc", "Vertex X distribution; Vertex X (cm); Counts", kTH1F, {{400, -0.1, 0.1}});
+        rQA.add("hVertexY_mc", "Vertex Y distribution; Vertex Y (cm); Counts", kTH1F, {{200, -0.05, 0.05}});
+        rQA.add("hVertexZ_mc", "VertexZ distribution; Vertex Z (cm); Counts", kTH1F, {{600, -15.0, 15.0}});
 
-          // Vx, Vy, Vz
-          rQA.add("hVertexX_mc", "Vertex X distribution; Vertex X (cm); Counts", kTH1F, {{400, -0.1, 0.1}});
-          rQA.add("hVertexY_mc", "Vertex Y distribution; Vertex Y (cm); Counts", kTH1F, {{200, -0.05, 0.05}});
-          rQA.add("hVertexZ_mc", "VertexZ distribution; Vertex Z (cm); Counts", kTH1F, {{600, -15.0, 15.0}});
+        // TPC, TOF PID
+        rQA.add("tpc_dedx_mc", "p vs dE/dx of all particles; #it{p} (GeV/#it{c}); TPC dE/dx (a.u.)", kTH2F, {{500, 0.0, 10.0}, {5000, 0.0, 5000.0}});
+        rQA.add("tpc_dedx_kaon_mc", "p vs dE/dx of selected kaons; #it{p} (GeV/#it{c}); TPC dE/dx (a.u.)", kTH2F, {{500, 0.0, 10.0}, {5000, 0.0, 5000.0}});
+        rQA.add("tpc_dedx_pion_mc", "p vs dE/dx of selected pions; #it{p} (GeV/#it{c}); TPC dE/dx (a.u.)", kTH2F, {{500, 0.0, 10.0}, {5000, 0.0, 5000.0}});
+        rQA.add("tof_beta_mc", "p vs #beta of all particles; #it{p} (GeV/#it{c}); TOF #beta", kTH2F, {{500, 0.0, 10.0}, {500, 0.0, 1.0}});
+        rQA.add("tof_beta_kaon_mc", "p vs #beta of selected kaons; #it{p} (GeV/#it{c}); TOF #beta", kTH2F, {{500, 0.0, 10.0}, {500, 0.0, 1.0}});
+        rQA.add("tof_beta_pion_mc", "p vs #beta of selected pions; #it{p} (GeV/#it{c}); TOF #beta", kTH2F, {{500, 0.0, 10.0}, {500, 0.0, 1.0}});
 
-          // TPC, TOF PID
-          rQA.add("tpc_dedx_mc", "p vs dE/dx of all particles; #it{p} (GeV/#it{c}); TPC dE/dx (a.u.)", kTH2F, {{500, 0.0, 10.0}, {5000, 0.0, 5000.0}});
-          rQA.add("tpc_dedx_kaon_mc", "p vs dE/dx of selected kaons; #it{p} (GeV/#it{c}); TPC dE/dx (a.u.)", kTH2F, {{500, 0.0, 10.0}, {5000, 0.0, 5000.0}});
-          rQA.add("tpc_dedx_pion_mc", "p vs dE/dx of selected pions; #it{p} (GeV/#it{c}); TPC dE/dx (a.u.)", kTH2F, {{500, 0.0, 10.0}, {5000, 0.0, 5000.0}});
-          rQA.add("tof_beta_mc", "p vs #beta of all particles; #it{p} (GeV/#it{c}); TOF #beta", kTH2F, {{500, 0.0, 10.0}, {500, 0.0, 1.0}});
-          rQA.add("tof_beta_kaon_mc", "p vs #beta of selected kaons; #it{p} (GeV/#it{c}); TOF #beta", kTH2F, {{500, 0.0, 10.0}, {500, 0.0, 1.0}});
-          rQA.add("tof_beta_pion_mc", "p vs #beta of selected pions; #it{p} (GeV/#it{c}); TOF #beta", kTH2F, {{500, 0.0, 10.0}, {500, 0.0, 1.0}});
+        rQA.add("tpc_nsigma_kaon_all_mc", "Kaon n#sigma_{TPC} of all tracks; #it{p}_{T} (GeV/#it{c}); n#sigma_{TPC}^{K}", kTH2F, {{100, 0.0, 10.0}, {100, -10.0, 10.0}});
+        rQA.add("tpc_nsigma_pion_all_mc", "Pion n#sigma_{TPC} of all tracks; #it{p}_{T} (GeV/#it{c}); n#sigma_{TPC}^{#pi}", kTH2F, {{100, 0.0, 10.0}, {100, -10.0, 10.0}});
+        rQA.add("tpc_nsigma_kaon_mc", "Kaon n#sigma_{TPC} of selected kaons; #it{p}_{T} (GeV/#it{c}); n#sigma_{TPC}^{K}", kTH2F, {{100, 0.0, 10.0}, {100, -10.0, 10.0}});
+        rQA.add("tpc_nsigma_pion_mc", "Pion n#sigma_{TPC} of selected pions; #it{p}_{T} (GeV/#it{c}); n#sigma_{TPC}^{#pi}", kTH2F, {{100, 0.0, 10.0}, {100, -10.0, 10.0}});
 
-          rQA.add("tpc_nsigma_kaon_all_mc", "Kaon n#sigma_{TPC} of all tracks; #it{p}_{T} (GeV/#it{c}); n#sigma_{TPC}^{K}", kTH2F, {{100, 0.0, 10.0}, {100, -10.0, 10.0}});
-          rQA.add("tpc_nsigma_pion_all_mc", "Pion n#sigma_{TPC} of all tracks; #it{p}_{T} (GeV/#it{c}); n#sigma_{TPC}^{#pi}", kTH2F, {{100, 0.0, 10.0}, {100, -10.0, 10.0}});
-          rQA.add("tpc_nsigma_kaon_mc", "Kaon n#sigma_{TPC} of selected kaons; #it{p}_{T} (GeV/#it{c}); n#sigma_{TPC}^{K}", kTH2F, {{100, 0.0, 10.0}, {100, -10.0, 10.0}});
-          rQA.add("tpc_nsigma_pion_mc", "Pion n#sigma_{TPC} of selected pions; #it{p}_{T} (GeV/#it{c}); n#sigma_{TPC}^{#pi}", kTH2F, {{100, 0.0, 10.0}, {100, -10.0, 10.0}});
+        rQA.add("tof_nsigma_kaon_all_mc", "Kaon n#sigma_{TOF} of all tracks; #it{p}_{T} (GeV/#it{c}); n#sigma_{TOF}^{K}", kTH2F, {{100, 0.0, 10.0}, {100, -10.0, 10.0}});
+        rQA.add("tof_nsigma_pion_all_mc", "Pion n#sigma_{TOF} of all tracks; #it{p}_{T} (GeV/#it{c}); n#sigma_{TOF}^{#pi}", kTH2F, {{100, 0.0, 10.0}, {100, -10.0, 10.0}});
+        rQA.add("tof_nsigma_kaon_mc", "Kaon n#sigma_{TOF} of selected kaons; #it{p}_{T} (GeV/#it{c}); n#sigma_{TOF}^{K}", kTH2F, {{100, 0.0, 10.0}, {100, -10.0, 10.0}});
+        rQA.add("tof_nsigma_pion_mc", "Pion n#sigma_{TPC} of selected pions; #it{p}_{T} (GeV/#it{c}); n#sigma_{TOF}^{#pi}", kTH2F, {{100, 0.0, 10.0}, {100, -10.0, 10.0}});
 
-          rQA.add("tof_nsigma_kaon_all_mc", "Kaon n#sigma_{TOF} of all tracks; #it{p}_{T} (GeV/#it{c}); n#sigma_{TOF}^{K}", kTH2F, {{100, 0.0, 10.0}, {100, -10.0, 10.0}});
-          rQA.add("tof_nsigma_pion_all_mc", "Pion n#sigma_{TOF} of all tracks; #it{p}_{T} (GeV/#it{c}); n#sigma_{TOF}^{#pi}", kTH2F, {{100, 0.0, 10.0}, {100, -10.0, 10.0}});
-          rQA.add("tof_nsigma_kaon_mc", "Kaon n#sigma_{TOF} of selected kaons; #it{p}_{T} (GeV/#it{c}); n#sigma_{TOF}^{K}", kTH2F, {{100, 0.0, 10.0}, {100, -10.0, 10.0}});
-          rQA.add("tof_nsigma_pion_mc", "Pion n#sigma_{TPC} of selected pions; #it{p}_{T} (GeV/#it{c}); n#sigma_{TOF}^{#pi}", kTH2F, {{100, 0.0, 10.0}, {100, -10.0, 10.0}});
+        rQA.add("tpc_tof_nsigma_kaon_mc", "n#sigma TPC vs TOF; n#sigma_{TPC}^{K}; n#sigma_{TOF}^{K}", kTH2F, {{100, -10.0, 10.0}, {100, -10.0, 10.0}});
+        rQA.add("tpc_tof_nsigma_pion_mc", "n#sigma TPC vs TOF; n#sigma_{TPC}^{#pi}; n#sigma_{TOF}^{#pi}", kTH2F, {{100, -10.0, 10.0}, {100, -10.0, 10.0}});
 
-          rQA.add("tpc_tof_nsigma_kaon_mc", "n#sigma TPC vs TOF; n#sigma_{TPC}^{K}; n#sigma_{TOF}^{K}", kTH2F, {{100, -10.0, 10.0}, {100, -10.0, 10.0}});
-          rQA.add("tpc_tof_nsigma_pion_mc", "n#sigma TPC vs TOF; n#sigma_{TPC}^{#pi}; n#sigma_{TOF}^{#pi}", kTH2F, {{100, -10.0, 10.0}, {100, -10.0, 10.0}});
+        // Rapidity, pseudorapisdity
+        rQA.add("hEta_all_after_mc", "Pseudorapidity of all tracks after track selection; #eta; Counts", kTH1F, {{400, -1.0, 1.0}});
+        rQA.add("hphi_all_after_mc", "phi of all tracks after track selection; #eta; Counts", kTH1F, {{400, -4.0, 4.0}});
 
-          // Rapidity, pseudorapisdity
-          rQA.add("hEta_all_after_mc", "Pseudorapidity of all tracks after track selection; #eta; Counts", kTH1F, {{400, -1.0, 1.0}});
-          rQA.add("hphi_all_after_mc", "phi of all tracks after track selection; #eta; Counts", kTH1F, {{400, -4.0, 4.0}});
+        rQA.add("hEta_ka_mc", "Pseudorapidity of selected Kaons; #eta; Counts", kTH1F, {{400, -1.0, 1.0}});
+        rQA.add("hRap_ka_mc", "Rapidity of selected Kaons; y; Counts", kTH1F, {{400, -1.0, 1.0}});
 
-          rQA.add("hEta_ka_mc", "Pseudorapidity of selected Kaons; #eta; Counts", kTH1F, {{400, -1.0, 1.0}});
-          rQA.add("hRap_ka_mc", "Rapidity of selected Kaons; y; Counts", kTH1F, {{400, -1.0, 1.0}});
+        rQA.add("hEta_pi_mc", "Pseudorapidity of selected Pions; #eta; Counts", kTH1F, {{400, -1.0, 1.0}});
+        rQA.add("hRap_pi_mc", "Rapidity of selected Pions; y; Counts", kTH1F, {{400, -1.0, 1.0}});
 
-          rQA.add("hEta_pi_mc", "Pseudorapidity of selected Pions; #eta; Counts", kTH1F, {{400, -1.0, 1.0}});
-          rQA.add("hRap_pi_mc", "Rapidity of selected Pions; y; Counts", kTH1F, {{400, -1.0, 1.0}});
-
-          // Detector signals
-          rQA.add("FT0A_0_mc", "T0A amplitude", kTH1F, {{500, 0.0, 500.0}});
-          rQA.add("FT0A_1_mc", "T0A amplitude", kTH1F, {{20000, 0.0, 20000.0}});
-          rQA.add("FT0C_0_mc", "T0C amplitude", kTH1F, {{20000, 0.0, 20000.0}});
-          rQA.add("FT0C_1_mc", "T0C amplitude", kTH1F, {{500, 0.0, 500.0}});
-          rQA.add("ZDC_A_0_mc", "ZDC amplitude", kTH1F, {{2000, 0.0, 1000.0}});
-          rQA.add("ZDC_A_1_mc", "ZDC amplitude", kTH1F, {{2000, 0.0, 1000.0}});
-          rQA.add("ZDC_C_0_mc", "ZDC amplitude", kTH1F, {{2000, 0.0, 1000.0}});
-          rQA.add("ZDC_C_1_mc", "ZDC amplitude", kTH1F, {{2000, 0.0, 1000.0}});
-          rQA.add("V0A_0_mc", "V0A amplitude", kTH1F, {{1000, 0.0, 1000.0}});
-          rQA.add("V0A_1_mc", "V0A amplitude", kTH1F, {{1000, 0.0, 1000.0}});
-        }
+        // Detector signals
+        rQA.add("FT0A_0_mc", "T0A amplitude", kTH1F, {{500, 0.0, 500.0}});
+        rQA.add("FT0A_1_mc", "T0A amplitude", kTH1F, {{20000, 0.0, 20000.0}});
+        rQA.add("FT0C_0_mc", "T0C amplitude", kTH1F, {{20000, 0.0, 20000.0}});
+        rQA.add("FT0C_1_mc", "T0C amplitude", kTH1F, {{500, 0.0, 500.0}});
+        rQA.add("ZDC_A_0_mc", "ZDC amplitude", kTH1F, {{2000, 0.0, 1000.0}});
+        rQA.add("ZDC_A_1_mc", "ZDC amplitude", kTH1F, {{2000, 0.0, 1000.0}});
+        rQA.add("ZDC_C_0_mc", "ZDC amplitude", kTH1F, {{2000, 0.0, 1000.0}});
+        rQA.add("ZDC_C_1_mc", "ZDC amplitude", kTH1F, {{2000, 0.0, 1000.0}});
+        rQA.add("V0A_0_mc", "V0A amplitude", kTH1F, {{1000, 0.0, 1000.0}});
+        rQA.add("V0A_1_mc", "V0A amplitude", kTH1F, {{1000, 0.0, 1000.0}});
       }
     }
   }
@@ -621,6 +628,46 @@ struct SginclusivePhiKstarSD {
   }
 
   template <typename C>
+  int trueGapWithoutZDC(C const& collision, const float fv0, const float ft0a, const float ft0c)
+  {
+    const std::array<float, 3> fitCut = {fv0, ft0a, ft0c};
+    const int gap = collision.gapSide();
+    int trueGap = gap;
+    const float cutFV0A = collision.totalFV0AmplitudeA();
+    const float cutFT0A = collision.totalFT0AmplitudeA();
+    const float cutFT0C = collision.totalFT0AmplitudeC();
+
+    const bool activityA = cutFV0A > fitCut[0] || cutFT0A > fitCut[1];
+    const bool activityC = cutFT0C > fitCut[2];
+    const bool quietA = cutFV0A <= fitCut[0] && cutFT0A <= fitCut[1];
+    const bool quietC = cutFT0C <= fitCut[2];
+
+    if (gap == SingleGapA) {
+      if (activityA) {
+        trueGap = o2::aod::sgselector::NoGap;
+      }
+    } else if (gap == SingleGapC) {
+      if (activityC) {
+        trueGap = o2::aod::sgselector::NoGap;
+      }
+    } else if (gap == DoubleGap) {
+      if (activityA && activityC) {
+        trueGap = o2::aod::sgselector::NoGap;
+      } else if (activityA && quietC) {
+        trueGap = SingleGapC;
+      } else if (quietA && activityC) {
+        trueGap = SingleGapA;
+      } else if (quietA && quietC) {
+        trueGap = DoubleGap;
+      } else {
+        LOGF(info, "Something wrong with DG");
+        trueGap = o2::aod::sgselector::BadDoubleGap;
+      }
+    }
+    return trueGap;
+  }
+
+  template <typename C>
   std::pair<bool, int> selectionEvent(const C& collision, bool fillHist = false)
   {
     if (fillHist) {
@@ -630,7 +677,8 @@ struct SginclusivePhiKstarSD {
     // Gapside logic
     int gapSide = collision.gapSide();
     std::array<float, 5> fitCut = {fv0Cut, ft0aCut, ft0cCut, fddaCut, fddcCut};
-    int truegapSide = sgSelector.trueGap(collision, fitCut[0], fitCut[1], fitCut[2], zdcCut);
+
+    int truegapSide = useZdcCut ? sgSelector.trueGap(collision, fitCut[0], fitCut[1], fitCut[2], zdcCut) : trueGapWithoutZDC(collision, fitCut[0], fitCut[1], fitCut[2]);
 
     if (fillHist) {
       registry.fill(HIST("GapSide"), gapSide);
@@ -744,29 +792,53 @@ struct SginclusivePhiKstarSD {
       registry.fill(HIST("hEventCutFlow"), 15);
     }
 
+    if (useVrtxTofMatching && !collision.selFlags_bit(o2::aod::evsel::kIsVertexTOFmatched)) {
+      return {false, gapSide};
+    }
+    if (fillHist) {
+      registry.fill(HIST("hEventCutFlow"), 16);
+    }
+
+    if (useTrofsStrict && !collision.selFlags_bit(o2::aod::evsel::kNoCollInRofStrict)) {
+      return {false, gapSide};
+    }
+    if (fillHist) {
+      registry.fill(HIST("hEventCutFlow"), 17);
+    }
+
     return {true, gapSide};
   }
 
   template <typename T>
-  bool selectionPIDKaon1(const T& candidate)
+  bool selectionPIDKa(const T& candidate)
   {
+    // Reject tracks compatible with the pion hypothesis
+    if (usePIDRejection && std::abs(candidate.tpcNSigmaPi()) < nsigmaTPCRejPi) {
+      return false;
+    }
+
     auto pt = std::sqrt(candidate.px() * candidate.px() + candidate.py() * candidate.py());
-    //  float pt1, pt2, pt3 , nsigmatpc_cut1, nsigmatpc_cut2, nsigmatpc_cut3;
+
     if (useTof && pt < pt1 && std::abs(candidate.tpcNSigmaKa()) < nsigmaTpcCut1) {
       return true;
     }
+
     if (useTof && pt >= pt1 && pt < pt2 && std::abs(candidate.tpcNSigmaKa()) < nsigmaTpcCut2) {
       return true;
     }
+
     if (useTof && pt >= pt2 && pt < pt3 && std::abs(candidate.tpcNSigmaKa()) < nsigmaTpcCut3) {
       return true;
     }
+
     if (useTof && pt >= pt3 && !candidate.hasTOF() && std::abs(candidate.tpcNSigmaKa()) < nsigmaTpcCut) {
       return true;
     }
+
     if (useTof && candidate.hasTOF() && ccut && (candidate.tofNSigmaKa() * candidate.tofNSigmaKa() + candidate.tpcNSigmaKa() * candidate.tpcNSigmaKa()) < nsigmaTofCut) {
       return true;
     }
+
     if (useTof && candidate.hasTOF() && !ccut && std::abs(candidate.tpcNSigmaKa()) < nsigmaTpcCut && std::abs(candidate.tofNSigmaKa()) < nsigmaTofCut1) {
       return true;
     }
@@ -774,35 +846,48 @@ struct SginclusivePhiKstarSD {
     if (!useTof && std::abs(candidate.tpcNSigmaKa()) < nsigmaTpcCut) {
       return true;
     }
+
     return false;
   }
 
   template <typename T>
-  bool selectionPIDPion1(const T& candidate)
+  bool selectionPIDPi(const T& candidate)
   {
+    // Reject tracks compatible with the kaon hypothesis
+    if (usePIDRejection && std::abs(candidate.tpcNSigmaKa()) < nsigmaTPCRejKa) {
+      return false;
+    }
+
     auto pt = std::sqrt(candidate.px() * candidate.px() + candidate.py() * candidate.py());
 
     if (useTof && pt < pt1 && std::abs(candidate.tpcNSigmaPi()) < nsigmaTpcCut1) {
       return true;
     }
+
     if (useTof && pt >= pt1 && pt < pt2 && std::abs(candidate.tpcNSigmaPi()) < nsigmaTpcCut2) {
       return true;
     }
+
     if (useTof && pt >= pt2 && pt < pt3 && std::abs(candidate.tpcNSigmaPi()) < nsigmaTpcCut3) {
       return true;
     }
+
     if (useTof && pt >= pt3 && !candidate.hasTOF() && std::abs(candidate.tpcNSigmaPi()) < nsigmaTpcCut) {
       return true;
     }
+
     if (useTof && candidate.hasTOF() && ccut && (candidate.tofNSigmaPi() * candidate.tofNSigmaPi() + candidate.tpcNSigmaPi() * candidate.tpcNSigmaPi()) < nsigmaTofCut) {
       return true;
     }
+
     if (useTof && candidate.hasTOF() && !ccut && std::abs(candidate.tpcNSigmaPi()) < nsigmaTpcCut && std::abs(candidate.tofNSigmaPi()) < nsigmaTofCut1) {
       return true;
     }
+
     if (!useTof && std::abs(candidate.tpcNSigmaPi()) < nsigmaTpcCut) {
       return true;
     }
+
     return false;
   }
 
@@ -889,7 +974,7 @@ struct SginclusivePhiKstarSD {
         rQA.fill(HIST("hEta_all_after"), v0.Eta());
       }
 
-      if (selectionPIDPion1(track1)) {
+      if (selectionPIDPi(track1)) {
         onlyPionTrackspm.push_back(v0);
         rawPionTrackspm.push_back(track1);
         if (track1.sign() == 1) {
@@ -919,7 +1004,8 @@ struct SginclusivePhiKstarSD {
         rQA.fill(HIST("tpc_nsigma_kaon_all"), v0.Pt(), track1.tpcNSigmaKa());
         rQA.fill(HIST("tpc_nsigma_pion_all"), v0.Pt(), track1.tpcNSigmaPi());
 
-        if (selectionPIDKaon1(track1)) {
+        if (selectionPIDKa(track1)) {
+          v0.SetCoordinates(track1.px(), track1.py(), track1.pz(), o2::constants::physics::MassKaonCharged);
           rQA.fill(HIST("tpc_dedx_kaon"), v0.P(), track1.tpcSignal());
           rQA.fill(HIST("tof_beta_kaon"), v0.P(), track1.beta());
           rQA.fill(HIST("tpc_nsigma_kaon"), v0.Pt(), track1.tpcNSigmaKa());
@@ -931,7 +1017,8 @@ struct SginclusivePhiKstarSD {
           rQA.fill(HIST("hDcaz_ka"), track1.dcaZ());
         }
 
-        if (selectionPIDPion1(track1)) {
+        if (selectionPIDPi(track1)) {
+          v0.SetCoordinates(track1.px(), track1.py(), track1.pz(), o2::constants::physics::MassPionCharged);
           rQA.fill(HIST("tpc_dedx_pion"), v0.P(), track1.tpcSignal());
           rQA.fill(HIST("tof_beta_pion"), v0.P(), track1.beta());
           rQA.fill(HIST("tpc_nsigma_pion"), v0.Pt(), track1.tpcNSigmaPi());
@@ -977,11 +1064,7 @@ struct SginclusivePhiKstarSD {
         continue;
       }
 
-      if (applyTrackTofMatching && !t0.hasTOF() && !t1.hasTOF()) {
-        continue;
-      }
-
-      if (phi && selectionPIDKaon1(t0) && selectionPIDKaon1(t1)) {
+      if (phi && selectionPIDKa(t0) && selectionPIDKa(t1)) {
         // Apply kaon hypothesis and create pairs
         v0.SetCoordinates(t0.px(), t0.py(), t0.pz(), o2::constants::physics::MassKaonCharged);
         v1.SetCoordinates(t1.px(), t1.py(), t1.pz(), o2::constants::physics::MassKaonCharged);
@@ -1023,12 +1106,9 @@ struct SginclusivePhiKstarSD {
           }
         }
 
-        if (fillRotation) {
+        if (fillRotation && t0.sign() != t1.sign()) {
           for (int nrotbkg = 0; nrotbkg < nBkgRotations; nrotbkg++) {
-            auto anglestart = confMinRot;
-            auto angleend = confMaxRot;
-            auto anglestep = (angleend - anglestart) / (1.0 * (nBkgRotations - 1));
-            auto rotangle = anglestart + nrotbkg * anglestep;
+            const double rotangle = nBkgRotations > 1 ? confMinRot.value + nrotbkg * (confMaxRot.value - confMinRot.value) / (nBkgRotations.value - 1) : 0.5 * (confMinRot.value + confMaxRot.value);
             registry.fill(HIST("hRotation"), rotangle);
 
             auto rotkaonPx = t0.px() * std::cos(rotangle) - t0.py() * std::sin(rotangle);
@@ -1037,20 +1117,14 @@ struct SginclusivePhiKstarSD {
             v0.SetCoordinates(rotkaonPx, rotkaonPy, t0.pz(), o2::constants::physics::MassKaonCharged);
             v1.SetCoordinates(t1.px(), t1.py(), t1.pz(), o2::constants::physics::MassKaonCharged);
             v01 = v0 + v1;
-            if (rapiditycut && std::abs(v01.Rapidity()) > rapiditycutvalue) {
-              continue;
+            if (gapSide == SingleGapA) {
+              registry.fill(HIST("os_KK_rot_pT_0"), v01.M(), v01.Rapidity(), v01.Pt());
             }
-
-            if (t0.sign() != t1.sign()) {
-              if (gapSide == SingleGapA) {
-                registry.fill(HIST("os_KK_rot_pT_0"), v01.M(), v01.Rapidity(), v01.Pt());
-              }
-              if (gapSide == SingleGapC) {
-                registry.fill(HIST("os_KK_rot_pT_1"), v01.M(), v01.Rapidity(), v01.Pt());
-              }
-              if (exclusive && gapSide == DoubleGap && mult2 == numTwoTracks) {
-                registry.fill(HIST("os_KK_rot_pT_2"), v01.M(), v01.Rapidity(), v01.Pt());
-              }
+            if (gapSide == SingleGapC) {
+              registry.fill(HIST("os_KK_rot_pT_1"), v01.M(), v01.Rapidity(), v01.Pt());
+            }
+            if (exclusive && gapSide == DoubleGap && mult2 == numTwoTracks) {
+              registry.fill(HIST("os_KK_rot_pT_2"), v01.M(), v01.Rapidity(), v01.Pt());
             }
           }
         }
@@ -1064,11 +1138,7 @@ struct SginclusivePhiKstarSD {
         continue;
       }
 
-      if (applyTrackTofMatching && !t0.hasTOF() && !t1.hasTOF()) {
-        continue;
-      }
-
-      if (rho && selectionPIDProton(t0, useTof, nsigmaTpcCut, nsigmaTofCut) && selectionPIDKaon1(t1)) {
+      if (rho && selectionPIDProton(t0, useTof, nsigmaTpcCut, nsigmaTofCut) && selectionPIDKa(t1)) {
         v0.SetCoordinates(t0.px(), t0.py(), t0.pz(), o2::constants::physics::MassProton);
         v1.SetCoordinates(t1.px(), t1.py(), t1.pz(), o2::constants::physics::MassKaonCharged);
         v01 = v0 + v1;
@@ -1100,10 +1170,7 @@ struct SginclusivePhiKstarSD {
           }
         }
       }
-      if (kstar && selectionPIDKaon1(t0) && selectionPIDPion1(t1)) {
-        if (kaoncut && t0.tpcNSigmaPi() < pionNsigmaCut) {
-          continue;
-        }
+      if (kstar && selectionPIDKa(t0) && selectionPIDPi(t1)) {
         v0.SetCoordinates(t0.px(), t0.py(), t0.pz(), o2::constants::physics::MassKaonCharged);
         v1.SetCoordinates(t1.px(), t1.py(), t1.pz(), o2::constants::physics::MassPionCharged);
         v01 = v0 + v1;
@@ -1142,12 +1209,9 @@ struct SginclusivePhiKstarSD {
             registry.fill(HIST("os_pk_ls_pT_2"), v01.M(), v01.Rapidity(), v01.Pt());
           }
         }
-        if (fillRotation) {
+        if (fillRotation && t0.sign() != t1.sign()) {
           for (int nrotbkg = 0; nrotbkg < nBkgRotations; nrotbkg++) {
-            auto anglestart = confMinRot;
-            auto angleend = confMaxRot;
-            auto anglestep = (angleend - anglestart) / (1.0 * (nBkgRotations - 1));
-            auto rotangle = anglestart + nrotbkg * anglestep;
+            const double rotangle = nBkgRotations > 1 ? confMinRot.value + nrotbkg * (confMaxRot.value - confMinRot.value) / (nBkgRotations.value - 1) : 0.5 * (confMinRot.value + confMaxRot.value);
             registry.fill(HIST("hRotation"), rotangle);
 
             auto rotkaonPx = t0.px() * std::cos(rotangle) - t0.py() * std::sin(rotangle);
@@ -1156,20 +1220,15 @@ struct SginclusivePhiKstarSD {
             v0.SetCoordinates(rotkaonPx, rotkaonPy, t0.pz(), o2::constants::physics::MassKaonCharged);
             v1.SetCoordinates(t1.px(), t1.py(), t1.pz(), o2::constants::physics::MassPionCharged);
             v01 = v0 + v1;
-            if (rapiditycut && std::abs(v01.Rapidity()) > rapiditycutvalue) {
-              continue;
-            }
 
-            if (t0.sign() != t1.sign()) {
-              if (gapSide == SingleGapA) {
-                registry.fill(HIST("os_pk_rot_pT_0"), v01.M(), v01.Rapidity(), v01.Pt());
-              }
-              if (gapSide == SingleGapC) {
-                registry.fill(HIST("os_pk_rot_pT_1"), v01.M(), v01.Rapidity(), v01.Pt());
-              }
-              if (exclusive && gapSide == DoubleGap && mult2 == numTwoTracks) {
-                registry.fill(HIST("os_pk_rot_pT_2"), v01.M(), v01.Rapidity(), v01.Pt());
-              }
+            if (gapSide == SingleGapA) {
+              registry.fill(HIST("os_pk_rot_pT_0"), v01.M(), v01.Rapidity(), v01.Pt());
+            }
+            if (gapSide == SingleGapC) {
+              registry.fill(HIST("os_pk_rot_pT_1"), v01.M(), v01.Rapidity(), v01.Pt());
+            }
+            if (exclusive && gapSide == DoubleGap && mult2 == numTwoTracks) {
+              registry.fill(HIST("os_pk_rot_pT_2"), v01.M(), v01.Rapidity(), v01.Pt());
             }
           }
         }
@@ -1222,13 +1281,11 @@ struct SginclusivePhiKstarSD {
 
   using UDCollisionsFull1 = soa::Join<aod::UDCollisions, aod::SGCollisions, aod::UDCollisionSelExtras, aod::UDCollisionsSels, aod::UDZdcsReduced>; //
   SliceCache cache;
-  Partition<UDtracksfull> posTracks = aod::udtrack::sign > 0;
-  Partition<UDtracksfull> negTracks = aod::udtrack::sign < 0;
 
   ConfigurableAxis axisVertex{"axisVertex", {10, -10, 10}, "vertex axis for bin"};
-  ConfigurableAxis axisMultiplicityClass{"axisMultiplicityClass", {10, 0, 100}, "multiplicity percentile for bin"};
+  ConfigurableAxis axisMultiplicityClass{"axisMultiplicityClass", {10, 0, 100}, "Number of PV contributors for bin"};
   using BinningTypeVertexContributor = ColumnBinningPolicy<aod::collision::PosZ, aod::collision::NumContrib>;
-  void mixprocess(UDCollisionsFull1 const& collisions, UDtracksfull const& /*track*/)
+  void mixprocess(UDCollisionsFull1 const& collisions, UDtracksfull const& tracks)
   {
     ROOT::Math::PxPyPzMVector v0;
     ROOT::Math::PxPyPzMVector v1;
@@ -1239,6 +1296,8 @@ struct SginclusivePhiKstarSD {
     BinningTypeVertexContributor binningOnPositions{{axisVertex, axisMultiplicityClass}};
 
     for (auto const& [collision1, collision2] : o2::soa::selfCombinations(binningOnPositions, cfgNoMixedEvents, -1, collisions, collisions)) {
+      auto tracks1 = tracks.sliceByCached(aod::udtrack::udCollisionId, collision1.globalIndex(), cache);
+      auto tracks2 = tracks.sliceByCached(aod::udtrack::udCollisionId, collision2.globalIndex(), cache);
 
       auto [eventSelected1, gapSide1] = selectionEvent(collision1, false);
       auto [eventSelected2, gapSide2] = selectionEvent(collision2, false);
@@ -1250,60 +1309,79 @@ struct SginclusivePhiKstarSD {
         continue;
       }
 
-      auto posThisColl = posTracks->sliceByCached(aod::udtrack::udCollisionId, collision1.globalIndex(), cache);
-      auto negThisColl = negTracks->sliceByCached(aod::udtrack::udCollisionId, collision2.globalIndex(), cache);
-      //      for (auto& [track1, track2] : o2::soa::combinations(o2::soa::CombinationsFullIndexPolicy(posThisColl, negThisColl))) {
-      for (const auto& [track1, track2] : o2::soa::combinations(posThisColl, negThisColl)) {
+      for (const auto& [track1, track2] : o2::soa::combinations(o2::soa::CombinationsFullIndexPolicy(tracks1, tracks2))) {
         if ((trackselector(track1, parameters) == 0) || (trackselector(track2, parameters) == 0)) {
           continue;
         }
 
-        if (applyTrackTofMatching && !track1.hasTOF() && !track2.hasTOF()) {
+        if (track1.sign() == track2.sign()) {
           continue;
         }
 
-        if (phi && selectionPIDKaon1(track1) && selectionPIDKaon1(track2)) {
+        const bool isKaon1 = selectionPIDKa(track1);
+        const bool isKaon2 = selectionPIDKa(track2);
+
+        const bool isPion1 = selectionPIDPi(track1);
+        const bool isPion2 = selectionPIDPi(track2);
+
+        //====================================================
+        // Phi mixed-event background
+        //====================================================
+        if (phi && isKaon1 && isKaon2) {
           v0.SetCoordinates(track1.px(), track1.py(), track1.pz(), o2::constants::physics::MassKaonCharged);
           v1.SetCoordinates(track2.px(), track2.py(), track2.pz(), o2::constants::physics::MassKaonCharged);
+
           v01 = v0 + v1;
-          if (rapiditycut && std::abs(v01.Rapidity()) > rapiditycutvalue) {
-            continue;
-          }
-          // Opposite sign pairs
-          if (track1.sign() != track2.sign()) {
+
+          if (!rapiditycut || std::abs(v01.Rapidity()) <= rapiditycutvalue) {
             if (gapSide1 == SingleGapA) {
               registry.fill(HIST("os_KK_mix_pT_0"), v01.M(), v01.Rapidity(), v01.Pt());
             }
+
             if (gapSide1 == SingleGapC) {
               registry.fill(HIST("os_KK_mix_pT_1"), v01.M(), v01.Rapidity(), v01.Pt());
             }
           }
         }
-      }
-      for (const auto& [track1, track2] : o2::soa::combinations(o2::soa::CombinationsFullIndexPolicy(posThisColl, negThisColl))) {
-        if ((trackselector(track1, parameters) == 0) || (trackselector(track2, parameters) == 0)) {
-          continue;
-        }
-        if (track1.globalIndex() == track2.globalIndex()) {
-          continue;
-        }
 
-        if (applyTrackTofMatching && !track1.hasTOF() && !track2.hasTOF()) {
-          continue;
-        }
-
-        if (kstar && selectionPIDKaon1(track1) && selectionPIDPion1(track2)) {
+        //====================================================
+        // Kstar mixed-event background
+        // Track 1: kaon, Track 2: pion
+        //====================================================
+        if (kstar && isKaon1 && isPion2) {
           v0.SetCoordinates(track1.px(), track1.py(), track1.pz(), o2::constants::physics::MassKaonCharged);
           v1.SetCoordinates(track2.px(), track2.py(), track2.pz(), o2::constants::physics::MassPionCharged);
+
           v01 = v0 + v1;
-          if (rapiditycut && std::abs(v01.Rapidity()) > rapiditycutvalue) {
-            continue;
-          }
-          // Opposite sign pairs
-          if (track1.sign() != track2.sign()) {
+
+          if (!rapiditycut || std::abs(v01.Rapidity()) <= rapiditycutvalue) {
+
             if (gapSide1 == SingleGapA) {
               registry.fill(HIST("os_pk_mix_pT_0"), v01.M(), v01.Rapidity(), v01.Pt());
             }
+
+            if (gapSide1 == SingleGapC) {
+              registry.fill(HIST("os_pk_mix_pT_1"), v01.M(), v01.Rapidity(), v01.Pt());
+            }
+          }
+        }
+
+        //====================================================
+        // Kstar mixed-event background
+        // Track 1: pion, Track 2: kaon
+        //====================================================
+        if (kstar && isPion1 && isKaon2) {
+          v0.SetCoordinates(track1.px(), track1.py(), track1.pz(), o2::constants::physics::MassPionCharged);
+          v1.SetCoordinates(track2.px(), track2.py(), track2.pz(), o2::constants::physics::MassKaonCharged);
+
+          v01 = v0 + v1;
+
+          if (!rapiditycut || std::abs(v01.Rapidity()) <= rapiditycutvalue) {
+
+            if (gapSide1 == SingleGapA) {
+              registry.fill(HIST("os_pk_mix_pT_0"), v01.M(), v01.Rapidity(), v01.Pt());
+            }
+
             if (gapSide1 == SingleGapC) {
               registry.fill(HIST("os_pk_mix_pT_1"), v01.M(), v01.Rapidity(), v01.Pt());
             }
@@ -1349,6 +1427,9 @@ struct SginclusivePhiKstarSD {
       registry.get<TH1>(HIST("MC/nParts"))->Fill(partSlice.size(), 1.);
       for (const auto& trk1 : partSlice) {
         if (std::abs(trk1.pdgCode()) == o2::constants::physics::Pdg::kK0Star892) {
+          if (trk1.has_mothers()) {
+            continue;
+          }
           vkstar.SetCoordinates(trk1.px(), trk1.py(), trk1.pz(), o2::constants::physics::MassK0Star892);
           auto kDaughters = trk1.daughters_as<aod::UDMcParticles>();
           const size_t kExpectedNumberOfDaughters = 2;
@@ -1371,10 +1452,10 @@ struct SginclusivePhiKstarSD {
           }
           if (daughtp && daughtm) {
             v01 = v0 + v1;
-            if (std::abs(v01.Rapidity()) < 0.5) {
+            if (std::abs(v01.Rapidity()) < rapiditycutvalue) {
               registry.get<TH3>(HIST("MC/accMPtRap_kstar_G"))->Fill(v01.M(), v01.Pt(), v01.Rapidity(), 1.);
             }
-            if (std::abs(vkstar.Rapidity()) < 0.5) {
+            if (std::abs(vkstar.Rapidity()) < rapiditycutvalue) {
               registry.get<TH3>(HIST("MC/accMPtRap_kstar_G2"))->Fill(vkstar.M(), vkstar.Pt(), vkstar.Rapidity(), 1.);
             }
           }
@@ -1406,10 +1487,10 @@ struct SginclusivePhiKstarSD {
           }
           if (daughtp1 && daughtm1) {
             v01 = v0 + v1;
-            if (std::abs(v01.Rapidity()) < 0.5) {
+            if (std::abs(v01.Rapidity()) < rapiditycutvalue) {
               registry.get<TH3>(HIST("MC/accMPtRap_phi_G"))->Fill(v01.M(), v01.Pt(), v01.Rapidity(), 1.);
             }
-            if (std::abs(vphi.Rapidity()) < 0.5) {
+            if (std::abs(vphi.Rapidity()) < rapiditycutvalue) {
               registry.get<TH3>(HIST("MC/accMPtRap_phi_G2"))->Fill(vphi.M(), vphi.Pt(), vphi.Rapidity(), 1.);
             }
           }
@@ -1524,6 +1605,9 @@ struct SginclusivePhiKstarSD {
   // ...............................................................................................................
   void processReco(CC const& collision, TCs const& tracks, aod::UDMcCollisions const& /*mccollisions*/, aod::UDMcParticles const& McParts)
   {
+    std::vector<std::int64_t> reconstructedPhi;
+    std::vector<std::int64_t> reconstructedKstar;
+
     registry.fill(HIST("Reco/hEventCutFlowMC"), 0);
     ROOT::Math::PxPyPzMVector vkstar;
     ROOT::Math::PxPyPzMVector vphi;
@@ -1550,13 +1634,17 @@ struct SginclusivePhiKstarSD {
 
     std::array<float, 5> fitCut = {fv0Cut, ft0aCut, ft0cCut, fddaCut, fddcCut};
     std::vector<float> parameters = {pvCut, dcazCut, dcaxyCut, tpcChi2Cut, tpcNClsFindableCut, itsChi2Cut, etaCut, ptCut};
-    int truegapSide = sgSelector.trueGap(collision, fitCut[0], fitCut[1], fitCut[2], zdcCut);
+    // int truegapSide = sgSelector.trueGap(collision, fitCut[0], fitCut[1], fitCut[2], zdcCut);
+    int truegapSide = useZdcCut ? sgSelector.trueGap(collision, fitCut[0], fitCut[1], fitCut[2], zdcCut) : trueGapWithoutZDC(collision, fitCut[0], fitCut[1], fitCut[2]);
     registry.get<TH1>(HIST("Reco/Stat"))->Fill(4.0, 1.);
     registry.get<TH1>(HIST("Reco/Stat"))->Fill(truegapSide, 1.);
 
     auto partSlice = McParts.sliceBy(partPerMcCollision, mccoll.globalIndex());
     for (const auto& trk1 : partSlice) {
       if (std::abs(trk1.pdgCode()) == o2::constants::physics::Pdg::kK0Star892) {
+        if (trk1.has_mothers()) {
+          continue;
+        }
         vkstar.SetCoordinates(trk1.px(), trk1.py(), trk1.pz(), o2::constants::physics::MassK0Star892);
         auto kDaughters = trk1.daughters_as<aod::UDMcParticles>();
         const size_t kExpectedNumberOfDaughters = 2;
@@ -1576,7 +1664,7 @@ struct SginclusivePhiKstarSD {
           }
         }
         if (daughtp && daughtm) {
-          if (std::abs(vkstar.Rapidity()) < 0.5) {
+          if (std::abs(vkstar.Rapidity()) < rapiditycutvalue) {
             registry.get<TH3>(HIST("MC/accMPtRap_kstar_G1"))->Fill(vkstar.M(), vkstar.Pt(), vkstar.Rapidity(), 1.);
             if (truegapSide == gapsideMC) {
               registry.get<TH3>(HIST("MC/accMPtRap_kstar_G11"))->Fill(vkstar.M(), vkstar.Pt(), vkstar.Rapidity(), 1.);
@@ -1608,7 +1696,7 @@ struct SginclusivePhiKstarSD {
           }
         }
         if (daughtp1 && daughtm1) {
-          if (std::abs(vphi.Rapidity()) < 0.5) {
+          if (std::abs(vphi.Rapidity()) < rapiditycutvalue) {
             registry.get<TH3>(HIST("MC/accMPtRap_phi_G1"))->Fill(vphi.M(), vphi.Pt(), vphi.Rapidity(), 1.);
             if (truegapSide == gapsideMC) {
               registry.get<TH3>(HIST("MC/accMPtRap_phi_G11"))->Fill(vphi.M(), vphi.Pt(), vphi.Rapidity(), 1.);
@@ -1688,6 +1776,16 @@ struct SginclusivePhiKstarSD {
     }
     registry.fill(HIST("Reco/hEventCutFlowMC"), 17);
 
+    if (useVrtxTofMatching && !collision.selFlags_bit(o2::aod::evsel::kIsVertexTOFmatched)) {
+      return;
+    }
+    registry.fill(HIST("Reco/hEventCutFlowMC"), 18);
+
+    if (useTrofsStrict && !collision.selFlags_bit(o2::aod::evsel::kNoCollInRofStrict)) {
+      return;
+    }
+    registry.fill(HIST("Reco/hEventCutFlowMC"), 19);
+
     if (qaMC) {
       rQA.fill(HIST("hOcc_after_mc"), collision.occupancyInTime());
       rQA.fill(HIST("hVertexX_mc"), collision.posX());
@@ -1762,8 +1860,9 @@ struct SginclusivePhiKstarSD {
         rQA.fill(HIST("tpc_nsigma_kaon_all_mc"), v0.Pt(), tr1.tpcNSigmaKa());
         rQA.fill(HIST("tpc_nsigma_pion_all_mc"), v0.Pt(), tr1.tpcNSigmaPi());
       }
-      if (selectionPIDKaon1(tr1)) {
+      if (selectionPIDKa(tr1)) {
         if (qaMC) {
+          v0.SetCoordinates(tr1.px(), tr1.py(), tr1.pz(), o2::constants::physics::MassKaonCharged);
           rQA.fill(HIST("tpc_dedx_kaon_mc"), v0.P(), tr1.tpcSignal());
           rQA.fill(HIST("tof_beta_kaon_mc"), v0.P(), tr1.beta());
           rQA.fill(HIST("tpc_nsigma_kaon_mc"), v0.Pt(), tr1.tpcNSigmaKa());
@@ -1775,8 +1874,9 @@ struct SginclusivePhiKstarSD {
           rQA.fill(HIST("hDcaz_ka_mc"), tr1.dcaZ());
         }
       }
-      if (selectionPIDPion1(tr1)) {
+      if (selectionPIDPi(tr1)) {
         if (qaMC) {
+          v0.SetCoordinates(tr1.px(), tr1.py(), tr1.pz(), o2::constants::physics::MassPionCharged);
           rQA.fill(HIST("tpc_dedx_pion_mc"), v0.P(), tr1.tpcSignal());
           rQA.fill(HIST("tof_beta_pion_mc"), v0.P(), tr1.beta());
           rQA.fill(HIST("tpc_nsigma_pion_mc"), v0.Pt(), tr1.tpcNSigmaPi());
@@ -1793,7 +1893,7 @@ struct SginclusivePhiKstarSD {
       vr0.SetCoordinates(tr1.px(), tr1.py(), tr1.pz(), o2::constants::physics::MassKaonCharged);
       registry.get<TH1>(HIST("Reco/trpt"))->Fill(vr0.Pt(), 1.);
       registry.get<TH1>(HIST("Reco/treta_k"))->Fill(vr0.Eta(), 1.);
-      if (!selectionPIDKaon1(tr1)) {
+      if (!selectionPIDKa(tr1)) {
         continue;
       }
       registry.get<TH1>(HIST("Reco/trpt_k"))->Fill(vr0.Pt(), 1.);
@@ -1807,7 +1907,11 @@ struct SginclusivePhiKstarSD {
         }
         t2++;
         if (t2 > t1) {
-          if (!selectionPIDKaon1(tr2)) {
+          if (tr1.sign() == tr2.sign()) {
+            continue;
+          }
+
+          if (!selectionPIDKa(tr2)) {
             continue;
           }
           vr1.SetCoordinates(tr2.px(), tr2.py(), tr2.pz(), o2::constants::physics::MassKaonCharged);
@@ -1828,27 +1932,30 @@ struct SginclusivePhiKstarSD {
           int gIndex1 = 0;
           int gIndex2 = 0;
           if (mcPart1.has_mothers() && mcPart2.has_mothers()) {
-            for (const auto& mother : mcPart1.mothers_as<aod::UDMcParticles>()) {
-              if (std::abs(mother.pdgCode()) == o2::constants::physics::Pdg::kPhi) {
-                if (mother.has_mothers()) {
+            for (const auto& mother1 : mcPart1.mothers_as<aod::UDMcParticles>()) {
+              if (std::abs(mother1.pdgCode()) == o2::constants::physics::Pdg::kPhi) {
+                if (mother1.has_mothers()) {
                   continue;
                 }
-                vphi.SetCoordinates(mother.px(), mother.py(), mother.pz(), o2::constants::physics::MassPhi);
-                if (std::abs(vphi.Rapidity()) > 0.5) {
+                vphi.SetCoordinates(mother1.px(), mother1.py(), mother1.pz(), o2::constants::physics::MassPhi);
+                if (std::abs(vphi.Rapidity()) > rapiditycutvalue) {
                   continue;
                 }
                 flag = true;
-                gIndex1 = mother.globalIndex();
+                gIndex1 = mother1.globalIndex();
               }
             }
-            for (const auto& mother1 : mcPart1.mothers_as<aod::UDMcParticles>()) {
-              if (std::abs(mother1.pdgCode()) == o2::constants::physics::Pdg::kPhi) {
-                vphi.SetCoordinates(mother1.px(), mother1.py(), mother1.pz(), o2::constants::physics::MassPhi);
-                if (std::abs(vphi.Rapidity()) > 0.5) {
+            for (const auto& mother2 : mcPart2.mothers_as<aod::UDMcParticles>()) {
+              if (std::abs(mother2.pdgCode()) == o2::constants::physics::Pdg::kPhi) {
+                if (mother2.has_mothers()) {
+                  continue;
+                }
+                vphi.SetCoordinates(mother2.px(), mother2.py(), mother2.pz(), o2::constants::physics::MassPhi);
+                if (std::abs(vphi.Rapidity()) > rapiditycutvalue) {
                   continue;
                 }
                 flag1 = true;
-                gIndex2 = mother1.globalIndex();
+                gIndex2 = mother2.globalIndex();
               }
             }
           }
@@ -1857,14 +1964,17 @@ struct SginclusivePhiKstarSD {
           vr01g = vr0g + vr1g;
           vr01 = vr0 + vr1;
           if (flag && flag1 && (gIndex1 == gIndex2)) {
-            if (std::abs(vr01g.Rapidity()) < 0.5) {
+            if (std::abs(vr01g.Rapidity()) < rapiditycutvalue) {
               registry.get<TH2>(HIST("Reco/selMPt"))->Fill(vr01g.M(), vr01g.Pt(), 1.);
             }
-            if (std::abs(vr01.Rapidity()) < 0.5) {
+            if (std::abs(vr01.Rapidity()) < rapiditycutvalue) {
               registry.get<TH3>(HIST("Reco/selMPtRap"))->Fill(vr01.M(), vr01.Pt(), vr01.Rapidity(), 1.);
             }
-            if (std::abs(vphi.Rapidity()) < 0.5) {
-              registry.get<TH3>(HIST("MC/accMPtRap_phi_T"))->Fill(vphi.M(), vphi.Pt(), vphi.Rapidity(), 1.);
+            if (std::abs(vphi.Rapidity()) < rapiditycutvalue && std::abs(vr01.Rapidity()) < rapiditycutvalue) {
+              if (std::find(reconstructedPhi.begin(), reconstructedPhi.end(), gIndex1) == reconstructedPhi.end()) {
+                reconstructedPhi.push_back(gIndex1);
+                registry.get<TH3>(HIST("MC/accMPtRap_phi_T"))->Fill(vphi.M(), vphi.Pt(), vphi.Rapidity(), 1.);
+              }
             }
           }
           registry.get<TH1>(HIST("Reco/selRap"))->Fill(vr01.Rapidity(), 1.);
@@ -1880,11 +1990,7 @@ struct SginclusivePhiKstarSD {
         continue;
       }
 
-      if (applyTrackTofMatching && !tr1.hasTOF() && !tr2.hasTOF()) {
-        continue;
-      }
-
-      if (!selectionPIDPion1(tr1) || !selectionPIDKaon1(tr2)) {
+      if (!selectionPIDPi(tr1) || !selectionPIDKa(tr2)) {
         continue;
       }
       //  if (tr1.index() == tr2.index())
@@ -1919,37 +2025,46 @@ struct SginclusivePhiKstarSD {
         int gIndex1 = 0;
         int gIndex2 = 0;
         if (mcPart1.has_mothers() && mcPart2.has_mothers()) {
-          for (const auto& mother : mcPart1.mothers_as<aod::UDMcParticles>()) {
-            if (std::abs(mother.pdgCode()) == o2::constants::physics::Pdg::kK0Star892) {
-              vkstar.SetCoordinates(mother.px(), mother.py(), mother.pz(), o2::constants::physics::MassK0Star892);
+          for (const auto& mother1 : mcPart1.mothers_as<aod::UDMcParticles>()) {
+            if (std::abs(mother1.pdgCode()) == o2::constants::physics::Pdg::kK0Star892) {
+              if (mother1.has_mothers()) {
+                continue;
+              }
+              vkstar.SetCoordinates(mother1.px(), mother1.py(), mother1.pz(), o2::constants::physics::MassK0Star892);
               // registry.get<TH3>(HIST("MC/accMPtRap_kstar_T"))->Fill(vkstar.M(), vkstar.Pt(), vkstar.Rapidity(), 1.);
-              if (std::abs(vkstar.Rapidity()) > 0.5) {
+              if (std::abs(vkstar.Rapidity()) > rapiditycutvalue) {
                 continue;
               }
               flag = true;
-              gIndex1 = mother.globalIndex();
+              gIndex1 = mother1.globalIndex();
             }
           }
-          for (const auto& mother1 : mcPart2.mothers_as<aod::UDMcParticles>()) {
-            if (std::abs(mother1.pdgCode()) == o2::constants::physics::Pdg::kK0Star892) {
-              vkstar.SetCoordinates(mother1.px(), mother1.py(), mother1.pz(), o2::constants::physics::MassK0Star892);
-              if (std::abs(vkstar.Rapidity()) > 0.5) {
+          for (const auto& mother2 : mcPart2.mothers_as<aod::UDMcParticles>()) {
+            if (std::abs(mother2.pdgCode()) == o2::constants::physics::Pdg::kK0Star892) {
+              if (mother2.has_mothers()) {
+                continue;
+              }
+              vkstar.SetCoordinates(mother2.px(), mother2.py(), mother2.pz(), o2::constants::physics::MassK0Star892);
+              if (std::abs(vkstar.Rapidity()) > rapiditycutvalue) {
                 continue;
               }
               flag1 = true;
-              gIndex2 = mother1.globalIndex();
+              gIndex2 = mother2.globalIndex();
             }
           }
         }
         if (flag && flag1 && (gIndex1 == gIndex2)) {
-          if (std::abs(vr01g.Rapidity()) < 0.5) {
+          if (std::abs(vr01g.Rapidity()) < rapiditycutvalue) {
             registry.get<TH2>(HIST("Reco/selMPt_k"))->Fill(vr01g.M(), vr01g.Pt(), 1.);
           }
-          if (std::abs(vr01.Rapidity()) < 0.5) {
+          if (std::abs(vr01.Rapidity()) < rapiditycutvalue) {
             registry.get<TH3>(HIST("Reco/selMPtRap_k"))->Fill(vr01.M(), vr01.Pt(), vr01.Rapidity(), 1.);
           }
-          if (std::abs(vkstar.Rapidity()) < 0.5) {
-            registry.get<TH3>(HIST("MC/accMPtRap_kstar_T"))->Fill(vkstar.M(), vkstar.Pt(), vkstar.Rapidity(), 1.);
+          if (std::abs(vkstar.Rapidity()) < rapiditycutvalue && std::abs(vr01.Rapidity()) < rapiditycutvalue) {
+            if (std::find(reconstructedKstar.begin(), reconstructedKstar.end(), gIndex1) == reconstructedKstar.end()) {
+              reconstructedKstar.push_back(gIndex1);
+              registry.get<TH3>(HIST("MC/accMPtRap_kstar_T"))->Fill(vkstar.M(), vkstar.Pt(), vkstar.Rapidity(), 1.);
+            }
           }
         }
         registry.get<TH1>(HIST("Reco/selM_k_K"))->Fill(vr01.M(), 1.);
@@ -1974,7 +2089,7 @@ struct SginclusivePhiKstarSD {
         auto mcPart = track.udMcParticle();
         auto pPart = std::sqrt(mcPart.px() * mcPart.px() + mcPart.py() * mcPart.py() + mcPart.pz() * mcPart.pz());
         auto pDiff = pTrack - pPart;
-        registry.get<TH2>(HIST("Reco/pDiff"))->Fill(pDiff, static_cast<Double_t>(track.isPVContributor()), 1.);
+        registry.get<TH2>(HIST("Reco/pDiff"))->Fill(pDiff, static_cast<double>(track.isPVContributor()), 1.);
       } else {
         registry.get<TH2>(HIST("Reco/pDiff"))->Fill(-5.9, -1, 1.);
       }
@@ -2064,7 +2179,7 @@ struct SginclusivePhiKstarSD {
         rQA.fill(HIST("hEta_all_after"), v0.Eta());
       }
 
-      if (selectionPIDPion1(track1)) {
+      if (selectionPIDPi(track1)) {
         onlyPionTrackspm.push_back(v0);
         rawPionTrackspm.push_back(track1);
         if (track1.sign() == 1) {
@@ -2094,7 +2209,8 @@ struct SginclusivePhiKstarSD {
         rQA.fill(HIST("tpc_nsigma_kaon_all"), v0.Pt(), track1.tpcNSigmaKa());
         rQA.fill(HIST("tpc_nsigma_pion_all"), v0.Pt(), track1.tpcNSigmaPi());
 
-        if (selectionPIDKaon1(track1)) {
+        if (selectionPIDKa(track1)) {
+          v0.SetCoordinates(track1.px(), track1.py(), track1.pz(), o2::constants::physics::MassKaonCharged);
           rQA.fill(HIST("tpc_dedx_kaon"), v0.P(), track1.tpcSignal());
           rQA.fill(HIST("tof_beta_kaon"), v0.P(), track1.beta());
           rQA.fill(HIST("tpc_nsigma_kaon"), v0.Pt(), track1.tpcNSigmaKa());
@@ -2106,7 +2222,8 @@ struct SginclusivePhiKstarSD {
           rQA.fill(HIST("hDcaz_ka"), track1.dcaZ());
         }
 
-        if (selectionPIDPion1(track1)) {
+        if (selectionPIDPi(track1)) {
+          v0.SetCoordinates(track1.px(), track1.py(), track1.pz(), o2::constants::physics::MassPionCharged);
           rQA.fill(HIST("tpc_dedx_pion"), v0.P(), track1.tpcSignal());
           rQA.fill(HIST("tof_beta_pion"), v0.P(), track1.beta());
           rQA.fill(HIST("tpc_nsigma_pion"), v0.Pt(), track1.tpcNSigmaPi());
@@ -2152,11 +2269,7 @@ struct SginclusivePhiKstarSD {
         continue;
       }
 
-      if (applyTrackTofMatching && !t0.hasTOF() && !t1.hasTOF()) {
-        continue;
-      }
-
-      if (phi && selectionPIDKaon1(t0) && selectionPIDKaon1(t1)) {
+      if (phi && selectionPIDKa(t0) && selectionPIDKa(t1)) {
         // Apply kaon hypothesis and create pairs
         v0.SetCoordinates(t0.px(), t0.py(), t0.pz(), o2::constants::physics::MassKaonCharged);
         v1.SetCoordinates(t1.px(), t1.py(), t1.pz(), o2::constants::physics::MassKaonCharged);
@@ -2198,12 +2311,9 @@ struct SginclusivePhiKstarSD {
           }
         }
 
-        if (fillRotation) {
+        if (fillRotation && t0.sign() != t1.sign()) {
           for (int nrotbkg = 0; nrotbkg < nBkgRotations; nrotbkg++) {
-            auto anglestart = confMinRot;
-            auto angleend = confMaxRot;
-            auto anglestep = (angleend - anglestart) / (1.0 * (nBkgRotations - 1));
-            auto rotangle = anglestart + nrotbkg * anglestep;
+            const double rotangle = nBkgRotations > 1 ? confMinRot.value + nrotbkg * (confMaxRot.value - confMinRot.value) / (nBkgRotations.value - 1) : 0.5 * (confMinRot.value + confMaxRot.value);
             registry.fill(HIST("hRotation"), rotangle);
 
             auto rotkaonPx = t0.px() * std::cos(rotangle) - t0.py() * std::sin(rotangle);
@@ -2212,20 +2322,15 @@ struct SginclusivePhiKstarSD {
             v0.SetCoordinates(rotkaonPx, rotkaonPy, t0.pz(), o2::constants::physics::MassKaonCharged);
             v1.SetCoordinates(t1.px(), t1.py(), t1.pz(), o2::constants::physics::MassKaonCharged);
             v01 = v0 + v1;
-            if (rapiditycut && std::abs(v01.Rapidity()) > rapiditycutvalue) {
-              continue;
-            }
 
-            if (t0.sign() != t1.sign()) {
-              if (gapSide == SingleGapA) {
-                registry.fill(HIST("os_KK_rot_pT_0"), v01.M(), v01.Rapidity(), v01.Pt());
-              }
-              if (gapSide == SingleGapC) {
-                registry.fill(HIST("os_KK_rot_pT_1"), v01.M(), v01.Rapidity(), v01.Pt());
-              }
-              if (exclusive && gapSide == DoubleGap && mult2 == numTwoTracks) {
-                registry.fill(HIST("os_KK_rot_pT_2"), v01.M(), v01.Rapidity(), v01.Pt());
-              }
+            if (gapSide == SingleGapA) {
+              registry.fill(HIST("os_KK_rot_pT_0"), v01.M(), v01.Rapidity(), v01.Pt());
+            }
+            if (gapSide == SingleGapC) {
+              registry.fill(HIST("os_KK_rot_pT_1"), v01.M(), v01.Rapidity(), v01.Pt());
+            }
+            if (exclusive && gapSide == DoubleGap && mult2 == numTwoTracks) {
+              registry.fill(HIST("os_KK_rot_pT_2"), v01.M(), v01.Rapidity(), v01.Pt());
             }
           }
         }
@@ -2239,11 +2344,7 @@ struct SginclusivePhiKstarSD {
         continue;
       }
 
-      if (applyTrackTofMatching && !t0.hasTOF() && !t1.hasTOF()) {
-        continue;
-      }
-
-      if (rho && selectionPIDProton(t0, useTof, nsigmaTpcCut, nsigmaTofCut) && selectionPIDKaon1(t1)) {
+      if (rho && selectionPIDProton(t0, useTof, nsigmaTpcCut, nsigmaTofCut) && selectionPIDKa(t1)) {
         v0.SetCoordinates(t0.px(), t0.py(), t0.pz(), o2::constants::physics::MassProton);
         v1.SetCoordinates(t1.px(), t1.py(), t1.pz(), o2::constants::physics::MassKaonCharged);
         v01 = v0 + v1;
@@ -2275,10 +2376,7 @@ struct SginclusivePhiKstarSD {
           }
         }
       }
-      if (kstar && selectionPIDKaon1(t0) && selectionPIDPion1(t1)) {
-        if (kaoncut && t0.tpcNSigmaPi() < pionNsigmaCut) {
-          continue;
-        }
+      if (kstar && selectionPIDKa(t0) && selectionPIDPi(t1)) {
         v0.SetCoordinates(t0.px(), t0.py(), t0.pz(), o2::constants::physics::MassKaonCharged);
         v1.SetCoordinates(t1.px(), t1.py(), t1.pz(), o2::constants::physics::MassPionCharged);
         v01 = v0 + v1;
@@ -2317,12 +2415,9 @@ struct SginclusivePhiKstarSD {
             registry.fill(HIST("os_pk_ls_pT_2"), v01.M(), v01.Rapidity(), v01.Pt());
           }
         }
-        if (fillRotation) {
+        if (fillRotation && t0.sign() != t1.sign()) {
           for (int nrotbkg = 0; nrotbkg < nBkgRotations; nrotbkg++) {
-            auto anglestart = confMinRot;
-            auto angleend = confMaxRot;
-            auto anglestep = (angleend - anglestart) / (1.0 * (nBkgRotations - 1));
-            auto rotangle = anglestart + nrotbkg * anglestep;
+            const double rotangle = nBkgRotations > 1 ? confMinRot.value + nrotbkg * (confMaxRot.value - confMinRot.value) / (nBkgRotations.value - 1) : 0.5 * (confMinRot.value + confMaxRot.value);
             registry.fill(HIST("hRotation"), rotangle);
 
             auto rotkaonPx = t0.px() * std::cos(rotangle) - t0.py() * std::sin(rotangle);
@@ -2331,20 +2426,15 @@ struct SginclusivePhiKstarSD {
             v0.SetCoordinates(rotkaonPx, rotkaonPy, t0.pz(), o2::constants::physics::MassKaonCharged);
             v1.SetCoordinates(t1.px(), t1.py(), t1.pz(), o2::constants::physics::MassPionCharged);
             v01 = v0 + v1;
-            if (rapiditycut && std::abs(v01.Rapidity()) > rapiditycutvalue) {
-              continue;
-            }
 
-            if (t0.sign() != t1.sign()) {
-              if (gapSide == SingleGapA) {
-                registry.fill(HIST("os_pk_rot_pT_0"), v01.M(), v01.Rapidity(), v01.Pt());
-              }
-              if (gapSide == SingleGapC) {
-                registry.fill(HIST("os_pk_rot_pT_1"), v01.M(), v01.Rapidity(), v01.Pt());
-              }
-              if (exclusive && gapSide == DoubleGap && mult2 == numTwoTracks) {
-                registry.fill(HIST("os_pk_rot_pT_2"), v01.M(), v01.Rapidity(), v01.Pt());
-              }
+            if (gapSide == SingleGapA) {
+              registry.fill(HIST("os_pk_rot_pT_0"), v01.M(), v01.Rapidity(), v01.Pt());
+            }
+            if (gapSide == SingleGapC) {
+              registry.fill(HIST("os_pk_rot_pT_1"), v01.M(), v01.Rapidity(), v01.Pt());
+            }
+            if (exclusive && gapSide == DoubleGap && mult2 == numTwoTracks) {
+              registry.fill(HIST("os_pk_rot_pT_2"), v01.M(), v01.Rapidity(), v01.Pt());
             }
           }
         }
@@ -2395,7 +2485,7 @@ struct SginclusivePhiKstarSD {
   }
   PROCESS_SWITCH(SginclusivePhiKstarSD, processSEMC, "Process unlike event in MC", false);
 
-  void mixprocessMC(CCs const& collisions, TCs const& /* tracks */, aod::UDMcCollisions const& /*mccollisions*/, aod::UDMcParticles const& /* McParts */)
+  void mixprocessMC(CCs const& collisions, TCs const& tracks, aod::UDMcCollisions const& /*mccollisions*/, aod::UDMcParticles const& /* McParts */)
   {
     ROOT::Math::PxPyPzMVector v0;
     ROOT::Math::PxPyPzMVector v1;
@@ -2408,17 +2498,25 @@ struct SginclusivePhiKstarSD {
     for (auto const& [collision1, collision2] : o2::soa::selfCombinations(binningOnPositions, cfgNoMixedEvents, -1, collisions, collisions)) {
 
       if (!collision1.has_udMcCollision() || !collision2.has_udMcCollision()) {
-        return;
+        continue;
       }
 
       auto mccoll1 = collision1.udMcCollision();
       auto mccoll2 = collision2.udMcCollision();
       if (mccoll1.generatorsID() != generatedId || mccoll2.generatorsID() != generatedId) {
-        return;
+        continue;
       }
+
+      if (mccoll1.globalIndex() == mccoll2.globalIndex()) {
+        continue;
+      }
+
+      auto tracks1 = tracks.sliceByCached(aod::udtrack::udCollisionId, collision1.globalIndex(), cache);
+      auto tracks2 = tracks.sliceByCached(aod::udtrack::udCollisionId, collision2.globalIndex(), cache);
 
       auto [eventSelected1, gapSide1] = selectionEvent(collision1, false);
       auto [eventSelected2, gapSide2] = selectionEvent(collision2, false);
+
       if (!eventSelected1 || !eventSelected2) {
         continue;
       }
@@ -2427,60 +2525,79 @@ struct SginclusivePhiKstarSD {
         continue;
       }
 
-      auto posThisColl = posTracks->sliceByCached(aod::udtrack::udCollisionId, collision1.globalIndex(), cache);
-      auto negThisColl = negTracks->sliceByCached(aod::udtrack::udCollisionId, collision2.globalIndex(), cache);
-      //      for (auto& [track1, track2] : o2::soa::combinations(o2::soa::CombinationsFullIndexPolicy(posThisColl, negThisColl))) {
-      for (const auto& [track1, track2] : o2::soa::combinations(posThisColl, negThisColl)) {
+      for (const auto& [track1, track2] : o2::soa::combinations(o2::soa::CombinationsFullIndexPolicy(tracks1, tracks2))) {
         if ((trackselector(track1, parameters) == 0) || (trackselector(track2, parameters) == 0)) {
           continue;
         }
 
-        if (applyTrackTofMatching && !track1.hasTOF() && !track2.hasTOF()) {
+        if (track1.sign() == track2.sign()) {
           continue;
         }
 
-        if (phi && selectionPIDKaon1(track1) && selectionPIDKaon1(track2)) {
+        const bool isKaon1 = selectionPIDKa(track1);
+        const bool isKaon2 = selectionPIDKa(track2);
+
+        const bool isPion1 = selectionPIDPi(track1);
+        const bool isPion2 = selectionPIDPi(track2);
+
+        //====================================================
+        // Phi mixed-event background
+        //====================================================
+        if (phi && isKaon1 && isKaon2) {
           v0.SetCoordinates(track1.px(), track1.py(), track1.pz(), o2::constants::physics::MassKaonCharged);
           v1.SetCoordinates(track2.px(), track2.py(), track2.pz(), o2::constants::physics::MassKaonCharged);
+
           v01 = v0 + v1;
-          if (rapiditycut && std::abs(v01.Rapidity()) > rapiditycutvalue) {
-            continue;
-          }
-          // Opposite sign pairs
-          if (track1.sign() != track2.sign()) {
+
+          if (!rapiditycut || std::abs(v01.Rapidity()) <= rapiditycutvalue) {
             if (gapSide1 == SingleGapA) {
               registry.fill(HIST("os_KK_mix_pT_0"), v01.M(), v01.Rapidity(), v01.Pt());
             }
+
             if (gapSide1 == SingleGapC) {
               registry.fill(HIST("os_KK_mix_pT_1"), v01.M(), v01.Rapidity(), v01.Pt());
             }
           }
         }
-      }
-      for (const auto& [track1, track2] : o2::soa::combinations(o2::soa::CombinationsFullIndexPolicy(posThisColl, negThisColl))) {
-        if ((trackselector(track1, parameters) == 0) || (trackselector(track2, parameters) == 0)) {
-          continue;
-        }
-        if (track1.globalIndex() == track2.globalIndex()) {
-          continue;
-        }
 
-        if (applyTrackTofMatching && !track1.hasTOF() && !track2.hasTOF()) {
-          continue;
-        }
-
-        if (kstar && selectionPIDKaon1(track1) && selectionPIDPion1(track2)) {
+        //====================================================
+        // Kstar mixed-event background
+        // Track 1: kaon, Track 2: pion
+        //====================================================
+        if (kstar && isKaon1 && isPion2) {
           v0.SetCoordinates(track1.px(), track1.py(), track1.pz(), o2::constants::physics::MassKaonCharged);
           v1.SetCoordinates(track2.px(), track2.py(), track2.pz(), o2::constants::physics::MassPionCharged);
+
           v01 = v0 + v1;
-          if (rapiditycut && std::abs(v01.Rapidity()) > rapiditycutvalue) {
-            continue;
-          }
-          // Opposite sign pairs
-          if (track1.sign() != track2.sign()) {
+
+          if (!rapiditycut || std::abs(v01.Rapidity()) <= rapiditycutvalue) {
+
             if (gapSide1 == SingleGapA) {
               registry.fill(HIST("os_pk_mix_pT_0"), v01.M(), v01.Rapidity(), v01.Pt());
             }
+
+            if (gapSide1 == SingleGapC) {
+              registry.fill(HIST("os_pk_mix_pT_1"), v01.M(), v01.Rapidity(), v01.Pt());
+            }
+          }
+        }
+
+        //====================================================
+        // Kstar mixed-event background
+        // Track 1: pion, Track 2: kaon
+        //====================================================
+        if (kstar && isPion1 && isKaon2) {
+          v0.SetCoordinates(track1.px(), track1.py(), track1.pz(), o2::constants::physics::MassPionCharged);
+          v1.SetCoordinates(track2.px(), track2.py(), track2.pz(), o2::constants::physics::MassKaonCharged);
+
+          v01 = v0 + v1;
+
+          if (!rapiditycut || std::abs(v01.Rapidity()) <= rapiditycutvalue) {
+
+            if (gapSide1 == SingleGapA) {
+              registry.fill(HIST("os_pk_mix_pT_0"), v01.M(), v01.Rapidity(), v01.Pt());
+            }
+
             if (gapSide1 == SingleGapC) {
               registry.fill(HIST("os_pk_mix_pT_1"), v01.M(), v01.Rapidity(), v01.Pt());
             }
