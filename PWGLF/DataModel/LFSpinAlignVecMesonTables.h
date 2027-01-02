@@ -45,17 +45,6 @@ using SpinAlignEvent = SpinAlignEvents::iterator;
 namespace savmtrack
 {
 DECLARE_SOA_INDEX_COLUMN(SpinAlignEvent, spinAlignEvent);
-// Compact storage (the table is the bulk of the derived data). px(), py(), pz(), sign(), isKaon(), isPion() and the n-sigma
-// columns are dynamic, so the analysis code reads them as if they were stored directly.
-// - momentum components keep 14 of the 23 float mantissa bits (relative precision 6e-5, far below the tracking
-//   resolution). The bits that are kept are stored without any further loss, in a 16-bit word (mantissa, sign, lowest
-//   exponent bit), which does not compress, and an 8-bit word (rest of the exponent), which compresses well;
-// - the free bit of the three 8-bit words holds the charge (px), the kaon flag (py) and the pion flag (pz);
-// - n-sigma values are stored as int8 in steps of 0.5, rounded away from zero, so that |stored| <= cut is the same as
-//   |n-sigma| <= cut for every cut that is a multiple of 0.5 (1, 1.5, 2, ...). Other cuts must not be used;
-// - n-sigma values of a species the track is not flagged as (isKaon/isPion), and TOF values without a TOF hit, are not
-//   stored: they are set to NSigmaNotStored, which compresses to nothing and fails every PID cut.
-// 16-bit word: mantissa (bits 0-13), sign of the component (bit 14), lowest exponent bit (bit 15)
 constexpr uint32_t MantissaMask = 0x3FFF;
 constexpr uint32_t ComponentSignBit = 1u << 14;
 constexpr uint32_t ExponentLowBit = 1u << 15;
