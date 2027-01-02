@@ -773,6 +773,9 @@ struct TrackTuner : o2::framework::ConfigurableGroup {
     double dcaXYMeanMC = 0.0;   // sd0mrpo=0.;
     double dcaXYMeanData = 0.0; // sd0mrpn=0.;
 
+    double dcaZMeanMC = 0.0;
+    double dcaZMeanData = 0.0;
+
     double dcaXYPullMC = 1.0;
     double dcaXYPullData = 1.0;
 
@@ -817,6 +820,9 @@ struct TrackTuner : o2::framework::ConfigurableGroup {
       dcaXYMeanMC = evalGraph(ptMC, grDcaXYMeanVsPtPionMC[phiBin].get());
       dcaXYMeanData = evalGraph(ptMC, grDcaXYMeanVsPtPionData[phiBin].get());
 
+      dcaZMeanMC = evalGraph(ptMC, grDcaZMeanVsPtPionMC[phiBin].get());
+      dcaZMeanData = evalGraph(ptMC, grDcaZMeanVsPtPionData[phiBin].get());
+
       dcaXYPullMC = evalGraph(ptMC, grDcaXYPullVsPtPionMC[phiBin].get());
       dcaXYPullData = evalGraph(ptMC, grDcaXYPullVsPtPionData[phiBin].get());
 
@@ -832,6 +838,9 @@ struct TrackTuner : o2::framework::ConfigurableGroup {
 
     dcaXYMeanMC *= 1.e-4;
     dcaXYMeanData *= 1.e-4;
+
+    dcaZMeanMC *= 1.e-4;
+    dcaZMeanData *= 1.e-4;
 
     // Apply the smearing
     // ---------------------------------------------
@@ -962,13 +971,15 @@ struct TrackTuner : o2::framework::ConfigurableGroup {
       double trackParDcaZMC = mcparticle.vz();
 
       // double dd0zo =d0zo-d0zmc;
-      double deltaDcaZ = trackParDcaZRec - trackParDcaZMC;
+      double deltaDcaZ = trackParDcaZRec - trackParDcaZMC - dcaZMeanMC;
 
       // double dd0zn =dd0zo *(sd0zo >0. ? (sd0zn /sd0zo ) : 1.);
       double deltaDcaZTuned = deltaDcaZ * (dcaZResMC > 0. ? (dcaZResData / dcaZResMC) : 1.);
 
+      double deltaDcaZmean = dcaZMeanData; // - dcaZMeanMC; // Remove the shift of the mean, already introduced in deltaDcaZTuned
+
       // double d0zn  =d0zmc+dd0zn;
-      double trackParDcaZTuned = trackParDcaZMC + deltaDcaZTuned;
+      double trackParDcaZTuned = trackParDcaZMC + deltaDcaZTuned + deltaDcaZmean;
 
       // double dd0rpo=d0rpo-d0rpmc;
       double deltaDcaXY = trackParDcaXYRec - trackParDcaXYMC - dcaXYMeanMC;
@@ -984,7 +995,7 @@ struct TrackTuner : o2::framework::ConfigurableGroup {
       double trackParDcaXYTuned = trackParDcaXYMC + deltaDcaXYTuned + deltaDcaXYmean;
 
       if (debugInfo) {
-        LOG(info) << dcaZResMC << ", " << dcaZResData << ", diff(DcaZ - DcaZMC): " << deltaDcaZ << ", diff upgraded: " << deltaDcaZTuned << ", DcaZ Data : " << trackParDcaZTuned;
+        LOG(info) << dcaZResMC << ", " << dcaZResData << ", " << dcaZMeanMC << ", diff(DcaZ - DcaZMC - dcaZMeanMC): " << deltaDcaZ << ", diff upgraded: " << deltaDcaZTuned << ", DcaZ Data : " << trackParDcaZTuned;
         LOG(info) << dcaXYResMC << ", " << dcaXYResData << ", " << dcaXYMeanMC << ", diff(DcaY - DcaYMC - dcaXYMeanMC): " << deltaDcaXY << ", diff upgraded: " << deltaDcaXYTuned << ", DcaY Data :" << trackParDcaXYTuned;
       }
       // option mimic data
